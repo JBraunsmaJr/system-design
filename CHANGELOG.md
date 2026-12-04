@@ -18,9 +18,9 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
-## [Unreleased]
+## [1.1.1] - 2026-12-04
 
-- [PATCH] The workspace's editors and owners are put on its team automatically, once each.
+- The workspace's editors and owners are put on its team automatically, once each.
 
 ## [1.1.0] - 2026-12-04
 
