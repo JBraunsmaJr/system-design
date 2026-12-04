@@ -18,6 +18,8 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
+## [Unreleased]
+
 ## [1.1.0] - 2026-12-04
 
 - **One team per workspace.** A workspace now has a single team - its members, their time off, holidays and
