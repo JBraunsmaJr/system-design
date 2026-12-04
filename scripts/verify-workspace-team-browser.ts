@@ -249,12 +249,12 @@ async function run() {
       'the Team page says it is now showing the team of the workspace',
     );
     check(
-      await eventually(async () => (await members(ada)) === 'Linus Local'),
-      "and the document's own team has moved into it",
+      await eventually(async () => (await members(ada)) === 'Ada, Linus Local'),
+      "and the document's own team has moved into it, along with the person who is signed in",
     );
     await addMember(ada, 'Grace Shared');
     check(
-      await eventually(async () => (await members(ada)) === 'Grace Shared, Linus Local'),
+      await eventually(async () => (await members(ada)) === 'Ada, Grace Shared, Linus Local'),
       'someone added now is added to the workspace team',
     );
     const logId = workspaceTeamLogId(workspace.workspaceId);
@@ -282,7 +282,7 @@ async function run() {
     await openTeam(ada);
     check(
       (await eventually(async () => /Platform Team/.test(await scopeOf(ada)))) &&
-        (await eventually(async () => (await members(ada)) === 'Grace Shared, Linus Local')),
+        (await eventually(async () => (await members(ada)) === 'Ada, Grace Shared, Linus Local')),
       'in the workspace it has the same team as the first, with nobody added to it by hand',
     );
     const inWorkspace = await theStore.catalog.listByWorkspace(workspace.workspaceId);
@@ -298,13 +298,13 @@ async function run() {
     await openDocument(ben, first.docId);
     await openTeam(ben);
     check(
-      await eventually(async () => (await members(ben)) === 'Grace Shared, Linus Local'),
-      'opens the first document and finds the same team',
+      await eventually(async () => (await members(ben)) === 'Ada, Ben, Grace Shared, Linus Local'),
+      'opens the first document and finds the same team, which they have now joined',
     );
     await addMember(ben, 'Hopper New');
     check(
       await eventually(
-        async () => (await members(ada)) === 'Grace Shared, Hopper New, Linus Local',
+        async () => (await members(ada)) === 'Ada, Ben, Grace Shared, Hopper New, Linus Local',
       ),
       'someone they add there appears for the person looking at the second document',
     );
@@ -313,7 +313,7 @@ async function run() {
     console.log('\n=== Taking someone off the team ===');
     await ada.click('.team-member-card__delete-btn[title="Remove Linus Local"]');
     check(
-      await eventually(async () => (await members(ben)) === 'Grace Shared, Hopper New'),
+      await eventually(async () => (await members(ben)) === 'Ada, Ben, Grace Shared, Hopper New'),
       'removing them from one document removes them from the other',
     );
     // The first document is the one that brought Linus. Opening it again
@@ -323,8 +323,8 @@ async function run() {
     await eventually(async () => /Platform Team/.test(await scopeOf(ada)));
     await sleep(6000);
     check(
-      (await members(ada)) === 'Grace Shared, Hopper New' &&
-        (await members(ben)) === 'Grace Shared, Hopper New',
+      (await members(ada)) === 'Ada, Ben, Grace Shared, Hopper New' &&
+        (await members(ben)) === 'Ada, Ben, Grace Shared, Hopper New',
       'and reopening the document that first listed them does not put them back',
     );
 
@@ -335,7 +335,7 @@ async function run() {
     await openDocument(vic, first.docId);
     await openTeam(vic);
     check(
-      await eventually(async () => (await members(vic)) === 'Grace Shared, Hopper New'),
+      await eventually(async () => (await members(vic)) === 'Ada, Ben, Grace Shared, Hopper New'),
       'sees the team',
     );
     check(
@@ -347,8 +347,8 @@ async function run() {
     await vic.click('.team-member-card__delete-btn[title="Remove Grace Shared"]');
     await sleep(3000);
     check(
-      (await members(vic)) === 'Grace Shared, Hopper New' &&
-        (await members(ben)) === 'Grace Shared, Hopper New' &&
+      (await members(vic)) === 'Ada, Ben, Grace Shared, Hopper New' &&
+        (await members(ben)) === 'Ada, Ben, Grace Shared, Hopper New' &&
         (await theStore.documents.head(logId)).version === versionBefore,
       'and what they try changes nothing, for them or for anyone else',
     );

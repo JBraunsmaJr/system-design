@@ -118,6 +118,13 @@ settings are kept unless nobody has set up its team yet. After that the
 document uses the workspace's team, and taking someone off it takes them off
 for every document.
 
+The people who can edit in the workspace are put on its team for you: you,
+when you open one of its documents, and everyone added to the workspace by
+name as an editor or owner. Each person is added once, so if you take someone
+off the team - an owner who does no sprint work, say - they stay off. Someone
+the team already lists under the same name is not added again. People who can
+only view are not added. Anyone else, you add on the Team page as before.
+
 Viewers see the team and cannot change it. Changes reach everyone else with
 the workspace within a few seconds, and ones made while the store is
 unreachable go up when it returns.

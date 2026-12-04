@@ -17,7 +17,13 @@ import {
   type TrustedStoreClient,
   type WorkspaceRole,
 } from './trustedStoreClient.ts';
-import { acquireWorkspaceTeam, adoptDocumentTeam, type WorkspaceTeam } from './workspaceTeam.ts';
+import {
+  acquireWorkspaceTeam,
+  adoptDocumentTeam,
+  enrollWorkspacePeople,
+  type WorkspacePerson,
+  type WorkspaceTeam,
+} from './workspaceTeam.ts';
 
 /** The workspace a document was last known to be in, kept in this browser
  * so its team is the right one before the store has answered, and while it
@@ -210,6 +216,37 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
   );
   const confirmedWorkspaceId = workspace?.workspaceId ?? null;
   const confirmedWorkspaceName = workspace?.name ?? null;
+
+  // The people who can change this workspace's documents: whoever is signed
+  // in here, and everyone added to the workspace by name as an editor or
+  // owner. People who have their role through a group are not listed by the
+  // store, so each of them joins the team when they first open a document.
+  const [people, setPeople] = useState<{
+    workspaceId: string;
+    list: WorkspacePerson[];
+  } | null>(null);
+  useEffect(() => {
+    if (!client || !confirmedWorkspaceId || readOnly) return;
+    let canceled = false;
+    void Promise.all([
+      client.me(),
+      client.listMembers(confirmedWorkspaceId).catch(() => ({ members: [] })),
+    ])
+      .then(([me, { members }]) => {
+        if (canceled) return;
+        const list: WorkspacePerson[] = [me.user];
+        for (const member of members) {
+          if (member.role !== 'viewer' && member.userId !== me.user.userId) list.push(member);
+        }
+        setPeople({ workspaceId: confirmedWorkspaceId, list });
+      })
+      .catch(() => {
+        // Unreachable: they join the team the next time it is opened.
+      });
+    return () => {
+      canceled = true;
+    };
+  }, [client, confirmedWorkspaceId, readOnly]);
   useEffect(() => {
     if (!team || readOnly || !teamSynced || !documentSynced) return;
     if (team.workspaceId !== confirmedWorkspaceId) return;
@@ -222,6 +259,11 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
         team.workspaceId,
         team.store,
       );
+      // After the document's team, so that someone it already lists by
+      // name is recognized and not added a second time.
+      if (people && people.workspaceId === team.workspaceId) {
+        enrollWorkspacePeople(team.doc, team.store, people.list);
+      }
       if (adopted && adopted.members > 0) {
         showToast(
           `${adopted.members} team ${adopted.members === 1 ? 'member' : 'members'} moved to the workspace`,
@@ -245,6 +287,7 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
     rawDocumentTeamStore,
     // A file loaded into the document brings a team of its own.
     documentTeamSnapshot,
+    people,
     showToast,
   ]);
 

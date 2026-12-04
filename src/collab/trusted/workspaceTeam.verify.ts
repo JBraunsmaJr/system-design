@@ -11,7 +11,12 @@ import { replaceDocumentContents, seedDocument } from '../sync/localDocument.ts'
 import { createYjsTeamStore } from '../stores/yjsTeamStore.ts';
 import { adoptTeam, readOnlyTeamStore, WORKSPACE_TEAM_ADOPTED_MAP } from '../stores/teamStore.ts';
 import type { TeamDocument, TeamMember } from '../../domain/timeline/teamTypes.ts';
-import { adoptDocumentTeam, openWorkspaceTeam, type WorkspaceTeam } from './workspaceTeam.ts';
+import {
+  adoptDocumentTeam,
+  enrollWorkspacePeople,
+  openWorkspaceTeam,
+  type WorkspaceTeam,
+} from './workspaceTeam.ts';
 import type { DiagramFile } from '../../domain/canvas/serialization.ts';
 
 let failures = 0;
@@ -222,6 +227,49 @@ const names = (team: WorkspaceTeam) =>
     'a store that is merely failing is asked again rather than given up on',
   );
   await Promise.all([old.close(), broken.close()]);
+}
+
+// === Part 5c: the people in a workspace are put on its team, once ===
+{
+  const teamDoc = new Y.Doc();
+  const team = createYjsTeamStore(teamDoc, { writeDefaults: false });
+  team.addMember({ id: 'm_old', name: 'Ben ', ptoSpans: [] });
+  const people = [
+    { userId: 'ada', displayName: 'Ada' },
+    { userId: 'ben', displayName: 'ben' },
+    { userId: 'sub-123', displayName: null },
+  ];
+  const added = enrollWorkspacePeople(teamDoc, team, people);
+  const names = () =>
+    team
+      .getSnapshot()
+      .members.map((m) => m.name)
+      .sort()
+      .join(',');
+  assert(
+    added === 2 && names() === 'Ada,Ben ,sub-123',
+    'people in the workspace join its team; one it already lists by name is not added twice',
+  );
+  assert(enrollWorkspacePeople(teamDoc, team, people) === 0, 'and nobody is added a second time');
+  team.deleteMember('user:ada');
+  assert(
+    enrollWorkspacePeople(teamDoc, team, people) === 0 && names() === 'Ben ,sub-123',
+    'someone taken off the team afterwards is not put back',
+  );
+
+  // Two browsers enrolling the same person before either has heard of the other.
+  const one = new Y.Doc();
+  const two = new Y.Doc();
+  const teamOne = createYjsTeamStore(one, { writeDefaults: false });
+  const teamTwo = createYjsTeamStore(two, { writeDefaults: false });
+  enrollWorkspacePeople(one, teamOne, [people[0]]);
+  enrollWorkspacePeople(two, teamTwo, [people[0]]);
+  Y.applyUpdate(one, Y.encodeStateAsUpdate(two));
+  Y.applyUpdate(two, Y.encodeStateAsUpdate(one));
+  assert(
+    teamOne.getSnapshot().members.length === 1 && teamTwo.getSnapshot().members.length === 1,
+    'two browsers adding the same person at once add one member',
+  );
 }
 
 // === Part 6: a document's own team moves into the workspace's, once ===

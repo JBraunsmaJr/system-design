@@ -168,6 +168,67 @@ export function openWorkspaceTeam(options: OpenWorkspaceTeamOptions): WorkspaceT
   };
 }
 
+/** Someone with access to a workspace, as the store names them. */
+export interface WorkspacePerson {
+  userId: string;
+  displayName: string | null;
+}
+
+/** In the team's own document: the people already put on the team from
+ * the workspace's list, so that each is put there once. */
+export const WORKSPACE_PEOPLE_MAP = 'workspacePeople';
+
+const PERSON_COLORS = ['#5b7cfa', '#9061f9', '#0fa36b', '#f0578c', '#f59e0b', '#06b6d4'];
+
+/** The team member a workspace person becomes. The same for everyone, so
+ * two browsers adding the same person at once add one member, not two. */
+export const workspacePersonMemberId = (userId: string) => `user:${userId}`;
+
+/**
+ * Puts the people who can change a workspace's documents on its team.
+ *
+ * Who is in a workspace (File > Documents) and who is on its team used to
+ * be unrelated lists, so a person saw themselves in one and not the other.
+ * Each person is added once, recorded in the team's document: taking them
+ * off the team afterwards is not undone the next time someone opens it.
+ * Someone the team already lists by the same name is taken to be that
+ * person and is not added a second time.
+ *
+ * The caller passes only people who may edit; someone who can only view is
+ * not doing the work the team's capacity counts. Returns how many were added.
+ */
+export function enrollWorkspacePeople(
+  teamDoc: Y.Doc,
+  team: TeamStore,
+  people: readonly WorkspacePerson[],
+): number {
+  const enrolled = teamDoc.getMap<boolean>(WORKSPACE_PEOPLE_MAP);
+  const members = team.getSnapshot().members;
+  const ids = new Set(members.map((m) => m.id));
+  const names = new Set(members.map((m) => m.name.trim().toLowerCase()));
+  let added = 0;
+  for (const person of people) {
+    if (enrolled.get(person.userId)) continue;
+    const name = (person.displayName ?? '').trim() || person.userId;
+    const memberId = workspacePersonMemberId(person.userId);
+    if (!ids.has(memberId) && !names.has(name.toLowerCase())) {
+      let hash = 0;
+      for (const char of person.userId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+      team.addMember({
+        id: memberId,
+        name,
+        avatarColor: PERSON_COLORS[hash % PERSON_COLORS.length],
+        ptoSpans: [],
+      });
+      ids.add(memberId);
+      names.add(name.toLowerCase());
+      added++;
+    }
+    enrolled.set(person.userId, true);
+  }
+  return added;
+}
+
 interface LiveTeam {
   team: WorkspaceTeam;
   holders: number;
