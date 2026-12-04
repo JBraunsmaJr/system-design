@@ -297,3 +297,94 @@ export function seedTeamStore(store: TeamStore, initial: TeamDocument): void {
     excludeUsHolidays: initial.settings.excludeUsHolidays,
   });
 }
+
+/** What adoptTeam brought across. */
+export interface AdoptedTeam {
+  members: number;
+  extraDaysOff: number;
+  settings: boolean;
+}
+
+/**
+ * Brings a document's own team into the team its workspace shares.
+ *
+ * A team used to be part of each document. When a document is in a
+ * workspace the team is the workspace's instead, and whatever the document
+ * was carrying is added to it here, once (see useWorkspaceTeam).
+ *
+ * Unlike seedTeamStore this never overwrites: the target is other people's
+ * live roster, not a new document.
+ *
+ *  - A member the target lacks is added with their time off. One it
+ *    already has - the same id, so the same person, brought in from another
+ *    copy of this document - is left exactly as the workspace has them.
+ *  - An extra day off it lacks is added.
+ *  - The two scalar settings come across only when the target is untouched:
+ *    nobody in it, no extra days off, and still on the defaults. That is a
+ *    workspace getting its first team, and the document's settings are the
+ *    only ones anyone has chosen. Otherwise the workspace's stand.
+ */
+export function adoptTeam(target: TeamStore, source: TeamDocument): AdoptedTeam {
+  const current = target.getSnapshot();
+  const untouched =
+    current.members.length === 0 &&
+    current.settings.extraDaysOff.length === 0 &&
+    current.settings.defaultPointsPerDay === EMPTY_TEAM_DOCUMENT.settings.defaultPointsPerDay &&
+    current.settings.excludeUsHolidays === EMPTY_TEAM_DOCUMENT.settings.excludeUsHolidays;
+  const existingMembers = new Set(current.members.map((m) => m.id));
+  const existingExtras = new Set(current.settings.extraDaysOff.map((e) => e.id));
+  const adopted: AdoptedTeam = { members: 0, extraDaysOff: 0, settings: false };
+
+  for (const member of source.members) {
+    if (existingMembers.has(member.id)) continue;
+    existingMembers.add(member.id);
+    target.addMember({ ...member, ptoSpans: [...member.ptoSpans] });
+    adopted.members++;
+  }
+  for (const extra of source.settings.extraDaysOff) {
+    if (existingExtras.has(extra.id)) continue;
+    existingExtras.add(extra.id);
+    target.addExtraDayOff(extra);
+    adopted.extraDaysOff++;
+  }
+  const differs =
+    source.settings.defaultPointsPerDay !== current.settings.defaultPointsPerDay ||
+    source.settings.excludeUsHolidays !== current.settings.excludeUsHolidays;
+  if (untouched && differs) {
+    target.updateSettings({
+      defaultPointsPerDay: source.settings.defaultPointsPerDay,
+      excludeUsHolidays: source.settings.excludeUsHolidays,
+    });
+    adopted.settings = true;
+  }
+  return adopted;
+}
+
+/**
+ * The map, in a document, of the workspaces its own team has been moved
+ * into: workspace id -> true. Kept in the document so that everyone who
+ * opens it agrees, and so that someone taken off a workspace's team is not
+ * put back by the next document that still lists them.
+ */
+export const WORKSPACE_TEAM_ADOPTED_MAP = 'workspaceTeamAdopted';
+
+/**
+ * A TeamStore that can be read but not changed, for someone who may view a
+ * workspace but not edit it. Every change calls `onRefused` and does
+ * nothing else.
+ */
+export function readOnlyTeamStore(store: TeamStore, onRefused: () => void): TeamStore {
+  return {
+    getSnapshot: store.getSnapshot,
+    subscribe: store.subscribe,
+    destroy: () => store.destroy(),
+    addMember: onRefused,
+    updateMember: onRefused,
+    deleteMember: onRefused,
+    addPtoSpan: onRefused,
+    deletePtoSpan: onRefused,
+    addExtraDayOff: onRefused,
+    deleteExtraDayOff: onRefused,
+    updateSettings: onRefused,
+  };
+}

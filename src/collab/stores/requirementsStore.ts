@@ -120,6 +120,9 @@ export interface RequirementsStore {
     inverseLabel: string,
     color: string,
     isBlocking: boolean,
+    /** For a blocking type, which end has to be finished first. See
+     * RelationshipType.blockerSide; "from" when omitted. */
+    blockerSide?: 'from' | 'to',
   ): void;
   /** Also removes every relationship of this type (items themselves are
    * untouched) - matching onDeleteCustomRelationshipType's existing
@@ -357,7 +360,7 @@ export function createLocalRequirementsStore(
       return true;
     },
 
-    addCustomRelationshipType: (label, inverseLabel, color, isBlocking) => {
+    addCustomRelationshipType: (label, inverseLabel, color, isBlocking, blockerSide) => {
       const newType = {
         id: `rel-type-${Date.now().toString(36)}`,
         label,
@@ -365,6 +368,7 @@ export function createLocalRequirementsStore(
         color,
         isBuiltIn: false,
         isBlocking,
+        ...(isBlocking && blockerSide ? { blockerSide } : {}),
       };
       doc = { ...doc, relationshipTypes: [...doc.relationshipTypes, newType] };
       notify();
@@ -637,7 +641,7 @@ export function createAdapterRequirementsStore(
       return true;
     },
 
-    addCustomRelationshipType: (label, inverseLabel, color, isBlocking) => {
+    addCustomRelationshipType: (label, inverseLabel, color, isBlocking, blockerSide) => {
       const newType = {
         id: `rel-type-${Date.now().toString(36)}`,
         label,
@@ -645,6 +649,7 @@ export function createAdapterRequirementsStore(
         color,
         isBuiltIn: false,
         isBlocking,
+        ...(isBlocking && blockerSide ? { blockerSide } : {}),
       };
       setSnapshot((prev) => ({ ...prev, relationshipTypes: [...prev.relationshipTypes, newType] }));
     },

@@ -48,7 +48,22 @@ import type { TeamStore } from './teamStore';
  * per-span Y.Maps) because, like extraDaysOff, no operation ever patches
  * an existing span's fields - only whole-span add/delete.
  */
-export function createYjsTeamStore(doc: Y.Doc): TeamStore {
+export interface YjsTeamStoreOptions {
+  /**
+   * Write DEFAULT_TEAM_SETTINGS into a document that has no settings yet.
+   * On by default, as it always was.
+   *
+   * Off for a workspace's team (workspaceTeam.ts), which is opened before
+   * what the store holds has arrived. Defaults written then are concurrent
+   * with the real settings, and Yjs settles concurrent writes to one key by
+   * client id, not by time - so a browser opening the team for the first
+   * time could put everyone's settings back to the defaults. The snapshot
+   * reads the defaults for anything unset either way.
+   */
+  writeDefaults?: boolean;
+}
+
+export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}): TeamStore {
   const memberOrder = doc.getArray<string>('memberOrder');
   const members = doc.getMap<Y.Map<unknown>>('members');
   const extraDaysOff = doc.getMap<ExtraDayOff>('extraDaysOff');
@@ -58,7 +73,7 @@ export function createYjsTeamStore(doc: Y.Doc): TeamStore {
   // brand-new doc with nothing in it yet. Guarded by a key check so
   // joining an ALREADY-populated doc (the normal case - syncing to an
   // existing session) never stomps on real data with defaults.
-  if (!settings.has('defaultPointsPerDay')) {
+  if (options.writeDefaults !== false && !settings.has('defaultPointsPerDay')) {
     doc.transact(() => {
       settings.set('defaultPointsPerDay', DEFAULT_TEAM_SETTINGS.defaultPointsPerDay);
       settings.set('excludeUsHolidays', DEFAULT_TEAM_SETTINGS.excludeUsHolidays);
@@ -77,17 +92,28 @@ export function createYjsTeamStore(doc: Y.Doc): TeamStore {
   }
 
   function buildSnapshot(): TeamDocument {
+    // An id can be in the order twice: two browsers adding the same member
+    // at the same moment (each moving a document's roster into its
+    // workspace, say) both push it. The member itself is one map entry, so
+    // it is listed once, where it first appears.
+    const listed = new Set<string>();
     return {
       members: memberOrder
         .toArray()
         .map((id) => {
+          if (listed.has(id)) return null;
+          listed.add(id);
           const m = members.get(id);
           return m ? memberMapToPlain(id, m) : null;
         })
         .filter((m): m is TeamMember => m !== null),
       settings: {
-        defaultPointsPerDay: settings.get('defaultPointsPerDay') as number,
-        excludeUsHolidays: settings.get('excludeUsHolidays') as boolean,
+        defaultPointsPerDay:
+          (settings.get('defaultPointsPerDay') as number | undefined) ??
+          DEFAULT_TEAM_SETTINGS.defaultPointsPerDay,
+        excludeUsHolidays:
+          (settings.get('excludeUsHolidays') as boolean | undefined) ??
+          DEFAULT_TEAM_SETTINGS.excludeUsHolidays,
         extraDaysOff: Array.from(extraDaysOff.values()),
       },
     };
@@ -159,8 +185,12 @@ export function createYjsTeamStore(doc: Y.Doc): TeamStore {
     deleteMember: (memberId) => {
       doc.transact(() => {
         members.delete(memberId);
-        const idx = memberOrder.toArray().indexOf(memberId);
-        if (idx !== -1) memberOrder.delete(idx, 1);
+        // Every occurrence, last first so the earlier indexes stay valid:
+        // see buildSnapshot for how an id comes to be listed twice.
+        const order = memberOrder.toArray();
+        for (let idx = order.length - 1; idx >= 0; idx--) {
+          if (order[idx] === memberId) memberOrder.delete(idx, 1);
+        }
       });
     },
 

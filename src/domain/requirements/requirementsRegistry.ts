@@ -165,6 +165,8 @@ export const BUILT_IN_RELATIONSHIP_TYPES: RelationshipType[] = [
     color: '#f59e0b',
     isBuiltIn: true,
     isBlocking: true,
+    // "A depends on B": B, the to item, is the one that must come first.
+    blockerSide: 'to',
   },
   {
     id: 'duplicates',
@@ -576,42 +578,82 @@ export function generateRelationshipId(): string {
   return `rel-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** The built-in "Depends on" type. Documents saved before blockerSide
+ * existed hold it without one, so its direction is also known by id. */
+export const DEPENDS_ON_RELATIONSHIP_TYPE_ID = 'depends-on';
+
 /**
- * Whether adding a new edge from `fromItemId` to `toItemId` would create
- * a cycle in the blocking-dependency graph - true if `toItemId` can
- * already (transitively) reach `fromItemId` via existing relationships
- * whose type is marked blocking, since adding this edge would then close
- * the loop back to where it started. Walks every relationship whose TYPE
- * has isBlocking set, not just the literal built-in "Blocks" id, so a
- * cycle formed by mixing a custom blocking type (e.g. a user-defined
- * "Depends on") with the built-in one is caught just as reliably as one
- * within a single type. A self-loop (fromItemId === toItemId) is always
- * treated as a cycle. Verified against 11 cases - including cycles
- * spanning mixed types and longer chains, and confirming non-blocking
- * types never contribute to the graph at all - before wiring this into
- * addRelationship.
+ * Which end of a blocking relationship has to be finished first.
+ *
+ * A relationship is stored once, as "from <label> to". For "Blocks" the
+ * from item is the blocker; for "Depends on" it is the other way round: in
+ * "A depends on B", A is the from item and B is what must come first.
+ * Everything that orders work reads the direction through here. Reading
+ * fromItemId as the blocker for every blocking type is what made the sprint
+ * board demand that A be scheduled before B when A depended on B.
+ */
+export function blockerSideOf(type: RelationshipType): 'from' | 'to' {
+  return type.blockerSide ?? (type.id === DEPENDS_ON_RELATIONSHIP_TYPE_ID ? 'to' : 'from');
+}
+
+/** One ordering constraint: `blockerId` has to be finished before
+ * `blockedId`, whichever way round the relationship behind it is stored. */
+export interface BlockingEdge {
+  relationship: RequirementRelationship;
+  blockerId: string;
+  blockedId: string;
+}
+
+/** Every relationship of a blocking type, as an ordering constraint. */
+export function getBlockingEdges(
+  relationships: RequirementRelationship[],
+  relationshipTypes: RelationshipType[],
+): BlockingEdge[] {
+  const sideByTypeId = new Map<string, 'from' | 'to'>();
+  for (const type of relationshipTypes) {
+    if (type.isBlocking) sideByTypeId.set(type.id, blockerSideOf(type));
+  }
+  const edges: BlockingEdge[] = [];
+  for (const relationship of relationships) {
+    const side = sideByTypeId.get(relationship.typeId);
+    if (!side) continue;
+    edges.push(
+      side === 'from'
+        ? { relationship, blockerId: relationship.fromItemId, blockedId: relationship.toItemId }
+        : { relationship, blockerId: relationship.toItemId, blockedId: relationship.fromItemId },
+    );
+  }
+  return edges;
+}
+
+/**
+ * Whether adding the constraint "`blockerId` before `blockedId`" would
+ * create a cycle in the blocking-dependency graph - true if `blockedId`
+ * can already (transitively) reach `blockerId` via existing blocking
+ * relationships, since adding this edge would then close the loop back to
+ * where it started. Walks every relationship whose TYPE has isBlocking
+ * set, each in its own direction (see blockerSideOf), so a cycle formed by
+ * mixing "Blocks" with "Depends on" or a custom blocking type is caught
+ * just as reliably as one within a single type. A self-loop is always
+ * treated as a cycle.
  */
 export function wouldCreateCycle(
   doc: RequirementsDocument,
-  fromItemId: string,
-  toItemId: string,
+  blockerId: string,
+  blockedId: string,
 ): boolean {
-  if (fromItemId === toItemId) return true;
-  const blockingTypeIds = new Set(
-    doc.relationshipTypes.filter((t) => t.isBlocking).map((t) => t.id),
-  );
+  if (blockerId === blockedId) return true;
   const adjacency = new Map<string, string[]>();
-  for (const rel of doc.relationships) {
-    if (!blockingTypeIds.has(rel.typeId)) continue;
-    const list = adjacency.get(rel.fromItemId) ?? [];
-    list.push(rel.toItemId);
-    adjacency.set(rel.fromItemId, list);
+  for (const edge of getBlockingEdges(doc.relationships, doc.relationshipTypes)) {
+    const list = adjacency.get(edge.blockerId) ?? [];
+    list.push(edge.blockedId);
+    adjacency.set(edge.blockerId, list);
   }
   const visited = new Set<string>();
-  const stack = [toItemId];
+  const stack = [blockedId];
   while (stack.length > 0) {
     const current = stack.pop()!;
-    if (current === fromItemId) return true;
+    if (current === blockerId) return true;
     if (visited.has(current)) continue;
     visited.add(current);
     for (const next of adjacency.get(current) ?? []) stack.push(next);
@@ -699,7 +741,15 @@ export function addRelationship(
     return { relationships: doc.relationships, error: null };
   }
   const type = getRelationshipType(doc, typeId);
-  if (type?.isBlocking && wouldCreateCycle(doc, fromItemId, toItemId)) {
+  const blockerFirst = !type || blockerSideOf(type) === 'from';
+  if (
+    type?.isBlocking &&
+    wouldCreateCycle(
+      doc,
+      blockerFirst ? fromItemId : toItemId,
+      blockerFirst ? toItemId : fromItemId,
+    )
+  ) {
     return {
       relationships: doc.relationships,
       error: "That would create a circular dependency, so it wasn't added.",

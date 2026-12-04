@@ -104,6 +104,32 @@ cannot be changed from their browser: nothing can be dragged, typed or
 deleted, and trying says why. To change a document, ask one of the
 workspace's owners for the editor role.
 
+## The team
+
+A workspace has one team: its members, their time off, the holidays and the
+working-day settings on the [Team](/guide/team) page. Every document in the
+workspace uses it, so someone added from one document can be assigned work in
+any of them, and their time off counts against every plan.
+
+The first time an editor opens a document in a workspace, whatever team that
+document was carrying is added to the workspace's. People the workspace
+already has are left as they are, and the workspace's holiday and points
+settings are kept unless nobody has set up its team yet. After that the
+document uses the workspace's team, and taking someone off it takes them off
+for every document.
+
+Viewers see the team and cannot change it. Changes reach everyone else with
+the workspace within a few seconds, and ones made while the store is
+unreachable go up when it returns.
+
+Two things differ from the rest of a document. Undo in the toolbar does not
+take back a change to the workspace's team, since the team belongs to no one
+document; change it back by hand. And a file saved from a workspace document
+carries the workspace's team as it was at that moment, so the file still
+opens with the right people somewhere else.
+
+A document that is not in a workspace keeps a team of its own.
+
 ## Deleting, and getting a document back
 
 An editor can delete a document from a workspace with the bin beside it. It

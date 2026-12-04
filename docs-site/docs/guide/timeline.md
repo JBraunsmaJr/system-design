@@ -160,6 +160,7 @@ Scheduling mistakes, such as scheduling a dependent ticket before its prerequisi
 ![Visualize Blockers](../images/timeline/visualize-blockers.png)
 
 - **Schedule Conflict Warnings**: If Ticket B depends on Ticket A, but Ticket B is placed in an earlier sprint than Ticket A, the system flags the conflict with a visual warning badge (`⚠️`).
+- **Which one comes first**: _B depends on A_ and _A blocks B_ say the same thing: A is the prerequisite, and can be scheduled freely; B has to come in the same sprint or a later one. A custom blocking relationship type says which of its two items comes first when you [create it](/guide/requirement).
 - **On the Gantt chart**: a blocked or at-risk item says why under its title in the item column, for example _Blocked by TICKET-26, not finished until 2026-11-15_. The banner above the chart counts them; click it for the full explanations and a link to each blocker.
 - **Risk Indicators**: Hovering over conflict badges displays the exact relationship chain and recommends re-scheduling adjustments.
 

@@ -11,6 +11,7 @@ interface ManageRelationshipTypesModalProps {
     inverseLabel: string,
     color: string,
     isBlocking: boolean,
+    blockerSide?: 'from' | 'to',
   ) => void;
   onDeleteCustomType: (typeId: string) => void;
   onClose: () => void;
@@ -28,6 +29,9 @@ export function ManageRelationshipTypesModal({
   const [inverseLabel, setInverseLabel] = useState('');
   const [color, setColor] = useState(DEFAULT_CUSTOM_COLOR);
   const [isBlocking, setIsBlocking] = useState(false);
+  // Which end has to be finished first: "from" for a type that reads like
+  // "A blocks B", "to" for one that reads like "A depends on B".
+  const [blockerSide, setBlockerSide] = useState<'from' | 'to'>('from');
   const [error, setError] = useState<string | null>(null);
 
   const onSubmit = () => {
@@ -40,10 +44,17 @@ export function ManageRelationshipTypesModal({
       setError('A label is required.');
       return;
     }
-    onAddCustomType(trimmedLabel, trimmedInverse, color, isBlocking);
+    onAddCustomType(
+      trimmedLabel,
+      trimmedInverse,
+      color,
+      isBlocking,
+      isBlocking ? blockerSide : undefined,
+    );
     setLabel('');
     setInverseLabel('');
     setIsBlocking(false);
+    setBlockerSide('from');
     setError(null);
   };
 
@@ -121,6 +132,18 @@ export function ManageRelationshipTypesModal({
           />
           Blocking
         </label>
+        {isBlocking && (
+          <select
+            className="manage-types-modal__blocker-side"
+            value={blockerSide}
+            onChange={(e) => setBlockerSide(e.target.value as 'from' | 'to')}
+            aria-label="Which item has to be finished first"
+            title={`For "A ${label.trim() || 'label'} B": which of the two has to be finished first`}
+          >
+            <option value="from">A comes first (like "Blocks")</option>
+            <option value="to">B comes first (like "Depends on")</option>
+          </select>
+        )}
         <Button variant="primary" size="sm" onClick={onSubmit}>
           Add type
         </Button>

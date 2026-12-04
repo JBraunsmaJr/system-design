@@ -351,44 +351,58 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
      * are: this store is trusted with them.
      */
     documentLog(docId: string): DocumentLog {
-      const path = `/documents/${id(docId)}`;
-      type Blob = { kind: string; bytes: string };
-      return {
-        async all() {
-          const { body, version } = await request(path);
-          return {
-            version: version ?? (body.document as TrustedDocument).version,
-            blobs: ((body.blobs as Blob[]) ?? []).map((blob) => ({
-              kind: blob.kind,
-              bytes: fromBase64(blob.bytes),
-            })),
-          };
-        },
-        async since(after) {
-          const { body, version } = await request(`${path}/updates?since=${after}`);
-          return {
-            version: version ?? (body.document as TrustedDocument).version,
-            updates: ((body.blobs as Blob[]) ?? []).map((blob) => fromBase64(blob.bytes)),
-          };
-        },
-        async append(update, expectedVersion, appendOptions) {
-          const { body, version } = await request(`${path}/updates`, {
-            method: 'POST',
-            body: { kind: 'update', bytes: toBase64(update), expectedVersion },
-            keepalive: appendOptions?.keepalive,
-          });
-          return version ?? (body.document as { version: number }).version;
-        },
-        async compact(state, expectedVersion) {
-          const { body, version } = await request(`${path}/compact`, {
-            method: 'POST',
-            body: { kind: 'snapshot', bytes: toBase64(state), expectedVersion },
-          });
-          return version ?? (body.document as { version: number }).version;
-        },
-      };
+      return logAt(`/documents/${id(docId)}`, 'document');
+    },
+
+    /**
+     * The update log of a workspace's team: the members, their time off and
+     * the working-day settings every document in the workspace shares. Read
+     * and written like a document's log, by the same roles.
+     */
+    workspaceTeamLog(workspaceId: string): DocumentLog {
+      return logAt(`/workspaces/${id(workspaceId)}/team`, 'team');
     },
   };
+
+  /** A log of updates at `path`, whose replies describe it under `key`. */
+  function logAt(path: string, key: 'document' | 'team'): DocumentLog {
+    type Blob = { kind: string; bytes: string };
+    type Described = { version: number };
+    return {
+      async all() {
+        const { body, version } = await request(path);
+        return {
+          version: version ?? (body[key] as Described).version,
+          blobs: ((body.blobs as Blob[]) ?? []).map((blob) => ({
+            kind: blob.kind,
+            bytes: fromBase64(blob.bytes),
+          })),
+        };
+      },
+      async since(after) {
+        const { body, version } = await request(`${path}/updates?since=${after}`);
+        return {
+          version: version ?? (body[key] as Described).version,
+          updates: ((body.blobs as Blob[]) ?? []).map((blob) => fromBase64(blob.bytes)),
+        };
+      },
+      async append(update, expectedVersion, appendOptions) {
+        const { body, version } = await request(`${path}/updates`, {
+          method: 'POST',
+          body: { kind: 'update', bytes: toBase64(update), expectedVersion },
+          keepalive: appendOptions?.keepalive,
+        });
+        return version ?? (body[key] as Described).version;
+      },
+      async compact(state, expectedVersion) {
+        const { body, version } = await request(`${path}/compact`, {
+          method: 'POST',
+          body: { kind: 'snapshot', bytes: toBase64(state), expectedVersion },
+        });
+        return version ?? (body[key] as Described).version;
+      },
+    };
+  }
 }
 
 export type TrustedStoreClient = ReturnType<typeof createTrustedStoreClient>;

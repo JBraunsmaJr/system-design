@@ -59,6 +59,13 @@ export interface DocumentSyncOptions {
   debounceMs?: number;
   /** Collapse the log once it holds more than this many blobs (WS8-R5). */
   compactAfterBlobs?: number;
+  /**
+   * Send, soon after starting, whatever this browser holds that the store
+   * does not - work done while it was unreachable. Without this it waits
+   * for the next local change or for the page to close. Nothing is sent
+   * when the two already agree.
+   */
+  sendOutstandingOnStart?: boolean;
   onStatus?: (status: DocumentSyncStatus, detail?: string) => void;
 }
 
@@ -216,6 +223,13 @@ export function createDocumentSync(options: DocumentSyncOptions): DocumentSync {
         });
       }, pollMs);
       say('saved');
+      if (
+        options.sendOutstandingOnStart &&
+        !readOnly &&
+        !Y.equalSnapshots(Y.snapshot(doc), Y.snapshot(mirror))
+      ) {
+        timer = setTimeout(() => void send(), debounceMs);
+      }
     },
 
     async flush() {

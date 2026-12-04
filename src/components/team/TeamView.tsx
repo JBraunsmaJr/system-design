@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   CalendarRange,
+  Building2,
 } from 'lucide-react';
 import type {
   TeamMember,
@@ -36,6 +37,9 @@ interface TeamViewProps {
   teamStore: TeamStore;
   programIncrementsStore: ProgramIncrementsStore;
   requirements: RequirementsDocument;
+  /** Set when this is a workspace's team, shared by every document in it,
+   * rather than the open document's own. */
+  scope?: { workspaceName: string; readOnly: boolean } | null;
 }
 
 const AVATAR_COLORS = [
@@ -60,7 +64,12 @@ function todayISO(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function TeamView({ teamStore, programIncrementsStore, requirements }: TeamViewProps) {
+export function TeamView({
+  teamStore,
+  programIncrementsStore,
+  requirements,
+  scope,
+}: TeamViewProps) {
   const team = useSyncExternalStore(teamStore.subscribe, teamStore.getSnapshot);
   const programIncrements = useSyncExternalStore(
     programIncrementsStore.subscribe,
@@ -256,6 +265,17 @@ export function TeamView({ teamStore, programIncrementsStore, requirements }: Te
           <span>Add Member</span>
         </button>
       </div>
+
+      {scope && (
+        <p className="team-view__scope">
+          <Building2 size={13} aria-hidden="true" />
+          <span>
+            This is the team of the workspace <strong>{scope.workspaceName}</strong>. Every document
+            in the workspace shares it, so a change here shows in all of them.
+            {scope.readOnly && ' You can see it but not change it.'}
+          </span>
+        </p>
+      )}
 
       {/* Navigation Tabs */}
       <div className="team-view__tabs">

@@ -104,6 +104,10 @@ async function postgresBackend(): Promise<Backend> {
       `DELETE FROM workspace_documents WHERE workspace_id IN
          (SELECT workspace_id FROM workspaces WHERE name LIKE 'V2T %')`,
     );
+    await pool.query(
+      `DELETE FROM documents WHERE doc_id IN
+         (SELECT 'workspace-team:' || workspace_id FROM workspaces WHERE name LIKE 'V2T %')`,
+    );
     await pool.query(`DELETE FROM workspaces WHERE name LIKE 'V2T %'`);
     await pool.query('DELETE FROM users WHERE issuer = $1', [ISSUER]);
   };
@@ -327,6 +331,20 @@ async function run(label: string, backend: Backend) {
         needs: 'editor',
       },
       { method: 'GET', path: `/documents/${D1}/session`, needs: 'editor' },
+      { method: 'GET', path: `/workspaces/${A}/team`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/team/updates?since=0`, needs: 'viewer' },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/team/updates`,
+        body: { bytes: b64('tamper') },
+        needs: 'editor',
+      },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/team/compact`,
+        body: { bytes: b64('tamper') },
+        needs: 'editor',
+      },
       { method: 'PUT', path: `/documents/${D1}/hold`, body: { reason: 'x' }, needs: 'admin' },
       { method: 'DELETE', path: `/documents/${D1}/hold`, needs: 'admin' },
       { method: 'POST', path: `/documents/${D1}/purge`, needs: 'admin' },
@@ -909,6 +927,92 @@ async function run(label: string, backend: Backend) {
         ),
       'nothing a viewer can read contains the key',
     );
+
+    // --- The team a workspace's documents share ------------------------------------------------
+    {
+      const createdT = await call(admin, 'POST', '/workspaces', { name: 'V2T Team' });
+      const T = (createdT.body.workspace as { workspaceId: string }).workspaceId;
+      await member(T, ed, 'editor');
+      await member(T, vic, 'viewer');
+      const team = `/workspaces/${T}/team`;
+
+      const before = await call(vic, 'GET', team);
+      check(
+        before.status === 200 &&
+          (before.body.team as { version: number }).version === 0 &&
+          (before.body.blobs as unknown[]).length === 0,
+        'a viewer is shown an empty team, at version 0, before anyone has written one',
+      );
+      check(
+        (await call(vic, 'POST', `${team}/updates`, { bytes: b64('nope') })).status === 403,
+        'and cannot write one',
+      );
+
+      const opened = await call(ed, 'GET', team);
+      check(
+        opened.status === 200 && opened.version === '1',
+        'an editor asking for the team is given a log to write to',
+      );
+      const appended = await call(ed, 'POST', `${team}/updates`, {
+        bytes: b64('roster'),
+        expectedVersion: 1,
+      });
+      check(
+        appended.status === 201 && appended.version === '2',
+        'and appends an update to it, which moves its version on',
+      );
+      check(
+        (await call(ed, 'POST', `${team}/updates`, { bytes: b64('late'), expectedVersion: 1 }))
+          .status === 409,
+        'an update against a version someone has moved past is refused',
+      );
+
+      const followed = await call(vic, 'GET', `${team}/updates?since=1`);
+      const followedBlobs = followed.body.blobs as { bytes: string }[];
+      check(
+        followed.status === 200 &&
+          followedBlobs.length === 1 &&
+          followedBlobs[0].bytes === b64('roster'),
+        'a viewer follows the updates as they are appended',
+      );
+
+      const compacted = await call(ed, 'POST', `${team}/compact`, {
+        bytes: b64('whole'),
+        expectedVersion: 2,
+      });
+      const afterCompact = await call(vic, 'GET', team);
+      const compactBlobs = afterCompact.body.blobs as { kind: string; bytes: string }[];
+      check(
+        compacted.status === 200 &&
+          compactBlobs.length === 1 &&
+          compactBlobs[0].kind === 'snapshot' &&
+          compactBlobs[0].bytes === b64('whole'),
+        'compacting replaces the log with one snapshot',
+      );
+
+      check((await call(out, 'GET', team)).status === 404, 'to an outsider there is no team');
+      const otherTeam = await call(mo, 'GET', `/workspaces/${B}/team`);
+      check(
+        otherTeam.status === 200 && (otherTeam.body.blobs as unknown[]).length === 0,
+        "another workspace's team is its own",
+      );
+
+      const listed = await call(ed, 'GET', `/workspaces/${T}/documents`);
+      check(
+        listed.status === 200 && (listed.body.documents as unknown[]).length === 0,
+        "the team is not one of the workspace's documents",
+      );
+      const logId = `workspace-team:${T}`;
+      check(
+        (await call(ed, 'GET', `/documents/${encodeURIComponent(logId)}`)).status === 404,
+        'and cannot be reached as a document',
+      );
+      const claimed = await call(ed, 'POST', `/workspaces/${T}/documents`, {
+        docId: `workspace-team:${B}`,
+        title: 'Not a team',
+      });
+      check(claimed.status === 400, "nor can a document be given a team's id");
+    }
 
     // --- Nothing is cacheable ----------------------------------------------------------------
     // A browser that kept "that document is deleted" went on showing it

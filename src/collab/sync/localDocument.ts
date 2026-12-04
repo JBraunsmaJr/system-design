@@ -53,7 +53,7 @@ import {
 } from '../stores/yjsSrdStore.ts';
 import { expandSrdFileValue } from '../../domain/srd/srdSettings.ts';
 import type { TeamStore } from '../stores/teamStore.ts';
-import { seedTeamStore } from '../stores/teamStore.ts';
+import { seedTeamStore, WORKSPACE_TEAM_ADOPTED_MAP } from '../stores/teamStore.ts';
 import type { DiagramStore } from '../stores/diagramStore.ts';
 import type { RequirementsStore } from '../stores/requirementsStore.ts';
 import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
@@ -349,6 +349,10 @@ export function replaceDocumentContents(doc: Y.Doc, file: DiagramFile): void {
       'milestones',
       'members',
       'extraDaysOff',
+      // Which workspaces this document's team has been moved into
+      // (workspaceTeam.ts). A loaded file brings its own team, which has
+      // been moved nowhere yet.
+      WORKSPACE_TEAM_ADOPTED_MAP,
       META_MAP,
       SRD_MAP,
       SRD_FRAMING_MAP,

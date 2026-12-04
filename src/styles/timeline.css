@@ -902,7 +902,8 @@
 }
 
 .sprint-quick-add__dropdown {
-  z-index: 200;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1200;
   width: 240px;
   max-height: 300px;
   display: flex;

@@ -1092,9 +1092,17 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
       return deleted;
     },
 
-    addCustomRelationshipType: (label, inverseLabel, color, isBlocking) => {
+    addCustomRelationshipType: (label, inverseLabel, color, isBlocking, blockerSide) => {
       const id = `rel-type-${Date.now().toString(36)}`;
-      relationshipTypes.set(id, { id, label, inverseLabel, color, isBuiltIn: false, isBlocking });
+      relationshipTypes.set(id, {
+        id,
+        label,
+        inverseLabel,
+        color,
+        isBuiltIn: false,
+        isBlocking,
+        ...(isBlocking && blockerSide ? { blockerSide } : {}),
+      });
     },
 
     deleteCustomRelationshipType: (typeId) => {

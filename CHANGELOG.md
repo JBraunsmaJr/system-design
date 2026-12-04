@@ -20,6 +20,20 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **One team per workspace.** A workspace now has a single team - its members, their time off, holidays and
+  working-day settings - shared by every document in it. Change it from any document and every other one has it. The
+  first time an editor opens a document in a workspace, the team that document was carrying is added to the
+  workspace's; nobody already there is overwritten. Viewers see the team and cannot change it. A document that is not
+  in a workspace keeps its own team, as before.
+- [PATCH] **"Depends on" was read backwards.** When A depends on B, the sprint board refused to schedule B until A was
+  scheduled ahead of it. B is now the one that comes first: on the sprint board, in the Gantt's conflicts and in the
+  Dependencies view. A custom blocking relationship type can now say which of its two items has to be finished first.
+- [PATCH] **Pickers opened behind the item window.** Viewing an item from the Plan tab, the lists for adding a
+  relationship, choosing a sprint, a category, an assignee or points opened underneath it. They now open on top.
+- **If you run a store:** it serves each workspace's team under `/v2/workspaces/{id}/team`. Nothing needs migrating,
+  and `store/openapi.json` describes the new routes. Upgrade the store with the editor: an editor on this release
+  pointed at an older store keeps using each document's own team.
+
 ## [1.0.2] - 2026-11-17
 
 - Fixed vite configuration not serving `mjs` file in production environment.

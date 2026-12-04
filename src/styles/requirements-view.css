@@ -103,7 +103,8 @@
 }
 
 .add-item-dropdown__menu {
-  z-index: 200;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1200;
   background: var(--chrome-bg-raised);
   border: 1px solid var(--chrome-border);
   border-radius: var(--radius-sm);
@@ -1113,7 +1114,8 @@ mark.search-highlight--ellipsis {
 /* ---------- Item peek (hover preview of a related item) ---------- */
 
 .item-peek {
-  z-index: 250;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1250;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1542,7 +1544,8 @@ mark.search-highlight--ellipsis {
      dropdown, for the same reason: RequirementCard's overflow:hidden and
      the scroll container's overflow:auto would otherwise silently clip
      this the moment it extended past either boundary. */
-  z-index: 200;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1200;
   min-width: 220px;
   max-width: 320px;
   max-height: 240px;
@@ -2150,7 +2153,8 @@ mark.search-highlight--ellipsis {
 }
 
 .filter-menu__dropdown {
-  z-index: 200;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1200;
   display: flex;
   flex-direction: column;
   max-height: 320px;

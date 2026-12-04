@@ -1,4 +1,5 @@
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes';
+import { getBlockingEdges } from '../requirements/requirementsRegistry';
 
 export type DependencyNodeState = 'done' | 'in-progress' | 'unlocked' | 'locked';
 
@@ -68,17 +69,14 @@ export function computeDependencyGraph(doc: RequirementsDocument): DependencyGra
   const workableTypeIds = new Set(doc.itemTypes.filter((t) => t.isWorkable).map((t) => t.id));
   const workableItems = doc.items.filter((i) => workableTypeIds.has(i.typeId));
   const workableIds = new Set(workableItems.map((i) => i.id));
-  const blockingTypeIds = new Set(
-    doc.relationshipTypes.filter((t) => t.isBlocking).map((t) => t.id),
-  );
-
   const blockedBy = new Map<string, string[]>(workableItems.map((i) => [i.id, []]));
   const blocks = new Map<string, string[]>(workableItems.map((i) => [i.id, []]));
-  for (const rel of doc.relationships) {
-    if (!blockingTypeIds.has(rel.typeId)) continue;
-    if (!workableIds.has(rel.fromItemId) || !workableIds.has(rel.toItemId)) continue;
-    blockedBy.get(rel.toItemId)!.push(rel.fromItemId);
-    blocks.get(rel.fromItemId)!.push(rel.toItemId);
+  // Each edge in its own direction: "A depends on B" makes B the blocker,
+  // though A is the relationship's from item (see blockerSideOf).
+  for (const edge of getBlockingEdges(doc.relationships, doc.relationshipTypes)) {
+    if (!workableIds.has(edge.blockerId) || !workableIds.has(edge.blockedId)) continue;
+    blockedBy.get(edge.blockedId)!.push(edge.blockerId);
+    blocks.get(edge.blockerId)!.push(edge.blockedId);
   }
 
   // Kahn's algorithm with rank tracking (longest-path layering): items

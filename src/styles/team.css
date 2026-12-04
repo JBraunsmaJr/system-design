@@ -75,7 +75,8 @@
 }
 
 .member-picker__menu {
-  z-index: 300;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1300;
   background: var(--chrome-bg-raised);
   border: 1px solid var(--chrome-border);
   border-radius: var(--radius-sm);
@@ -215,7 +216,8 @@
 }
 
 .points-picker__popover {
-  z-index: 300;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1300;
   background: var(--chrome-bg-raised);
   border: 1px solid var(--chrome-border);
   border-radius: var(--radius-sm);
@@ -358,6 +360,30 @@
 
 .team-view__header-action {
   align-self: center;
+}
+
+/* Whose team this is, when it is a workspace's rather than the document's. */
+.team-view__scope {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-bg);
+  font-size: var(--text-xs-plus);
+  color: var(--chrome-text-dim);
+}
+
+.team-view__scope svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.team-view__scope strong {
+  color: var(--chrome-text);
+  font-weight: 600;
 }
 
 .team-view__primary-btn {

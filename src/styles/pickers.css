@@ -31,7 +31,8 @@
   /* position/top/left are set inline (see CategoryPicker.tsx) - it's
      portaled to document.body and fixed-positioned from the trigger's
      actual on-screen coordinates, not CSS-relative to any ancestor here. */
-  z-index: 200;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1200;
   width: 220px;
   background: var(--chrome-bg-raised);
   border: 1px solid var(--chrome-border);
@@ -214,7 +215,8 @@
 }
 
 .sprint-picker__dropdown {
-  z-index: 200;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1200;
   width: 240px;
   max-height: 300px;
   display: flex;

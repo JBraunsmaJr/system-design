@@ -344,4 +344,103 @@ const SPRINT_2 = { startDate: '2026-01-15', endDate: '2026-01-28' };
   );
 }
 
+// === Part 12: "Depends on" runs the other way from "Blocks" ===
+// The reported bug: A depends on B is stored with A as the from item, and
+// every check here read the from item as the blocker - so B could not go
+// on a sprint until A was scheduled ahead of it.
+{
+  const withDependsOn: RelationshipType[] = [
+    ...relationshipTypes,
+    {
+      id: 'depends-on',
+      label: 'Depends on',
+      inverseLabel: 'Depended on by',
+      color: '#f59e0b',
+      isBuiltIn: true,
+      isBlocking: true,
+      // No blockerSide: a document saved before the field existed.
+    },
+  ];
+  const items = [item('TICKET-A', 'ticket'), item('TICKET-B', 'ticket')];
+  const relationships = [rel('r1', 'TICKET-A', 'TICKET-B', 'depends-on')];
+  const check = (id: string) =>
+    checkScheduleConflict(
+      id,
+      'sprint-1',
+      SPRINT_1,
+      items,
+      relationships,
+      withDependsOn,
+      itemTypes,
+      new Map(),
+    );
+
+  assert(
+    check('TICKET-B') === null,
+    'when A depends on B, B can go on a sprint while A is unscheduled',
+  );
+  const forA = check('TICKET-A');
+  assert(
+    forA?.severity === 'blocked' && forA.blocker.id === 'TICKET-B',
+    'when A depends on B, A is the one held back until B is scheduled',
+  );
+
+  const scheduled = [item('TICKET-A', 'ticket', 'sprint-1'), item('TICKET-B', 'ticket')];
+  const found = findScheduleConflicts(
+    scheduled,
+    relationships,
+    withDependsOn,
+    itemTypes,
+    new Map([['TICKET-A', SPRINT_1]]),
+  );
+  assert(
+    found.length === 1 && found[0].item.id === 'TICKET-A' && found[0].blocker.id === 'TICKET-B',
+    'a scheduled A that depends on an unscheduled B is reported with B as the blocker',
+  );
+
+  const blockersOfA = findBlockingItemIds(
+    'TICKET-A',
+    relationships,
+    withDependsOn,
+    itemTypes,
+    items,
+  );
+  const blockersOfB = findBlockingItemIds(
+    'TICKET-B',
+    relationships,
+    withDependsOn,
+    itemTypes,
+    items,
+  );
+  assert(
+    blockersOfA.has('TICKET-B') && blockersOfB.size === 0,
+    'dragging A highlights B as what must come first, and dragging B highlights nothing',
+  );
+
+  // A custom type that says which end comes first is honored either way.
+  const custom: RelationshipType[] = [
+    ...relationshipTypes,
+    {
+      id: 'needs',
+      label: 'Needs',
+      inverseLabel: 'Needed by',
+      color: '#000000',
+      isBuiltIn: false,
+      isBlocking: true,
+      blockerSide: 'to',
+    },
+  ];
+  const customConflict = checkScheduleConflict(
+    'TICKET-B',
+    'sprint-1',
+    SPRINT_1,
+    items,
+    [rel('r1', 'TICKET-A', 'TICKET-B', 'needs')],
+    custom,
+    itemTypes,
+    new Map(),
+  );
+  assert(customConflict === null, 'a custom type whose to item comes first is read that way');
+}
+
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);

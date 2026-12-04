@@ -61,6 +61,12 @@ export interface RelationshipType {
    * alone. A non-blocking type is never checked for cycles at all, since
    * "Relates to" being mutual or circular is completely normal. */
   isBlocking: boolean;
+  /** For a blocking type, which end has to be finished first. "from" reads
+   * like "Blocks": A blocks B, so A (the from item) comes first. "to" reads
+   * like "Depends on": A depends on B, so B (the to item) comes first.
+   * Absent on types saved before this existed; read it through
+   * blockerSideOf (requirementsRegistry.ts), never directly. */
+  blockerSide?: 'from' | 'to';
 }
 
 /** A directed link between two requirement items, e.g. REQ-1 "blocks"

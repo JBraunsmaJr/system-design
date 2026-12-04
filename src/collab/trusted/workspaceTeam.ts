@@ -1,0 +1,248 @@
+/**
+ * A workspace's team: the members, their time off and the working-day
+ * settings that every document in the workspace shares.
+ *
+ * A team used to be part of each document, so a workspace's documents each
+ * had a roster of their own to keep in step. It is now held once, by the
+ * workspace (store/src/v2/teamRoutes.ts), and every document there reads
+ * and changes the same one.
+ *
+ * It is a CRDT document like any other, with only the team's collections in
+ * it: the same Yjs-backed TeamStore a document has, kept in step with the
+ * store by the same documentSync, and kept in this browser by the same
+ * persistence. So two people changing the roster at once merge, changes
+ * made while the store is unreachable go up when it returns, and a document
+ * opened offline still has the team it had last time.
+ *
+ * A document that is not in a workspace keeps its own team, as before.
+ */
+import * as Y from 'yjs';
+import { StoreClientError } from '../access/storeErrors.ts';
+import { createDocumentSync, type DocumentLog } from '../sync/documentSync.ts';
+import {
+  attachPersistence,
+  createNullPersistence,
+  type DocPersistence,
+} from '../sync/persistence.ts';
+import { createYjsTeamStore } from '../stores/yjsTeamStore.ts';
+import {
+  adoptTeam,
+  WORKSPACE_TEAM_ADOPTED_MAP,
+  type AdoptedTeam,
+  type TeamStore,
+} from '../stores/teamStore.ts';
+import type { TeamDocument } from '../../domain/timeline/teamTypes.ts';
+
+/** Where this browser keeps its replica of a workspace's team. */
+export function workspaceTeamStorageKey(workspaceId: string): string {
+  return `system-design:workspace-team:${workspaceId}`;
+}
+
+export interface WorkspaceTeam {
+  workspaceId: string;
+  doc: Y.Doc;
+  /**
+   * The team, from the first moment: what this browser last held, then
+   * what the store holds once that has arrived. Not wrapped for undo or
+   * for view-only; the caller does that.
+   */
+  store: TeamStore;
+  /** Whether what the store holds has arrived, so `store` is known to be
+   * current rather than only what this browser remembers. */
+  isSynced(): boolean;
+  /**
+   * The store has no team for this workspace to give: it predates
+   * workspace teams, or this person is no longer in the workspace. The
+   * caller then uses the document's own team, as it would with no
+   * workspace at all. Asked again each time the team is opened.
+   */
+  isUnavailable(): boolean;
+  /** Told when isSynced or isUnavailable changes. */
+  subscribe(listener: () => void): () => void;
+  /** For a page that is going away: see DocumentSync.flushOnExit. */
+  flushOnExit(): void;
+  /** Stops following the store and releases the replica. Deletes nothing. */
+  close(): Promise<void>;
+}
+
+export interface OpenWorkspaceTeamOptions {
+  workspaceId: string;
+  /** The team's update log in the store (trustedStoreClient.ts). */
+  log: DocumentLog;
+  /** Follow the store without sending to it, for a viewer. */
+  readOnly: boolean;
+  /** Off for tests, which want a clean team every run. */
+  persist?: boolean;
+  /** Injectable so tests can supply a provider without a real database. */
+  createPersistence?: (doc: Y.Doc, key: string) => DocPersistence;
+  /** How long to wait before asking an unreachable store again. */
+  retryMs?: number;
+  pollMs?: number;
+  debounceMs?: number;
+}
+
+export function openWorkspaceTeam(options: OpenWorkspaceTeamOptions): WorkspaceTeam {
+  const { workspaceId, log, readOnly } = options;
+  const retryMs = options.retryMs ?? 5000;
+  const doc = new Y.Doc();
+  const persistence =
+    options.persist === false
+      ? createNullPersistence(doc)
+      : (options.createPersistence ?? ((d, k) => attachPersistence(d, k)))(
+          doc,
+          workspaceTeamStorageKey(workspaceId),
+        );
+  // No defaults written: what the store holds has not arrived yet, and
+  // defaults written now could win over it (see YjsTeamStoreOptions).
+  const store = createYjsTeamStore(doc, { writeDefaults: false });
+  const sync = createDocumentSync({
+    log,
+    doc,
+    readOnly,
+    pollMs: options.pollMs,
+    debounceMs: options.debounceMs,
+    // Changes made while the store was unreachable, on an earlier visit.
+    sendOutstandingOnStart: true,
+  });
+
+  let synced = false;
+  let unavailable = false;
+  let closed = false;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  const listeners = new Set<() => void>();
+
+  const start = async () => {
+    retry = null;
+    if (closed) return;
+    try {
+      // What this browser holds first, so that it is part of what is
+      // compared with the store when deciding whether there is work to send.
+      await persistence.whenSynced;
+      await sync.start();
+    } catch (error) {
+      if (closed) return;
+      if (error instanceof StoreClientError && error.status === 404) {
+        // Not "try again later": the store has no such thing.
+        unavailable = true;
+        for (const listener of listeners) listener();
+        return;
+      }
+      // Unreachable, or nobody is signed in. The team this browser holds
+      // stays usable; ask again in a while.
+      retry = setTimeout(() => void start(), retryMs);
+      return;
+    }
+    if (closed) {
+      // Closed while starting: start() has just attached what close()
+      // already detached.
+      sync.stop();
+      return;
+    }
+    synced = true;
+    for (const listener of listeners) listener();
+  };
+  void start();
+
+  return {
+    workspaceId,
+    doc,
+    store,
+    isSynced: () => synced,
+    isUnavailable: () => unavailable,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    flushOnExit: () => sync.flushOnExit(),
+    async close() {
+      if (closed) return;
+      closed = true;
+      if (retry) clearTimeout(retry);
+      listeners.clear();
+      // What is outstanding, in a request that may outlive this.
+      if (synced) sync.flushOnExit();
+      sync.stop();
+      store.destroy();
+      await persistence.destroy();
+    },
+  };
+}
+
+interface LiveTeam {
+  team: WorkspaceTeam;
+  holders: number;
+}
+
+const live = new Map<string, LiveTeam>();
+
+/**
+ * openWorkspaceTeam, but one live team per workspace and mode, shared by
+ * everything that asks for it and closed a moment after the last holder
+ * lets go.
+ *
+ * React StrictMode (development) runs an effect, its cleanup and the effect
+ * again at mount. Opening in the effect and closing in the cleanup would
+ * put two replicas on the same database for a moment, which is the thing
+ * acquireDocument exists to prevent for documents; holding the close back
+ * by a task lets the second run find the first one's team still open.
+ */
+export function acquireWorkspaceTeam(options: OpenWorkspaceTeamOptions): {
+  team: WorkspaceTeam;
+  release(): void;
+} {
+  const key = `${options.workspaceId}|${options.readOnly ? 'read' : 'write'}`;
+  let entry = live.get(key);
+  if (!entry) {
+    entry = { team: openWorkspaceTeam(options), holders: 0 };
+    live.set(key, entry);
+  }
+  entry.holders += 1;
+  const held = entry;
+  let released = false;
+  return {
+    team: held.team,
+    release() {
+      if (released) return;
+      released = true;
+      held.holders -= 1;
+      setTimeout(() => {
+        if (held.holders > 0 || live.get(key) !== held) return;
+        live.delete(key);
+        void held.team.close();
+      }, 0);
+    },
+  };
+}
+
+/**
+ * Moves the team a document was carrying into its workspace's, the first
+ * time the document is opened there by someone who may change it.
+ *
+ * Once only, recorded in the document itself (WORKSPACE_TEAM_ADOPTED_MAP),
+ * so that it is the same answer for everyone who opens it. Without that
+ * record, a person removed from the workspace's team would be added back by
+ * every document that still listed them. The record is per workspace, so a
+ * document moved to another workspace brings its people to that one too.
+ *
+ * The document keeps its own copy. It is what the document falls back to
+ * if it is ever opened outside a workspace.
+ *
+ * Returns null when there was nothing to do; otherwise what came across.
+ *
+ * The caller must know both sides are current: the document's own content
+ * has loaded, and the workspace's team has arrived from the store. Run
+ * against a document that has not loaded yet, this would record an empty
+ * team as moved and never look again.
+ */
+export function adoptDocumentTeam(
+  doc: Y.Doc,
+  documentTeam: TeamDocument,
+  workspaceId: string,
+  workspaceTeam: TeamStore,
+): AdoptedTeam | null {
+  const adoptedInto = doc.getMap<boolean>(WORKSPACE_TEAM_ADOPTED_MAP);
+  if (adoptedInto.get(workspaceId)) return null;
+  const adopted = adoptTeam(workspaceTeam, documentTeam);
+  adoptedInto.set(workspaceId, true);
+  return adopted;
+}

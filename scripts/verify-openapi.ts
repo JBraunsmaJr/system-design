@@ -123,6 +123,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/api.ts',
     'store/src/v2/workspaceRoutes.ts',
     'store/src/v2/documentRoutes.ts',
+    'store/src/v2/teamRoutes.ts',
   ];
   const normal = (path: string) =>
     path
@@ -306,6 +307,10 @@ console.log('\n=== A running store answers as described ===');
     await run('compactDocument', { body: { bytes: b64('all'), expectedVersion: 2 } });
     await run('updateDocument', { body: { title: 'Renamed' } });
     await run('documentSession');
+    await run('readTeam');
+    await run('appendTeamUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
+    await run('readTeamUpdates', { query: '?since=1' });
+    await run('compactTeam', { body: { bytes: b64('all'), expectedVersion: 2 } });
     await run('listDocuments', { query: '?deleted=true' });
     await run('deleteDocument');
     await run('placeHold', { body: { reason: 'Review' } });

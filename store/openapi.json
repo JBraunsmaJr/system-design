@@ -25,6 +25,9 @@
       "name": "Members"
     },
     {
+      "name": "Team"
+    },
+    {
       "name": "Documents"
     },
     {
@@ -287,7 +290,7 @@
             "$ref": "#/components/responses/NotFound"
           }
         },
-        "description": "For sessions people start themselves and share by link. Refused with 403 for a workspace document's room (`wsdoc-\u2026`), whose token comes from `/v2/documents/{docId}/session`. Answers 404 where the relay does not require tokens.",
+        "description": "For sessions people start themselves and share by link. Refused with 403 for a workspace document's room (`wsdoc-…`), whose token comes from `/v2/documents/{docId}/session`. Answers 404 where the relay does not require tokens.",
         "parameters": [
           {
             "name": "room",
@@ -1070,6 +1073,284 @@
                   }
                 },
                 "required": ["docId", "title"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/team": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The workspace's team and every update",
+        "operationId": "readTeam",
+        "tags": ["Team"],
+        "x-required-role": "viewer",
+        "description": "The team every document in the workspace shares: its members, their time off and the working-day settings, as a log of Yjs updates. The log is made the first time an editor asks for it; until then a viewer is told it is empty, at version 0.",
+        "responses": {
+          "200": {
+            "description": "The team and its whole update log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "team": {
+                      "$ref": "#/components/schemas/Team"
+                    },
+                    "blobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Blob"
+                      }
+                    }
+                  },
+                  "required": ["team", "blobs"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfDocumentVersion"
+          }
+        ]
+      }
+    },
+    "/v2/workspaces/{workspaceId}/team/updates": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "Team updates after a version",
+        "operationId": "readTeamUpdates",
+        "tags": ["Team"],
+        "x-required-role": "viewer",
+        "responses": {
+          "200": {
+            "description": "Updates with a version greater than `since`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "team": {
+                      "$ref": "#/components/schemas/Team"
+                    },
+                    "blobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Blob"
+                      }
+                    }
+                  },
+                  "required": ["team", "blobs"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfDocumentVersion"
+          }
+        ]
+      },
+      "post": {
+        "summary": "Append a team update",
+        "operationId": "appendTeamUpdate",
+        "tags": ["Team"],
+        "x-required-role": "editor",
+        "responses": {
+          "201": {
+            "description": "Appended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "team": {
+                      "$ref": "#/components/schemas/Team"
+                    }
+                  },
+                  "required": ["team"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "description": "An update is a Yjs update, base64-encoded. The store keeps it as sent and does not parse it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bytes": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "default": "update"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Refused with 409 if the team is no longer at this version."
+                  }
+                },
+                "required": ["bytes"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/team/compact": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Replace the team's update log with one snapshot",
+        "operationId": "compactTeam",
+        "tags": ["Team"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "Compacted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "team": {
+                      "$ref": "#/components/schemas/Team"
+                    }
+                  },
+                  "required": ["team"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "description": "Send `expectedVersion`: without it, a snapshot made a moment ago would erase an update someone else appended since.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bytes": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "default": "snapshot"
+                  },
+                  "expectedVersion": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["bytes"]
               }
             }
           }
@@ -2105,6 +2386,24 @@
         },
         "required": ["docId", "version", "updatedAt"],
         "description": "Where the document stands after a write to its log."
+      },
+      "Team": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Increases on every accepted write. 0 while the workspace has no team log yet."
+          },
+          "updatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "required": ["workspaceId", "version", "updatedAt"],
+        "description": "Where a workspace's team log stands."
       }
     }
   }

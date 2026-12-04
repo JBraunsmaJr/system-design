@@ -157,8 +157,15 @@ export function useRequirementStoreActions({
     inverseLabel: string,
     color: string,
     isBlocking: boolean,
+    blockerSide?: 'from' | 'to',
   ) => {
-    requirementsStoreRef.current.addCustomRelationshipType(label, inverseLabel, color, isBlocking);
+    requirementsStoreRef.current.addCustomRelationshipType(
+      label,
+      inverseLabel,
+      color,
+      isBlocking,
+      blockerSide,
+    );
   };
 
   const onDeleteCustomRelationshipType = (typeId: string) => {

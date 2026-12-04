@@ -4,6 +4,7 @@ import type {
   RelationshipType,
   RequirementItemType,
 } from '../requirements/requirementsTypes';
+import { getBlockingEdges } from '../requirements/requirementsRegistry';
 
 /**
  * The ids of item types that represent actual work.
@@ -91,15 +92,14 @@ export function findScheduleConflicts(
   itemTypes: RequirementItemType[],
   sprintRangesByItemId: Map<string, { startDate: string; endDate: string }>,
 ): ScheduleConflict[] {
-  const blockingTypeIds = new Set(relationshipTypes.filter((t) => t.isBlocking).map((t) => t.id));
   const workableIds = workableTypeIds(itemTypes);
   const itemById = new Map(items.map((i) => [i.id, i]));
   const conflicts: ScheduleConflict[] = [];
 
-  for (const rel of relationships) {
-    if (!blockingTypeIds.has(rel.typeId)) continue;
-    const blockerId = rel.fromItemId;
-    const itemId = rel.toItemId;
+  for (const edge of getBlockingEdges(relationships, relationshipTypes)) {
+    const rel = edge.relationship;
+    const blockerId = edge.blockerId;
+    const itemId = edge.blockedId;
     if (blockerId === itemId) continue;
 
     const item = itemById.get(itemId);
@@ -169,9 +169,10 @@ export interface HypotheticalScheduleConflict {
  * "blocked" - a "risk" is meant to be allowed through; see
  * ScheduleConflictSeverity's own doc comment for why.
  *
- * Only checks relationships where `itemId` is the BLOCKED side
- * (toItemId) - an item it blocks, rather than one that blocks it, has no
- * bearing on whether this item itself can be scheduled here.
+ * Only checks relationships where `itemId` is the BLOCKED side - the to
+ * item of a "Blocks", the from item of a "Depends on" (see blockerSideOf).
+ * An item it blocks, rather than one that blocks it, has no bearing on
+ * whether this item itself can be scheduled here.
  */
 export function checkScheduleConflict(
   itemId: string,
@@ -183,16 +184,14 @@ export function checkScheduleConflict(
   itemTypes: RequirementItemType[],
   sprintRangesByItemId: Map<string, { startDate: string; endDate: string }>,
 ): HypotheticalScheduleConflict | null {
-  const blockingTypeIds = new Set(relationshipTypes.filter((t) => t.isBlocking).map((t) => t.id));
   const workableIds = workableTypeIds(itemTypes);
   const itemById = new Map(items.map((i) => [i.id, i]));
 
   let bestRiskSoFar: HypotheticalScheduleConflict | null = null;
 
-  for (const rel of relationships) {
-    if (!blockingTypeIds.has(rel.typeId)) continue;
-    if (rel.toItemId !== itemId) continue;
-    const blockerId = rel.fromItemId;
+  for (const edge of getBlockingEdges(relationships, relationshipTypes)) {
+    if (edge.blockedId !== itemId) continue;
+    const blockerId = edge.blockerId;
     if (blockerId === itemId) continue;
     const blocker = itemById.get(blockerId);
     if (!blocker) continue;
@@ -226,8 +225,8 @@ export function checkScheduleConflict(
 
 /**
  * Finds all item IDs that directly or transitively block the given item.
- * Follows relationships where the relationship type is marked blocking
- * (isBlocking: true) from toItemId to fromItemId.
+ * Follows relationships whose type is marked blocking (isBlocking: true)
+ * from the blocked item to its blocker, each in its own direction.
  *
  * Non-workable blockers are skipped, and traversal does not continue
  * THROUGH them: this drives the drag-time highlight of "things that must
@@ -243,7 +242,7 @@ export function findBlockingItemIds(
   itemTypes: RequirementItemType[],
   items: RequirementItem[],
 ): Set<string> {
-  const blockingTypeIds = new Set(relationshipTypes.filter((t) => t.isBlocking).map((t) => t.id));
+  const edges = getBlockingEdges(relationships, relationshipTypes);
   const workableIds = workableTypeIds(itemTypes);
   const typeByItemId = new Map(items.map((i) => [i.id, i.typeId]));
   const blockers = new Set<string>();
@@ -252,10 +251,9 @@ export function findBlockingItemIds(
 
   while (queue.length > 0) {
     const currentId = queue.shift()!;
-    for (const rel of relationships) {
-      if (!blockingTypeIds.has(rel.typeId)) continue;
-      if (rel.toItemId === currentId) {
-        const blockerId = rel.fromItemId;
+    for (const edge of edges) {
+      if (edge.blockedId === currentId) {
+        const blockerId = edge.blockerId;
         if (!visited.has(blockerId)) {
           visited.add(blockerId);
           const blockerTypeId = typeByItemId.get(blockerId);

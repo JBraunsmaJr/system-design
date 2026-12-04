@@ -77,7 +77,8 @@
 }
 
 .requirement-linker__dropdown {
-  z-index: 200;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1200;
   width: 240px;
   max-height: 280px;
   display: flex;
@@ -485,7 +486,8 @@
 }
 
 .relationship-manager__dropdown {
-  z-index: 200;
+  /* Above a modal (BaseModal, 1100): these open from inside one. */
+  z-index: 1200;
   width: 320px;
   max-height: 380px;
   display: flex;

@@ -42,6 +42,13 @@ export interface TrustedWorkspaceSyncState extends WorkspaceSyncState {
   workspace: Pick<TrustedWorkspace, 'workspaceId' | 'name' | 'role'> | null;
   /** This person may read the document but not change it. */
   readOnly: boolean;
+  /**
+   * The store has answered whether this document is in a workspace this
+   * person can see. False until it has, and while it cannot be asked
+   * (unreachable, or nobody signed in) - when what was last known is the
+   * best there is.
+   */
+  checked: boolean;
 }
 
 const INACTIVE: TrustedWorkspaceSyncState = {
@@ -51,6 +58,7 @@ const INACTIVE: TrustedWorkspaceSyncState = {
   message: null,
   workspace: null,
   readOnly: false,
+  checked: false,
 };
 
 export function useTrustedWorkspaceSync(options: TrustedWorkspaceSyncOptions) {
@@ -86,7 +94,7 @@ export function useTrustedWorkspaceSync(options: TrustedWorkspaceSyncOptions) {
       if (!found) {
         // A local document, or one in a workspace this person is not in.
         stop();
-        setState(INACTIVE);
+        setState({ ...INACTIVE, checked: true });
         return;
       }
       if (sync.current) return;
@@ -126,6 +134,7 @@ export function useTrustedWorkspaceSync(options: TrustedWorkspaceSyncOptions) {
             message: detail ?? (readOnly ? 'You can view this document but not change it.' : null),
             workspace,
             readOnly,
+            checked: true,
           }),
       });
       await started.start();
@@ -139,6 +148,7 @@ export function useTrustedWorkspaceSync(options: TrustedWorkspaceSyncOptions) {
       setState({
         ...INACTIVE,
         status: offline ? 'offline' : 'inactive',
+        checked: deleted,
         message: deleted
           ? 'This document was deleted from its workspace. Your copy in this browser is unaffected.'
           : null,

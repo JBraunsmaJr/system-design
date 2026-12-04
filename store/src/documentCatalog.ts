@@ -67,7 +67,24 @@ const DOC_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
  */
 export const RESERVED_DOC_IDS: readonly string[] = ['local'];
 
+/**
+ * Where a workspace's team is kept in the document service: a log like a
+ * document's, under an id no document may have (v2/teamRoutes.ts). It has no
+ * catalog entry, which is what keeps it out of every list of documents.
+ */
+export const WORKSPACE_TEAM_LOG_PREFIX = 'workspace-team:';
+
+export function workspaceTeamLogId(workspaceId: string): string {
+  return `${WORKSPACE_TEAM_LOG_PREFIX}${workspaceId}`;
+}
+
 export function requireDocId(docId: unknown): string {
+  if (typeof docId === 'string' && docId.startsWith(WORKSPACE_TEAM_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${WORKSPACE_TEAM_LOG_PREFIX}": those name a workspace's team. Give the document a new id.`,
+      'invalid',
+    );
+  }
   if (typeof docId === 'string' && RESERVED_DOC_IDS.includes(docId)) {
     throw new CatalogError(
       `"${docId}" is the id every browser gives its own first document, so it cannot name a workspace document. Give the document a new id.`,

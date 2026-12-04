@@ -135,6 +135,22 @@
   font-size: var(--text-xs-plus);
 }
 
+/* Only shown for a blocking type, on a line of its own under the row. */
+.manage-types-modal__form:has(.manage-types-modal__blocker-side) {
+  flex-wrap: wrap;
+}
+
+.manage-types-modal__blocker-side {
+  order: 1;
+  flex-basis: 100%;
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  color: var(--chrome-text);
+  font-size: var(--text-xs-plus);
+}
+
 .manage-types-modal__form input[type='color'] {
   width: 32px;
   height: 32px;

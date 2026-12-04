@@ -1,0 +1,151 @@
+/**
+ * /v2 workspace team: the roster every document in a workspace shares.
+ *
+ *   GET    /v2/workspaces/:id/team                 the team and every update
+ *   GET    /v2/workspaces/:id/team/updates?since=  updates after a version
+ *   POST   /v2/workspaces/:id/team/updates         append one
+ *   POST   /v2/workspaces/:id/team/compact         replace the log with a snapshot
+ *
+ * A team - its members, their time off, and the working-day settings - used
+ * to be part of each document, so a workspace with ten documents had ten
+ * rosters to keep in step. It is now one per workspace, which every document
+ * there reads.
+ *
+ * It is stored exactly as a document's content is: an append-only log of
+ * CRDT updates in the document service, so two people changing the roster at
+ * once merge rather than overwrite, and the editor follows it with the same
+ * code it follows a document with. What differs is how it is reached. The
+ * log has no catalog row, so it is not a document: it is not listed, cannot
+ * be opened, moved, deleted or held, and is addressed only through its
+ * workspace, whose roles decide who may read it (viewer) and change it
+ * (editor).
+ *
+ * The log is made the first time someone who may change it asks for it.
+ * Until then a reader is told it is empty, at version 0.
+ */
+import { StoreError, type DocumentRecord } from '../documentService.ts';
+import { fromBase64, positiveInt, positiveIntHeader, toBase64 } from '../httpService.ts';
+import { workspaceTeamLogId } from '../documentCatalog.ts';
+import { fail, methodNotAllowed, workspaceFor, type V2Context } from './context.ts';
+
+const teamJson = (workspaceId: string, record: { version: number; updatedAt: string | null }) => ({
+  workspaceId,
+  version: record.version,
+  updatedAt: record.updatedAt,
+});
+
+const blobsJson = (blobs: { meta: unknown; bytes: Uint8Array }[]) =>
+  blobs.map((blob) => ({ ...(blob.meta as object), bytes: toBase64(blob.bytes) }));
+
+const isMissing = (error: unknown) => error instanceof StoreError && error.reason === 'not-found';
+
+/** Makes the workspace's team log if it has none. Two people asking at once
+ * both succeed: the second finds the first one's. */
+async function ensureLog(context: V2Context, logId: string): Promise<void> {
+  try {
+    await context.deps.documents.head(logId);
+    return;
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+  }
+  try {
+    await context.deps.documents.create({ docId: logId });
+  } catch (error) {
+    if (!(error instanceof StoreError && error.reason === 'conflict')) throw error;
+  }
+}
+
+/** Everything under /v2/workspaces/:id/team. */
+export async function workspaceTeam(context: V2Context, workspaceId: string): Promise<void> {
+  const { deps, caller, method } = context;
+  const tail = context.parts[3];
+  if (context.parts.length > 4) fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
+  const logId = workspaceTeamLogId(workspaceId);
+  const seenVersion = positiveIntHeader(context.request, 'if-document-version');
+  const audit = (operation: string) =>
+    context.record({
+      operation,
+      outcome: 'ok',
+      subject: caller.subject,
+      docId: null,
+      detail: { workspaceId },
+    });
+
+  /** A read: by anyone in the workspace. Someone who may also write gets a
+   * log to write to; someone who may not is shown an empty one. */
+  const reading = async (
+    read: () => Promise<{
+      record: { version: number };
+      blobs: { meta: unknown; bytes: Uint8Array }[];
+    }>,
+  ) => {
+    const access = await workspaceFor(context, workspaceId, 'document.read');
+    const mayWrite = access.role !== 'viewer' && !access.workspace.archivedAt;
+    if (mayWrite) await ensureLog(context, logId);
+    try {
+      const result = await read();
+      const record = result.record as DocumentRecord;
+      return context.send(
+        200,
+        { team: teamJson(workspaceId, record), blobs: blobsJson(result.blobs) },
+        record.version,
+      );
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+      return context.send(
+        200,
+        { team: teamJson(workspaceId, { version: 0, updatedAt: null }), blobs: [] },
+        0,
+      );
+    }
+  };
+
+  if (tail === undefined) {
+    if (method !== 'GET') methodNotAllowed(context);
+    context.describeForAudit('team.read');
+    return reading(() => deps.documents.read(logId, { seenVersion }));
+  }
+
+  if (tail === 'updates') {
+    if (method === 'GET') {
+      context.describeForAudit('team.updates');
+      const since = positiveInt(context.url.searchParams.get('since'), 'since') ?? 0;
+      return reading(() => deps.documents.updatesSince(logId, since, { seenVersion }));
+    }
+    if (method === 'POST') {
+      context.describeForAudit('team.append');
+      await workspaceFor(context, workspaceId, 'document.write');
+      const body = await context.readJson();
+      await ensureLog(context, logId);
+      const appended = await deps.documents.append({
+        docId: logId,
+        kind: typeof body.kind === 'string' ? body.kind : 'update',
+        bytes: fromBase64(body.bytes, 'bytes'),
+        expectedVersion:
+          typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined,
+      });
+      await audit('team.append');
+      return context.send(201, { team: teamJson(workspaceId, appended) }, appended.version);
+    }
+    methodNotAllowed(context);
+  }
+
+  if (tail === 'compact') {
+    if (method !== 'POST') methodNotAllowed(context);
+    context.describeForAudit('team.compact');
+    await workspaceFor(context, workspaceId, 'document.write');
+    const body = await context.readJson();
+    await ensureLog(context, logId);
+    const compacted = await deps.documents.compact(logId, {
+      kind: typeof body.kind === 'string' ? body.kind : 'snapshot',
+      bytes: fromBase64(body.bytes, 'bytes'),
+      // As for a document: without this a snapshot made a moment ago would
+      // erase an update someone else appended since.
+      expectedVersion: typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined,
+    });
+    await audit('team.compact');
+    return context.send(200, { team: teamJson(workspaceId, compacted) }, compacted.version);
+  }
+
+  fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
+}

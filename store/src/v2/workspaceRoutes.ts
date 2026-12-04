@@ -14,7 +14,8 @@
  *   DELETE /v2/workspaces/:id/groups?group=        remove a group's role
  *   GET    /v2/workspaces/:id/people?query=        find people to add
  *
- * Documents inside a workspace are in documentRoutes.ts.
+ * Documents inside a workspace are in documentRoutes.ts, and the team its
+ * documents share is in teamRoutes.ts.
  */
 import { canCreateWorkspace } from '../permissions.ts';
 import { requireRole } from '../workspaces.ts';
@@ -29,6 +30,7 @@ import {
   type V2Context,
 } from './context.ts';
 import { workspaceDocuments } from './documentRoutes.ts';
+import { workspaceTeam } from './teamRoutes.ts';
 
 /** How many people a search returns at most. */
 const PEOPLE_LIMIT = 20;
@@ -230,6 +232,11 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
   // /v2/workspaces/:id/documents
   if (section === 'documents' && context.parts.length === 3) {
     return workspaceDocuments(context, workspaceId);
+  }
+
+  // /v2/workspaces/:id/team, and what is under it
+  if (section === 'team') {
+    return workspaceTeam(context, workspaceId);
   }
 
   fail(404, 'unsupported', `No route for ${context.url.pathname}.`);

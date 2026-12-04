@@ -30,6 +30,7 @@ import { DurabilityIndicator } from './components/workspace/DurabilityIndicator'
 import { LeaveGuardDialog } from './components/workspace/LeaveGuardDialog';
 import { TrustedWorkspacePanel } from './components/workspace/TrustedWorkspacePanel';
 import { useTrustedWorkspaceSync } from './collab/trusted/useTrustedWorkspaceSync';
+import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { getStoreMode } from './collab/trusted/storeMode';
 import { StoreConnection } from './components/workspace/StoreConnection';
 import { Toast, type ToastType } from './common/components/toast/Toast';
@@ -180,7 +181,9 @@ function App() {
     undo,
     canUndo,
     canRedo,
-    teamStore,
+    // The document's own team. The one the editor uses is decided further
+    // down, once it is known whether the document is in a workspace.
+    teamStore: documentTeamStore,
     requirementsStore,
     programIncrementsStore,
     milestonesStore,
@@ -192,7 +195,6 @@ function App() {
     setTitle,
     setScenarios,
     diagramSnapshot,
-    teamSnapshot,
     requirementsSnapshot,
     programIncrementsSnapshot,
     milestonesSnapshot,
@@ -222,6 +224,22 @@ function App() {
     activeSessionRef,
     autoJoinedRoomRef: autoJoinedRoom,
     startNewSession,
+  });
+
+  // The team: the workspace's, shared by every document in it, when this
+  // document is in one; otherwise the document's own. Everything below -
+  // the views, saving to a file, the SRD - reads whichever this gives.
+  const { teamStore, teamSnapshot, teamScope } = useWorkspaceTeam({
+    storeUrl: trustedStoreUrl,
+    docId: openDocId,
+    doc: openDoc.doc,
+    documentReady: openDoc.ready,
+    documentTeamStore,
+    rawDocumentTeamStore: openDoc.stores.team,
+    workspace: workspaceSync.workspace,
+    workspaceChecked: workspaceSync.checked,
+    documentSynced: workspaceSync.status === 'saved',
+    showToast,
   });
 
   const { durabilitySignals, resumableSession, activeDocId } = useDocumentPersistence({
@@ -907,6 +925,7 @@ function App() {
                 teamStore={teamStore}
                 programIncrementsStore={programIncrementsStore}
                 requirements={requirementsSnapshot}
+                scope={teamScope}
               />
             )}
             {viewMode === 'dependencies' && (

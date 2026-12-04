@@ -8,7 +8,7 @@
  *
  *   GET /v2/health        what kind of store this is (no sign-in needed)
  *   GET /v2/me            the caller, and what they may do store-wide
- *   /v2/workspaces/...    workspaceRoutes.ts
+ *   /v2/workspaces/...    workspaceRoutes.ts (and teamRoutes.ts, for /team)
  *   /v2/documents/...     documentRoutes.ts
  *
  * It shares the existing service's sign-in routes (/v1/auth/...), sessions,

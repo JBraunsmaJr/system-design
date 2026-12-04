@@ -51,6 +51,7 @@ Click **Relationships** in the toolbar to view and customize relationship types.
 ![Manage Relationships](../images/requirement/manage-relationships.png)
 
 - **Relationship Semantics**: Define directed relationships with forward and inverse labels (e.g., `Blocks` / `Is blocked by`, `Parent of` / `Child of`, `Depends on` / `Depended on by`, `Relates to`, `Duplicates`).
+- **Which Item Comes First**: `A blocks B` means A has to be finished before B. `A depends on B` is the other way round: B has to be finished before A. A custom **Blocking** type says which of the two it means when you create it.
 - **Dependency & Cycle Prevention**: Relationship types marked as **Blocking** participate in automatic cycle detection, preventing circular dependency chains (e.g., `A blocks B blocks C blocks A`).
 
 ### Linking Items Together
