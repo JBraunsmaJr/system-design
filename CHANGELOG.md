@@ -20,7 +20,7 @@ American English.
 
 ## [Unreleased]
 
-- The workspace's editors and owners are put on its team automatically, once each.
+- [PATCH] The workspace's editors and owners are put on its team automatically, once each.
 
 ## [1.1.0] - 2026-12-04
 
