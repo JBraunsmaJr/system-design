@@ -229,6 +229,9 @@
 .toolbar__actions button.primary:hover {
   filter: brightness(1.08);
   background: var(--accent-fill);
+  /* The plain buttons' hover above would otherwise restyle these two. */
+  border-color: var(--accent-fill);
+  color: var(--accent-text);
 }
 
 .toolbar__actions button.active {
@@ -315,7 +318,7 @@ option {
 }
 
 .export-menu__dropdown {
-  z-index: 200;
+  z-index: var(--layer-popover);
   display: flex;
   flex-direction: column;
   min-width: 150px;
@@ -348,6 +351,70 @@ option {
 
 .export-menu__dropdown button:disabled:hover {
   background: transparent;
+}
+
+/* ---------- Account: sign in, and who is signed in ---------- */
+
+/* Filled, like Save: on an editor that has somewhere to sign in to, this
+   is the way to it, and it should not need finding. */
+.toolbar__actions button.account-menu__sign-in,
+.toolbar__actions button.account-menu__sign-in:hover {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.toolbar__actions button.account-menu__sign-in:hover {
+  filter: brightness(1.08);
+}
+
+.account-menu__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-round);
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  font-size: var(--text-2xs-plus);
+  font-weight: 700;
+}
+
+.account-menu__name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu__who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--chrome-border);
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.account-menu__who strong {
+  font-size: var(--text-sm-plus);
+  color: var(--chrome-text);
+}
+
+.account-menu__where {
+  margin-top: 4px;
+  max-width: 240px;
+  white-space: normal;
+}
+
+.account-menu__dropdown button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ---------- Toolbar responsive breakpoints ----------

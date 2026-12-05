@@ -79,6 +79,8 @@ export interface OpenWorkspaceTeamOptions {
   retryMs?: number;
   pollMs?: number;
   debounceMs?: number;
+  /** See DocumentSyncOptions.longPollSeconds. */
+  longPollSeconds?: number;
 }
 
 export function openWorkspaceTeam(options: OpenWorkspaceTeamOptions): WorkspaceTeam {
@@ -100,9 +102,12 @@ export function openWorkspaceTeam(options: OpenWorkspaceTeamOptions): WorkspaceT
     doc,
     readOnly,
     pollMs: options.pollMs,
-    debounceMs: options.debounceMs,
+    // A roster change is one small edit, not typing: send it promptly.
+    debounceMs: options.debounceMs ?? 250,
     // Changes made while the store was unreachable, on an earlier visit.
     sendOutstandingOnStart: true,
+    // Other people's changes as they are made, not every few seconds.
+    longPollSeconds: options.longPollSeconds ?? 20,
   });
 
   let synced = false;
@@ -202,16 +207,34 @@ export function enrollWorkspacePeople(
   team: TeamStore,
   people: readonly WorkspacePerson[],
 ): number {
-  const enrolled = teamDoc.getMap<boolean>(WORKSPACE_PEOPLE_MAP);
+  // Who has been put on the team, and as which member. `true` is what an
+  // earlier version wrote, before the member was recorded.
+  const enrolled = teamDoc.getMap<string | boolean>(WORKSPACE_PEOPLE_MAP);
   const members = team.getSnapshot().members;
   const ids = new Set(members.map((m) => m.id));
-  const names = new Set(members.map((m) => m.name.trim().toLowerCase()));
+  // Members someone typed in by hand and nobody has been matched to yet, by
+  // name. A member who already stands for one person is never taken for
+  // another, so two people with the same name are both on the team.
+  const taken = new Set<string>();
+  for (const value of enrolled.values()) if (typeof value === 'string') taken.add(value);
+  const unclaimed = new Map<string, string>();
+  for (const member of members) {
+    if (member.id.startsWith('user:') || taken.has(member.id)) continue;
+    const key = member.name.trim().toLowerCase();
+    if (!unclaimed.has(key)) unclaimed.set(key, member.id);
+  }
   let added = 0;
   for (const person of people) {
     if (enrolled.get(person.userId)) continue;
     const name = (person.displayName ?? '').trim() || person.userId;
-    const memberId = workspacePersonMemberId(person.userId);
-    if (!ids.has(memberId) && !names.has(name.toLowerCase())) {
+    let memberId = workspacePersonMemberId(person.userId);
+    const sameName = unclaimed.get(name.toLowerCase());
+    if (ids.has(memberId)) {
+      // Another browser added them a moment ago.
+    } else if (sameName) {
+      memberId = sameName;
+      unclaimed.delete(name.toLowerCase());
+    } else {
       let hash = 0;
       for (const char of person.userId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
       team.addMember({
@@ -221,12 +244,26 @@ export function enrollWorkspacePeople(
         ptoSpans: [],
       });
       ids.add(memberId);
-      names.add(name.toLowerCase());
       added++;
     }
-    enrolled.set(person.userId, true);
+    enrolled.set(person.userId, memberId);
   }
   return added;
+}
+
+/**
+ * The team member who is this person, or null: they were never put on the
+ * team, or have been taken off it. What "assign to me" and "my work" use.
+ */
+export function workspacePersonMember(
+  teamDoc: Y.Doc,
+  team: TeamDocument,
+  userId: string,
+): string | null {
+  const recorded = teamDoc.getMap<string | boolean>(WORKSPACE_PEOPLE_MAP).get(userId);
+  if (!recorded) return null;
+  const memberId = typeof recorded === 'string' ? recorded : workspacePersonMemberId(userId);
+  return team.members.some((m) => m.id === memberId) ? memberId : null;
 }
 
 interface LiveTeam {

@@ -21,26 +21,12 @@ import {
 } from '../../domain/srd/srdSettings';
 import {
   downloadSrdMarkdown,
-  SRD_MARKDOWN_DIAGRAM_FORMATS,
   type SrdMarkdownDiagramFormat,
 } from '../../domain/srd/srdMarkdownExport';
 import { srdPdfFileName } from '../../domain/srd/srdFileNames';
 import { downloadFile } from '../../common/utils/download';
 import type { SrdStore } from '../../collab/stores/yjsSrdStore';
 import type { SrdSnapshots } from './capture/useSrdSnapshots';
-
-/** How this person last chose to have diagrams written into Markdown. A
- * preference of theirs, not part of the document, so it is kept here. */
-const MARKDOWN_DIAGRAMS_KEY = 'system-design:srd-markdown-diagrams';
-
-function readMarkdownDiagramFormat(): SrdMarkdownDiagramFormat {
-  try {
-    const stored = localStorage.getItem(MARKDOWN_DIAGRAMS_KEY);
-    return SRD_MARKDOWN_DIAGRAM_FORMATS.find((f) => f.id === stored)?.id ?? 'image';
-  } catch {
-    return 'image';
-  }
-}
 
 /** Framing snapshots are rendered at, in the units the sliders use. */
 const FRAMING_FRAME = { width: 1200, height: 600 };
@@ -398,19 +384,14 @@ export function useSrdView({ srdStore, srd, currentSrdData, snapshots }: UseSrdV
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const [markdownDiagramFormat, setMarkdownDiagramFormat] = useState(readMarkdownDiagramFormat);
+  // Part of the document's SRD settings, like the layout: everyone who
+  // exports this document's Markdown gets the same kind of file.
+  const markdownDiagramFormat = templateConfig.markdownDiagramFormat ?? 'image';
   const handleMarkdownDiagramFormatChange = (format: SrdMarkdownDiagramFormat) => {
-    setMarkdownDiagramFormat(format);
-    try {
-      localStorage.setItem(MARKDOWN_DIAGRAMS_KEY, format);
-    } catch {
-      // Remembered for this visit only.
-    }
+    srdStore.updateSettings({ markdownDiagramFormat: format });
   };
   const handleDownloadMarkdown = () => {
-    downloadSrdMarkdown(currentSrdData, templateConfig, undefined, {
-      diagramFormat: markdownDiagramFormat,
-    });
+    downloadSrdMarkdown(currentSrdData, templateConfig);
   };
 
   const handleExportTemplateJson = () => {

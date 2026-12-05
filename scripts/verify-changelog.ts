@@ -252,7 +252,8 @@ let body: string[] = [];
 if (unreleasedCount === 1) {
   body = unreleasedBody(changelog);
   check(
-    changelog.split('\n').find((line) => line.startsWith('## ')) === '## [Unreleased]',
+    // \r?\n: a checkout on Windows may have CRLF line endings.
+    changelog.split(/\r?\n/).find((line) => line.startsWith('## ')) === '## [Unreleased]',
     '[Unreleased] is the first section',
   );
 }

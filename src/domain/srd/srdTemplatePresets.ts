@@ -384,6 +384,13 @@ export function parseTemplateConfig(jsonString: string): SrdTemplateConfig {
   assertOptionalType(parsed, 'includeComponentTable', 'boolean', 'template');
   assertOptionalType(parsed, 'includeConnectionsTable', 'boolean', 'template');
   if (
+    parsed.markdownDiagramFormat !== undefined &&
+    parsed.markdownDiagramFormat !== 'image' &&
+    parsed.markdownDiagramFormat !== 'mermaid'
+  ) {
+    throw new Error('Invalid template schema: markdownDiagramFormat must be "image" or "mermaid".');
+  }
+  if (
     parsed.requirementsLayout !== undefined &&
     parsed.requirementsLayout !== 'table' &&
     parsed.requirementsLayout !== 'list'

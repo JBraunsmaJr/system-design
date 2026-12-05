@@ -61,7 +61,7 @@
 
 .durability__detail {
   position: fixed;
-  z-index: 200;
+  z-index: var(--layer-popover);
   width: 280px;
   padding: 12px 14px;
   border: 1px solid var(--chrome-border);

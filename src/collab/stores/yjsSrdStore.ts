@@ -73,6 +73,7 @@ const SETTINGS_FIELDS = [
   'requirementsLayout',
   'includeComponentTable',
   'includeConnectionsTable',
+  'markdownDiagramFormat',
   'theme',
   'headersAndFooters',
   'sections',

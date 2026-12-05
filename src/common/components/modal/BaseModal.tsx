@@ -66,7 +66,7 @@ export function BaseModal({
         position: 'fixed',
         inset: 0,
         background: 'rgba(0, 0, 0, 0.6)',
-        zIndex: 1100,
+        zIndex: 'var(--layer-modal)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

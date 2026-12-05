@@ -1200,6 +1200,18 @@
             }
           },
           {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "description": "Hold the request open for up to this many seconds (at most 25) until there is a version after `since`. The reply is the same either way.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25,
+              "default": 0
+            }
+          },
+          {
             "$ref": "#/components/parameters/IfDocumentVersion"
           }
         ]

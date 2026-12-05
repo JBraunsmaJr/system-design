@@ -72,6 +72,19 @@
   --radius-2xs: 2px;
   --radius-xs: 4px;
   --radius-sm: 6px;
+
+  /* Layers, lowest to highest. What opens from inside something must sit
+     above it: a picker opens from a modal, so every popup is above the
+     modal layer, and a popup opened from a popup (a submenu, a preview) is
+     above that. Use these, not a number of your own - a popup with its own
+     small number is one that hides behind the first modal it is used in. */
+  --layer-modal: 1100;
+  --layer-modal-raised: 1150;
+  --layer-popover: 1200;
+  --layer-popover-raised: 1250;
+  --layer-menu: 1300;
+  --layer-menu-raised: 1301;
+  --layer-toast: 10000;
   --radius-md: 10px;
   --radius-lg: 12px;
   --radius-pill: 999px;

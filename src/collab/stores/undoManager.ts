@@ -82,6 +82,14 @@ export interface UndoController {
   /** Fires whenever undo/redo availability changes, so a toolbar can enable
    * and disable without polling. Returns an unsubscribe function. */
   subscribe(listener: () => void): () => void;
+  /**
+   * When the step `undo` would take back was made, and when the step `redo`
+   * would bring back was undone; 0 when there is none. For two controllers
+   * behind one pair of buttons (see `combineUndo`), which need to know whose
+   * step is the more recent.
+   */
+  undoTopAt(): number;
+  redoTopAt(): number;
   /** WS3-R4: clears history at a document boundary, so undo cannot cross from
    * one document into another's past. */
   clear(): void;
@@ -119,6 +127,14 @@ export interface UndoControllerOptions {
   trackedOrigins?: Set<unknown>;
 }
 
+const STAMP = 'at';
+let lastStamp = 0;
+/** Later than every stamp before it, across all controllers. */
+function nextStamp(): number {
+  lastStamp = Math.max(lastStamp + 1, Date.now());
+  return lastStamp;
+}
+
 export function createUndoController(
   doc: Y.Doc,
   options: UndoControllerOptions = {},
@@ -153,6 +169,16 @@ export function createUndoController(
     return true;
   };
 
+  // Each step is stamped with when it was last added to. A counter breaks
+  // ties, so two steps in the same millisecond still have an order.
+  const stamp = (event: { stackItem: { meta: Map<unknown, unknown> } }) => {
+    event.stackItem.meta.set(STAMP, nextStamp());
+  };
+  const topAt = (stack: { meta: Map<unknown, unknown> }[]) =>
+    (stack[stack.length - 1]?.meta.get(STAMP) as number | undefined) ?? 0;
+
+  manager.on('stack-item-added', stamp);
+  manager.on('stack-item-updated', stamp);
   manager.on('stack-item-added', notify);
   manager.on('stack-item-popped', notify);
   manager.on('stack-cleared', notify);
@@ -176,6 +202,8 @@ export function createUndoController(
     },
     canUndo: () => !readOnly && manager.undoStack.length > 0,
     canRedo: () => !readOnly && manager.redoStack.length > 0,
+    undoTopAt: () => topAt(manager.undoStack),
+    redoTopAt: () => topAt(manager.redoStack),
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -198,6 +226,8 @@ export function createUndoController(
     },
     destroy() {
       refusedListeners.clear();
+      manager.off('stack-item-added', stamp);
+      manager.off('stack-item-updated', stamp);
       manager.off('stack-item-added', notify);
       manager.off('stack-item-popped', notify);
       manager.off('stack-cleared', notify);
@@ -250,6 +280,39 @@ export function undoableStore<S extends object>(
     }
   }
   return wrapped as S;
+}
+
+/** What a pair of undo and redo buttons needs. */
+export type UndoButtons = Pick<
+  UndoController,
+  'undo' | 'redo' | 'canUndo' | 'canRedo' | 'subscribe'
+>;
+
+/**
+ * One undo and redo over two documents: the one on screen, and something
+ * kept beside it that the same person edits in the same sitting (the team
+ * its workspace shares). Undo takes back whichever of the two was changed
+ * most recently, so the buttons go back through the person's own steps in
+ * the order they made them, whichever document each landed in.
+ */
+export function combineUndo(first: UndoController, second: UndoController | null): UndoButtons {
+  if (!second) return first;
+  return {
+    undo: () =>
+      (second.canUndo() && second.undoTopAt() > first.undoTopAt() ? second : first).undo(),
+    redo: () =>
+      (second.canRedo() && second.redoTopAt() > first.redoTopAt() ? second : first).redo(),
+    canUndo: () => first.canUndo() || second.canUndo(),
+    canRedo: () => first.canRedo() || second.canRedo(),
+    subscribe(listener) {
+      const offFirst = first.subscribe(listener);
+      const offSecond = second.subscribe(listener);
+      return () => {
+        offFirst();
+        offSecond();
+      };
+    },
+  };
 }
 
 const controllers = new WeakMap<Y.Doc, UndoController>();

@@ -9,12 +9,14 @@ import { StoreClientError } from '../access/storeErrors.ts';
 import type { DocumentLog } from '../sync/documentSync.ts';
 import { replaceDocumentContents, seedDocument } from '../sync/localDocument.ts';
 import { createYjsTeamStore } from '../stores/yjsTeamStore.ts';
+import { combineUndo, createUndoController, undoableStore } from '../stores/undoManager.ts';
 import { adoptTeam, readOnlyTeamStore, WORKSPACE_TEAM_ADOPTED_MAP } from '../stores/teamStore.ts';
 import type { TeamDocument, TeamMember } from '../../domain/timeline/teamTypes.ts';
 import {
   adoptDocumentTeam,
   enrollWorkspacePeople,
   openWorkspaceTeam,
+  workspacePersonMember,
   type WorkspaceTeam,
 } from './workspaceTeam.ts';
 import type { DiagramFile } from '../../domain/canvas/serialization.ts';
@@ -250,10 +252,22 @@ const names = (team: WorkspaceTeam) =>
     added === 2 && names() === 'Ada,Ben ,sub-123',
     'people in the workspace join its team; one it already lists by name is not added twice',
   );
+  assert(
+    workspacePersonMember(teamDoc, team.getSnapshot(), 'ben') === 'm_old' &&
+      workspacePersonMember(teamDoc, team.getSnapshot(), 'ada') === 'user:ada' &&
+      workspacePersonMember(teamDoc, team.getSnapshot(), 'nobody') === null,
+    'and each person is known as the member they became, or were already',
+  );
+  assert(
+    enrollWorkspacePeople(teamDoc, team, [{ userId: 'ben-2', displayName: 'Ben' }]) === 1,
+    'a second person with the same name is a second member, not mistaken for the first',
+  );
   assert(enrollWorkspacePeople(teamDoc, team, people) === 0, 'and nobody is added a second time');
   team.deleteMember('user:ada');
   assert(
-    enrollWorkspacePeople(teamDoc, team, people) === 0 && names() === 'Ben ,sub-123',
+    enrollWorkspacePeople(teamDoc, team, people) === 0 &&
+      names() === 'Ben,Ben ,sub-123' &&
+      workspacePersonMember(teamDoc, team.getSnapshot(), 'ada') === null,
     'someone taken off the team afterwards is not put back',
   );
 
@@ -270,6 +284,49 @@ const names = (team: WorkspaceTeam) =>
     teamOne.getSnapshot().members.length === 1 && teamTwo.getSnapshot().members.length === 1,
     'two browsers adding the same person at once add one member',
   );
+}
+
+// === Part 5d: one undo over the document and the workspace's team ===
+{
+  const documentDoc = new Y.Doc();
+  const teamDoc = new Y.Doc();
+  const documentUndo = createUndoController(documentDoc, { captureTimeout: 0 });
+  const teamUndo = createUndoController(teamDoc, { captureTimeout: 0 });
+  const meta = documentDoc.getMap<string>('meta');
+  const team = undoableStore(createYjsTeamStore(teamDoc, { writeDefaults: false }), teamUndo);
+  const buttons = combineUndo(documentUndo, teamUndo);
+  const names = () =>
+    team
+      .getSnapshot()
+      .members.map((m) => m.name)
+      .join(',');
+
+  documentUndo.transact(() => meta.set('title', 'One'));
+  team.addMember({ id: 'm1', name: 'Ada', ptoSpans: [] });
+  documentUndo.transact(() => meta.set('title', 'Two'));
+  assert(buttons.canUndo() && !buttons.canRedo(), 'a change to either can be undone');
+
+  buttons.undo();
+  assert(
+    meta.get('title') === 'One' && names() === 'Ada',
+    'undo takes back the most recent step first: here the document',
+  );
+  buttons.undo();
+  assert(
+    meta.get('title') === 'One' && names() === '',
+    'then the one before it, which was to the team',
+  );
+  buttons.undo();
+  assert(meta.get('title') === undefined && !buttons.canUndo(), 'then the first');
+  buttons.redo();
+  buttons.redo();
+  assert(
+    meta.get('title') === 'One' && names() === 'Ada' && buttons.canRedo(),
+    'redo brings them back in the order they were made',
+  );
+  assert(combineUndo(documentUndo, null) === documentUndo, 'with no team it is the document alone');
+  documentUndo.destroy();
+  teamUndo.destroy();
 }
 
 // === Part 6: a document's own team moves into the workspace's, once ===

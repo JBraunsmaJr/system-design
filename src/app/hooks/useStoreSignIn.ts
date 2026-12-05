@@ -29,5 +29,16 @@ export function useStoreSignIn(storeUrl: string | null) {
 
   const signedInName = storeIdentity?.displayName?.trim() || null;
 
-  return { storeIdentity, isOidcAvailable, handleLoginOidc, signedInName };
+  const handleLogout = useCallback(() => {
+    if (!storeUrl) return;
+    // Reloaded either way: everything on screen that came from the store
+    // was read as this person, and the simplest way to stop showing it as
+    // theirs is to start again signed out.
+    void createStoreSessionClient({ baseUrl: storeUrl })
+      .logout()
+      .catch(() => {})
+      .then(() => globalThis.location.reload());
+  }, [storeUrl]);
+
+  return { storeIdentity, isOidcAvailable, handleLoginOidc, handleLogout, signedInName };
 }

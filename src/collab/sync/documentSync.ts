@@ -33,7 +33,15 @@ export const WORKSPACE_ORIGIN = Symbol('workspace');
  */
 export interface DocumentLog {
   all(): Promise<{ version: number; blobs: { kind: string; bytes: Uint8Array }[] }>;
-  since(version: number): Promise<{ version: number; updates: Uint8Array[] }>;
+  /**
+   * Updates after `version`. With `waitSeconds`, a log that supports it
+   * holds the request open until there is one or the time runs out; one
+   * that does not answers at once, as without it.
+   */
+  since(
+    version: number,
+    options?: { waitSeconds?: number },
+  ): Promise<{ version: number; updates: Uint8Array[] }>;
   /** Returns the document's new version. Refused (`conflict`) when
    * `expectedVersion` is no longer current. */
   append(
@@ -55,6 +63,15 @@ export interface DocumentSyncOptions {
   readOnly?: boolean;
   /** How often to look for other people's changes. */
   pollMs?: number;
+  /**
+   * Instead of asking every `pollMs`, ask once and let the store hold the
+   * request until something changes, for up to this many seconds: other
+   * people's changes then arrive as they are made. Only while the page is
+   * visible - a browser allows few requests to one server at a time, and a
+   * row of background tabs each holding one would starve the tab in use.
+   * A store that answers at once regardless is asked every `pollMs`.
+   */
+  longPollSeconds?: number;
   /** Local changes are batched for this long before being appended. */
   debounceMs?: number;
   /** Collapse the log once it holds more than this many blobs (WS8-R5). */
@@ -103,6 +120,7 @@ export function createDocumentSync(options: DocumentSyncOptions): DocumentSync {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let poller: ReturnType<typeof setInterval> | null = null;
+  let watchPause: ReturnType<typeof setTimeout> | null = null;
   let sending: Promise<void> | null = null;
   /**
    * A shadow document holding exactly what the store holds, so the diff
@@ -176,8 +194,11 @@ export function createDocumentSync(options: DocumentSyncOptions): DocumentSync {
   }
 
   /** Other people's updates, applied here. */
-  async function pull(): Promise<void> {
-    const { version: current, updates } = await log.since(version);
+  async function pull(waitSeconds?: number): Promise<number> {
+    const { version: current, updates } = await log.since(
+      version,
+      waitSeconds ? { waitSeconds } : undefined,
+    );
     for (const update of updates) {
       // The CRDT merges them; applying the same update twice is harmless,
       // which is what makes a missed response safe to retry.
@@ -186,6 +207,32 @@ export function createDocumentSync(options: DocumentSyncOptions): DocumentSync {
     }
     blobCount += updates.length;
     version = Math.max(version, current);
+    return updates.length;
+  }
+
+  const pause = (ms: number) =>
+    new Promise<void>((resolve) => {
+      watchPause = setTimeout(resolve, ms);
+    });
+  const isVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
+  /** Follows the store by held requests (see `longPollSeconds`). */
+  async function watch(seconds: number): Promise<void> {
+    while (!stopped) {
+      const asked = Date.now();
+      const held = isVisible();
+      let arrived = 0;
+      let failed = false;
+      try {
+        arrived = await pull(held ? seconds : undefined);
+      } catch {
+        failed = true;
+      }
+      if (stopped) return;
+      // Answered at once with nothing: not held (a hidden page, a store
+      // that does not hold requests) or refused. Ask again at the usual pace.
+      if (failed || (arrived === 0 && Date.now() - asked < 1000)) await pause(pollMs);
+    }
   }
 
   async function compact(): Promise<void> {
@@ -216,12 +263,16 @@ export function createDocumentSync(options: DocumentSyncOptions): DocumentSync {
       // a difference to send. Someone who may only read sends nothing.
       dirty = !readOnly;
       doc.on('update', onLocalUpdate);
-      poller = setInterval(() => {
-        void pull().catch(() => {
-          // A failed poll is not worth reporting: the next one, or the
-          // next save, will say so if the store is really gone.
-        });
-      }, pollMs);
+      if (options.longPollSeconds) {
+        void watch(options.longPollSeconds);
+      } else {
+        poller = setInterval(() => {
+          void pull().catch(() => {
+            // A failed poll is not worth reporting: the next one, or the
+            // next save, will say so if the store is really gone.
+          });
+        }, pollMs);
+      }
       say('saved');
       if (
         options.sendOutstandingOnStart &&
@@ -262,6 +313,7 @@ export function createDocumentSync(options: DocumentSyncOptions): DocumentSync {
       mirror.destroy();
       if (timer) clearTimeout(timer);
       if (poller) clearInterval(poller);
+      if (watchPause) clearTimeout(watchPause);
       doc.off('update', onLocalUpdate);
     },
 

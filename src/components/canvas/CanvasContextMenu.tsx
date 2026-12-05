@@ -278,7 +278,7 @@ export function CanvasContextMenu({
           defaultValue={targetDefaultIcon}
           onChange={handleIconChange}
           onClose={closeContextMenu}
-          style={{ ...besideMenu(340, 420), zIndex: 301 }}
+          style={{ ...besideMenu(340, 420), zIndex: 'var(--layer-menu-raised)' }}
         />
       )}
 

@@ -49,6 +49,13 @@ export interface SrdArchitectureConnection {
   protocol?: string;
   edgeType?: string;
   direction?: 'forward' | 'reverse' | 'both';
+  /**
+   * Where an end that is a sub-diagram's boundary port really leads: the
+   * component outside the sub-diagram that the port stands for. Absent when
+   * that end is a component, or the port leads nowhere.
+   */
+  fromPeerId?: string;
+  toPeerId?: string;
 }
 
 export interface SrdDataContext {
@@ -179,6 +186,16 @@ export type SrdTemplateId = 'classic' | 'engineering' | 'briefing';
  * Historically called a "template", which is why the type keeps that name and
  * why exported JSON files use this shape.
  */
+/**
+ * How diagrams are written into the SRD's Markdown export.
+ *  - `image`: the captured picture, embedded as a base64 data URI. Looks
+ *    exactly like the canvas; large, and not every viewer shows it.
+ *  - `mermaid`: a Mermaid flowchart drawn from the components and
+ *    connections. Small, readable as text and in a diff, and rendered by
+ *    GitHub, GitLab and most wikis; laid out by Mermaid, not as on the canvas.
+ */
+export type SrdMarkdownDiagramFormat = 'image' | 'mermaid';
+
 export interface SrdTemplateConfig {
   id: string;
   name: string;
@@ -188,6 +205,9 @@ export interface SrdTemplateConfig {
   requirementsLayout?: 'table' | 'list';
   includeComponentTable?: boolean;
   includeConnectionsTable?: boolean;
+  /** Absent means `image`, which is what the export wrote before there was
+   * a choice. */
+  markdownDiagramFormat?: SrdMarkdownDiagramFormat;
   theme: SrdTemplateTheme;
   headersAndFooters: SrdTemplateHeadersAndFooters;
   sections: SrdSectionConfig[];
@@ -204,6 +224,7 @@ export type SrdDocumentSettings = Required<
     | 'requirementsLayout'
     | 'includeComponentTable'
     | 'includeConnectionsTable'
+    | 'markdownDiagramFormat'
     | 'theme'
     | 'headersAndFooters'
     | 'sections'

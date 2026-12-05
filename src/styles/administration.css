@@ -5,7 +5,7 @@
 .store-admin {
   position: fixed;
   inset: 0;
-  z-index: 1150;
+  z-index: var(--layer-modal-raised);
   display: flex;
   flex-direction: column;
   overflow: auto;

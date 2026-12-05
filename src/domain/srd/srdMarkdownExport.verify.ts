@@ -145,6 +145,9 @@ const srdData = aggregateSrdData({
     edges: [
       { id: 'e1', source: 'gw', target: 'core', data: { label: 'REST | JSON' } },
       { id: 'e2', source: 'far', target: 'db', data: { direction: 'both' } },
+      // gw also reaches the database inside Core, through Core's boundary.
+      { id: 'e3', source: 'gw', target: 'core', data: { label: 'SQL' } },
+      { id: 'e4', source: 'port:e3:in', target: 'db', data: { parentPath: ['core'] } },
     ],
     milestones: [],
     programIncrements: [],
@@ -166,6 +169,10 @@ const srdData = aggregateSrdData({
   );
 
   const mermaid = generateSrdMarkdown(data, listConfig, { diagramFormat: 'mermaid' });
+  assert(
+    generateSrdMarkdown(data, { ...listConfig, markdownDiagramFormat: 'mermaid' }) === mermaid,
+    "the document's own setting chooses the format when the caller does not",
+  );
   assert(!mermaid.includes('base64'), 'as Mermaid, no image is embedded');
   const charts = mermaid
     .split('```mermaid')
@@ -178,14 +185,15 @@ const srdData = aggregateSrdData({
       whole.includes('n0["API #quot;Gateway#quot; #35;1"]') &&
       /subgraph n1\["Core"\]\s+n2\[\("Orders DB"\)\]\s+end/.test(whole) &&
       whole.includes('n0 -->|"REST | JSON"| n1') &&
-      whole.includes('n3 <--> n2'),
+      whole.includes('n3 <--> n2') &&
+      whole.includes('n0 -.-> n2'),
     'the architecture chart has every component, nesting, labels made safe, and each connection',
   );
   assert(
     context.includes(':::linked') &&
       context.includes('Core') &&
       !context.includes('Unrelated') &&
-      !context.includes('Orders DB'),
+      context.includes('Orders DB'),
     "an item's chart shows the components it is linked to and their neighbors only",
   );
   const empty = generateSrdMarkdown(

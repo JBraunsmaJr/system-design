@@ -81,7 +81,7 @@ export function ColorPickerPanel({
         borderRadius: 6,
         boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
         width: 176,
-        zIndex: 301,
+        zIndex: 'var(--layer-menu-raised)',
         ...style,
       }}
       onClick={(e) => e.stopPropagation()}

@@ -990,6 +990,36 @@ async function run(label: string, backend: Backend) {
         'compacting replaces the log with one snapshot',
       );
 
+      // A held read: answered when something changes, not before.
+      const headNow = Number(afterCompact.version);
+      const startedWaiting = Date.now();
+      const held = call(vic, 'GET', `${team}/updates?since=${headNow}&wait=10`);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await call(ed, 'POST', `${team}/updates`, { bytes: b64('later'), expectedVersion: headNow });
+      const woken = await held;
+      const wokenBlobs = woken.body.blobs as { bytes: string }[];
+      const heldFor = Date.now() - startedWaiting;
+      check(
+        woken.status === 200 &&
+          wokenBlobs.length === 1 &&
+          wokenBlobs[0].bytes === b64('later') &&
+          heldFor >= 250 &&
+          heldFor < 5000,
+        `a read asked to wait is held until someone changes the team, then answered at once (${heldFor} ms)`,
+      );
+      const quiet = Date.now();
+      const timedOut = await call(vic, 'GET', `${team}/updates?since=${headNow + 1}&wait=1`);
+      check(
+        timedOut.status === 200 &&
+          (timedOut.body.blobs as unknown[]).length === 0 &&
+          Date.now() - quiet >= 900,
+        'and is answered empty when the wait runs out with nothing new',
+      );
+      check(
+        (await call(out, 'GET', `${team}/updates?since=0&wait=5`)).status === 404,
+        'an outsider is refused before any waiting',
+      );
+
       check((await call(out, 'GET', team)).status === 404, 'to an outsider there is no team');
       const otherTeam = await call(mo, 'GET', `/workspaces/${B}/team`);
       check(

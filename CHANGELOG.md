@@ -20,12 +20,24 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Sign in from the toolbar.** An editor set up with a store that can sign people in now has a **Sign in**
+  button in the toolbar. Signed in, it shows your name, with your workspaces and **Sign out** under it. Editors with no
+  store, or a store with no sign-in, show nothing.
+- [MINOR] **Workspace teams: undo, instant updates, and "you".** Undo and Redo now cover changes to a workspace's
+  team. A team change reaches everyone else as it is made, not a few seconds later. The assignee list puts you first,
+  and the Plan tab has a **My work** button showing only what is assigned to you. Two people with the same name are
+  now both added to the team.
 - [MINOR] **Mermaid diagrams in the SRD's Markdown.** Beside **Export .md**, choose whether diagrams are written as
-  embedded images, as before, or as Mermaid flowcharts that GitHub, GitLab and most wikis draw from text.
+  embedded images, as before, or as Mermaid flowcharts that GitHub, GitLab and most wikis draw from text. The choice is
+  kept with the document.
 - [PATCH] **Checkboxes in the SRD.** A Markdown task list in the SRD preview and PDF showed its boxes as `[x]` and
   `[ ]`. They are now drawn as ticked and empty checkboxes.
 - [PATCH] **Unreadable button on hover.** In a scenario, **New step from selection** turned its label the same blue
   as its background when hovered. The label now stays readable.
+- [PATCH] Menus and pickers opened from the canvas now also stay above an open window.
+- **If you run a store:** `GET /v2/workspaces/{id}/team/updates` accepts `wait=<seconds>` and holds the request until
+  the team changes. A proxy in front of the store must allow a request to stay open for 25 seconds. Upgrade the store
+  with the editor; against an older store the editor goes on asking every few seconds.
 
 ## [1.1.1] - 2026-12-04
 

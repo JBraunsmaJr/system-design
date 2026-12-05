@@ -63,6 +63,9 @@ interface ToolbarProps {
    * whatever space the rest of the toolbar's own content actually
    * needs at a given width. */
   collabPanel: ReactNode;
+  /** Signing in, and who is signed in. Absent where there is nowhere to
+   * sign in to. */
+  accountMenu?: ReactNode;
   /** Whether the document is actually being stored, and what to do if not
    * (WS13-R8/R9). Sits beside the collab panel because both answer "is this
    * document safe right now" - one about other people, one about storage. */
@@ -99,6 +102,7 @@ export function Toolbar({
   onManageLibraries,
   isInSession,
   collabPanel,
+  accountMenu,
   durabilityIndicator,
 }: ToolbarProps) {
   return (
@@ -194,6 +198,7 @@ export function Toolbar({
           </button>
           {durabilityIndicator}
           {collabPanel}
+          {accountMenu}
           <button
             type="button"
             className="toolbar__icon-button"

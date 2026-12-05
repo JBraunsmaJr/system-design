@@ -31,8 +31,7 @@
   /* position/top/left are set inline (see CategoryPicker.tsx) - it's
      portaled to document.body and fixed-positioned from the trigger's
      actual on-screen coordinates, not CSS-relative to any ancestor here. */
-  /* Above a modal (BaseModal, 1100): these open from inside one. */
-  z-index: 1200;
+  z-index: var(--layer-popover);
   width: 220px;
   background: var(--chrome-bg-raised);
   border: 1px solid var(--chrome-border);
@@ -215,8 +214,7 @@
 }
 
 .sprint-picker__dropdown {
-  /* Above a modal (BaseModal, 1100): these open from inside one. */
-  z-index: 1200;
+  z-index: var(--layer-popover);
   width: 240px;
   max-height: 300px;
   display: flex;
@@ -333,7 +331,7 @@
 .status-picker__dropdown {
   /* Above dialogs (BaseModal is 1100) and the store administration page
      (1150): these menus are used inside both. */
-  z-index: 1200;
+  z-index: var(--layer-popover);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -439,7 +437,7 @@
   border: 1px solid var(--chrome-border);
   border-radius: var(--radius-md);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--black) 50%, transparent);
-  z-index: 9999;
+  z-index: var(--layer-popover);
   overflow: hidden;
   padding: 4px;
 }
@@ -541,7 +539,7 @@
 .status-picker__dropdown {
   /* Above dialogs (BaseModal is 1100) and the store administration page
      (1150): these menus are used inside both. */
-  z-index: 1200;
+  z-index: var(--layer-popover);
   display: flex;
   flex-direction: column;
   gap: 1px;

@@ -902,8 +902,7 @@
 }
 
 .sprint-quick-add__dropdown {
-  /* Above a modal (BaseModal, 1100): these open from inside one. */
-  z-index: 1200;
+  z-index: var(--layer-popover);
   width: 240px;
   max-height: 300px;
   display: flex;
@@ -1342,6 +1341,31 @@
   font-size: var(--text-xs-plus);
   font-weight: 500;
   outline: none;
+}
+
+.timeline-view__my-work {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  padding: 5px 9px;
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  color: var(--chrome-text);
+  font-size: var(--text-xs-plus);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.timeline-view__my-work:hover {
+  border-color: var(--accent);
+}
+
+.timeline-view__my-work.is-active {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-text);
 }
 
 .timeline-view__epic-select:focus {

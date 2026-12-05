@@ -133,7 +133,7 @@ export function BasePicker<T>({
             top: 'calc(100% + 4px)',
             left: 0,
             // Above a modal (BaseModal, 1100): pickers open from inside one.
-            zIndex: 1200,
+            zIndex: 'var(--layer-popover)',
             width: dropdownWidth,
             minWidth: 160,
             maxHeight: 240,

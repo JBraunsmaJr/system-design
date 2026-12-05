@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Diamond, Plus } from 'lucide-react';
+import { Diamond, Plus, User } from 'lucide-react';
+import { useMyTeamMemberId } from '../team/myTeamMember';
 import { computeSprintDateRanges } from '../../domain/timeline/programIncrements';
 import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import {
@@ -165,10 +166,23 @@ export function TimelineView({
     return map;
   }, [requirements]);
 
+  // "My work": only what is assigned to the person using this browser.
+  // Offered when the editor knows which team member that is.
+  const myMemberId = useMyTeamMemberId();
+  const [onlyMine, setOnlyMine] = useState(false);
+  const showOnlyMine = onlyMine && myMemberId !== null;
   const filteredChildItemIds = useMemo(() => {
-    if (filterEpicId === 'all') return null;
-    return new Set(getChildItemsForParent(filterEpicId, requirements).map((i) => i.id));
-  }, [filterEpicId, requirements]);
+    const inEpic =
+      filterEpicId === 'all'
+        ? null
+        : new Set(getChildItemsForParent(filterEpicId, requirements).map((i) => i.id));
+    if (!showOnlyMine) return inEpic;
+    return new Set(
+      requirements.items
+        .filter((i) => i.assigneeId === myMemberId && (!inEpic || inEpic.has(i.id)))
+        .map((i) => i.id),
+    );
+  }, [filterEpicId, requirements, showOnlyMine, myMemberId]);
 
   // Rebroadcasts this peer's own selection so others' "someone else has
   // this item open" indicator (see ItemCard's peersHere prop) stays
@@ -447,6 +461,23 @@ export function TimelineView({
               ))}
             </select>
           </div>
+        )}
+
+        {myMemberId !== null && (
+          <button
+            type="button"
+            className={`timeline-view__my-work${showOnlyMine ? ' is-active' : ''}`}
+            aria-pressed={showOnlyMine}
+            onClick={() => setOnlyMine((value) => !value)}
+            title={
+              showOnlyMine
+                ? 'Showing only items assigned to you'
+                : 'Show only items assigned to you'
+            }
+          >
+            <User size={12} />
+            My work
+          </button>
         )}
 
         <PresenceAvatarStack peers={peers} requirements={requirements} />

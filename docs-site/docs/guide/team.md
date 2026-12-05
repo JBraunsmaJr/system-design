@@ -133,5 +133,5 @@ The team capacity engine directly powers the planning views across the applicati
 Like all modules in Engineers Notebook, team data synchronizes seamlessly across distributed peers:
 
 - **Zero-Conflict CRDTs**: Roster updates, PTO bookings, and calendar changes merge instantaneously over peer-to-peer WebRTC connections.
-- **Workspace Teams**: A workspace's team is kept by the store rather than in any one document. Changes merge the same way and reach everyone with the workspace within a few seconds.
+- **Workspace Teams**: A workspace's team is kept by the store rather than in any one document. Changes merge the same way and reach everyone with the workspace as they are made.
 - **Live Feedback**: Capacity adjustments made by team leads or project managers immediately reflect on all connected teammates' screens during live sprint planning ceremonies.

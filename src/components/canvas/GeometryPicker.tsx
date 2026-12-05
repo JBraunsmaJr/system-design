@@ -83,7 +83,7 @@ export function GeometryPicker({ value, onChange }: GeometryPickerProps) {
               border: '1px solid var(--chrome-border)',
               borderRadius: 6,
               boxShadow: '0 6px 20px rgba(0, 0, 0, 0.45)',
-              zIndex: 9999,
+              zIndex: 'var(--layer-popover)',
               padding: '4px 0',
               colorScheme: 'dark',
             }}

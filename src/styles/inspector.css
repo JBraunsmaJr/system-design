@@ -201,7 +201,7 @@
    ancestor here - React Flow's viewport is transformed and clipping, and
    a menu inside it would scale with the zoom. */
 .canvas-context-menu {
-  z-index: 300;
+  z-index: var(--layer-menu);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -289,7 +289,7 @@
    ancestor here - React Flow's viewport is transformed and clipping, and
    a menu inside it would scale with the zoom. */
 .canvas-context-menu {
-  z-index: 300;
+  z-index: var(--layer-menu);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -572,7 +572,7 @@
 
 .icon-picker__panel {
   /* position, top, left, width, max-height are set inline when portaled to document.body */
-  z-index: 250;
+  z-index: var(--layer-popover-raised);
   background: var(--node-bg);
   border: 1px solid var(--chrome-border);
   border-radius: var(--radius-sm);
@@ -1116,7 +1116,7 @@
 /* ---------- Context menu: "Link requirement" submenu ---------- */
 
 .requirement-link-panel {
-  z-index: 301;
+  z-index: var(--layer-menu-raised);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1230,7 +1230,7 @@
 
 /* The same controls as a context-menu submenu. */
 .arrange-panel {
-  z-index: 301;
+  z-index: var(--layer-menu-raised);
   width: max-content;
   padding: 10px 10px 0;
   background: var(--chrome-bg-raised);
@@ -1245,7 +1245,7 @@
 
 /* "Save as fragment" submenu - same raised panel as Align & distribute. */
 .save-fragment-panel {
-  z-index: 301;
+  z-index: var(--layer-menu-raised);
   width: 260px;
   padding: 10px;
   display: flex;

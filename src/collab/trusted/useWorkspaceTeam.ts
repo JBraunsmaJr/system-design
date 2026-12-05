@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type * as Y from 'yjs';
 import { readOnlyTeamStore, type TeamStore } from '../stores/teamStore.ts';
+import { undoableStore, undoControllerFor } from '../stores/undoManager.ts';
 import type { ToastType } from '../../common/components/toast/Toast';
 import {
   createTrustedStoreClient,
@@ -21,6 +22,7 @@ import {
   acquireWorkspaceTeam,
   adoptDocumentTeam,
   enrollWorkspacePeople,
+  workspacePersonMember,
   type WorkspacePerson,
   type WorkspaceTeam,
 } from './workspaceTeam.ts';
@@ -192,9 +194,17 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
   }, [team]);
 
   const [sparingly] = useState(() => atMostEvery(ANNOUNCE_EVERY_MS));
+  // Undo for the workspace's team: its own history, since it is its own
+  // document. The toolbar's buttons go through both (combineUndo). What
+  // this hook itself writes - the document's team and the workspace's
+  // people moving in - goes through the unwrapped store and is not a step.
+  const teamUndo = useMemo(
+    () => (team && !readOnly ? undoControllerFor(team.doc) : null),
+    [team, readOnly],
+  );
   const teamStore = useMemo<TeamStore>(() => {
     if (!team) return documentTeamStore;
-    if (!readOnly) return team.store;
+    if (teamUndo) return undoableStore(team.store, teamUndo);
     return readOnlyTeamStore(team.store, () =>
       sparingly(() =>
         showToast(
@@ -204,7 +214,7 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
         ),
       ),
     );
-  }, [team, readOnly, documentTeamStore, workspaceName, showToast, sparingly]);
+  }, [team, teamUndo, documentTeamStore, workspaceName, showToast, sparingly]);
   const teamSnapshot = useSyncExternalStore(teamStore.subscribe, teamStore.getSnapshot);
 
   // The team this document was carrying, moved into the workspace's. Only
@@ -216,6 +226,7 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
   );
   const confirmedWorkspaceId = workspace?.workspaceId ?? null;
   const confirmedWorkspaceName = workspace?.name ?? null;
+  const [enrolledTimes, setEnrolledTimes] = useState(0);
 
   // The people who can change this workspace's documents: whoever is signed
   // in here, and everyone added to the workspace by name as an editor or
@@ -223,6 +234,7 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
   // store, so each of them joins the team when they first open a document.
   const [people, setPeople] = useState<{
     workspaceId: string;
+    myUserId: string;
     list: WorkspacePerson[];
   } | null>(null);
   useEffect(() => {
@@ -238,7 +250,7 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
         for (const member of members) {
           if (member.role !== 'viewer' && member.userId !== me.user.userId) list.push(member);
         }
-        setPeople({ workspaceId: confirmedWorkspaceId, list });
+        setPeople({ workspaceId: confirmedWorkspaceId, myUserId: me.user.userId, list });
       })
       .catch(() => {
         // Unreachable: they join the team the next time it is opened.
@@ -263,6 +275,7 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
       // name is recognized and not added a second time.
       if (people && people.workspaceId === team.workspaceId) {
         enrollWorkspacePeople(team.doc, team.store, people.list);
+        setEnrolledTimes((times) => times + 1);
       }
       if (adopted && adopted.members > 0) {
         showToast(
@@ -296,5 +309,17 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
     [team, workspaceName, readOnly],
   );
 
-  return { teamStore, teamSnapshot, teamScope };
+  // Which member of the team is the person signed in here, if any.
+  const myMemberId = useMemo(
+    () =>
+      team && people && people.workspaceId === team.workspaceId
+        ? workspacePersonMember(team.doc, teamSnapshot, people.myUserId)
+        : null,
+    // enrolledTimes: being matched to a member already there changes the
+    // answer without changing the team.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [team, people, teamSnapshot, enrolledTimes],
+  );
+
+  return { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId };
 }

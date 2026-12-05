@@ -74,9 +74,13 @@
   opacity: 0.6;
 }
 
+.member-picker__you {
+  color: var(--chrome-text-dim);
+  font-weight: 400;
+}
+
 .member-picker__menu {
-  /* Above a modal (BaseModal, 1100): these open from inside one. */
-  z-index: 1300;
+  z-index: var(--layer-menu);
   background: var(--chrome-bg-raised);
   border: 1px solid var(--chrome-border);
   border-radius: var(--radius-sm);
@@ -216,8 +220,7 @@
 }
 
 .points-picker__popover {
-  /* Above a modal (BaseModal, 1100): these open from inside one. */
-  z-index: 1300;
+  z-index: var(--layer-menu);
   background: var(--chrome-bg-raised);
   border: 1px solid var(--chrome-border);
   border-radius: var(--radius-sm);

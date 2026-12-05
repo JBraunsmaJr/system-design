@@ -379,8 +379,9 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
           })),
         };
       },
-      async since(after) {
-        const { body, version } = await request(`${path}/updates?since=${after}`);
+      async since(after, sinceOptions) {
+        const wait = sinceOptions?.waitSeconds ? `&wait=${sinceOptions.waitSeconds}` : '';
+        const { body, version } = await request(`${path}/updates?since=${after}${wait}`);
         return {
           version: version ?? (body[key] as Described).version,
           updates: ((body.blobs as Blob[]) ?? []).map((blob) => fromBase64(blob.bytes)),

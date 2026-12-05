@@ -209,9 +209,45 @@ async function run() {
         : '';
 
     // --- A document of one's own ---------------------------------------------
-    console.log('=== A document outside a workspace ===');
+    console.log('=== Signing in ===');
+    {
+      // An editor with no store has nowhere to sign in to, and says nothing.
+      const alone = await browser!.newContext();
+      contexts.push(alone);
+      const page = await alone.newPage();
+      await page.goto(`${appOrigin}/system-design/`);
+      await ready(page);
+      check(
+        (await page.locator('.account-menu__sign-in, .account-menu__trigger').count()) === 0,
+        'an editor with no store offers no sign-in',
+      );
+    }
     const ada = await openBrowser();
-    await signInAs(ada, 'ada', [ADMIN_GROUP]);
+    await ada.waitForSelector('.account-menu__sign-in');
+    check(
+      /Sign in/.test((await ada.textContent('.account-menu__sign-in')) ?? ''),
+      'an editor with a store that can sign people in says so in the toolbar',
+    );
+    theStore.idp.setSubject('ada', 'Ada');
+    theStore.idp.setClaims({ groups: [ADMIN_GROUP] });
+    await Promise.all([ada.waitForNavigation(), ada.click('.account-menu__sign-in')]);
+    await ready(ada);
+    await ada.waitForSelector('.account-menu__trigger');
+    check(
+      /Ada/.test((await ada.textContent('.account-menu__trigger')) ?? '') &&
+        (await ada.locator('.account-menu__sign-in').count()) === 0,
+      'the button signs them in, and the toolbar then shows who they are',
+    );
+    await ada.click('.account-menu__trigger');
+    check(
+      /kept in this browser only/.test((await ada.textContent('.account-menu__dropdown')) ?? ''),
+      'under their name it says where the open document is kept',
+    );
+    await ada.click('.account-menu__dropdown button:has-text("Workspaces and documents")');
+    await ada.waitForSelector('.trusted-workspace');
+    check(true, 'and leads to their workspaces');
+
+    console.log('\n=== A document outside a workspace ===');
     await openManager(ada);
     await ada.click('.trusted-workspace__new');
     await ada.fill('#trusted-workspace-name', 'Platform Team');
@@ -257,6 +293,23 @@ async function run() {
       await eventually(async () => (await members(ada)) === 'Ada, Grace Shared, Linus Local'),
       'someone added now is added to the workspace team',
     );
+    await ada.click('button[title^="Undo"]');
+    check(
+      await eventually(async () => (await members(ada)) === 'Ada, Linus Local'),
+      'Undo in the toolbar takes a change to the workspace team back',
+    );
+    await ada.click('button[title^="Redo"]');
+    check(
+      await eventually(async () => (await members(ada)) === 'Ada, Grace Shared, Linus Local'),
+      'and Redo brings it back',
+    );
+    await ada.click('.plan-nav__item:has-text("Board")');
+    check(
+      await eventually(async () => (await ada.locator('.timeline-view__my-work').count()) === 1),
+      'the board offers "My work" to someone it knows as a team member',
+    );
+    await ada.click('.plan-nav__item:has-text("Team")');
+    await ada.waitForSelector('.team-view');
     const logId = workspaceTeamLogId(workspace.workspaceId);
     check(
       await eventually(async () => (await theStore.documents.read(logId)).blobs.length > 0),
@@ -301,7 +354,13 @@ async function run() {
       await eventually(async () => (await members(ben)) === 'Ada, Ben, Grace Shared, Linus Local'),
       'opens the first document and finds the same team, which they have now joined',
     );
+    const addedAt = Date.now();
     await addMember(ben, 'Hopper New');
+    const arrived = await eventually(
+      async () => (await members(ada)) === 'Ada, Ben, Grace Shared, Hopper New, Linus Local',
+      3000,
+    );
+    check(arrived, `and it arrives promptly, not at the next poll (${Date.now() - addedAt} ms)`);
     check(
       await eventually(
         async () => (await members(ada)) === 'Ada, Ben, Grace Shared, Hopper New, Linus Local',
@@ -353,6 +412,18 @@ async function run() {
       'and what they try changes nothing, for them or for anyone else',
     );
     check(/view only/i.test((await vic.textContent('body')) ?? ''), 'the editor says why');
+
+    console.log('\n=== Signing out ===');
+    await vic.click('.account-menu__trigger');
+    await Promise.all([
+      vic.waitForNavigation(),
+      vic.click('.account-menu__dropdown button:has-text("Sign out")'),
+    ]);
+    await ready(vic);
+    check(
+      await eventually(async () => (await vic.locator('.account-menu__sign-in').count()) === 1),
+      'signing out from the toolbar leaves the editor offering sign-in again',
+    );
   } finally {
     for (const context of contexts) await context.close().catch(() => {});
     await browser?.close().catch(() => {});

@@ -1,4 +1,4 @@
-import type { SrdDataContext, SrdTemplateConfig } from './srdTypes';
+import type { SrdDataContext, SrdMarkdownDiagramFormat, SrdTemplateConfig } from './srdTypes';
 import { mermaidFlowchart } from './srdMermaid';
 import { sanitizeFileName } from '../../common/utils/string';
 import { downloadFile } from '../../common/utils/download';
@@ -29,15 +29,7 @@ function escapeTableCol(text?: string): string {
   return text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim() || '-';
 }
 
-/**
- * How diagrams are written into the Markdown.
- *  - `image`: the captured picture, embedded as a base64 data URI. Looks
- *    exactly like the canvas; large, and not every viewer shows it.
- *  - `mermaid`: a Mermaid flowchart drawn from the components and
- *    connections. Small, readable as text and in a diff, and rendered by
- *    GitHub, GitLab and most wikis; laid out by Mermaid, not as on the canvas.
- */
-export type SrdMarkdownDiagramFormat = 'image' | 'mermaid';
+export type { SrdMarkdownDiagramFormat };
 
 export const SRD_MARKDOWN_DIAGRAM_FORMATS: ReadonlyArray<{
   id: SrdMarkdownDiagramFormat;
@@ -48,7 +40,8 @@ export const SRD_MARKDOWN_DIAGRAM_FORMATS: ReadonlyArray<{
 ];
 
 export interface SrdMarkdownOptions {
-  /** Defaults to `image`, which is what the export has always written. */
+  /** Overrides the document's own choice (`config.markdownDiagramFormat`),
+   * which itself defaults to `image`: what the export has always written. */
   diagramFormat?: SrdMarkdownDiagramFormat;
 }
 
@@ -58,7 +51,7 @@ export function generateSrdMarkdown(
   options: SrdMarkdownOptions = {},
 ): string {
   const lines: string[] = [];
-  const asMermaid = options.diagramFormat === 'mermaid';
+  const asMermaid = (options.diagramFormat ?? config.markdownDiagramFormat) === 'mermaid';
 
   // 1. Classification Banner / Header
   if (config.headersAndFooters.classificationBanner) {

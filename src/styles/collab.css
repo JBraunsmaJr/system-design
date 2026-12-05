@@ -60,7 +60,7 @@
   padding: 14px;
   max-height: calc(100vh - 16px);
   overflow-y: auto;
-  z-index: 200;
+  z-index: var(--layer-popover);
 }
 
 .collab-panel__header {

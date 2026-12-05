@@ -165,6 +165,13 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
     return containerLabel ? `${peerLabel} (via ${containerLabel as string})` : peerLabel;
   };
 
+  const endpointPeerId = (edge: Edge<Record<string, unknown>>, end: 'source' | 'target') => {
+    const port = parsePortId(edge[end]);
+    const outer = port ? portIndex.edgesById.get(port.edgeId) : undefined;
+    if (!port || !outer) return undefined;
+    return resolvePortPeer(portIndex, outer, port.side).peerNodeId ?? undefined;
+  };
+
   const connections: SrdArchitectureConnection[] = [];
   for (const edge of edges) {
     // Orphaned wires (their port no longer exists) aren't on the canvas
@@ -191,6 +198,8 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
       protocol,
       edgeType: edgeData.edgeType as string | undefined,
       direction: edgeData.direction as 'forward' | 'reverse' | 'both' | undefined,
+      fromPeerId: endpointPeerId(edge, 'source'),
+      toPeerId: endpointPeerId(edge, 'target'),
     });
   }
 

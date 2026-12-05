@@ -22,8 +22,14 @@ workspaces. [How your work is protected](/guide/security) has the detail.
 
 ## Signing in
 
-Open **File → Documents** and choose **Sign in**. You are sent to your
-organization's sign-in page and brought back to the document you had open.
+Choose **Sign in** in the toolbar. You are sent to your organization's
+sign-in page and brought back to the document you had open. The button is
+there only when your editor is set up with a store that can sign people in;
+without one there is nothing to sign in to, and it is not shown.
+
+Once you are signed in, the button becomes your name. Under it are where the
+open document is kept, **Workspaces and documents** (the same place as
+**File → Documents**), and **Sign out**.
 
 That is all there is to it. There is nothing to set up on each browser, no
 code to compare, and nobody has to approve you: the workspaces you can use
@@ -126,14 +132,20 @@ the team already lists under the same name is not added again. People who can
 only view are not added. Anyone else, you add on the Team page as before.
 
 Viewers see the team and cannot change it. Changes reach everyone else with
-the workspace within a few seconds, and ones made while the store is
-unreachable go up when it returns.
+the workspace as they are made, whichever of its documents they have open,
+and ones made while the store is unreachable go up when it returns.
 
-Two things differ from the rest of a document. Undo in the toolbar does not
-take back a change to the workspace's team, since the team belongs to no one
-document; change it back by hand. And a file saved from a workspace document
-carries the workspace's team as it was at that moment, so the file still
-opens with the right people somewhere else.
+**Undo** and **Redo** in the toolbar cover the team as well as the document:
+they go back through your own changes in the order you made them, whichever
+of the two each one was to.
+
+Because the editor knows which team member you are, the assignee list puts
+you first, marked **(you)**, and the Plan tab has a **My work** button that
+shows only the items assigned to you.
+
+A file saved from a workspace document carries the workspace's team as it
+was at that moment, so the file still opens with the right people somewhere
+else.
 
 A document that is not in a workspace keeps a team of its own.
 

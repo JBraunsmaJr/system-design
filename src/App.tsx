@@ -7,7 +7,11 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
+import { combineUndo } from './collab/stores/undoManager';
+import { MyTeamMemberContext } from './components/team/myTeamMember';
+import { AccountMenu } from './components/workspace/AccountMenu';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ReactFlowProvider } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -123,7 +127,7 @@ function App() {
   );
 
   // --- Workspace sign-in and collaboration --------------------------------
-  const { storeIdentity, isOidcAvailable, handleLoginOidc, signedInName } =
+  const { storeIdentity, isOidcAvailable, handleLoginOidc, handleLogout, signedInName } =
     useStoreSignIn(trustedStoreUrl);
 
   /**
@@ -179,8 +183,6 @@ function App() {
   const {
     activeDoc,
     undo,
-    canUndo,
-    canRedo,
     // The document's own team. The one the editor uses is decided further
     // down, once it is known whether the document is in a workspace.
     teamStore: documentTeamStore,
@@ -229,7 +231,7 @@ function App() {
   // The team: the workspace's, shared by every document in it, when this
   // document is in one; otherwise the document's own. Everything below -
   // the views, saving to a file, the SRD - reads whichever this gives.
-  const { teamStore, teamSnapshot, teamScope } = useWorkspaceTeam({
+  const { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId } = useWorkspaceTeam({
     storeUrl: trustedStoreUrl,
     docId: openDocId,
     doc: openDoc.doc,
@@ -431,19 +433,24 @@ function App() {
     onUpdateEdges,
   });
 
+  // One pair of buttons over the document and, in a workspace, its team.
+  const undoButtons = useMemo(() => combineUndo(undo, teamUndo), [undo, teamUndo]);
+  const canUndo = useSyncExternalStore(undoButtons.subscribe, undoButtons.canUndo);
+  const canRedo = useSyncExternalStore(undoButtons.subscribe, undoButtons.canRedo);
+
   const onUndo = useCallback(() => {
     if (isPresenting) return;
-    undo.undo();
+    undoButtons.undo();
     setSelectedNodeIds([]);
     setSelectedEdgeIds([]);
-  }, [isPresenting, undo, setSelectedNodeIds, setSelectedEdgeIds]);
+  }, [isPresenting, undoButtons, setSelectedNodeIds, setSelectedEdgeIds]);
 
   const onRedo = useCallback(() => {
     if (isPresenting) return;
-    undo.redo();
+    undoButtons.redo();
     setSelectedNodeIds([]);
     setSelectedEdgeIds([]);
-  }, [isPresenting, undo, setSelectedNodeIds, setSelectedEdgeIds]);
+  }, [isPresenting, undoButtons, setSelectedNodeIds, setSelectedEdgeIds]);
 
   useKeyboardShortcuts({
     isPresenting,
@@ -677,351 +684,369 @@ function App() {
   const planSection = planSectionFor(viewMode, planChartMode);
 
   return (
-    <div className="app">
-      {appVersion && <div className="app-version">{appVersion}</div>}
-      {!isPresenting && (
-        <Toolbar
-          title={title}
-          onTitleChange={setTitle}
-          viewOnlyIn={viewOnlyIn}
-          onNew={onNew}
-          onOpenDocuments={() => setIsDocumentManagerOpen(true)}
-          onSave={onSave}
-          onLoadClick={onLoadClick}
-          isScenarioPanelOpen={isScenarioPanelOpen}
-          onToggleScenarioPanel={() => setIsScenarioPanelOpen((v) => !v)}
-          onExportPng={onExportPng}
-          onExportSvg={onExportSvg}
-          onOpenSrd={openSrdView}
-          canExport={nodes.length > 0}
-          onUndo={onUndo}
-          onRedo={onRedo}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          viewMode={viewMode}
-          onSetViewMode={setViewMode}
-          onOpenPlan={openPlan}
-          onExportRequirementsMarkdown={onExportRequirementsMarkdown}
-          canExportRequirements={requirementsSnapshot.items.length > 0}
-          onManageLibraries={() => setIsLibraryModalOpen(true)}
-          durabilityIndicator={
-            <DurabilityIndicator
-              signals={durabilitySignals}
-              onExport={onSave}
-              onChooseFile={onChooseFile}
-              onResumeFile={() => void fileSaving.resume()}
-              onReloadFromFile={() => void onReloadFromFile()}
-              onOverwriteFile={onOverwriteFile}
-              onStopFile={
-                fileSaving.fileName && !activeSession?.ownsDocument
-                  ? () => void fileSaving.detach()
-                  : undefined
-              }
-              fileName={activeSession?.ownsDocument ? null : fileSaving.fileName}
-              isOidcAvailable={isOidcAvailable}
-              onLoginOidc={!storeIdentity && isOidcAvailable ? handleLoginOidc : undefined}
-              isLoggedIn={storeIdentity !== null}
-              onAddToWorkspace={
-                trustedStoreUrl && storeIdentity !== null && !workspaceSync.active
-                  ? () => setIsDocumentManagerOpen(true)
-                  : undefined
-              }
-            />
-          }
-          // A workspace session does not lock the document: see
-          // ActiveCollabSession.autoJoined.
-          isInSession={!!activeSession && !activeSession.autoJoined}
-          collabPanel={
-            <CollabPanel
-              signalingConfigured={signalingUrls.length > 0}
-              signalingUrlsInput={signalingUrlsInput}
-              onSignalingUrlsInputChange={setSignalingUrlsInput}
-              buildTimeSignalingDefault={buildTimeSignalingDefault}
-              iceServersInput={iceServersInput}
-              onIceServersInputChange={setIceServersInput}
-              buildTimeIceServersDefault={buildTimeIceServersDefault}
-              activeSession={
-                activeSession
-                  ? {
-                      roomName: activeSession.roomName,
-                      password: activeSession.password,
-                      isSynced: () => activeSession.session.isSynced(),
-                      relayConnected,
-                      peers: presencePeers,
-                    }
-                  : null
-              }
-              workspace={
-                workspaceSync.workspace
-                  ? {
-                      name: workspaceSync.workspace.name,
-                      onManage: () => setIsDocumentManagerOpen(true),
-                    }
-                  : null
-              }
-              displayName={presenceName}
-              onDisplayNameChange={onDisplayNameChange}
-              showPeerCursors={showPeerCursors}
-              onShowPeerCursorsChange={setShowPeerCursors}
-              onStartSession={startNewSession}
-              resumableRoom={resumableSession?.room ?? null}
-              onResumeSession={
-                resumableSession
-                  ? () => startNewSession(resumableSession.key, resumableSession.room)
-                  : undefined
-              }
-              onJoinSession={joinSession}
-              onLeaveSession={requestLeave}
-              onCopyLink={() => showToast('Session link copied to clipboard')}
-            />
-          }
-        />
-      )}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="application/json"
-        style={{ display: 'none' }}
-        onChange={onFileSelected}
-      />
-      <div className="app__body">
-        {viewMode === 'diagram' && (
-          <>
-            {!isPresenting && !isScenarioPanelOpen && (
-              <div
-                className={`app__sidebar-wrap app__sidebar-wrap--left${isPaletteCollapsed ? ' is-collapsed' : ''}`}
-              >
-                <Palette collapsed={isPaletteCollapsed} onCollapsedChange={setIsPaletteCollapsed} />
-              </div>
-            )}
-            <div className="app__canvas-column" style={{ position: 'relative' }}>
-              <ReactFlowProvider>
-                {isPerfInstrumentationActive() ? (
-                  <Profiler id="CanvasProfiler" onRender={onCanvasProfilerRender}>
-                    {canvasElement}
-                  </Profiler>
-                ) : (
-                  canvasElement
-                )}
-              </ReactFlowProvider>
-            </div>
-            {!isPresenting && (
-              <div
-                className={`app__sidebar-wrap app__sidebar-wrap--right${
-                  !isScenarioPanelOpen && isInspectorCollapsed ? ' is-collapsed' : ''
-                }`}
-              >
-                {isScenarioPanelOpen ? (
-                  <ScenarioPanel
-                    scenarios={scenarios}
-                    activeScenarioId={activeScenario?.id ?? null}
-                    onSelectScenario={onSelectScenario}
-                    onCreateScenario={onCreateScenario}
-                    onRenameScenario={onRenameScenario}
-                    onDeleteScenario={onDeleteScenario}
-                    onDuplicateScenario={onDuplicateScenario}
-                    onAddStep={onAddStep}
-                    onAddSelectionToStep={onAddSelectionToStep}
-                    onRemoveSelectionFromStep={onRemoveSelectionFromStep}
-                    onUpdateStep={onUpdateStep}
-                    onDeleteStep={onDeleteStep}
-                    onDuplicateStep={onDuplicateStep}
-                    onMoveStep={onMoveStep}
-                    onPresent={onStartPresenting}
-                    onExport={setExportScenarioId}
-                    selectedNodeIds={selectedNodeIds}
-                    selectedEdgeIds={selectedEdgeIds}
-                    activeStepId={activeStepId}
-                    onSelectStep={onSelectStep}
-                    diagramNodes={diagramSnapshot.nodes}
-                    currentPath={path}
-                    onClose={() => {
-                      setIsScenarioPanelOpen(false);
-                      setActiveStepId(null);
-                    }}
-                  />
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="app__sidebar-toggle app__sidebar-toggle--right"
-                      onClick={() => setIsInspectorCollapsed((v) => !v)}
-                      title={isInspectorCollapsed ? 'Show inspector' : 'Hide inspector'}
-                      aria-label={isInspectorCollapsed ? 'Show inspector' : 'Hide inspector'}
-                    >
-                      {isInspectorCollapsed ? (
-                        <ChevronLeft size={13} />
-                      ) : (
-                        <ChevronRight size={13} />
-                      )}
-                    </button>
-                    {!isInspectorCollapsed && (
-                      <Inspector
-                        selectedNode={selectedNode}
-                        selectedEdge={selectedEdge}
-                        onUpdateNode={onUpdateNode}
-                        onUpdateEdge={onUpdateEdge}
-                        onClearEdgeWaypoints={onClearEdgeWaypoints}
-                        onRemoveEdgeWaypoint={onRemoveEdgeWaypoint}
-                        onDeleteNode={onDeleteNode}
-                        onDeleteEdge={onDeleteEdge}
-                        onDrillInto={onDrillInto}
-                        requirements={requirementsSnapshot}
-                        onNavigateToRequirement={onNavigateToRequirement}
-                        onZOrderCommand={onZOrderCommand}
-                        currentDocId={openDocId}
-                        listDocuments={listStoredDocuments}
-                        selectedNodes={selectedNodes}
-                        selectedEdges={selectedEdges}
-                        multiSelection={multiSelectionActions}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </>
-        )}
-        {viewMode === 'requirements' && (
-          <RequirementsView
-            requirementsStore={requirementsStore}
-            programIncrements={programIncrementsSnapshot}
-            team={teamSnapshot}
-            milestones={milestonesSnapshot}
-            diagramRoot={diagramTree}
-            onNavigateToNode={onNavigateToNode}
-            onCreateLinkedNode={onCreateLinkedNode}
-            focusItemId={pendingRequirementFocus}
-            onFocusHandled={onFocusRequirementHandled}
-            peers={activeSession ? presencePeers.filter((p) => p.viewMode === 'requirements') : []}
-            onFocusedItemChange={setFocusedItemId}
-            documentId={activeDocId}
+    <MyTeamMemberContext.Provider value={myMemberId}>
+      <div className="app">
+        {appVersion && <div className="app-version">{appVersion}</div>}
+        {!isPresenting && (
+          <Toolbar
+            title={title}
+            onTitleChange={setTitle}
+            viewOnlyIn={viewOnlyIn}
+            onNew={onNew}
+            onOpenDocuments={() => setIsDocumentManagerOpen(true)}
+            onSave={onSave}
+            onLoadClick={onLoadClick}
+            isScenarioPanelOpen={isScenarioPanelOpen}
+            onToggleScenarioPanel={() => setIsScenarioPanelOpen((v) => !v)}
+            onExportPng={onExportPng}
+            onExportSvg={onExportSvg}
+            onOpenSrd={openSrdView}
+            canExport={nodes.length > 0}
+            onUndo={onUndo}
+            onRedo={onRedo}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            viewMode={viewMode}
+            onSetViewMode={setViewMode}
+            onOpenPlan={openPlan}
+            onExportRequirementsMarkdown={onExportRequirementsMarkdown}
+            canExportRequirements={requirementsSnapshot.items.length > 0}
+            onManageLibraries={() => setIsLibraryModalOpen(true)}
+            durabilityIndicator={
+              <DurabilityIndicator
+                signals={durabilitySignals}
+                onExport={onSave}
+                onChooseFile={onChooseFile}
+                onResumeFile={() => void fileSaving.resume()}
+                onReloadFromFile={() => void onReloadFromFile()}
+                onOverwriteFile={onOverwriteFile}
+                onStopFile={
+                  fileSaving.fileName && !activeSession?.ownsDocument
+                    ? () => void fileSaving.detach()
+                    : undefined
+                }
+                fileName={activeSession?.ownsDocument ? null : fileSaving.fileName}
+                isOidcAvailable={isOidcAvailable}
+                onLoginOidc={!storeIdentity && isOidcAvailable ? handleLoginOidc : undefined}
+                isLoggedIn={storeIdentity !== null}
+                onAddToWorkspace={
+                  trustedStoreUrl && storeIdentity !== null && !workspaceSync.active
+                    ? () => setIsDocumentManagerOpen(true)
+                    : undefined
+                }
+              />
+            }
+            accountMenu={
+              <AccountMenu
+                onSignIn={!storeIdentity && isOidcAvailable ? handleLoginOidc : undefined}
+                signedInAs={storeIdentity ? (signedInName ?? storeIdentity.subject) : null}
+                workspaceName={workspaceSync.workspace?.name ?? null}
+                onOpenDocuments={() => setIsDocumentManagerOpen(true)}
+                onSignOut={handleLogout}
+              />
+            }
+            // A workspace session does not lock the document: see
+            // ActiveCollabSession.autoJoined.
+            isInSession={!!activeSession && !activeSession.autoJoined}
+            collabPanel={
+              <CollabPanel
+                signalingConfigured={signalingUrls.length > 0}
+                signalingUrlsInput={signalingUrlsInput}
+                onSignalingUrlsInputChange={setSignalingUrlsInput}
+                buildTimeSignalingDefault={buildTimeSignalingDefault}
+                iceServersInput={iceServersInput}
+                onIceServersInputChange={setIceServersInput}
+                buildTimeIceServersDefault={buildTimeIceServersDefault}
+                activeSession={
+                  activeSession
+                    ? {
+                        roomName: activeSession.roomName,
+                        password: activeSession.password,
+                        isSynced: () => activeSession.session.isSynced(),
+                        relayConnected,
+                        peers: presencePeers,
+                      }
+                    : null
+                }
+                workspace={
+                  workspaceSync.workspace
+                    ? {
+                        name: workspaceSync.workspace.name,
+                        onManage: () => setIsDocumentManagerOpen(true),
+                      }
+                    : null
+                }
+                displayName={presenceName}
+                onDisplayNameChange={onDisplayNameChange}
+                showPeerCursors={showPeerCursors}
+                onShowPeerCursorsChange={setShowPeerCursors}
+                onStartSession={startNewSession}
+                resumableRoom={resumableSession?.room ?? null}
+                onResumeSession={
+                  resumableSession
+                    ? () => startNewSession(resumableSession.key, resumableSession.room)
+                    : undefined
+                }
+                onJoinSession={joinSession}
+                onLeaveSession={requestLeave}
+                onCopyLink={() => showToast('Session link copied to clipboard')}
+              />
+            }
           />
         )}
-        {planSection && (
-          // One column for the whole Plan tab: its section links, then
-          // whichever section is showing. The sections are unchanged
-          // children; only the wrapper is new.
-          <div className="plan-view">
-            <PlanNav section={planSection} onSelect={openPlanSection} />
-            {viewMode === 'timeline' && (
-              <TimelineView
-                programIncrementsStore={programIncrementsStore}
-                requirementsStore={requirementsStore}
-                milestonesStore={milestonesStore}
-                team={teamSnapshot}
-                diagramRoot={diagramTree}
-                onNavigateToNode={onNavigateToNode}
-                onCreateLinkedNode={onCreateLinkedNode}
-                onNavigateToRequirement={onNavigateToRequirement}
-                peers={activeSession ? presencePeers.filter((p) => p.viewMode === 'timeline') : []}
-                onFocusedItemChange={setFocusedItemId}
-                chartMode={planChartMode}
-                documentId={activeDocId}
-              />
-            )}
-            {viewMode === 'team' && (
-              <TeamView
-                teamStore={teamStore}
-                programIncrementsStore={programIncrementsStore}
-                requirements={requirementsSnapshot}
-                scope={teamScope}
-              />
-            )}
-            {viewMode === 'dependencies' && (
-              <DependenciesView
-                requirementsStore={requirementsStore}
-                programIncrements={programIncrementsSnapshot}
-                team={teamSnapshot}
-                diagramRoot={diagramTree}
-                onNavigateToNode={onNavigateToNode}
-                onCreateLinkedNode={onCreateLinkedNode}
-                onNavigateToRequirement={onNavigateToRequirement}
-              />
-            )}
-          </div>
-        )}
-        {viewMode === 'srd' && (
-          <Suspense fallback={null}>
-            <SrdView
-              srdStore={srdStore}
-              title={title}
-              diagramSnapshot={diagramSnapshot}
-              requirementsSnapshot={requirementsSnapshot}
-              milestonesSnapshot={milestonesSnapshot}
-              programIncrementsSnapshot={programIncrementsSnapshot}
-              teamSnapshot={teamSnapshot}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json"
+          style={{ display: 'none' }}
+          onChange={onFileSelected}
+        />
+        <div className="app__body">
+          {viewMode === 'diagram' && (
+            <>
+              {!isPresenting && !isScenarioPanelOpen && (
+                <div
+                  className={`app__sidebar-wrap app__sidebar-wrap--left${isPaletteCollapsed ? ' is-collapsed' : ''}`}
+                >
+                  <Palette
+                    collapsed={isPaletteCollapsed}
+                    onCollapsedChange={setIsPaletteCollapsed}
+                  />
+                </div>
+              )}
+              <div className="app__canvas-column" style={{ position: 'relative' }}>
+                <ReactFlowProvider>
+                  {isPerfInstrumentationActive() ? (
+                    <Profiler id="CanvasProfiler" onRender={onCanvasProfilerRender}>
+                      {canvasElement}
+                    </Profiler>
+                  ) : (
+                    canvasElement
+                  )}
+                </ReactFlowProvider>
+              </div>
+              {!isPresenting && (
+                <div
+                  className={`app__sidebar-wrap app__sidebar-wrap--right${
+                    !isScenarioPanelOpen && isInspectorCollapsed ? ' is-collapsed' : ''
+                  }`}
+                >
+                  {isScenarioPanelOpen ? (
+                    <ScenarioPanel
+                      scenarios={scenarios}
+                      activeScenarioId={activeScenario?.id ?? null}
+                      onSelectScenario={onSelectScenario}
+                      onCreateScenario={onCreateScenario}
+                      onRenameScenario={onRenameScenario}
+                      onDeleteScenario={onDeleteScenario}
+                      onDuplicateScenario={onDuplicateScenario}
+                      onAddStep={onAddStep}
+                      onAddSelectionToStep={onAddSelectionToStep}
+                      onRemoveSelectionFromStep={onRemoveSelectionFromStep}
+                      onUpdateStep={onUpdateStep}
+                      onDeleteStep={onDeleteStep}
+                      onDuplicateStep={onDuplicateStep}
+                      onMoveStep={onMoveStep}
+                      onPresent={onStartPresenting}
+                      onExport={setExportScenarioId}
+                      selectedNodeIds={selectedNodeIds}
+                      selectedEdgeIds={selectedEdgeIds}
+                      activeStepId={activeStepId}
+                      onSelectStep={onSelectStep}
+                      diagramNodes={diagramSnapshot.nodes}
+                      currentPath={path}
+                      onClose={() => {
+                        setIsScenarioPanelOpen(false);
+                        setActiveStepId(null);
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="app__sidebar-toggle app__sidebar-toggle--right"
+                        onClick={() => setIsInspectorCollapsed((v) => !v)}
+                        title={isInspectorCollapsed ? 'Show inspector' : 'Hide inspector'}
+                        aria-label={isInspectorCollapsed ? 'Show inspector' : 'Hide inspector'}
+                      >
+                        {isInspectorCollapsed ? (
+                          <ChevronLeft size={13} />
+                        ) : (
+                          <ChevronRight size={13} />
+                        )}
+                      </button>
+                      {!isInspectorCollapsed && (
+                        <Inspector
+                          selectedNode={selectedNode}
+                          selectedEdge={selectedEdge}
+                          onUpdateNode={onUpdateNode}
+                          onUpdateEdge={onUpdateEdge}
+                          onClearEdgeWaypoints={onClearEdgeWaypoints}
+                          onRemoveEdgeWaypoint={onRemoveEdgeWaypoint}
+                          onDeleteNode={onDeleteNode}
+                          onDeleteEdge={onDeleteEdge}
+                          onDrillInto={onDrillInto}
+                          requirements={requirementsSnapshot}
+                          onNavigateToRequirement={onNavigateToRequirement}
+                          onZOrderCommand={onZOrderCommand}
+                          currentDocId={openDocId}
+                          listDocuments={listStoredDocuments}
+                          selectedNodes={selectedNodes}
+                          selectedEdges={selectedEdges}
+                          multiSelection={multiSelectionActions}
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          {viewMode === 'requirements' && (
+            <RequirementsView
+              requirementsStore={requirementsStore}
+              programIncrements={programIncrementsSnapshot}
+              team={teamSnapshot}
+              milestones={milestonesSnapshot}
+              diagramRoot={diagramTree}
+              onNavigateToNode={onNavigateToNode}
+              onCreateLinkedNode={onCreateLinkedNode}
+              focusItemId={pendingRequirementFocus}
+              onFocusHandled={onFocusRequirementHandled}
+              peers={
+                activeSession ? presencePeers.filter((p) => p.viewMode === 'requirements') : []
+              }
+              onFocusedItemChange={setFocusedItemId}
+              documentId={activeDocId}
             />
-          </Suspense>
-        )}
-      </div>
-      <LeaveGuardDialog
-        isOpen={isLeaveGuardOpen}
-        onStay={() => setIsLeaveGuardOpen(false)}
-        onExportAndLeave={() => {
-          onSave();
-          setIsLeaveGuardOpen(false);
-          leaveSession();
-        }}
-        onLeave={() => {
-          setIsLeaveGuardOpen(false);
-          leaveSession();
-        }}
-      />
-      <DocumentManager
-        isOpen={isDocumentManagerOpen}
-        onClose={() => setIsDocumentManagerOpen(false)}
-        library={documentLibrary}
-        currentDocId={openDocId}
-        onRenameCurrent={setTitle}
-        timedCopies={timedCopies}
-        onTimedCopiesChange={setTimedCopies}
-        workspace={
-          <>
-            <StoreConnection storeUrl={storeUrl} unsupported={storeMode === 'outdated'} />
-            {trustedStoreUrl ? (
-              <TrustedWorkspacePanel
-                storeUrl={trustedStoreUrl}
-                currentDocId={openDocId}
-                currentTitle={title}
-                onOpenDocument={handleOpenWorkspaceDocument}
-                getDocumentState={getDocumentState}
-                onSignIn={isOidcAvailable ? handleLoginOidc : undefined}
-              />
-            ) : null}
-          </>
-        }
-        onOpenDocument={openDocumentInTab}
-        onNewDocument={onNew}
-      />
-      <LibraryManagerModal
-        isOpen={isLibraryModalOpen}
-        onClose={() => setIsLibraryModalOpen(false)}
-      />
-      {exportScenarioId &&
-        (() => {
-          const scenario = scenarios.find((sc) => sc.id === exportScenarioId);
-          return scenario ? (
+          )}
+          {planSection && (
+            // One column for the whole Plan tab: its section links, then
+            // whichever section is showing. The sections are unchanged
+            // children; only the wrapper is new.
+            <div className="plan-view">
+              <PlanNav section={planSection} onSelect={openPlanSection} />
+              {viewMode === 'timeline' && (
+                <TimelineView
+                  programIncrementsStore={programIncrementsStore}
+                  requirementsStore={requirementsStore}
+                  milestonesStore={milestonesStore}
+                  team={teamSnapshot}
+                  diagramRoot={diagramTree}
+                  onNavigateToNode={onNavigateToNode}
+                  onCreateLinkedNode={onCreateLinkedNode}
+                  onNavigateToRequirement={onNavigateToRequirement}
+                  peers={
+                    activeSession ? presencePeers.filter((p) => p.viewMode === 'timeline') : []
+                  }
+                  onFocusedItemChange={setFocusedItemId}
+                  chartMode={planChartMode}
+                  documentId={activeDocId}
+                />
+              )}
+              {viewMode === 'team' && (
+                <TeamView
+                  teamStore={teamStore}
+                  programIncrementsStore={programIncrementsStore}
+                  requirements={requirementsSnapshot}
+                  scope={teamScope}
+                />
+              )}
+              {viewMode === 'dependencies' && (
+                <DependenciesView
+                  requirementsStore={requirementsStore}
+                  programIncrements={programIncrementsSnapshot}
+                  team={teamSnapshot}
+                  diagramRoot={diagramTree}
+                  onNavigateToNode={onNavigateToNode}
+                  onCreateLinkedNode={onCreateLinkedNode}
+                  onNavigateToRequirement={onNavigateToRequirement}
+                />
+              )}
+            </div>
+          )}
+          {viewMode === 'srd' && (
             <Suspense fallback={null}>
-              <ScenarioExportDialog
-                scenario={scenario}
+              <SrdView
+                srdStore={srdStore}
+                title={title}
                 diagramSnapshot={diagramSnapshot}
-                documentTitle={title}
-                onClose={closeScenarioExport}
+                requirementsSnapshot={requirementsSnapshot}
+                milestonesSnapshot={milestonesSnapshot}
+                programIncrementsSnapshot={programIncrementsSnapshot}
+                teamSnapshot={teamSnapshot}
               />
             </Suspense>
-          ) : null;
-        })()}
-      {toast && (
-        <Toast
-          key={toast.id}
-          message={toast.message}
-          description={toast.description}
-          type={toast.type}
-          onClose={() => setToast(null)}
+          )}
+        </div>
+        <LeaveGuardDialog
+          isOpen={isLeaveGuardOpen}
+          onStay={() => setIsLeaveGuardOpen(false)}
+          onExportAndLeave={() => {
+            onSave();
+            setIsLeaveGuardOpen(false);
+            leaveSession();
+          }}
+          onLeave={() => {
+            setIsLeaveGuardOpen(false);
+            leaveSession();
+          }}
         />
-      )}
-    </div>
+        <DocumentManager
+          isOpen={isDocumentManagerOpen}
+          onClose={() => setIsDocumentManagerOpen(false)}
+          library={documentLibrary}
+          currentDocId={openDocId}
+          onRenameCurrent={setTitle}
+          timedCopies={timedCopies}
+          onTimedCopiesChange={setTimedCopies}
+          workspace={
+            <>
+              <StoreConnection storeUrl={storeUrl} unsupported={storeMode === 'outdated'} />
+              {trustedStoreUrl ? (
+                <TrustedWorkspacePanel
+                  storeUrl={trustedStoreUrl}
+                  currentDocId={openDocId}
+                  currentTitle={title}
+                  onOpenDocument={handleOpenWorkspaceDocument}
+                  getDocumentState={getDocumentState}
+                  onSignIn={isOidcAvailable ? handleLoginOidc : undefined}
+                />
+              ) : null}
+            </>
+          }
+          onOpenDocument={openDocumentInTab}
+          onNewDocument={onNew}
+        />
+        <LibraryManagerModal
+          isOpen={isLibraryModalOpen}
+          onClose={() => setIsLibraryModalOpen(false)}
+        />
+        {exportScenarioId &&
+          (() => {
+            const scenario = scenarios.find((sc) => sc.id === exportScenarioId);
+            return scenario ? (
+              <Suspense fallback={null}>
+                <ScenarioExportDialog
+                  scenario={scenario}
+                  diagramSnapshot={diagramSnapshot}
+                  documentTitle={title}
+                  onClose={closeScenarioExport}
+                />
+              </Suspense>
+            ) : null;
+          })()}
+        {toast && (
+          <Toast
+            key={toast.id}
+            message={toast.message}
+            description={toast.description}
+            type={toast.type}
+            onClose={() => setToast(null)}
+          />
+        )}
+      </div>
+    </MyTeamMemberContext.Provider>
   );
 }
 

@@ -37,16 +37,21 @@ function shape(component: SrdArchitectureComponent, id: string, suffix: string):
  *
  * A component that contains others (a sub-diagram, a group) becomes a
  * Mermaid subgraph. A wire that ends on a sub-diagram's boundary port is
- * left out: the wire outside the boundary already shows that connection.
+ * drawn, dotted, to the component outside that the port stands for: the
+ * wire outside the boundary says the two boxes are connected, and this one
+ * says which part inside does the talking.
  */
 export function mermaidFlowchart(
   architecture: SrdDataContext['architecture'],
   focusIds?: readonly string[],
 ): string | null {
   const byId = new Map(architecture.components.map((c) => [c.id, c]));
-  const wires = architecture.connections.filter(
-    (c) => byId.has(c.from) && byId.has(c.to) && c.from !== c.to,
-  );
+  const wires = architecture.connections.flatMap((c) => {
+    const from = byId.has(c.from) ? c.from : c.fromPeerId;
+    const to = byId.has(c.to) ? c.to : c.toPeerId;
+    if (!from || !to || !byId.has(from) || !byId.has(to) || from === to) return [];
+    return [{ ...c, from, to, crossesBoundary: from !== c.from || to !== c.to }];
+  });
 
   let shown: Set<string>;
   const focused = new Set<string>();
@@ -111,7 +116,13 @@ export function mermaidFlowchart(
     // Mermaid cannot draw a wire between a subgraph and something inside it.
     if (isInside(wire.from, wire.to) || isInside(wire.to, wire.from)) continue;
     const [from, to] = wire.direction === 'reverse' ? [wire.to, wire.from] : [wire.from, wire.to];
-    const arrow = wire.direction === 'both' ? '<-->' : '-->';
+    const arrow = wire.crossesBoundary
+      ? wire.direction === 'both'
+        ? '<-.->'
+        : '-.->'
+      : wire.direction === 'both'
+        ? '<-->'
+        : '-->';
     const text = wire.label || (wire.protocol !== wire.edgeType ? wire.protocol : undefined);
     lines.push(
       `  ${mermaidId.get(from)} ${arrow}${text ? `|"${label(text)}"|` : ''} ${mermaidId.get(to)}`,

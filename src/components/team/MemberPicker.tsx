@@ -5,6 +5,7 @@ import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
 import { initials } from '../../common/utils/string';
+import { useMyTeamMemberId } from './myTeamMember';
 
 interface MemberPickerProps {
   team: TeamDocument;
@@ -47,6 +48,12 @@ export function MemberPicker({
     isOpen,
     onClose: close,
   });
+
+  // The person choosing is most often choosing themselves.
+  const myMemberId = useMyTeamMemberId();
+  const orderedMembers = myMemberId
+    ? [...team.members].sort((a, b) => Number(b.id === myMemberId) - Number(a.id === myMemberId))
+    : team.members;
 
   return (
     <div className="member-picker" onClick={(e) => e.stopPropagation()}>
@@ -111,8 +118,9 @@ export function MemberPicker({
                     <span>Unassign</span>
                   </button>
                 )}
-                {team.members.map((member) => {
+                {orderedMembers.map((member) => {
                   const isSelected = member.id === assigneeId;
+                  const isMe = member.id === myMemberId;
                   return (
                     <button
                       key={member.id}
@@ -133,7 +141,10 @@ export function MemberPicker({
                         {initials(member.name)}
                       </span>
                       <div className="member-picker__option-info">
-                        <span className="member-picker__option-name">{member.name}</span>
+                        <span className="member-picker__option-name">
+                          {member.name}
+                          {isMe && <span className="member-picker__you"> (you)</span>}
+                        </span>
                         {member.role && (
                           <span className="member-picker__option-role">{member.role}</span>
                         )}

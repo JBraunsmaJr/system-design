@@ -141,7 +141,7 @@ export function IconPickerPanel({
         maxHeight: 420,
         display: 'flex',
         flexDirection: 'column',
-        zIndex: 250,
+        zIndex: 'var(--layer-popover-raised)',
         ...style,
       }}
       onClick={(e) => e.stopPropagation()}
@@ -453,7 +453,7 @@ export function IconPicker({
                 position: 'fixed',
                 top: dropdownPos?.top ?? 0,
                 left: dropdownPos?.left ?? 0,
-                zIndex: 250,
+                zIndex: 'var(--layer-popover-raised)',
               }}
             >
               <IconPickerPanel
