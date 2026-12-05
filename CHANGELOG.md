@@ -18,6 +18,8 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
+## [Unreleased]
+
 ## [1.2.1] - 2026-12-05
 
 - **Releases publish all at once.** The release workflow now runs the test suite once, builds all three images and
