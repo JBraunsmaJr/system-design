@@ -76,10 +76,10 @@ export async function closeWorkspaceSettings(page: Page) {
 
 /** Opens the settings window of a workspace: members, documents, the rest. */
 export async function openWorkspaceSettings(page: Page, name: string) {
-  const open = await page
-    .locator('.workspace-settings__name')
-    .textContent()
-    .catch(() => null);
+  // Counted first: asking for the text of something absent waits for it.
+  const open = (await page.locator('.workspace-settings__name').count())
+    ? await page.textContent('.workspace-settings__name')
+    : null;
   if (open !== name) {
     await closeWorkspaceSettings(page);
     await showWorkspace(page, name);

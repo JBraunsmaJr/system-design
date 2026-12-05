@@ -1,9 +1,24 @@
 name: Deploy to GitHub Pages
 
+# A release builds the site here (build_only) before it publishes anything,
+# and deploys that build itself once it has: see release.yml. Run by hand,
+# this builds and deploys the branch or tag it is run on.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to build
+        type: string
+        default: ''
+      version:
+        description: The version the editor reports
+        type: string
+        default: ''
+      build_only:
+        description: Build and upload the site without deploying it
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +34,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 26
@@ -28,13 +45,14 @@ jobs:
       - run: npm run build
         env:
           VITE_SIGNALING_URL: ${{ vars.VITE_SIGNALING_URL }}
-          VITE_APP_VERSION: ${{ github.ref_name }}
+          VITE_APP_VERSION: ${{ inputs.version || github.ref_name }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
     needs: build
+    if: ${{ !inputs.build_only }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

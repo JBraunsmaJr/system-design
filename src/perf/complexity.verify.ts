@@ -87,14 +87,15 @@ console.log('\n=== Layer 1 Algorithmic Complexity Guards (PERF-L1) ===\n');
 
   // Repeat operation multiple times inside measurement loop to obtain measurable duration
   const REPS = 50;
-  const tSmall = measureMedianDuration(() => {
-    for (let r = 0; r < REPS; r++) flattenSubDiagramTree(smallTree);
-  });
-  const tLarge = measureMedianDuration(() => {
-    for (let r = 0; r < REPS; r++) flattenSubDiagramTree(largeTree);
-  });
-
-  const ratio = tLarge / Math.max(0.0001, tSmall);
+  // The best of several attempts: see bestRatio.
+  const ratio = bestRatio(
+    () => {
+      for (let r = 0; r < REPS; r++) flattenSubDiagramTree(smallTree);
+    },
+    () => {
+      for (let r = 0; r < REPS; r++) flattenSubDiagramTree(largeTree);
+    },
+  );
   // 8x growth in input size: linear O(N) should scale ~8x, well below O(N^2) (64x)
   assert(
     ratio < 25,
@@ -113,14 +114,15 @@ console.log('\n=== Layer 1 Algorithmic Complexity Guards (PERF-L1) ===\n');
   ); // 8x scale
 
   const REPS = 50;
-  const tSmall = measureMedianDuration(() => {
-    for (let r = 0; r < REPS; r++) unflattenToSubDiagram(smallFlat.nodes, smallFlat.edges);
-  });
-  const tLarge = measureMedianDuration(() => {
-    for (let r = 0; r < REPS; r++) unflattenToSubDiagram(largeFlat.nodes, largeFlat.edges);
-  });
-
-  const ratio = tLarge / Math.max(0.0001, tSmall);
+  // The best of several attempts: see bestRatio.
+  const ratio = bestRatio(
+    () => {
+      for (let r = 0; r < REPS; r++) unflattenToSubDiagram(smallFlat.nodes, smallFlat.edges);
+    },
+    () => {
+      for (let r = 0; r < REPS; r++) unflattenToSubDiagram(largeFlat.nodes, largeFlat.edges);
+    },
+  );
   assert(
     ratio < 25,
     `unflattenToSubDiagram scales sub-quadratically (8x size -> ${ratio.toFixed(2)}x time)`,

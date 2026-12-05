@@ -277,40 +277,95 @@ for (const file of VERSIONED_FILES) {
   );
 }
 
-console.log('=== The release workflow reaches every release-triggered workflow ===');
-// A release published by the workflow's own token does not fire `release`
-// events, so release.yml dispatches each of these itself. A new workflow
-// that listens for releases has to be added to its list, or it never runs.
+console.log('=== Nothing is published before everything has passed ===');
 const workflowDir = '.github/workflows';
-const releaseWorkflow = readFileSync(`${workflowDir}/release.yml`, 'utf8');
-const dispatched = (/^\s*DOWNSTREAM_WORKFLOWS:\s*(.+)$/m.exec(releaseWorkflow)?.[1] ?? '')
-  .trim()
-  .split(/\s+/);
-for (const name of readdirSync(workflowDir).filter((n) => /\.ya?ml$/.test(n))) {
-  if (name === 'release.yml') continue;
-  const text = readFileSync(`${workflowDir}/${name}`, 'utf8');
-  const triggers = /^on:\s*\n((?:[ \t]+.*\n|\s*\n)*)/m.exec(text)?.[1] ?? '';
-  if (!/^ {2}release:/m.test(triggers)) continue;
-  check(dispatched.includes(name), `release.yml dispatches ${name}`);
-  check(/^ {2}workflow_dispatch:/m.test(triggers), `${name} can be dispatched`);
+const workflowNames = readdirSync(workflowDir).filter((n) => /\.ya?ml$/.test(n));
+const workflow = (name: string) => readFileSync(`${workflowDir}/${name}`, 'utf8');
+const releaseWorkflow = workflow('release.yml');
+/** A job's block in a workflow: from its key to the next job's. */
+const jobOf = (text: string, job: string) =>
+  new RegExp(`^ {2}${job}:\\n((?: {4}.*\\n|\\s*\\n)*)`, 'm').exec(text)?.[1] ?? '';
+/** The jobs a job waits for. */
+const needsOf = (text: string, job: string) =>
+  (/^ {4}needs: \[?([^\]\n]+)\]?/m.exec(jobOf(text, job))?.[1] ?? '')
+    .split(/[,\s]+/)
+    .filter(Boolean);
+
+// A workflow that published on its own `release` event would run outside
+// the release's checks, and could publish one piece while another failed.
+for (const name of workflowNames) {
+  const triggers = /^on:\s*\n((?:[ \t]+.*\n|\s*\n)*)/m.exec(workflow(name))?.[1] ?? '';
+  check(!/^ {2}release:/m.test(triggers), `${name} does not run on a release event`);
 }
+// The suite runs once, and the builds wait for it.
+for (const caller of ['release.yml', 'rebuild-images.yml']) {
+  const text = workflow(caller);
+  check(
+    (text.match(/uses: \.\/\.github\/workflows\/test\.yml/g) ?? []).length === 1 &&
+      !/npm (run )?tests?\b/.test(text),
+    `${caller} runs the suite once, through test.yml`,
+  );
+  check(
+    needsOf(text, 'images').includes('checks'),
+    `${caller} builds images only after the checks`,
+  );
+  for (const used of text.matchAll(/uses: \.\/\.github\/workflows\/(\S+)/g)) {
+    check(
+      workflowNames.includes(used[1]) && /^ {2}workflow_call:/m.test(workflow(used[1])),
+      `${used[1]}, used by ${caller}, exists and can be called`,
+    );
+  }
+}
+check(
+  ['images', 'site'].every((job) => needsOf(releaseWorkflow, 'publish').includes(job)),
+  'release.yml publishes only after every image and the site have been built',
+);
+check(
+  needsOf(releaseWorkflow, 'site').includes('checks') &&
+    needsOf(releaseWorkflow, 'images').includes('perf'),
+  'release.yml builds only after the checks and the performance gate',
+);
+// main and the tag move in the publish job and nowhere else.
+check(
+  !/refs\/heads\/main|refs\/tags\//.test(
+    releaseWorkflow.replace(jobOf(releaseWorkflow, 'publish'), '').replace(/git ls-remote.*/g, ''),
+  ) &&
+    /git push --atomic origin "\$SHA:refs\/heads\/main" "refs\/tags\/\$TAG"/.test(releaseWorkflow),
+  'release.yml puts the release on main and tags it in one push, in the publish job only',
+);
 for (const file of ['CHANGELOG.md', ...VERSIONED_FILES]) {
   check(releaseWorkflow.includes(` ${file}`), `release.yml commits ${file}`);
 }
+
+// Images are pushed in one place, under a candidate tag; the tags people
+// pull are set for all three at once by the promote script.
+const promote = readFileSync('.github/scripts/promote-images.sh', 'utf8');
+for (const name of workflowNames) {
+  if (!/push: true/.test(workflow(name))) continue;
+  check(name === 'build-images.yml', `${name} is the only workflow that pushes an image`);
+}
+const buildImages = workflow('build-images.yml');
+check(
+  /:candidate-\$\{\{ github\.run_id \}\}/.test(buildImages) &&
+    !/:latest\b/.test(buildImages.replace(/image-under-test:latest/g, '')),
+  'build-images.yml pushes candidates only, never a tag people pull',
+);
+const matrixSuffixes = [...buildImages.matchAll(/^ {12}suffix: '(.*)'$/gm)].map((m) => m[1]);
+const promoteSuffixes = [.../^suffixes=\((.*)\)$/m.exec(promote)![1].matchAll(/'([^']*)'/g)].map(
+  (m) => m[1],
+);
+check(
+  matrixSuffixes.length === 3 && matrixSuffixes.join('|') === promoteSuffixes.join('|'),
+  `the promote script tags the images build-images.yml builds (${matrixSuffixes.join(', ')})`,
+);
 // Release images carry the release tag (v1.2.3) as well as the date and
 // `latest`, so a deployment can pin to a version.
-for (const name of readdirSync(workflowDir).filter((n) => /\.ya?ml$/.test(n))) {
-  const text = readFileSync(`${workflowDir}/${name}`, 'utf8');
-  if (!/push: true/.test(text) || !/\$IMAGE:latest/.test(text)) continue;
-  check(
-    /RELEASE_TAG: \$\{\{ github\.ref_type == 'tag' && github\.ref_name/.test(text) &&
-      /\$IMAGE:\$RELEASE_TAG/.test(text),
-    `${name} tags its image with the release tag`,
-  );
-}
-for (const name of dispatched) {
-  check(readdirSync(workflowDir).includes(name), `${name}, dispatched by release.yml, exists`);
-}
+check(
+  /promote-images\.sh "candidate-\$GITHUB_RUN_ID" "\$TAG" "\$\(date -u \+'%Y-%m-%d'\)" latest/.test(
+    releaseWorkflow,
+  ),
+  'release.yml tags the images with the release tag, the date and latest',
+);
 
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`);

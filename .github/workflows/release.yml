@@ -1,9 +1,22 @@
 name: Release
 
 # Cuts a release from CHANGELOG.md: bumps the version by the highest
-# [MAJOR]/[MINOR]/[PATCH] marker under [Unreleased], publishes that section
-# as the GitHub release, then opens a new [Unreleased] section on main.
-# See docs/releasing.md.
+# [MAJOR]/[MINOR]/[PATCH] marker under [Unreleased], and publishes that
+# section as the GitHub release, the three images and the site.
+#
+# Everything that can fail is done before anything is published:
+#
+#   prepare   the release commit, on a candidate branch - not on main, no tag
+#   checks    the whole test suite, once, against that commit
+#   perf      the performance gate, against that commit
+#   images    all three images built, started, and pushed as candidates
+#   site      the Pages site built
+#   publish   only now: main and the tag, the image tags, the GitHub release
+#   pages     the site built above goes live
+#   finish    a new [Unreleased] section on main
+#
+# A failure before `publish` leaves main, the tags and the published images
+# exactly as they were. See docs/releasing.md.
 on:
   workflow_dispatch:
     inputs:
@@ -13,31 +26,25 @@ on:
         default: false
 
 permissions:
-  # Push the release commits and tag, and create the release.
-  contents: write
-  # Start the downstream workflows (see "Run the release workflows").
-  actions: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Release from CHANGELOG.md
+  prepare:
+    name: Prepare from CHANGELOG.md
     runs-on: ubuntu-latest
-    env:
-      # Every workflow that runs on `release: published`. A release created
-      # with GITHUB_TOKEN does not fire that event, so they are dispatched
-      # here against the new tag instead. scripts/verify-changelog.ts fails
-      # if a release-triggered workflow is missing from this list.
-      DOWNSTREAM_WORKFLOWS: test.yml deploy.yml docker-publish.yml signal-server-publish.yml store-publish.yml perf.yml
-      GH_TOKEN: ${{ github.token }}
-      NOTES_FILE: /tmp/release-notes.md
-
+    permissions:
+      # Push the candidate branch.
+      contents: write
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: main
 
@@ -55,7 +62,7 @@ jobs:
 
       - name: Work out the version and notes
         id: next
-        run: npx tsx scripts/release.ts prepare --notes-file "$NOTES_FILE" ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: npx tsx scripts/release.ts prepare --notes-file "$RUNNER_TEMP/release-notes.md" ${{ inputs.dry_run && '--dry-run' || '' }}
 
       - name: Summary
         env:
@@ -66,7 +73,7 @@ jobs:
           {
             if [ "$DRY_RUN" = "true" ]; then echo "## Dry run: $TAG ($BUMP)"; else echo "## $TAG ($BUMP)"; fi
             echo
-            cat "$NOTES_FILE"
+            cat "$RUNNER_TEMP/release-notes.md"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Refuse a tag that already exists
@@ -78,7 +85,11 @@ jobs:
             exit 1
           fi
 
-      - name: Commit and tag the release
+      # The release commit goes to a branch of its own so that the jobs
+      # below test and build exactly what will be released. main and the
+      # tag are not touched until all of them have passed.
+      - name: Commit the release to a candidate branch
+        id: commit
         if: ${{ !inputs.dry_run }}
         env:
           TAG: ${{ steps.next.outputs.tag }}
@@ -87,35 +98,190 @@ jobs:
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add CHANGELOG.md package.json package-lock.json docs-site/package.json docs-site/package-lock.json docker/signaling/package.json
           git commit -m "chore(release): $TAG"
-          git tag -a "$TAG" -m "$TAG"
-          # Atomic: if main moved since checkout, neither the commit nor the
-          # tag lands, and the run can simply be started again.
-          git push --atomic origin HEAD:main "refs/tags/$TAG"
+          git push --force origin "HEAD:refs/heads/release-candidate/$TAG"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the notes for the publish job
+        if: ${{ !inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          if-no-files-found: error
+
+  # The one run of the test suite. Everything published below waits on it.
+  checks:
+    name: Checks
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+
+  perf:
+    name: Performance
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/perf.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+
+  # All three images: built, started, and pushed under a candidate tag that
+  # nobody pulls. See build-images.yml.
+  images:
+    name: Images
+    needs: [prepare, checks, perf]
+    uses: ./.github/workflows/build-images.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+
+  # The Pages site, built and uploaded but not yet deployed.
+  site:
+    name: Site
+    needs: [prepare, checks, perf]
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.tag }}
+      build_only: true
+
+  # The only job that publishes. Every step can be run again: if one fails,
+  # "Re-run failed jobs" carries on from where it stopped.
+  publish:
+    name: Publish
+    needs: [prepare, images, site]
+    runs-on: ubuntu-latest
+    permissions:
+      # Push main and the tag, and create the release.
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout the release commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Fetch the notes
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: All three images are ready
+        run: bash .github/scripts/promote-images.sh --check "candidate-$GITHUB_RUN_ID"
+
+      - name: Put the release on main and tag it
+        run: |
+          if git fetch --quiet origin "refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null; then
+            # An earlier attempt of this run got this far.
+            if [ "$(git rev-parse "$TAG^{commit}")" != "$SHA" ]; then
+              echo "::error::Tag $TAG already exists and is not this release."
+              exit 1
+            fi
+            echo "$TAG is already on main."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG" "$SHA"
+          # Atomic, and a fast-forward only: if main moved while the checks
+          # ran, neither the commit nor the tag lands and nothing has been
+          # published. What was tested would no longer be what is on main,
+          # so the release is started again rather than merged blind.
+          if ! git push --atomic origin "$SHA:refs/heads/main" "refs/tags/$TAG"; then
+            echo "::error::main changed while the release was being checked. Nothing was published; run the Release workflow again."
+            exit 1
+          fi
+
+      - name: Publish the images
+        run: bash .github/scripts/promote-images.sh "candidate-$GITHUB_RUN_ID" "$TAG" "$(date -u +'%Y-%m-%d')" latest
 
       - name: Publish the GitHub release
-        if: ${{ !inputs.dry_run }}
-        env:
-          TAG: ${{ steps.next.outputs.tag }}
-        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$NOTES_FILE"
-
-      - name: Run the release workflows
-        if: ${{ !inputs.dry_run }}
-        env:
-          TAG: ${{ steps.next.outputs.tag }}
         run: |
-          for workflow in $DOWNSTREAM_WORKFLOWS; do
-            echo "Dispatching $workflow on $TAG"
-            gh workflow run "$workflow" --ref "$TAG"
-          done
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "The release for $TAG already exists."
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+
+  # Deploys the site the `site` job built.
+  pages:
+    name: Deploy the site
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  finish:
+    name: Open the next Unreleased section
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Open the next Unreleased section
-        if: ${{ !inputs.dry_run }}
-        env:
-          TAG: ${{ steps.next.outputs.tag }}
         run: |
-          npx tsx scripts/release.ts open-unreleased
-          git add CHANGELOG.md
-          git commit -m "chore: open [Unreleased] after $TAG"
-          # Someone may have pushed while the release ran; replay on top.
-          git pull --rebase origin main
-          git push origin HEAD:main
+          if grep -q '^## \[Unreleased\]' CHANGELOG.md; then
+            echo "CHANGELOG.md already has an [Unreleased] section."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+            npx tsx scripts/release.ts open-unreleased
+            git add CHANGELOG.md
+            git commit -m "chore: open [Unreleased] after $TAG"
+            # Someone may have pushed while the release ran; replay on top.
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+
+      - name: Remove the candidate branch
+        run: git push origin --delete "release-candidate/$TAG" || true

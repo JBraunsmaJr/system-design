@@ -49,22 +49,47 @@ lines, list items or subheadings) has a marker.
 Run **Actions → Release → Run workflow** on `main`. Check **dry_run** first to see the
 version and notes in the run summary without changing anything.
 
-A real run:
+A real run does everything that can fail before it publishes anything:
 
-1. Sets the new version in every `package.json` and lockfile, and renames
-   `[Unreleased]` to `[x.y.z] - date` (UTC) with the markers removed.
-2. Commits that to `main` and tags it `vx.y.z`.
-3. Publishes a GitHub release for the tag, with that section as its notes.
-4. Starts the workflows that run on a release (deploy, image publishing, perf, tests)
-   against the tag. A release created by the workflow's own token does not trigger
-   them by itself, so they are listed in `DOWNSTREAM_WORKFLOWS` in `release.yml`; add
-   any new release-triggered workflow there (`npm test` fails until you do).
-   Each published image (editor, relay, store) is tagged with the release tag (`v1.2.3`), the date (`yyyy-mm-dd`) and
-   `latest`.
-5. Commits a new, empty `[Unreleased]` section to `main`.
+1. **Prepare.** Sets the new version in every `package.json` and lockfile, renames
+   `[Unreleased]` to `[x.y.z] - date` (UTC) with the markers removed, and commits that to a
+   branch, `release-candidate/vx.y.z`. `main` is not touched and nothing is tagged.
+2. **Checks.** Runs the test suite (`test.yml`) and the performance gate (`perf.yml`) against
+   that commit. The suite runs once, here.
+3. **Build.** Only when both have passed: builds all three images (editor, relay, store),
+   starts each one to see that it serves, and pushes them under a candidate tag that nobody
+   pulls. Builds the Pages site alongside.
+4. **Publish.** Only when all three images and the site are built:
+   1. moves `main` to the release commit and tags it `vx.y.z`, in one push;
+   2. gives all three images the release tag (`v1.2.3`), the date (`yyyy-mm-dd`) and `latest`;
+   3. publishes the GitHub release, with the changelog section as its notes.
+5. Deploys the site, and commits a new, empty `[Unreleased]` section to `main`.
 
-Publishing a release by hand on GitHub still works as before and triggers the same
-workflows through their `release` trigger, but it does not update the changelog or
-versions.
+A failure in steps 1 to 3 - a failing test, an image that does not build or start - leaves
+`main`, the tags, the published images and the site exactly as they were. Fix it and run the
+workflow again.
+
+Step 4 only moves pointers (a push, and three image tags that are already uploaded), so it
+takes seconds. If it or step 5 does fail part-way, for a registry outage say, choose **Re-run
+failed jobs** on the same run: each step skips what is already done and carries on. Do not
+start a new run for that; it would refuse the tag that now exists.
+
+If someone pushes to `main` while a release is being checked, the publish step refuses: what
+was tested is no longer what is on `main`. Nothing has been published; run the workflow
+again.
+
+Nothing listens for a published release any more, so publishing a release by hand on GitHub
+builds and deploys nothing. `npm test` fails if a workflow is given a `release` trigger, if
+one pushes an image outside `build-images.yml`, or if the build no longer waits for the
+checks.
+
+### Rebuilding images without a release
+
+**Actions → Rebuild images → Run workflow**, on a release tag, rebuilds that version's three
+images - to pick up operating-system package fixes, for instance. It runs the suite once,
+builds and starts all three, and only then moves the date tag, `latest` and the release tag,
+for the three together. Run on a branch it sets the date tag and `latest` only.
+
+The site alone can be redeployed with **Actions → Deploy to GitHub Pages**.
 
 To preview locally: `npx tsx scripts/release.ts prepare --notes-file notes.md --dry-run`.
