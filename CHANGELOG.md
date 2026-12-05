@@ -20,9 +20,9 @@ American English.
 
 ## [Unreleased]
 
-- **Releases publish all at once.** The release workflow now runs the test suite once, builds all three images and
+- [PATCH] **Releases publish all at once.** The release workflow now runs the test suite once, builds all three images and
   the site, and only then publishes them together. A failed test or build publishes nothing.
-- Fixed failing test
+- [PATCH] Fixed failing test
 
 ## [1.2.0] - 2026-12-05
 
