@@ -18,6 +18,8 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
+## [Unreleased]
+
 ## [1.2.0] - 2026-12-05
 
 - **A breadcrumb for finding your documents.** The toolbar now starts with where the open document is kept -
