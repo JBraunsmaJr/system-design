@@ -75,7 +75,7 @@ Select any component or edge to open the **Inspector Panel** on the right:
 
 ### Editing Many Items at Once
 
-Select several nodes and edges (Ctrl/⌘-click, or drag a selection box in select mode) and the Inspector edits **all of
+Select several nodes and edges (Shift-click or Ctrl/⌘-click to add or remove one, or drag a selection box in select mode) and the Inspector edits **all of
 them together**: color, icon, text size, node or boundary type, tags, linked requirements and lock for the nodes; type,
 color, thickness, routing, direction and label visibility for the edges. A field whose items disagree shows **Mixed**
 until you change it. Each change is a single undo step, however many items it touched.
@@ -100,18 +100,19 @@ exports, and each command is a single undo step.
 
 Right-click a node, an edge, or a selection for:
 
-| Command                         | Shortcut         | What it does                                                                                                                      |
-| ------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Change color / icon             |                  | Recolor (nodes and edges) or re-icon everything targeted.                                                                         |
-| Align & distribute              |                  | Align, distribute or match the size of the selected nodes (see above).                                                            |
-| Duplicate                       | Ctrl/⌘+D         | Copies the nodes (with their sub-diagrams and the edges between them) next to the originals, without touching the clipboard.      |
-| Save as fragment                |                  | Saves the nodes (and what Duplicate would copy with them) to the palette's **Fragments**, for any document.                       |
-| Group                           | Ctrl/⌘+G         | Wraps the nodes in a new boundary sized to fit them.                                                                              |
-| Ungroup                         | Ctrl/⌘+Shift+G   | Removes a boundary and keeps what was inside it.                                                                                  |
-| Lock / Unlock                   |                  | Pins nodes in place, or frees them again.                                                                                         |
-| Copy style / Paste style        | Ctrl/⌘+Alt+C / V | Copies one item's color, icon, text size, thickness and routing and applies them to others. Color pastes between nodes and edges. |
-| Link requirement                |                  | Searches requirements and toggles each one on every targeted node.                                                                |
-| Bring to front ... Send to back |                  | Stacking order.                                                                                                                   |
+| Command                                     | Shortcut         | What it does                                                                                                                      |
+| ------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Change color / icon                         |                  | Recolor (nodes and edges) or re-icon everything targeted.                                                                         |
+| Line type / Routing / Thickness / Direction |                  | For edges: the same choices as the Inspector's edge section, applied to every edge targeted.                                      |
+| Align & distribute                          |                  | Align, distribute or match the size of the selected nodes (see above).                                                            |
+| Duplicate                                   | Ctrl/⌘+D         | Copies the nodes (with their sub-diagrams and the edges between them) next to the originals, without touching the clipboard.      |
+| Save as fragment                            |                  | Saves the nodes (and what Duplicate would copy with them) to the palette's **Fragments**, for any document.                       |
+| Group                                       | Ctrl/⌘+G         | Wraps the nodes in a new boundary sized to fit them.                                                                              |
+| Ungroup                                     | Ctrl/⌘+Shift+G   | Removes a boundary and keeps what was inside it.                                                                                  |
+| Lock / Unlock                               |                  | Pins nodes in place, or frees them again.                                                                                         |
+| Copy style / Paste style                    | Ctrl/⌘+Alt+C / V | Copies one item's color, icon, text size, thickness and routing and applies them to others. Color pastes between nodes and edges. |
+| Link requirement                            |                  | Searches requirements and toggles each one on every targeted node.                                                                |
+| Bring to front ... Send to back             |                  | Stacking order.                                                                                                                   |
 
 ---
 

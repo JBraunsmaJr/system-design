@@ -321,6 +321,11 @@ async function run() {
     await rightClickNode(p, 'n-note');
     await p.hover('.canvas-context-menu button:has(span:text-is("Link requirement"))');
     await p.waitForSelector('.requirement-link-panel');
+    const titleGap = await p.$eval('.requirement-link-panel__option', (row) => {
+      const title = row.querySelector('.requirement-linker__option-title')!;
+      return row.getBoundingClientRect().right - title.getBoundingClientRect().right;
+    });
+    check(titleGap <= 8, `a requirement's title runs to the edge of the panel (gap ${titleGap}px)`);
     const firstReq = (await p.textContent(
       '.requirement-link-panel__option .requirement-linker__option-id',
     ))!.trim();
@@ -355,6 +360,31 @@ async function run() {
       (await edgeById(p, 'e2'))?.data?.color === '#ff0000',
       "a node's style pastes its color onto an edge",
     );
+
+    console.log('=== Context menu: an edge sets its own line ===');
+    await select(p, [], []);
+    const typeBefore = (await edgeById(p, 'e2'))?.data?.edgeType;
+    const edgeMenu = async (item: string, option: string) => {
+      await rightClickEdge(p, 'e2');
+      await p.hover(`.canvas-context-menu button:has(span:text-is("${item}"))`);
+      await p.click(`.canvas-context-menu--options button:has(span:text-is("${option}"))`);
+      await p.waitForTimeout(150);
+    };
+    await edgeMenu('Routing', 'Straight');
+    check((await edgeById(p, 'e2'))?.data?.routing === 'straight', 'routing from the menu');
+    check((await p.locator('.canvas-context-menu').count()) === 0, 'and the menu closes');
+    await edgeMenu('Routing', 'Orthogonal');
+    check(
+      (await edgeById(p, 'e2'))?.data?.routing === undefined,
+      'the default is stored as absent',
+    );
+    await edgeMenu('Thickness', 'Thin (1px)');
+    check((await edgeById(p, 'e2'))?.data?.strokeWidth === 1, 'thickness from the menu');
+    await edgeMenu('Direction', 'Bi-directional (source ↔ target)');
+    check((await edgeById(p, 'e2'))?.data?.direction === 'both', 'direction from the menu');
+    await edgeMenu('Line type', 'Blank (Dashed)');
+    const dashed = (await edgeById(p, 'e2'))?.data?.edgeType;
+    check(typeof dashed === 'string' && dashed !== typeBefore, 'line type from the menu');
 
     console.log('=== Single edge Inspector ===');
     await select(p, [], ['e2']);
@@ -464,6 +494,53 @@ async function run() {
       'the context menu aligns too',
     );
     check((await p.locator('.canvas-context-menu').count()) === 0, 'and closes afterward');
+
+    console.log('=== Shift and Ctrl + click add to the selection ===');
+    await p.evaluate(
+      (diagram) =>
+        (
+          window as unknown as { __PERF__: { setDiagram: (d: unknown) => void } }
+        ).__PERF__.setDiagram(diagram),
+      {
+        nodes: [
+          shape('s1', 0, 0, 120, 60),
+          shape('s2', 200, 0, 120, 60),
+          shape('s3', 400, 0, 120, 60),
+        ],
+        edges: [],
+      },
+    );
+    await p.waitForTimeout(400);
+    const selectedIds = () =>
+      p.locator('.react-flow__node.selected').evaluateAll((els) =>
+        els
+          .map((el) => el.getAttribute('data-id'))
+          .sort()
+          .join(','),
+      );
+    // Where a node is now: selecting one opens the Inspector, which moves the canvas.
+    const clickNode = async (id: string, key?: 'Shift' | 'Control') => {
+      if (key) await p.keyboard.down(key);
+      const box = (await p.locator(`.react-flow__node[data-id="${id}"]`).boundingBox())!;
+      await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      if (key) await p.keyboard.up(key);
+      await p.waitForTimeout(150);
+    };
+    await select(p, [], []);
+    await clickNode('s1');
+    check((await selectedIds()) === 's1', 'a plain click selects one node');
+    await clickNode('s2', 'Shift');
+    check((await selectedIds()) === 's1,s2', 'Shift + click adds a node');
+    await clickNode('s3', 'Control');
+    check((await selectedIds()) === 's1,s2,s3', 'Ctrl + click adds another');
+    await clickNode('s2', 'Shift');
+    check((await selectedIds()) === 's1,s3', 'Shift + click on a selected node takes it out');
+    check((await p.locator('.react-flow__selection').count()) === 0, 'and draws no selection box');
+    await clickNode('s2');
+    check((await selectedIds()) === 's2', 'a plain click goes back to one node');
+    await select(p, [], []);
+    await clickNode('s1', 'Shift');
+    check((await selectedIds()) === 's1', 'Shift + click works as the first click too');
   } finally {
     await browser?.close();
     servers?.stop();

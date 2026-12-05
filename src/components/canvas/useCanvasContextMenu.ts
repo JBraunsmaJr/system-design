@@ -53,7 +53,11 @@ export interface CanvasContextActions {
   onArrange: (command: ArrangeCommand, nodeIds: string[]) => void;
 }
 
-export type ContextSubmenu = 'color' | 'icon' | 'requirements' | 'arrange' | 'fragment';
+/** The submenus that set something on the edges the menu targets. */
+export type EdgeSubmenu = 'edge-type' | 'edge-routing' | 'edge-thickness' | 'edge-direction';
+
+export type ContextSubmenu =
+  'color' | 'icon' | 'requirements' | 'arrange' | 'fragment' | EdgeSubmenu;
 
 /**
  * The right-click menu's state: what it targets, which submenu is open,

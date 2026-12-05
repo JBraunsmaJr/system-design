@@ -38,6 +38,13 @@ American English.
   are now the same ones the rest of the app uses.
 - [PATCH] **Consistent controls in File > Documents.** Buttons, menus and text boxes in the documents window and the
   administration page now all look and size the same.
+- [MINOR] **Set an edge's line from its right-click menu.** Right-click an edge, or a selection with edges in it, to
+  change its **Line type**, **Routing**, **Thickness** and **Direction** without opening the Inspector.
+- [PATCH] **Shift + click and Ctrl + click add to the selection.** Shift + click on a node or edge started a selection
+  box instead of adding it, and Ctrl/Cmd + click sometimes replaced the selection. Both now add to it, or take the
+  clicked item out, every time.
+- [PATCH] **Longer titles in Link requirement.** The list under a node's **Link requirement** cut titles well short of
+  the panel's edge. Titles now use the full width and end in an ellipsis.
 - [PATCH] **Menus close when you click the diagram.** The File menu, the account menu and other pop-up menus stayed
   open when you clicked on the canvas. Clicking anywhere outside one now closes it.
 - [PATCH] **Checkboxes in the SRD.** A Markdown task list in the SRD preview and PDF showed its boxes as `[x]` and

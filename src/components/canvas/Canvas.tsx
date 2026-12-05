@@ -29,6 +29,7 @@ import {
 import { Map as MapIcon, MousePointer2 } from 'lucide-react';
 import { loadShowMinimap, saveShowMinimap } from '../../domain/canvas/canvasPrefs';
 import { useCanvasLevelOfDetail } from './useCanvasLevelOfDetail';
+import { useModifierClickSelection } from './useModifierClickSelection';
 import {
   CANVAS_EDGE_TYPES,
   CANVAS_NODE_TYPES,
@@ -474,11 +475,15 @@ export function Canvas({
     onCursorMove(null);
   }, [onCursorMove]);
 
+  const syncModifierSelection = useModifierClickSelection();
+
   return (
     <CanvasContext.Provider value={canvasContextValue}>
       <div
         ref={canvasRef}
         className={`canvas${isSelectMode ? ' is-select-mode' : ''}`}
+        onPointerDownCapture={syncModifierSelection}
+        onClickCapture={syncModifierSelection}
         onDragOver={onDragOver}
         onDrop={onDrop}
         onDoubleClick={onCanvasDoubleClick}
@@ -682,6 +687,7 @@ export function Canvas({
             onZOrderCommand={onZOrderCommand}
             contextActions={contextActions}
             nodes={nodes}
+            edges={edges}
             targetCurrentColor={targetCurrentColor}
             targetDefaultColor={targetDefaultColor}
             handleColorChange={handleColorChange}
