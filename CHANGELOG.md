@@ -24,6 +24,8 @@ American English.
   embedded images, as before, or as Mermaid flowcharts that GitHub, GitLab and most wikis draw from text.
 - [PATCH] **Checkboxes in the SRD.** A Markdown task list in the SRD preview and PDF showed its boxes as `[x]` and
   `[ ]`. They are now drawn as ticked and empty checkboxes.
+- [PATCH] **Unreadable button on hover.** In a scenario, **New step from selection** turned its label the same blue
+  as its background when hovered. The label now stays readable.
 
 ## [1.1.1] - 2026-12-04
 

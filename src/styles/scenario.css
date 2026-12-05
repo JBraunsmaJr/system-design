@@ -396,7 +396,10 @@
   font-weight: 600;
 }
 
-.scenario-selection-bar__actions .scenario-selection-bar__primary:hover {
+/* :not(:disabled) to outrank the plain buttons' hover above, which would
+   otherwise turn this label the same blue as its own background. */
+.scenario-selection-bar__actions .scenario-selection-bar__primary:hover:not(:disabled) {
+  border-color: var(--accent-fill);
   color: var(--accent-text);
   filter: brightness(1.08);
 }
