@@ -661,6 +661,63 @@ export function wouldCreateCycle(
   return false;
 }
 
+/** Whether the blocking relationships, taken together, go round in a circle. */
+export function hasBlockingCycle(doc: RequirementsDocument): boolean {
+  const adjacency = new Map<string, string[]>();
+  for (const edge of getBlockingEdges(doc.relationships, doc.relationshipTypes)) {
+    if (edge.blockerId === edge.blockedId) return true;
+    adjacency.set(edge.blockerId, [...(adjacency.get(edge.blockerId) ?? []), edge.blockedId]);
+  }
+  // 1: on the path being walked; 2: finished, and no circle through it.
+  const state = new Map<string, 1 | 2>();
+  for (const start of adjacency.keys()) {
+    if (state.has(start)) continue;
+    const path: { id: string; next: number }[] = [{ id: start, next: 0 }];
+    state.set(start, 1);
+    while (path.length > 0) {
+      const top = path[path.length - 1];
+      const child = (adjacency.get(top.id) ?? [])[top.next++];
+      if (child === undefined) {
+        state.set(top.id, 2);
+        path.pop();
+      } else if (state.get(child) === 1) {
+        return true;
+      } else if (!state.has(child)) {
+        state.set(child, 1);
+        path.push({ id: child, next: 0 });
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * `doc` with a custom blocking relationship type read the other way round:
+ * which of its two items has to be finished first. Every relationship of
+ * that type changes meaning with it, which is the point - it is how a type
+ * created the wrong way round is put right.
+ *
+ * Null when it cannot be done: the type is built in, is not blocking, or
+ * turning it round would leave the blocking relationships going in a circle
+ * with those of other types.
+ */
+export function withBlockerSide(
+  doc: RequirementsDocument,
+  typeId: string,
+  blockerSide: 'from' | 'to',
+): RequirementsDocument | null {
+  const type = doc.relationshipTypes.find((t) => t.id === typeId);
+  if (!type || type.isBuiltIn || !type.isBlocking) return null;
+  if (blockerSideOf(type) === blockerSide) return doc;
+  const next = {
+    ...doc,
+    relationshipTypes: doc.relationshipTypes.map((t) =>
+      t.id === typeId ? { ...t, blockerSide } : t,
+    ),
+  };
+  return hasBlockingCycle(next) ? null : next;
+}
+
 /** The built-in hierarchy relationship ("Parent of" / "Child of"). The
  * Requirements view's epic grouping, the timeline's epic scheduling and
  * the child quick-add all build on this one type id. */

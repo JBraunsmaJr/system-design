@@ -12,7 +12,13 @@ import type {
   RequirementRelationship,
   RelationshipType,
   RequirementItemType,
+  RequirementsDocument,
 } from '../requirements/requirementsTypes';
+import {
+  getBlockingEdges,
+  hasBlockingCycle,
+  withBlockerSide,
+} from '../requirements/requirementsRegistry';
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -441,6 +447,37 @@ const SPRINT_2 = { startDate: '2026-01-15', endDate: '2026-01-28' };
     new Map(),
   );
   assert(customConflict === null, 'a custom type whose to item comes first is read that way');
+
+  // Turning a custom type round after the fact.
+  const doc = {
+    itemTypes,
+    categories: [],
+    items,
+    relationshipTypes: custom,
+    relationships: [rel('r1', 'TICKET-A', 'TICKET-B', 'needs')],
+    nextSequence: {},
+  } as unknown as RequirementsDocument;
+  const turned = withBlockerSide(doc, 'needs', 'from');
+  assert(
+    turned !== null &&
+      getBlockingEdges(turned.relationships, turned.relationshipTypes)[0].blockerId === 'TICKET-A',
+    'a custom blocking type can be turned round, and its relationships are read the new way',
+  );
+  assert(
+    withBlockerSide(doc, 'needs', 'to') === doc,
+    'asking for the way it already is changes nothing',
+  );
+  assert(withBlockerSide(doc, 'blocks', 'to') === null, 'a built-in type cannot be turned round');
+  // B blocks A already (B first). Turned round, "A needs B" would put A first too: a circle.
+  const circular = {
+    ...doc,
+    relationships: [...doc.relationships, rel('r2', 'TICKET-B', 'TICKET-A', 'blocks')],
+  };
+  assert(!hasBlockingCycle(circular), 'two relationships that agree are not a circle');
+  assert(
+    withBlockerSide(circular, 'needs', 'from') === null,
+    'turning a type round is refused when it would make a circular dependency',
+  );
 }
 
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);

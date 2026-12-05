@@ -15,6 +15,7 @@ import {
   isPrefixTaken,
   updateItemReferencesInItems,
   updateItemReferencesInRelationships,
+  withBlockerSide,
 } from '../../domain/requirements/requirementsRegistry';
 
 /** updateItems' input as one patch per id - later entries for the same id
@@ -128,6 +129,13 @@ export interface RequirementsStore {
    * untouched) - matching onDeleteCustomRelationshipType's existing
    * cascade. */
   deleteCustomRelationshipType(typeId: string): void;
+  /**
+   * Changes which end of a custom blocking type has to be finished first.
+   * Every relationship of the type is read the new way from then on.
+   * Returns false, changing nothing, where it cannot be done (see
+   * withBlockerSide): chiefly when it would make a circular dependency.
+   */
+  setRelationshipTypeBlockerSide(typeId: string, blockerSide: 'from' | 'to'): boolean;
 
   /** Runs the same validation as the existing pure addRelationship
    * helper (duplicate check, cycle prevention for blocking types) and
@@ -381,6 +389,16 @@ export function createLocalRequirementsStore(
         relationships: doc.relationships.filter((r) => r.typeId !== typeId),
       };
       notify();
+    },
+
+    setRelationshipTypeBlockerSide: (typeId, blockerSide) => {
+      const next = withBlockerSide(doc, typeId, blockerSide);
+      if (!next) return false;
+      if (next !== doc) {
+        doc = next;
+        notify();
+      }
+      return true;
     },
 
     addRelationship: (typeId, fromItemId, toItemId) => {
@@ -660,6 +678,16 @@ export function createAdapterRequirementsStore(
         relationshipTypes: prev.relationshipTypes.filter((t) => t.id !== typeId),
         relationships: prev.relationships.filter((r) => r.typeId !== typeId),
       }));
+    },
+
+    setRelationshipTypeBlockerSide: (typeId, blockerSide) => {
+      let done = false;
+      setSnapshot((prev) => {
+        const next = withBlockerSide(prev, typeId, blockerSide);
+        done = next !== null;
+        return next ?? prev;
+      });
+      return done;
     },
 
     addRelationship: (typeId, fromItemId, toItemId) => {

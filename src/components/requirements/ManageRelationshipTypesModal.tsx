@@ -1,8 +1,15 @@
 import { useState } from 'react';
 import { GitBranch, Lock, Trash2 } from 'lucide-react';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
+import { blockerSideOf } from '../../domain/requirements/requirementsRegistry';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import { Button } from '../../common/components/button/Button';
+import { MenuPicker } from './MenuPicker';
+
+const BLOCKER_SIDE_OPTIONS = [
+  { id: 'from', label: 'A first' },
+  { id: 'to', label: 'B first' },
+];
 
 interface ManageRelationshipTypesModalProps {
   doc: RequirementsDocument;
@@ -14,6 +21,8 @@ interface ManageRelationshipTypesModalProps {
     blockerSide?: 'from' | 'to',
   ) => void;
   onDeleteCustomType: (typeId: string) => void;
+  /** False when turning the type round would make a circular dependency. */
+  onSetBlockerSide: (typeId: string, blockerSide: 'from' | 'to') => boolean;
   onClose: () => void;
 }
 
@@ -23,6 +32,7 @@ export function ManageRelationshipTypesModal({
   doc,
   onAddCustomType,
   onDeleteCustomType,
+  onSetBlockerSide,
   onClose,
 }: ManageRelationshipTypesModalProps) {
   const [label, setLabel] = useState('');
@@ -78,6 +88,24 @@ export function ManageRelationshipTypesModal({
                 size={12}
                 className="manage-types-modal__workable"
                 aria-label="Represents a blocking dependency"
+              />
+            )}
+            {type.isBlocking && !type.isBuiltIn && (
+              <MenuPicker
+                label={`For "A ${type.label} B", which item has to be finished first`}
+                value={blockerSideOf(type)}
+                options={BLOCKER_SIDE_OPTIONS}
+                placeholder="A first"
+                width={120}
+                title={`For "A ${type.label} B": which of the two has to be finished first. Changing it changes every relationship of this type.`}
+                onChange={(side) => {
+                  const done = onSetBlockerSide(type.id, side as 'from' | 'to');
+                  setError(
+                    done
+                      ? null
+                      : `"${type.label}" cannot be turned round: with the relationships already in this document it would make a circular dependency.`,
+                  );
+                }}
               />
             )}
             {type.isBuiltIn ? (

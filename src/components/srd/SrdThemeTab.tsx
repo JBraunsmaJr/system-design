@@ -1,3 +1,4 @@
+import { MenuPicker } from '../requirements/MenuPicker';
 import type { SrdViewState } from './useSrdView';
 import { SRD_TEMPLATE_CATALOG, templateThumbnailUrl } from '../../domain/srd/srdTemplateCatalog';
 
@@ -8,6 +9,18 @@ import { SRD_TEMPLATE_CATALOG, templateThumbnailUrl } from '../../domain/srd/srd
  * Its props are exactly the SRD view state it reads. Not memoized: it
  * re-renders whenever the view does, at the cost of one function call.
  */
+const FONT_OPTIONS = [
+  { id: 'Inter, system-ui, sans-serif', label: 'Inter (Modern Sans)' },
+  { id: "'JetBrains Mono', monospace", label: 'JetBrains Mono (Technical)' },
+  { id: 'Georgia, serif', label: 'Georgia (Editorial Serif)' },
+  { id: 'system-ui, -apple-system, sans-serif', label: 'System Native' },
+];
+
+const ORIENTATION_OPTIONS = [
+  { id: 'portrait', label: 'Portrait' },
+  { id: 'landscape', label: 'Landscape' },
+];
+
 export function SrdThemeTab({
   templateConfig,
   handleThemeChange,
@@ -86,30 +99,26 @@ export function SrdThemeTab({
 
       <div className="srd-sidebar__field">
         <label className="srd-sidebar__label">Font Family</label>
-        <select
-          className="srd-sidebar__select"
+        <MenuPicker
+          label="Font family"
           value={templateConfig.theme.fontFamily}
-          onChange={(e) => handleThemeChange('fontFamily', e.target.value)}
-        >
-          <option value="Inter, system-ui, sans-serif">Inter (Modern Sans)</option>
-          <option value="'JetBrains Mono', monospace">JetBrains Mono (Technical)</option>
-          <option value="Georgia, serif">Georgia (Editorial Serif)</option>
-          <option value="system-ui, -apple-system, sans-serif">System Native</option>
-        </select>
+          options={FONT_OPTIONS}
+          placeholder="Custom font"
+          width={230}
+          onChange={(id) => handleThemeChange('fontFamily', id)}
+        />
       </div>
 
       <div className="srd-sidebar__field">
         <label className="srd-sidebar__label">Page Orientation</label>
-        <select
-          className="srd-sidebar__select"
+        <MenuPicker
+          label="Page orientation"
           value={templateConfig.theme.pageOrientation}
-          onChange={(e) =>
-            handleThemeChange('pageOrientation', e.target.value as 'portrait' | 'landscape')
-          }
-        >
-          <option value="portrait">Portrait</option>
-          <option value="landscape">Landscape</option>
-        </select>
+          options={ORIENTATION_OPTIONS}
+          placeholder="Portrait"
+          width={150}
+          onChange={(id) => handleThemeChange('pageOrientation', id as 'portrait' | 'landscape')}
+        />
       </div>
 
       <div

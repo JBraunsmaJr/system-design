@@ -62,7 +62,7 @@ const propsFor = (srdStore = createYjsSrdStore(new Y.Doc())): SrdViewProps => ({
   store.applyPreset(AGILE_ENGINEERING_TEMPLATE);
   const html = renderToStaticMarkup(<SrdView {...propsFor(store)} />);
   assert(
-    /<option value="agile_engineering" selected="">/.test(html),
+    html.includes('aria-label="Template profile: Agile Engineering"'),
     "The document's preset is selected",
   );
 }

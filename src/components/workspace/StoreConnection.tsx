@@ -108,7 +108,7 @@ export function StoreConnection({
             </span>
           )}
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
             className="store-connection__change"
             onClick={() => {
@@ -158,7 +158,7 @@ export function StoreConnection({
           {saved && (
             <div>
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 className="store-connection__forget"
                 onClick={forget}

@@ -264,6 +264,7 @@ export function StoreAdministration({ client, me, onClose, onChanged }: StoreAdm
               {newName === null ? (
                 <Button
                   variant="primary"
+                  size="sm"
                   icon={<Plus size={14} />}
                   className="store-admin__new"
                   onClick={() => setNewName('')}
@@ -287,10 +288,15 @@ export function StoreAdministration({ client, me, onClose, onChanged }: StoreAdm
                     autoFocus
                     onChange={(e) => setNewName(e.target.value)}
                   />
-                  <Button type="submit" variant="primary" disabled={busy || newName.trim() === ''}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    disabled={busy || newName.trim() === ''}
+                  >
                     Create
                   </Button>
-                  <Button type="button" variant="ghost" onClick={() => setNewName(null)}>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setNewName(null)}>
                     Cancel
                   </Button>
                 </form>
@@ -416,14 +422,15 @@ export function StoreAdministration({ client, me, onClose, onChanged }: StoreAdm
                   </form>
                 )}
                 <span className="store-admin__spacer" />
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
                   className="store-admin__aside-close"
                   aria-label="Close workspace settings"
                   onClick={() => select(null)}
-                >
-                  <X size={14} />
-                </button>
+                  icon={<X size={14} />}
+                />
               </div>
 
               {selected.archivedAt && (

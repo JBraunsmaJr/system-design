@@ -1,4 +1,5 @@
 import { Camera, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { MenuPicker } from '../requirements/MenuPicker';
 import type { SrdViewState } from './useSrdView';
 
 /**
@@ -103,18 +104,17 @@ export function SrdSnapshotsTab({
         <>
           <div className="srd-sidebar__field">
             <label className="srd-sidebar__label">Select Requirement Item</label>
-            <select
-              className="srd-sidebar__select"
+            <MenuPicker
+              label="Requirement item"
               value={selectedFramingItemId}
-              onChange={(e) => setSelectedFramingItemId(e.target.value)}
-            >
-              {linkedRequirementItems.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.id}: {item.title || '(Untitled)'} ({item.linkedNodeLabels?.length || 0}{' '}
-                  nodes)
-                </option>
-              ))}
-            </select>
+              options={linkedRequirementItems.map((item) => ({
+                id: item.id,
+                label: `${item.id}: ${item.title || '(Untitled)'} (${item.linkedNodeLabels?.length || 0} nodes)`,
+              }))}
+              placeholder="Choose an item"
+              width={330}
+              onChange={setSelectedFramingItemId}
+            />
           </div>
 
           {currentFramingItem && (

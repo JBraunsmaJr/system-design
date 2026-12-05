@@ -308,9 +308,14 @@ export function TrustedWorkspacePanel(props: TrustedWorkspacePanelProps) {
       {phase === 'offline' && (
         <p className="trusted-workspace__status">
           The store is unreachable. Your work is saved in this browser.{' '}
-          <button type="button" className="trusted-workspace__link" onClick={() => void load()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="trusted-workspace__retry"
+            onClick={() => void load()}
+          >
             Try again
-          </button>
+          </Button>
         </p>
       )}
 

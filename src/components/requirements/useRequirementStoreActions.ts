@@ -168,6 +168,9 @@ export function useRequirementStoreActions({
     );
   };
 
+  const onSetRelationshipTypeBlockerSide = (typeId: string, blockerSide: 'from' | 'to') =>
+    requirementsStoreRef.current.setRelationshipTypeBlockerSide(typeId, blockerSide);
+
   const onDeleteCustomRelationshipType = (typeId: string) => {
     requirementsStoreRef.current.deleteCustomRelationshipType(typeId);
   };
@@ -189,5 +192,6 @@ export function useRequirementStoreActions({
     onDeleteCustomType,
     onAddCustomRelationshipType,
     onDeleteCustomRelationshipType,
+    onSetRelationshipTypeBlockerSide,
   };
 }

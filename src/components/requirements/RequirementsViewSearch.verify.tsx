@@ -72,6 +72,7 @@ function createMockStore(doc: RequirementsDocument): RequirementsStore {
     deleteCustomType: () => true,
     addCustomRelationshipType: () => {},
     deleteCustomRelationshipType: () => {},
+    setRelationshipTypeBlockerSide: () => true,
     destroy: () => {},
     unassignItemsFromSprints: () => {},
   };

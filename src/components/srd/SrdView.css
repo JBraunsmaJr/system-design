@@ -68,15 +68,6 @@
   white-space: nowrap;
 }
 
-.srd-view__md-diagrams select {
-  padding: 0.3rem 0.4rem;
-  border: 1px solid var(--chrome-border);
-  border-radius: var(--radius-sm);
-  background: var(--chrome-bg);
-  color: var(--chrome-text);
-  font-size: var(--text-xs);
-}
-
 .srd-view__body {
   display: flex;
   flex: 1;
@@ -98,12 +89,87 @@
   box-sizing: border-box;
   border-right: 1px solid var(--chrome-border);
   background-color: var(--chrome-bg-raised);
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  min-height: 0;
+}
+
+/* The template and the tabs stay put; only the settings under them scroll. */
+.srd-sidebar__top {
+  flex: 0 0 auto;
+  padding: 1rem 1.25rem 0;
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.srd-sidebar__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 1rem 1.25rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.srd-sidebar__profile-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.srd-sidebar__profile-row .status-picker {
+  margin-right: auto;
+}
+
+.srd-sidebar__profile-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.srd-sidebar__tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.875rem;
+}
+
+.srd-sidebar__tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.5rem 0.125rem;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.srd-sidebar__tab:hover {
+  color: var(--chrome-text);
+}
+
+.srd-sidebar__tab.is-active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.srd-sidebar__diagram-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--chrome-border);
+}
+
+.srd-sidebar__diagram-row .srd-sidebar__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-right: auto;
 }
 
 .srd-sidebar__section-title {
@@ -147,8 +213,8 @@
   border: 1px solid color-mix(in srgb, var(--chrome-text-dim) 50%, var(--chrome-bg));
   color: var(--chrome-text);
   border-radius: var(--radius-sm);
-  padding: 0.5rem 0.75rem;
-  font-size: var(--text-base);
+  padding: 0.4rem 0.625rem;
+  font-size: var(--text-sm);
   width: 100%;
   min-width: 0;
   box-sizing: border-box;

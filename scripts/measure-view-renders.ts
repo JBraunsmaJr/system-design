@@ -367,8 +367,7 @@ const rightClickGateway = async (p: Page) => {
   await p.mouse.click(c.x, c.y, { button: 'right' });
 };
 /** The SRD sidebar's tabs, in order: Doc, Layout, Snapshots, Theme, Headers. */
-const srdTab = (p: Page, index: number) =>
-  p.click(`.srd-sidebar button.srd-btn-icon >> nth=${index}`);
+const srdTab = (p: Page, index: number) => p.click(`.srd-sidebar__tab >> nth=${index}`);
 const srdField = (label: string) =>
   `.srd-sidebar__field:has(label:text-is("${label}")) input >> nth=0`;
 
@@ -452,7 +451,9 @@ const SCENARIOS: Scenario[] = [
     id: 'srd/preset',
     dom: SRD,
     run: (p) =>
-      p.selectOption('.srd-sidebar__select >> nth=0', 'agile_engineering').then(() => undefined),
+      p
+        .click('.srd-sidebar__profile-row .status-picker__trigger')
+        .then(() => p.click('.status-picker__option:text-is("Agile Engineering")')),
   },
   { id: 'srd/tab-doc', dom: SRD, run: (p) => srdTab(p, 0) },
   { id: 'srd/close', run: (p) => p.click('button[title="Diagram"]') },

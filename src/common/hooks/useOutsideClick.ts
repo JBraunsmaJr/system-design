@@ -39,12 +39,14 @@ export function useOutsideClick({
       }
     };
 
-    document.addEventListener('mousedown', handleMouseDown);
+    // In the capture phase: the canvas stops a mousedown from bubbling, so a
+    // bubbling listener never heard a click on the diagram.
+    document.addEventListener('mousedown', handleMouseDown, true);
     if (closeOnEscape) {
       document.addEventListener('keydown', handleKeyDown);
     }
     return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('mousedown', handleMouseDown, true);
       if (closeOnEscape) {
         document.removeEventListener('keydown', handleKeyDown);
       }

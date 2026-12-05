@@ -170,10 +170,10 @@ export function DurabilityIndicator({
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !state.persistent) closeDropdown();
     };
-    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('mousedown', handleMouseDown, true);
     document.addEventListener('keydown', handleEscape);
     return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('mousedown', handleMouseDown, true);
       document.removeEventListener('keydown', handleEscape);
     };
   }, [expanded, state.persistent]);

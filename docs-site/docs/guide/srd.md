@@ -30,7 +30,7 @@ A **template** decides how the document looks and how its pages are laid out. Ev
 
 The **Template Profile** menu at the top of the panel applies a **preset**: a starting set of settings - sections, colors, headers - that you can then adjust. A template is how those settings are drawn, so switching templates keeps your settings, and adjusting a setting keeps your template.
 
-To reuse settings in another document, use the template **export** and **import** controls: they save and load the settings as a small JSON file.
+To reuse settings in another document, use the buttons beside the menu: **save** and **load** the settings as a small JSON file, or **reset** to the default template.
 
 ### A template this version does not have
 
@@ -40,7 +40,7 @@ A document saved by a newer version of the app may use a template this version d
 
 ## 3. Customizing the Document
 
-### Details (Doc tab)
+### Details (Document tab)
 
 Edit the title, description, version, date, organization, and authors shown on the first page. The description supports Markdown - lists, tables, emphasis, code, and links.
 
@@ -81,7 +81,7 @@ In the **Snapshots** tab you can, for each requirement:
 - **Frame** its snapshot - pan and zoom - with the sliders; the panel previews the change as you drag.
 - **Remove** it from the document, and bring it back by framing it again.
 
-The architecture diagram can be removed and restored from the **Doc** tab.
+The architecture diagram can be removed and restored from the **Document** tab.
 
 Framing and removal are part of the document, so collaborators see the same snapshots. Each person's app renders them from the shared framing, so on different computers they may differ by a pixel or two.
 

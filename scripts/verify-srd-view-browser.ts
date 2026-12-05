@@ -259,7 +259,7 @@ async function run() {
         for (const entry of list.getEntries()) w.__longTasks.push(entry.duration);
       }).observe({ entryTypes: ['longtask'] });
     });
-    const titleInput = p.locator('.srd-sidebar input').first();
+    const titleInput = p.locator('.srd-sidebar__content input').first();
     await titleInput.click();
     await titleInput.press('End');
     for (const ch of ' revised') {
@@ -280,7 +280,8 @@ async function run() {
     console.log('=== Reframing renders that snapshot again ===');
     const beforeReframe = await exportWhen(p, isComplete);
     await p.click('button:has-text("Snapshots")');
-    await p.selectOption(`select:has(option[value="${NESTED_ITEM}"])`, NESTED_ITEM);
+    await p.click('.srd-sidebar__content .status-picker__trigger');
+    await p.click(`.status-picker__option:has-text("${NESTED_ITEM}:")`);
     await p.fill('.srd-framing-slider >> nth=0', '200');
     const digests = (images: PdfImage[]) => new Set(images.map((i) => i.digest));
     const changedFrom = (images: PdfImage[]) =>

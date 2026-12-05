@@ -1,5 +1,6 @@
 import { Camera, RefreshCw, Trash2, Undo2 } from 'lucide-react';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
+import { Button } from '../../common/components/button/Button';
 import type { SrdViewState } from './useSrdView';
 
 /**
@@ -100,69 +101,50 @@ export function SrdDocTab({
         />
       </div>
 
-      {/* Specific Diagram Snapshot Controls */}
-      <div
-        style={{
-          marginTop: '0.75rem',
-          paddingTop: '0.75rem',
-          borderTop: '1px solid #374151',
-        }}
-      >
-        <div className="srd-sidebar__section-title">
-          <Camera size={14} />
-          <span>Diagram Snapshot</span>
-        </div>
-
-        <p className="srd-sidebar__hint">
-          The full architecture diagram, rendered from the document so everyone sees the same image.
-          It updates automatically as the diagram changes.
-        </p>
-
-        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-          {isDiagramHidden ? (
-            <button
-              type="button"
-              className="srd-btn-icon"
-              style={{ flex: 1, padding: '0.4rem', gap: '0.3rem' }}
+      {/* The architecture diagram: one row, since it looks after itself. */}
+      <div className="srd-sidebar__diagram-row">
+        <span
+          className="srd-sidebar__label"
+          title="The full architecture diagram, rendered from the document so everyone sees the same image. It updates automatically as the diagram changes."
+        >
+          <Camera size={13} />
+          Architecture diagram
+        </span>
+        {isDiagramHidden ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleCaptureSnapshot}
+            title="Add the architecture diagram back to the document"
+            icon={<Undo2 size={13} />}
+          >
+            Restore Diagram
+          </Button>
+        ) : (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={handleCaptureSnapshot}
-              title="Add the architecture diagram back to the document"
+              disabled={isCapturingSnapshot}
+              title="Render the diagram snapshot again. It also updates by itself as the diagram changes."
+              icon={<RefreshCw size={13} className={isCapturingSnapshot ? 'animate-spin' : ''} />}
             >
-              <Undo2 size={13} />
-              <span>Restore Diagram</span>
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="srd-btn-icon"
-                style={{
-                  flex: 1,
-                  padding: '0.4rem',
-                  gap: '0.3rem',
-                  backgroundColor: '#1e3a8a',
-                  color: '#ffffff',
-                }}
-                onClick={handleCaptureSnapshot}
-                disabled={isCapturingSnapshot}
-                title="Render the diagram snapshot again"
-              >
-                <RefreshCw size={13} className={isCapturingSnapshot ? 'animate-spin' : ''} />
-                <span>{isCapturingSnapshot ? 'Rendering...' : 'Refresh Snapshot'}</span>
-              </button>
-              {currentSrdData.architecture.diagramImageBase64 && (
-                <button
-                  type="button"
-                  className="srd-btn-icon"
-                  style={{ padding: '0.4rem', color: '#f87171' }}
-                  onClick={handleRemoveDiagram}
-                  title="Remove the diagram from the document, for everyone"
-                >
-                  <Trash2 size={13} />
-                </button>
-              )}
-            </>
-          )}
-        </div>
+              {isCapturingSnapshot ? 'Rendering...' : 'Refresh Snapshot'}
+            </Button>
+            {currentSrdData.architecture.diagramImageBase64 && (
+              <Button
+                variant="danger-outline"
+                size="sm"
+                iconOnly
+                onClick={handleRemoveDiagram}
+                title="Remove the diagram from the document, for everyone"
+                aria-label="Remove the diagram from the document"
+                icon={<Trash2 size={13} />}
+              />
+            )}
+          </>
+        )}
       </div>
     </div>
   );

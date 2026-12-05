@@ -1,5 +1,6 @@
 import { Download, RotateCcw, Upload } from 'lucide-react';
 import { DEFAULT_SRD_TEMPLATE } from '../../domain/srd/srdTemplatePresets';
+import { Button } from '../../common/components/button/Button';
 import type { SrdViewState } from './useSrdView';
 
 /**
@@ -18,54 +19,41 @@ export function SrdTemplateJsonControls({
   'fileInputRef' | 'handleSelectPreset' | 'handleExportTemplateJson' | 'handleImportTemplateJson'
 >) {
   return (
-    <div
-      style={{
-        marginTop: 'auto',
-        paddingTop: '1rem',
-        borderTop: '1px solid #374151',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.5rem',
-      }}
-    >
-      <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button
-          type="button"
-          className="srd-btn-icon"
-          style={{ flex: 1, padding: '0.4rem', gap: '0.3rem' }}
-          onClick={handleExportTemplateJson}
-          title="Export this template configuration as JSON"
-        >
-          <Download size={14} />
-          <span>Save JSON</span>
-        </button>
-        <button
-          type="button"
-          className="srd-btn-icon"
-          style={{ flex: 1, padding: '0.4rem', gap: '0.3rem' }}
-          onClick={() => fileInputRef.current?.click()}
-          title="Import template configuration from JSON file"
-        >
-          <Upload size={14} />
-          <span>Load JSON</span>
-        </button>
-        <input
-          type="file"
-          ref={fileInputRef}
-          style={{ display: 'none' }}
-          accept=".json"
-          onChange={handleImportTemplateJson}
-        />
-      </div>
-      <button
-        type="button"
-        className="srd-btn-icon"
-        style={{ padding: '0.35rem', gap: '0.3rem', justifyContent: 'center' }}
+    <div className="srd-sidebar__profile-actions">
+      <Button
+        variant="secondary"
+        size="sm"
+        iconOnly
+        onClick={handleExportTemplateJson}
+        title="Save this template configuration as a JSON file"
+        aria-label="Save template as JSON"
+        icon={<Download size={14} />}
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        iconOnly
+        onClick={() => fileInputRef.current?.click()}
+        title="Load a template configuration from a JSON file"
+        aria-label="Load template from JSON"
+        icon={<Upload size={14} />}
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        iconOnly
         onClick={() => handleSelectPreset(DEFAULT_SRD_TEMPLATE.id)}
-      >
-        <RotateCcw size={12} />
-        <span>Reset to Default</span>
-      </button>
+        title="Reset to the default template"
+        aria-label="Reset to the default template"
+        icon={<RotateCcw size={14} />}
+      />
+      <input
+        type="file"
+        ref={fileInputRef}
+        style={{ display: 'none' }}
+        accept=".json"
+        onChange={handleImportTemplateJson}
+      />
     </div>
   );
 }

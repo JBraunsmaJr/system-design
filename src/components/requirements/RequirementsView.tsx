@@ -323,6 +323,7 @@ export function RequirementsView({
     onDeleteCustomType,
     onAddCustomRelationshipType,
     onDeleteCustomRelationshipType,
+    onSetRelationshipTypeBlockerSide,
   } = useRequirementStoreActions({ requirementsStore, onFocusedItemChange });
   const onFocusHandledRef = useRef(onFocusHandled);
   // Was one layout effect together with requirementsStoreRef's, which now
@@ -1568,6 +1569,7 @@ export function RequirementsView({
           doc={doc}
           onAddCustomType={onAddCustomRelationshipType}
           onDeleteCustomType={onDeleteCustomRelationshipType}
+          onSetBlockerSide={onSetRelationshipTypeBlockerSide}
           onClose={() => setIsManagingRelationshipTypes(false)}
         />
       )}

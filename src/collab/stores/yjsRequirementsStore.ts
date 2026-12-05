@@ -19,6 +19,7 @@ import {
   ITEM_MARKDOWN_FIELDS,
   PARENT_OF_RELATIONSHIP_TYPE_ID,
   updateItemReferencesInText,
+  withBlockerSide,
 } from '../../domain/requirements/requirementsRegistry';
 import { mergedPatches, type RequirementsStore } from './requirementsStore';
 import { normalizeTags } from '../../domain/requirements/requirementTags';
@@ -1112,6 +1113,17 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
           if (rel.typeId === typeId) relationships.delete(relId);
         }
       });
+    },
+
+    // Checked against this peer's own view, like addRelationship below, and
+    // with the same caveat: two peers each doing something fine on its own
+    // can together make a circle neither could have seen.
+    setRelationshipTypeBlockerSide: (typeId, blockerSide) => {
+      const next = withBlockerSide(cached, typeId, blockerSide);
+      if (!next) return false;
+      const type = next.relationshipTypes.find((t) => t.id === typeId);
+      if (next !== cached && type) relationshipTypes.set(typeId, type);
+      return true;
     },
 
     // Validation (duplicate check, cycle prevention) and relationship-id

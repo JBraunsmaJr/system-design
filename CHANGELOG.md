@@ -30,6 +30,16 @@ American English.
 - [MINOR] **Mermaid diagrams in the SRD's Markdown.** Beside **Export .md**, choose whether diagrams are written as
   embedded images, as before, or as Mermaid flowcharts that GitHub, GitLab and most wikis draw from text. The choice is
   kept with the document.
+- [MINOR] **Turn a custom relationship type round.** Under **Manage relationship types**, a custom blocking type now
+  has an **A first** / **B first** menu, so you can change which item has to be finished first without creating the
+  type again. A change that would make items wait on each other in a circle is refused.
+- [PATCH] **A roomier SRD settings panel.** The template menu and tabs stay in place while the settings scroll, the
+  JSON save, load and reset buttons sit beside the template menu, and the diagram controls take one row. Its menus
+  are now the same ones the rest of the app uses.
+- [PATCH] **Consistent controls in File > Documents.** Buttons, menus and text boxes in the documents window and the
+  administration page now all look and size the same.
+- [PATCH] **Menus close when you click the diagram.** The File menu, the account menu and other pop-up menus stayed
+  open when you clicked on the canvas. Clicking anywhere outside one now closes it.
 - [PATCH] **Checkboxes in the SRD.** A Markdown task list in the SRD preview and PDF showed its boxes as `[x]` and
   `[ ]`. They are now drawn as ticked and empty checkboxes.
 - [PATCH] **Unreadable button on hover.** In a scenario, **New step from selection** turned its label the same blue

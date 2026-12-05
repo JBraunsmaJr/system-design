@@ -1,16 +1,6 @@
 import { lazy, Suspense, useMemo, useSyncExternalStore } from 'react';
 import type { Edge, Node } from '@xyflow/react';
-import {
-  Building2,
-  Camera,
-  Download,
-  FileDown,
-  FileText,
-  Palette,
-  Printer,
-  RefreshCw,
-  Sliders,
-} from 'lucide-react';
+import { Download, FileDown, FileText, Printer, RefreshCw, Sliders } from 'lucide-react';
 import { BUILTIN_SRD_TEMPLATES } from '../../domain/srd/srdTemplatePresets';
 import type { ArchEdgeData, ArchNodeData } from '../../domain/canvas/types';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
@@ -36,6 +26,8 @@ import {
 
 // Loaded once the view mounts: react-pdf and pdf.js stay out of the view's
 // own chunk, and out of the bundle every session downloads.
+import { MenuPicker } from '../requirements/MenuPicker';
+
 const SrdPdfPreview = lazy(() => import('./pdf/SrdPdfPreview'));
 
 export interface SrdViewProps {
@@ -61,6 +53,21 @@ export interface SrdViewProps {
  * Default export, so App can load it lazily through SrdViewEntry: it carries
  * the PDF exporter, which nothing else in the app needs.
  */
+/** The groups of settings in the sidebar, in the order they are shown. */
+const SIDEBAR_TABS = [
+  { id: 'doc', label: 'Document', hint: 'Title, version, authors and the architecture diagram' },
+  { id: 'sections', label: 'Layout', hint: 'Which sections appear, in what order' },
+  { id: 'snapshots', label: 'Snapshots', hint: "Each requirement's picture of the diagram" },
+  { id: 'theme', label: 'Theme', hint: 'Template, colors and font' },
+  { id: 'headers', label: 'Headers', hint: 'Page headers, footers and the banner' },
+] as const;
+
+const presetOptions = BUILTIN_SRD_TEMPLATES.map((preset) => ({
+  id: preset.id,
+  label: preset.name,
+  description: preset.description,
+}));
+
 export default function SrdView({
   srdStore,
   title,
@@ -209,22 +216,18 @@ export default function SrdView({
             <FileDown size={16} />
             <span>Export .md</span>
           </button>
-          <label className="srd-view__md-diagrams">
+          <div className="srd-view__md-diagrams">
             <span>Diagrams as</span>
-            <select
+            <MenuPicker
+              label="Diagrams in the exported Markdown"
               value={markdownDiagramFormat}
-              onChange={(e) =>
-                handleMarkdownDiagramFormatChange(e.target.value as SrdMarkdownDiagramFormat)
-              }
+              options={SRD_MARKDOWN_DIAGRAM_FORMATS}
+              placeholder="Embedded images"
+              width={170}
               title="How diagrams are written into the exported Markdown. Embedded images look exactly like the canvas; Mermaid is text that GitHub, GitLab and most wikis draw."
-            >
-              {SRD_MARKDOWN_DIAGRAM_FORMATS.map((format) => (
-                <option key={format.id} value={format.id}>
-                  {format.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(id) => handleMarkdownDiagramFormatChange(id as SrdMarkdownDiagramFormat)}
+            />
+          </div>
         </div>
       </div>
 
@@ -239,195 +242,119 @@ export default function SrdView({
       <div className="srd-view__body">
         {/* Customization Sidebar */}
         <div className="srd-sidebar">
-          {/* Preset Selector */}
-          <div>
-            <label className="srd-sidebar__section-title">
+          {/* Pinned: which template, and which group of settings. */}
+          <div className="srd-sidebar__top">
+            <div className="srd-sidebar__section-title">
               <Sliders size={14} />
               <span>Template Profile</span>
-            </label>
-            <select
-              className="srd-sidebar__select"
-              style={{ width: '100%' }}
-              value={activePresetId}
-              onChange={(e) => handleSelectPreset(e.target.value)}
-            >
-              {BUILTIN_SRD_TEMPLATES.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.name}
-                </option>
+            </div>
+            <div className="srd-sidebar__profile-row">
+              <MenuPicker
+                label="Template profile"
+                value={activePresetId}
+                options={presetOptions}
+                placeholder="Custom Configuration"
+                width={220}
+                onChange={handleSelectPreset}
+              />
+              <SrdTemplateJsonControls
+                fileInputRef={fileInputRef}
+                handleSelectPreset={handleSelectPreset}
+                handleExportTemplateJson={handleExportTemplateJson}
+                handleImportTemplateJson={handleImportTemplateJson}
+              />
+            </div>
+
+            <div className="srd-sidebar__tabs" role="tablist" aria-label="SRD settings">
+              {SIDEBAR_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
+                  className={`srd-sidebar__tab${activeTab === tab.id ? ' is-active' : ''}`}
+                  onClick={() => setActiveTab(tab.id)}
+                  title={tab.hint}
+                >
+                  {tab.label}
+                </button>
               ))}
-              {activePresetId === 'custom' && <option value="custom">Custom Configuration</option>}
-            </select>
+            </div>
           </div>
 
-          {/* Sidebar Tabs */}
-          <div style={{ display: 'flex', gap: '0.2rem', borderBottom: '1px solid #374151' }}>
-            <button
-              type="button"
-              className="srd-btn-icon"
-              style={{
-                flex: 1,
-                padding: '0.45rem 0.15rem',
-                borderRadius: '4px 4px 0 0',
-                borderBottom: 'none',
-                backgroundColor: activeTab === 'doc' ? '#1f2937' : 'transparent',
-                color: activeTab === 'doc' ? '#3b82f6' : '#9ca3af',
-                fontWeight: 600,
-                fontSize: '0.72rem',
-              }}
-              onClick={() => setActiveTab('doc')}
-            >
-              <Building2 size={12} style={{ marginRight: 2 }} /> Doc
-            </button>
-            <button
-              type="button"
-              className="srd-btn-icon"
-              style={{
-                flex: 1,
-                padding: '0.45rem 0.15rem',
-                borderRadius: '4px 4px 0 0',
-                borderBottom: 'none',
-                backgroundColor: activeTab === 'sections' ? '#1f2937' : 'transparent',
-                color: activeTab === 'sections' ? '#3b82f6' : '#9ca3af',
-                fontWeight: 600,
-                fontSize: '0.72rem',
-              }}
-              onClick={() => setActiveTab('sections')}
-            >
-              <Sliders size={12} style={{ marginRight: 2 }} /> Layout
-            </button>
-            <button
-              type="button"
-              className="srd-btn-icon"
-              style={{
-                flex: 1,
-                padding: '0.45rem 0.15rem',
-                borderRadius: '4px 4px 0 0',
-                borderBottom: 'none',
-                backgroundColor: activeTab === 'snapshots' ? '#1f2937' : 'transparent',
-                color: activeTab === 'snapshots' ? '#3b82f6' : '#9ca3af',
-                fontWeight: 600,
-                fontSize: '0.72rem',
-              }}
-              onClick={() => setActiveTab('snapshots')}
-            >
-              <Camera size={12} style={{ marginRight: 2 }} /> Snapshots
-            </button>
-            <button
-              type="button"
-              className="srd-btn-icon"
-              style={{
-                flex: 1,
-                padding: '0.45rem 0.15rem',
-                borderRadius: '4px 4px 0 0',
-                borderBottom: 'none',
-                backgroundColor: activeTab === 'theme' ? '#1f2937' : 'transparent',
-                color: activeTab === 'theme' ? '#3b82f6' : '#9ca3af',
-                fontWeight: 600,
-                fontSize: '0.72rem',
-              }}
-              onClick={() => setActiveTab('theme')}
-            >
-              <Palette size={12} style={{ marginRight: 2 }} /> Theme
-            </button>
-            <button
-              type="button"
-              className="srd-btn-icon"
-              style={{
-                flex: 1,
-                padding: '0.45rem 0.15rem',
-                borderRadius: '4px 4px 0 0',
-                borderBottom: 'none',
-                backgroundColor: activeTab === 'headers' ? '#1f2937' : 'transparent',
-                color: activeTab === 'headers' ? '#3b82f6' : '#9ca3af',
-                fontWeight: 600,
-                fontSize: '0.72rem',
-              }}
-              onClick={() => setActiveTab('headers')}
-            >
-              <FileText size={12} style={{ marginRight: 2 }} /> Headers
-            </button>
+          <div className="srd-sidebar__content">
+            {/* Tab: Document & Metadata */}
+            {activeTab === 'doc' && (
+              <SrdDocTab
+                currentSrdData={currentSrdData}
+                isCapturingSnapshot={isCapturingSnapshot}
+                isDiagramHidden={isDiagramHidden}
+                handleMetadataChange={handleMetadataChange}
+                handleAuthorsStringChange={handleAuthorsStringChange}
+                authorsDisplayString={authorsDisplayString}
+                handleCaptureSnapshot={handleCaptureSnapshot}
+                handleRemoveDiagram={handleRemoveDiagram}
+              />
+            )}
+
+            {/* Tab: Theme */}
+            {activeTab === 'theme' && (
+              <SrdThemeTab
+                templateConfig={templateConfig}
+                handleThemeChange={handleThemeChange}
+                templateId={templateId}
+                handleSelectTemplate={handleSelectTemplate}
+              />
+            )}
+
+            {/* Tab: Sections & Layout */}
+            {activeTab === 'sections' && (
+              <SrdLayoutTab
+                templateConfig={templateConfig}
+                handleToggleSection={handleToggleSection}
+                handleMoveSection={handleMoveSection}
+                handleSectionIntroChange={handleSectionIntroChange}
+                handleLayoutChange={handleLayoutChange}
+                handleToggleComponentTable={handleToggleComponentTable}
+                handleToggleConnectionsTable={handleToggleConnectionsTable}
+                sortedSections={sortedSections}
+              />
+            )}
+
+            {/* Tab: Snapshots & Framing */}
+            {activeTab === 'snapshots' && (
+              <SrdSnapshotsTab
+                selectedFramingItemId={selectedFramingItemId}
+                setSelectedFramingItemId={setSelectedFramingItemId}
+                isCapturingItemSnapshot={isCapturingItemSnapshot}
+                setIsInteractingWithSlider={setIsInteractingWithSlider}
+                batchProgress={batchProgress}
+                linkedRequirementItems={linkedRequirementItems}
+                currentFramingItem={currentFramingItem}
+                framingPanOffset={framingPanOffset}
+                framingZoom={framingZoom}
+                framingRelZoom={framingRelZoom}
+                framingDxPercent={framingDxPercent}
+                framingDyPercent={framingDyPercent}
+                isFramingTransformed={isFramingTransformed}
+                setFramingPanX={setFramingPanX}
+                setFramingPanY={setFramingPanY}
+                setFramingZoomScale={setFramingZoomScale}
+                resetFraming={resetFraming}
+                handleCaptureItemSnapshot={handleCaptureItemSnapshot}
+                handleRemoveItemSnapshot={handleRemoveItemSnapshot}
+                handleBatchCaptureAllSnapshots={handleBatchCaptureAllSnapshots}
+              />
+            )}
+
+            {/* Tab: Headers & Footers */}
+            {activeTab === 'headers' && (
+              <SrdHeadersTab
+                templateConfig={templateConfig}
+                handleHeadersChange={handleHeadersChange}
+              />
+            )}
           </div>
-
-          {/* Tab: Document & Metadata */}
-          {activeTab === 'doc' && (
-            <SrdDocTab
-              currentSrdData={currentSrdData}
-              isCapturingSnapshot={isCapturingSnapshot}
-              isDiagramHidden={isDiagramHidden}
-              handleMetadataChange={handleMetadataChange}
-              handleAuthorsStringChange={handleAuthorsStringChange}
-              authorsDisplayString={authorsDisplayString}
-              handleCaptureSnapshot={handleCaptureSnapshot}
-              handleRemoveDiagram={handleRemoveDiagram}
-            />
-          )}
-
-          {/* Tab: Theme */}
-          {activeTab === 'theme' && (
-            <SrdThemeTab
-              templateConfig={templateConfig}
-              handleThemeChange={handleThemeChange}
-              templateId={templateId}
-              handleSelectTemplate={handleSelectTemplate}
-            />
-          )}
-
-          {/* Tab: Sections & Layout */}
-          {activeTab === 'sections' && (
-            <SrdLayoutTab
-              templateConfig={templateConfig}
-              handleToggleSection={handleToggleSection}
-              handleMoveSection={handleMoveSection}
-              handleSectionIntroChange={handleSectionIntroChange}
-              handleLayoutChange={handleLayoutChange}
-              handleToggleComponentTable={handleToggleComponentTable}
-              handleToggleConnectionsTable={handleToggleConnectionsTable}
-              sortedSections={sortedSections}
-            />
-          )}
-
-          {/* Tab: Snapshots & Framing */}
-          {activeTab === 'snapshots' && (
-            <SrdSnapshotsTab
-              selectedFramingItemId={selectedFramingItemId}
-              setSelectedFramingItemId={setSelectedFramingItemId}
-              isCapturingItemSnapshot={isCapturingItemSnapshot}
-              setIsInteractingWithSlider={setIsInteractingWithSlider}
-              batchProgress={batchProgress}
-              linkedRequirementItems={linkedRequirementItems}
-              currentFramingItem={currentFramingItem}
-              framingPanOffset={framingPanOffset}
-              framingZoom={framingZoom}
-              framingRelZoom={framingRelZoom}
-              framingDxPercent={framingDxPercent}
-              framingDyPercent={framingDyPercent}
-              isFramingTransformed={isFramingTransformed}
-              setFramingPanX={setFramingPanX}
-              setFramingPanY={setFramingPanY}
-              setFramingZoomScale={setFramingZoomScale}
-              resetFraming={resetFraming}
-              handleCaptureItemSnapshot={handleCaptureItemSnapshot}
-              handleRemoveItemSnapshot={handleRemoveItemSnapshot}
-              handleBatchCaptureAllSnapshots={handleBatchCaptureAllSnapshots}
-            />
-          )}
-
-          {/* Tab: Headers & Footers */}
-          {activeTab === 'headers' && (
-            <SrdHeadersTab
-              templateConfig={templateConfig}
-              handleHeadersChange={handleHeadersChange}
-            />
-          )}
-
-          {/* Template JSON Import/Export */}
-          <SrdTemplateJsonControls
-            fileInputRef={fileInputRef}
-            handleSelectPreset={handleSelectPreset}
-            handleExportTemplateJson={handleExportTemplateJson}
-            handleImportTemplateJson={handleImportTemplateJson}
-          />
         </div>
 
         {/* Document Preview Paper */}

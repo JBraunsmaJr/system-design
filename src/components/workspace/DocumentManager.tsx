@@ -17,6 +17,7 @@ import type { DocumentLibrary } from '../../collab/sync/documentLibrary';
 import { TIMED_COPY_INTERVALS, type TimedCopiesSettings } from '../../domain/storage/timedCopies';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import { Button } from '../../common/components/button/Button';
+import { MenuPicker } from '../requirements/MenuPicker';
 
 interface DocumentManagerProps {
   isOpen: boolean;
@@ -307,28 +308,20 @@ export function DocumentManager({
             <span className="document-manager__timed-copies-state">
               {timedCopies.enabled ? 'On' : 'Off'}
             </span>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span className="document-manager__timed-copies-every">
               every
-              <select
-                aria-label="Minutes between copies"
-                value={timedCopies.minutes}
-                onChange={(e) =>
-                  onTimedCopiesChange({ ...timedCopies, minutes: Number(e.target.value) })
-                }
-              >
-                {(TIMED_COPY_INTERVALS as readonly number[]).includes(
-                  timedCopies.minutes,
-                ) ? null : (
-                  <option value={timedCopies.minutes}>{timedCopies.minutes}</option>
-                )}
-                {TIMED_COPY_INTERVALS.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+              <MenuPicker
+                label="Minutes between copies"
+                value={String(timedCopies.minutes)}
+                options={[...new Set([timedCopies.minutes, ...TIMED_COPY_INTERVALS])]
+                  .sort((x, y) => x - y)
+                  .map((m) => ({ id: String(m), label: String(m) }))}
+                placeholder={String(timedCopies.minutes)}
+                width={80}
+                onChange={(m) => onTimedCopiesChange({ ...timedCopies, minutes: Number(m) })}
+              />
               minutes
-            </label>
+            </span>
             <Button
               variant="secondary"
               size="sm"
