@@ -18,50 +18,50 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-05
 
-- [MINOR] **A breadcrumb for finding your documents.** The toolbar now starts with where the open document is kept -
+- **A breadcrumb for finding your documents.** The toolbar now starts with where the open document is kept -
   **This browser** or its workspace - followed by its title. Choose it to open another document: its menu lists this
   browser and your workspaces, shows the documents in whichever you pick, and has **New document**, **New workspace**
   and **Add a copy of this document here**. This replaces opening documents from File > Documents.
-- [MINOR] **Workspace settings in their own window.** The cog beside a workspace's name opens its members, documents,
+- **Workspace settings in their own window.** The cog beside a workspace's name opens its members, documents,
   deleted documents, and for owners its name. **Store administration** moves to the breadcrumb's menu.
-- [MINOR] **A tidier toolbar.** The save status is an icon that shows words only when something needs attention,
+- **A tidier toolbar.** The save status is an icon that shows words only when something needs attention,
   Documentation and the GitHub link are together under **Help**, and **Libraries** is in the File menu. File >
   Documents is now **Storage and local documents**: the documents kept in this browser, storage, timed copies and the
   store connection.
-- [MINOR] **Sign in from the toolbar.** An editor set up with a store that can sign people in now has a **Sign in**
+- **Sign in from the toolbar.** An editor set up with a store that can sign people in now has a **Sign in**
   button in the toolbar. Signed in, it shows your name, with **Sign out** under it. Editors with no store, or a store
   with no sign-in, show nothing.
-- [MINOR] **Workspace teams: undo, instant updates, and "you".** Undo and Redo now cover changes to a workspace's
+- **Workspace teams: undo, instant updates, and "you".** Undo and Redo now cover changes to a workspace's
   team. A team change reaches everyone else as it is made, not a few seconds later. The assignee list puts you first,
   and the Plan tab has a **My work** button showing only what is assigned to you. Two people with the same name are
   now both added to the team.
-- [MINOR] **Mermaid diagrams in the SRD's Markdown.** Beside **Export .md**, choose whether diagrams are written as
+- **Mermaid diagrams in the SRD's Markdown.** Beside **Export .md**, choose whether diagrams are written as
   embedded images, as before, or as Mermaid flowcharts that GitHub, GitLab and most wikis draw from text. The choice is
   kept with the document.
-- [MINOR] **Turn a custom relationship type round.** Under **Manage relationship types**, a custom blocking type now
+- **Turn a custom relationship type round.** Under **Manage relationship types**, a custom blocking type now
   has an **A first** / **B first** menu, so you can change which item has to be finished first without creating the
   type again. A change that would make items wait on each other in a circle is refused.
-- [PATCH] **A roomier SRD settings panel.** The template menu and tabs stay in place while the settings scroll, the
+- **A roomier SRD settings panel.** The template menu and tabs stay in place while the settings scroll, the
   JSON save, load and reset buttons sit beside the template menu, and the diagram controls take one row. Its menus
   are now the same ones the rest of the app uses.
-- [PATCH] **Consistent controls in File > Documents.** Buttons, menus and text boxes in the documents window and the
+- **Consistent controls in File > Documents.** Buttons, menus and text boxes in the documents window and the
   administration page now all look and size the same.
-- [MINOR] **Set an edge's line from its right-click menu.** Right-click an edge, or a selection with edges in it, to
+- **Set an edge's line from its right-click menu.** Right-click an edge, or a selection with edges in it, to
   change its **Line type**, **Routing**, **Thickness** and **Direction** without opening the Inspector.
-- [PATCH] **Shift + click and Ctrl + click add to the selection.** Shift + click on a node or edge started a selection
+- **Shift + click and Ctrl + click add to the selection.** Shift + click on a node or edge started a selection
   box instead of adding it, and Ctrl/Cmd + click sometimes replaced the selection. Both now add to it, or take the
   clicked item out, every time.
-- [PATCH] **Longer titles in Link requirement.** The list under a node's **Link requirement** cut titles well short of
+- **Longer titles in Link requirement.** The list under a node's **Link requirement** cut titles well short of
   the panel's edge. Titles now use the full width and end in an ellipsis.
-- [PATCH] **Menus close when you click the diagram.** The File menu, the account menu and other pop-up menus stayed
+- **Menus close when you click the diagram.** The File menu, the account menu and other pop-up menus stayed
   open when you clicked on the canvas. Clicking anywhere outside one now closes it.
-- [PATCH] **Checkboxes in the SRD.** A Markdown task list in the SRD preview and PDF showed its boxes as `[x]` and
+- **Checkboxes in the SRD.** A Markdown task list in the SRD preview and PDF showed its boxes as `[x]` and
   `[ ]`. They are now drawn as ticked and empty checkboxes.
-- [PATCH] **Unreadable button on hover.** In a scenario, **New step from selection** turned its label the same blue
+- **Unreadable button on hover.** In a scenario, **New step from selection** turned its label the same blue
   as its background when hovered. The label now stays readable.
-- [PATCH] Menus and pickers opened from the canvas now also stay above an open window.
+- Menus and pickers opened from the canvas now also stay above an open window.
 - **If you run a store:** `GET /v2/workspaces/{id}/team/updates` accepts `wait=<seconds>` and holds the request until
   the team changes. A proxy in front of the store must allow a request to stay open for 25 seconds. Upgrade the store
   with the editor; against an older store the editor goes on asking every few seconds.
