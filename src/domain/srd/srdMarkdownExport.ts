@@ -1,4 +1,5 @@
 import type { SrdDataContext, SrdTemplateConfig } from './srdTypes';
+import { mermaidFlowchart } from './srdMermaid';
 import { sanitizeFileName } from '../../common/utils/string';
 import { downloadFile } from '../../common/utils/download';
 
@@ -28,8 +29,36 @@ function escapeTableCol(text?: string): string {
   return text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim() || '-';
 }
 
-export function generateSrdMarkdown(data: SrdDataContext, config: SrdTemplateConfig): string {
+/**
+ * How diagrams are written into the Markdown.
+ *  - `image`: the captured picture, embedded as a base64 data URI. Looks
+ *    exactly like the canvas; large, and not every viewer shows it.
+ *  - `mermaid`: a Mermaid flowchart drawn from the components and
+ *    connections. Small, readable as text and in a diff, and rendered by
+ *    GitHub, GitLab and most wikis; laid out by Mermaid, not as on the canvas.
+ */
+export type SrdMarkdownDiagramFormat = 'image' | 'mermaid';
+
+export const SRD_MARKDOWN_DIAGRAM_FORMATS: ReadonlyArray<{
+  id: SrdMarkdownDiagramFormat;
+  label: string;
+}> = [
+  { id: 'image', label: 'Embedded images' },
+  { id: 'mermaid', label: 'Mermaid' },
+];
+
+export interface SrdMarkdownOptions {
+  /** Defaults to `image`, which is what the export has always written. */
+  diagramFormat?: SrdMarkdownDiagramFormat;
+}
+
+export function generateSrdMarkdown(
+  data: SrdDataContext,
+  config: SrdTemplateConfig,
+  options: SrdMarkdownOptions = {},
+): string {
   const lines: string[] = [];
+  const asMermaid = options.diagramFormat === 'mermaid';
 
   // 1. Classification Banner / Header
   if (config.headersAndFooters.classificationBanner) {
@@ -96,7 +125,10 @@ export function generateSrdMarkdown(data: SrdDataContext, config: SrdTemplateCon
       }
 
       case 'architecture': {
-        if (data.architecture.diagramImageBase64) {
+        if (asMermaid) {
+          const chart = mermaidFlowchart(data.architecture);
+          if (chart) lines.push('### Architecture Diagram', '', '```mermaid', chart, '```', '');
+        } else if (data.architecture.diagramImageBase64) {
           lines.push('### Architecture Diagram', '');
           lines.push(`![System Architecture Diagram](${data.architecture.diagramImageBase64})`, '');
         }
@@ -180,7 +212,10 @@ export function generateSrdMarkdown(data: SrdDataContext, config: SrdTemplateCon
               if (item.assigneeName) metaParts.push(`**Assignee:** ${item.assigneeName}`);
               lines.push(metaParts.join(' | '), '');
 
-              if (item.contextSnapshotBase64) {
+              if (asMermaid) {
+                const chart = mermaidFlowchart(data.architecture, item.linkedNodeIds ?? []);
+                if (chart) lines.push('```mermaid', chart, '```', '');
+              } else if (item.contextSnapshotBase64) {
                 lines.push(
                   `![Architecture Context for ${item.id}](${item.contextSnapshotBase64})`,
                   '',
@@ -318,8 +353,9 @@ export function downloadSrdMarkdown(
   data: SrdDataContext,
   config: SrdTemplateConfig,
   filename?: string,
+  options?: SrdMarkdownOptions,
 ): void {
-  const markdown = generateSrdMarkdown(data, config);
+  const markdown = generateSrdMarkdown(data, config, options);
   const rawTitle = filename || data.metadata.title || 'srd-specification';
   const safeTitle = sanitizeFileName(rawTitle, 'srd');
   downloadFile(markdown, `${safeTitle}.md`, 'text/markdown;charset=utf-8;');

@@ -136,6 +136,9 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
       codeLanguage,
       codeContent,
       linkedRequirementIds,
+      parentId:
+        (Array.isArray(data.parentPath) ? (data.parentPath as string[]).at(-1) : undefined) ??
+        node.parentId,
     });
   }
 

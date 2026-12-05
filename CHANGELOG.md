@@ -20,6 +20,11 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Mermaid diagrams in the SRD's Markdown.** Beside **Export .md**, choose whether diagrams are written as
+  embedded images, as before, or as Mermaid flowcharts that GitHub, GitLab and most wikis draw from text.
+- [PATCH] **Checkboxes in the SRD.** A Markdown task list in the SRD preview and PDF showed its boxes as `[x]` and
+  `[ ]`. They are now drawn as ticked and empty checkboxes.
+
 ## [1.1.1] - 2026-12-04
 
 - The workspace's editors and owners are put on its team automatically, once each.

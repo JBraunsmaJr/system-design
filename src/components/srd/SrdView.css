@@ -59,6 +59,24 @@
   gap: 0.5rem;
 }
 
+.srd-view__md-diagrams {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.srd-view__md-diagrams select {
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-bg);
+  color: var(--chrome-text);
+  font-size: var(--text-xs);
+}
+
 .srd-view__body {
   display: flex;
   flex: 1;

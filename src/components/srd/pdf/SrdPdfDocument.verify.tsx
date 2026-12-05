@@ -353,5 +353,21 @@ console.log('=== 7. Text that once crashed the engine ===');
   assert(stripped.c === dirty.c && stripped.a[0] === dirty.a[0], 'unchanged parts are shared');
 }
 
+console.log('=== Task lists ===');
+{
+  const data = sampleData();
+  data.metadata.description = '- [x] TASKDONE shipped\n- [ ] TASKOPEN pending\n- plain bullet';
+  const withTasks = await render(data, config(), true);
+  const text = withTasks.pages.join(' ');
+  assert(
+    text.includes('TASKDONE') && text.includes('TASKOPEN'),
+    'a task list in Markdown reaches the document',
+  );
+  assert(
+    !text.includes('[x]') && !text.includes('[ ]'),
+    'its boxes are drawn as checkboxes, not typed out as [x] and [ ]',
+  );
+}
+
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);
 if (failures > 0) throw new Error(`${failures} test(s) failed`);

@@ -110,6 +110,99 @@ const srdData = aggregateSrdData({
   ],
 });
 
+// --- Diagram formats ---
+{
+  const PNG = 'data:image/png;base64,AAAA';
+  const data = aggregateSrdData({
+    title: 'Formats',
+    doc: mockDoc,
+    nodes: [
+      {
+        id: 'gw',
+        type: 'typed',
+        position: { x: 0, y: 0 },
+        data: { nodeType: 'service', label: 'API "Gateway" #1', linkedRequirementIds: ['REQ-1'] },
+      },
+      {
+        id: 'core',
+        type: 'typed',
+        position: { x: 0, y: 0 },
+        data: { nodeType: 'service', label: 'Core' },
+      },
+      {
+        id: 'db',
+        type: 'typed',
+        position: { x: 0, y: 0 },
+        data: { nodeType: 'database', label: 'Orders DB', parentPath: ['core'] },
+      },
+      {
+        id: 'far',
+        type: 'typed',
+        position: { x: 0, y: 0 },
+        data: { nodeType: 'service', label: 'Unrelated' },
+      },
+    ],
+    edges: [
+      { id: 'e1', source: 'gw', target: 'core', data: { label: 'REST | JSON' } },
+      { id: 'e2', source: 'far', target: 'db', data: { direction: 'both' } },
+    ],
+    milestones: [],
+    programIncrements: [],
+    diagramImageBase64: PNG,
+    itemSnapshots: { 'REQ-1': PNG },
+  });
+  const listConfig = { ...ENTERPRISE_FORMAL_TEMPLATE, requirementsLayout: 'list' as const };
+
+  const images = generateSrdMarkdown(data, listConfig);
+  assert(
+    images.includes(`![System Architecture Diagram](${PNG})`) &&
+      images.includes(`![Architecture Context for REQ-1](${PNG})`) &&
+      !images.includes('```mermaid'),
+    'by default diagrams are embedded images, as they always were',
+  );
+  assert(
+    generateSrdMarkdown(data, listConfig, { diagramFormat: 'image' }) === images,
+    'and asking for images gives the same document',
+  );
+
+  const mermaid = generateSrdMarkdown(data, listConfig, { diagramFormat: 'mermaid' });
+  assert(!mermaid.includes('base64'), 'as Mermaid, no image is embedded');
+  const charts = mermaid
+    .split('```mermaid')
+    .slice(1)
+    .map((part) => part.split('```')[0]);
+  assert(charts.length === 2, 'as Mermaid, the architecture and the linked item each get a chart');
+  const [whole, context] = charts;
+  assert(
+    whole.includes('flowchart LR') &&
+      whole.includes('n0["API #quot;Gateway#quot; #35;1"]') &&
+      /subgraph n1\["Core"\]\s+n2\[\("Orders DB"\)\]\s+end/.test(whole) &&
+      whole.includes('n0 -->|"REST | JSON"| n1') &&
+      whole.includes('n3 <--> n2'),
+    'the architecture chart has every component, nesting, labels made safe, and each connection',
+  );
+  assert(
+    context.includes(':::linked') &&
+      context.includes('Core') &&
+      !context.includes('Unrelated') &&
+      !context.includes('Orders DB'),
+    "an item's chart shows the components it is linked to and their neighbors only",
+  );
+  const empty = generateSrdMarkdown(
+    aggregateSrdData({
+      title: 'Empty',
+      doc: mockDoc,
+      nodes: [],
+      edges: [],
+      milestones: [],
+      programIncrements: [],
+    }),
+    listConfig,
+    { diagramFormat: 'mermaid' },
+  );
+  assert(!empty.includes('```mermaid'), 'an empty diagram writes no chart');
+}
+
 // --- Test 1: Enterprise Formal Template Markdown Output ---
 {
   const md = generateSrdMarkdown(srdData, ENTERPRISE_FORMAL_TEMPLATE);

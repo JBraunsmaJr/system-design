@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
-import { Link, type Styles, Text, View } from '@react-pdf/renderer';
+import { Link, Path, Rect, type Styles, Svg, Text, View } from '@react-pdf/renderer';
 import type { Nodes, Parents, PhrasingContent, RootContent, Table } from 'mdast';
 import { parseMarkdown } from './srdPdfMarkdownTree';
 
@@ -112,6 +112,42 @@ function renderTable(node: Table, styles: PdfMarkdownStyles, key: number): React
   );
 }
 
+/**
+ * A task-list item's box, ticked or empty. Drawn, not typed: the PDF's
+ * fonts need not have a checkbox character, and "[x]" is the Markdown
+ * someone wrote, not what they meant to see.
+ */
+function TaskBox({ checked, style }: { checked: boolean; style: PdfStyle }) {
+  const color = String((style as { color?: unknown } | undefined)?.color ?? '#555555');
+  const width = (style as { width?: unknown } | undefined)?.width;
+  return (
+    <View style={{ width: typeof width === 'number' ? width : 16, paddingTop: 1.5 }}>
+      <Svg width={9} height={9} viewBox="0 0 10 10">
+        <Rect
+          x={0.6}
+          y={0.6}
+          width={8.8}
+          height={8.8}
+          rx={1.6}
+          stroke={color}
+          strokeWidth={1.2}
+          fill={checked ? color : 'none'}
+        />
+        {checked && (
+          <Path
+            d="M2.4 5.2 L4.3 7.1 L7.7 3.1"
+            stroke="#ffffff"
+            strokeWidth={1.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        )}
+      </Svg>
+    </View>
+  );
+}
+
 function renderBlocks(
   parent: Parents,
   styles: PdfMarkdownStyles,
@@ -138,17 +174,14 @@ function renderBlocks(
           </View>
         );
       case 'listItem': {
-        const marker =
-          node.checked != null
-            ? node.checked
-              ? '[x]'
-              : '[ ]'
-            : ordered
-              ? `${ordered.start + i}.`
-              : '•';
+        const marker = ordered ? `${ordered.start + i}.` : '•';
         return (
           <View key={i} style={styles.listItem}>
-            <Text style={styles.listMarker}>{marker}</Text>
+            {node.checked != null ? (
+              <TaskBox checked={node.checked} style={styles.listMarker} />
+            ) : (
+              <Text style={styles.listMarker}>{marker}</Text>
+            )}
             <View style={styles.listContent}>{renderBlocks(node, styles)}</View>
           </View>
         );

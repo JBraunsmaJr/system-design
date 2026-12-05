@@ -29,6 +29,10 @@ import { SrdCaptureSurface } from './capture/SrdCaptureSurface';
 import { useSrdDocumentData } from './useSrdDocumentData';
 import { useSrdView } from './useSrdView';
 import { SRD_TEMPLATE_CATALOG } from '../../domain/srd/srdTemplateCatalog';
+import {
+  SRD_MARKDOWN_DIAGRAM_FORMATS,
+  type SrdMarkdownDiagramFormat,
+} from '../../domain/srd/srdMarkdownExport';
 
 // Loaded once the view mounts: react-pdf and pdf.js stay out of the view's
 // own chunk, and out of the bundle every session downloads.
@@ -129,6 +133,8 @@ export default function SrdView({
     handleExportPdf,
     handlePrint,
     handleDownloadMarkdown,
+    markdownDiagramFormat,
+    handleMarkdownDiagramFormatChange,
     handleExportTemplateJson,
     handleImportTemplateJson,
     handleLayoutChange,
@@ -203,6 +209,22 @@ export default function SrdView({
             <FileDown size={16} />
             <span>Export .md</span>
           </button>
+          <label className="srd-view__md-diagrams">
+            <span>Diagrams as</span>
+            <select
+              value={markdownDiagramFormat}
+              onChange={(e) =>
+                handleMarkdownDiagramFormatChange(e.target.value as SrdMarkdownDiagramFormat)
+              }
+              title="How diagrams are written into the exported Markdown. Embedded images look exactly like the canvas; Mermaid is text that GitHub, GitLab and most wikis draw."
+            >
+              {SRD_MARKDOWN_DIAGRAM_FORMATS.map((format) => (
+                <option key={format.id} value={format.id}>
+                  {format.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </div>
 

@@ -35,6 +35,9 @@ export interface SrdArchitectureComponent {
   codeLanguage?: string;
   codeContent?: string;
   linkedRequirementIds?: string[];
+  /** The component this one is inside: the node whose sub-diagram holds
+   * it, or the group it sits in. Absent at the top level. */
+  parentId?: string;
 }
 
 export interface SrdArchitectureConnection {

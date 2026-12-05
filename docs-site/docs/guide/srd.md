@@ -91,6 +91,8 @@ Framing and removal are part of the document, so collaborators see the same snap
 
 - **Export PDF** downloads the PDF shown in the preview.
 - **Print** opens the PDF in your browser's PDF viewer, ready to print. In the SRD view, **Ctrl+P** (**Cmd+P** on macOS) does the same.
-- **Export .md** downloads the document as Markdown, for wikis and repositories.
+- **Export .md** downloads the document as Markdown, for wikis and repositories. **Diagrams as**, beside it, chooses how diagrams are written into that file; your choice is remembered in this browser.
+  - **Embedded images** puts each captured picture in the file itself. It looks exactly like the canvas, but makes a large file, and some viewers will not show images stored this way.
+  - **Mermaid** writes each diagram as a [Mermaid](https://mermaid.js.org) flowchart: text that GitHub, GitLab and most wikis draw, and that reads sensibly in a diff. It is drawn from the components and connections, so Mermaid decides the layout, not the canvas, and no captured picture is needed. A component with a sub-diagram becomes a box around what is inside it. In the detailed requirements layout, each item linked to components gets a small chart of those components and the ones connected to them.
 
 Because the SRD's settings are part of the document, the same document makes the same PDF for everyone who opens it.
