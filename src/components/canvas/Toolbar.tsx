@@ -1,12 +1,10 @@
 import type { ReactNode } from 'react';
 import {
-  BookOpen,
   CalendarRange,
   Eye,
   FileDown,
   FileText,
   ListChecks,
-  Package,
   Redo2,
   Route,
   Save,
@@ -16,10 +14,8 @@ import {
 import type { ViewMode } from '../../app/hooks/useViewNavigation';
 import { isPlanView } from '../../app/planNavigation';
 import { ExportMenu } from '../workspace/ExportMenu';
-import { getDocsUrl } from '../../domain/network/docsLocation';
 import { FileMenu } from '../workspace/FileMenu';
-import { faGithub } from '@fortawesome/free-brands-svg-icons';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { HelpMenu } from '../workspace/HelpMenu';
 
 interface ToolbarProps {
   title: string;
@@ -63,6 +59,9 @@ interface ToolbarProps {
    * whatever space the rest of the toolbar's own content actually
    * needs at a given width. */
   collabPanel: ReactNode;
+  /** Where the document is kept, and the way to every other one: the
+   * first part of the breadcrumb the title completes. */
+  locationSwitcher?: ReactNode;
   /** Signing in, and who is signed in. Absent where there is nowhere to
    * sign in to. */
   accountMenu?: ReactNode;
@@ -70,10 +69,6 @@ interface ToolbarProps {
    * (WS13-R8/R9). Sits beside the collab panel because both answer "is this
    * document safe right now" - one about other people, one about storage. */
   durabilityIndicator?: ReactNode;
-}
-
-function navigateToGithubSource() {
-  window.open('https://github.com/jbraunsmajr/system-design', '_blank');
 }
 
 export function Toolbar({
@@ -102,6 +97,7 @@ export function Toolbar({
   onManageLibraries,
   isInSession,
   collabPanel,
+  locationSwitcher,
   accountMenu,
   durabilityIndicator,
 }: ToolbarProps) {
@@ -112,6 +108,14 @@ export function Toolbar({
           <span className="toolbar__brand-mark">EN</span>
           <span className="toolbar__brand-name">Engineers Notebook</span>
         </div>
+        {locationSwitcher && (
+          <>
+            {locationSwitcher}
+            <span className="toolbar__breadcrumb-separator" aria-hidden="true">
+              /
+            </span>
+          </>
+        )}
         <input
           className="toolbar__title"
           value={title}
@@ -128,6 +132,7 @@ export function Toolbar({
             View only
           </span>
         )}
+        {durabilityIndicator}
         <div className="toolbar__actions">
           <button
             type="button"
@@ -160,12 +165,6 @@ export function Toolbar({
               <span className="toolbar__label">Scenarios</span>
             </button>
           )}
-          {viewMode === 'diagram' && onManageLibraries && (
-            <button type="button" onClick={onManageLibraries} title="Manage Shape & Icon Libraries">
-              <Package size={14} />
-              <span className="toolbar__label">Libraries</span>
-            </button>
-          )}
           {viewMode === 'diagram' && (
             <ExportMenu
               onExportPng={onExportPng}
@@ -196,31 +195,9 @@ export function Toolbar({
             <Save size={14} />
             <span className="toolbar__label">Save</span>
           </button>
-          {durabilityIndicator}
           {collabPanel}
           {accountMenu}
-          <button
-            type="button"
-            className="toolbar__icon-button"
-            title="View source on GitHub"
-            aria-label="View source on GitHub"
-            onClick={navigateToGithubSource}
-          >
-            <FontAwesomeIcon icon={faGithub} style={{ width: 14, height: 14 }} />
-          </button>
-          {/* This deployment's own copy of the documentation, which the
-              image serves beside the editor. A new tab, so reading it never
-              takes anyone away from what they were doing. */}
-          <a
-            className="toolbar__icon-button"
-            href={getDocsUrl()}
-            target="_blank"
-            rel="noopener"
-            title="Documentation"
-            aria-label="Documentation"
-          >
-            <BookOpen size={14} />
-          </a>
+          <HelpMenu />
         </div>
       </div>
       <div className="toolbar__row toolbar__row--tabs">

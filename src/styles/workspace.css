@@ -423,3 +423,18 @@
 .deleted-documents__kept {
   white-space: normal;
 }
+
+/* ---------- Workspace settings ---------- */
+
+.workspace-settings__body {
+  overflow-y: auto;
+}
+
+.workspace-settings__heading {
+  margin: 10px 0 0;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--chrome-text-dim);
+}

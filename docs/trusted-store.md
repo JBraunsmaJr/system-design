@@ -118,7 +118,7 @@ A document's workspace comes from the store's catalog (`store/src/documentCatalo
 3. **In progress: the editor.**
    - **Done: opening and saving.** The editor asks the store which API it serves (`/v2/health`) before it first renders, and remembers the answer. Against a trusted store it shows a workspace panel in the document manager: sign in, choose a workspace, create one, add a copy of the open document, open and delete documents. A workspace document saves to the store as it is edited and picks up other people's changes; a viewer's copy follows along and sends nothing. Against a store without `/v2` the editor behaves as before.
    - **Done: managing a workspace.** In the same panel, everyone in a workspace can see its members and mapped groups. Owners add people by name, map groups, change roles, remove either, and rename the workspace. Administrators archive and restore, and see archived workspaces in the list. A change that would cost the person making it their own access, or leave the workspace with no owner, is confirmed first (`src/collab/trusted/accessChanges.ts`).
-   - **Done: choosing a store.** File > Documents shows which store the browser uses and lets someone point the editor at one. The address is checked before it is remembered, and the choice made in a browser wins over the one a deployment built in. Signing in returns to the page it started from.
+   - **Done: choosing a store.** File > Storage and local documents shows which store the browser uses and lets someone point the editor at one. The address is checked before it is remembered, and the choice made in a browser wins over the one a deployment built in. Signing in returns to the page it started from.
    - **Done: deleted documents.** Editors and owners see what a workspace has deleted and how long it is kept, and can restore it. Administrators can place and release a hold, and remove a document for good.
    - **Done: live sessions.** Opening a workspace document puts everyone who may edit it in one session through the relay, so they see each other's cursors and changes as they happen. Viewers are not in it and follow through the store.
    - **Done: the rest of the editor.** A viewer cannot change a workspace document; the toolbar has one save status and **Share** in place of Collaborate, which for a workspace document says who it is shared with instead of offering a session link.
@@ -133,7 +133,7 @@ The removal is complete. Nothing in the editor, the store or the documentation r
 
 ## An editor hosted somewhere else
 
-An editor does not have to be served by the organization that runs the store: the public build can be pointed at a store from File > Documents. Three things must be true, and the store's startup checks already enforce the last two:
+An editor does not have to be served by the organization that runs the store: the public build can be pointed at a store from File > Storage and local documents. Three things must be true, and the store's startup checks already enforce the last two:
 
 - The editor's origin is in the store's `ALLOWED_ORIGINS`. Without it the browser blocks every request, and the editor can only report that no store answered, naming the origin to add.
 - The store is served over HTTPS, because a session cookie sent from another site must be `SameSite=None; Secure`.

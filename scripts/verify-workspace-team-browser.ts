@@ -22,6 +22,14 @@ import { type Browser, type BrowserContext, chromium, type Page } from 'playwrig
 import type { AddressInfo } from 'net';
 import { type DevServers, startDevServers } from './lib/devServers';
 import { startTestOidcProvider } from './lib/testIdentityProviders';
+import {
+  closeLocationMenu,
+  closeWorkspaceSettings,
+  createWorkspace,
+  locationMenuPhase,
+  openLocationMenu,
+  showWorkspace,
+} from './lib/locationMenu';
 import { createMemoryBlobStore, type MemoryTx } from '../store/src/blobStore';
 import { createDocumentService } from '../store/src/documentService';
 import { createHttpService, type StoreBackend } from '../store/src/httpService';
@@ -148,34 +156,19 @@ async function run() {
     };
 
     const closeManager = async (page: Page) => {
-      if (await page.locator('.trusted-workspace').count()) {
-        await page.keyboard.press('Escape');
-        await page.waitForSelector('.trusted-workspace', { state: 'detached' }).catch(() => {});
-      }
-    };
-    const openManager = async (page: Page) => {
-      if (!(await page.locator('.trusted-workspace').count())) {
-        await page.click('button[title="File"]');
-        await page.click('.export-menu__dropdown button:has-text("Documents")');
-        await page.waitForSelector('.trusted-workspace');
-      }
-      await page.waitForFunction(
-        () =>
-          document.querySelector('.trusted-workspace')?.getAttribute('data-phase') !== 'loading',
-        null,
-        { timeout: 20000 },
-      );
+      await closeLocationMenu(page);
+      await closeWorkspaceSettings(page);
     };
     const signInAs = async (page: Page, subject: string, groups: string[]) => {
       theStore.idp.setSubject(subject, subject[0].toUpperCase() + subject.slice(1));
       theStore.idp.setClaims({ groups });
-      await openManager(page);
+      await openLocationMenu(page);
       await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__sign-in')]);
       await ready(page);
     };
     /** Puts the open document in the workspace, which opens the copy. */
     const addToWorkspace = async (page: Page) => {
-      await openManager(page);
+      await showWorkspace(page, 'Platform Team');
       await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__add')]);
       await ready(page);
     };
@@ -238,21 +231,14 @@ async function run() {
         (await ada.locator('.account-menu__sign-in').count()) === 0,
       'the button signs them in, and the toolbar then shows who they are',
     );
-    await ada.click('.account-menu__trigger');
     check(
-      /kept in this browser only/.test((await ada.textContent('.account-menu__dropdown')) ?? ''),
-      'under their name it says where the open document is kept',
+      ((await ada.textContent('.location-switcher__trigger')) ?? '').trim() === 'This browser',
+      'the breadcrumb says where the open document is kept',
     );
-    await ada.click('.account-menu__dropdown button:has-text("Workspaces and documents")');
-    await ada.waitForSelector('.trusted-workspace');
-    check(true, 'and leads to their workspaces');
+    check((await locationMenuPhase(ada)) === 'ready', 'and its menu leads to their workspaces');
 
     console.log('\n=== A document outside a workspace ===');
-    await openManager(ada);
-    await ada.click('.trusted-workspace__new');
-    await ada.fill('#trusted-workspace-name', 'Platform Team');
-    await ada.click('.trusted-workspace form button[type="submit"]');
-    await ada.waitForSelector('#trusted-workspace-select');
+    await createWorkspace(ada, 'Platform Team');
     const workspace = (await theStore.workspaces.listWorkspaces())[0];
     await theStore.workspaces.putGroupMapping({
       workspaceId: workspace.workspaceId,

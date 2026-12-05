@@ -121,9 +121,9 @@ Groups: read from the "groups" claim at sign-in, for workspace roles and ADMIN_G
 
 Sign in to the editor as an owner of the workspace, or as an administrator.
 
-1. **File → Documents**, and pick the workspace.
-2. Choose **Members**.
-3. Under **Groups**, type the group as it appears in the token
+1. Choose the breadcrumb at the start of the toolbar, and pick the workspace.
+2. Choose the cog beside its name to open its settings.
+3. Under **Members**, in **Groups**, type the group as it appears in the token
    (`/platform-eng`), pick a role, and choose **Add group**.
 
 The editor suggests the groups you are in yourself. For any other group, type
@@ -133,7 +133,7 @@ so it cannot list them for you.
 ### 6. Try it
 
 Sign in as someone in the group, in another browser or a private window.
-**File → Documents** shows the workspace, and under its name:
+The breadcrumb's menu lists the workspace, and its settings say:
 
 > You are an editor here, through the group /platform-eng.
 

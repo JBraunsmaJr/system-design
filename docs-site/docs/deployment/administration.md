@@ -17,9 +17,9 @@ store's API for scripts; see [The API](#the-api).
 
 ## The Administration page
 
-Sign in as an administrator and open **File → Documents**. Beside your name
-is a **Store admin** badge and an **Administration** button, which opens a
-page covering the whole store:
+Sign in as an administrator and choose the breadcrumb at the start of the
+toolbar. Its menu has **Store administration**, which opens a page covering
+the whole store:
 
 - **Workspaces** lists every workspace with how many people and groups are
   in it, how many documents it holds, when it was last changed, and whether

@@ -86,7 +86,7 @@ A complete example with the editor, relay, store, PostgreSQL, and Keycloak:
 docker compose -f docker/store/compose.yaml up --build
 ```
 
-Open <http://localhost:8088>, then **File → Documents**, and sign in as `demo` / `demo`. That account is a store administrator: choose **New workspace**, then **Add a copy to …** to put the open diagram in it. `otter` / `otter` is in the group `/design-team-a`; give that group a role under **Members** and Otter has the workspace at their next sign-in.
+Open <http://localhost:8088>, choose **Sign in** in the toolbar, and sign in as `demo` / `demo`. That account is a store administrator: choose **This browser** at the start of the toolbar, then **New workspace**, then **Add a copy of this document here** to put the open diagram in it. `otter` / `otter` is in the group `/design-team-a`; give that group a role under **Members** in the workspace's settings (the cog beside its name) and Otter has the workspace at their next sign-in.
 
 > This demo uses a placeholder client secret, demo accounts, a throwaway database password, an open relay, and plain HTTP. Read [docs/store-deployment.md](docs/store-deployment.md) before deploying it for real.
 

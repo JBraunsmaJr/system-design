@@ -10,7 +10,7 @@
  *   - the deployment, which serves the editor with its store's address
  *     built in or injected at runtime; or
  *   - this browser, where someone has pointed the editor at a store
- *     themselves (File > Documents). That is how a copy of the editor
+ *     themselves (File > Storage and local documents). That is how a copy of the editor
  *     hosted somewhere general - the public build, say - is used with an
  *     organization's own store.
  *

@@ -229,12 +229,13 @@ in as `admin` with `KEYCLOAK_ADMIN_PASSWORD`, and switch to the
 
 ## 8. Sign in and create a workspace
 
-1. Open `https://design.example.gov`, then **File → Documents**, and choose
-   **Sign in**.
-2. In the **Workspaces** panel, choose **New workspace** and name it for a
+1. Open `https://design.example.gov`, and choose **Sign in** in the
+   toolbar.
+2. Choose **This browser** at the start of the toolbar, then **New workspace**, and name it for a
    team. If the button is not there, you are not an administrator yet: see
    the box below.
-3. Choose **Members**, then under **Groups** type the team's group exactly
+3. Choose the cog beside the workspace's name to open its settings. Under
+   **Members**, in **Groups**, type the team's group exactly
    as your provider reports it (`/platform-eng` with Keycloak), pick a role,
    and choose **Add group**. Everyone in that group has the workspace
    the next time they sign in. Nobody approves them.

@@ -45,6 +45,21 @@
   outline-offset: 1px;
 }
 
+/* All is well: just the icon. The label stays for screen readers. */
+.durability--quiet .durability__chip {
+  width: 32px;
+  padding: 0;
+}
+
+.durability--quiet .durability__chip .toolbar__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .durability--alert .durability__chip {
   border-color: var(--danger);
   color: var(--danger);

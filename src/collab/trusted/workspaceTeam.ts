@@ -192,7 +192,7 @@ export const workspacePersonMemberId = (userId: string) => `user:${userId}`;
 /**
  * Puts the people who can change a workspace's documents on its team.
  *
- * Who is in a workspace (File > Documents) and who is on its team used to
+ * Who is in a workspace (its settings window) and who is on its team used to
  * be unrelated lists, so a person saw themselves in one and not the other.
  * Each person is added once, recorded in the team's document: taking them
  * off the team afterwards is not undone the next time someone opens it.

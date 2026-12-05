@@ -27,18 +27,33 @@ sign-in page and brought back to the document you had open. The button is
 there only when your editor is set up with a store that can sign people in;
 without one there is nothing to sign in to, and it is not shown.
 
-Once you are signed in, the button becomes your name. Under it are where the
-open document is kept, **Workspaces and documents** (the same place as
-**File → Documents**), and **Sign out**.
+Once you are signed in, the button becomes your name, with **Sign out** under
+it.
 
 That is all there is to it. There is nothing to set up on each browser, no
 code to compare, and nobody has to approve you: the workspaces you can use
 are there as soon as you are signed in.
 
+## Finding your documents
+
+The toolbar starts with a breadcrumb: where the open document is kept, then
+its title. The first part reads **This browser**, or the name of the
+workspace the document is in.
+
+Choose it to open another document. Its menu lists this browser and each of
+your workspaces; choose one to see the documents in it, with a search box,
+and choose a document to open it. From the same menu you can start a **New
+document**, create a **New workspace** if your organization lets you, and
+open **Storage and local documents**, where the documents kept in this
+browser are renamed, duplicated and removed.
+
+The cog beside a workspace's name opens its **settings**: who is in it, its
+documents, what has been deleted from it, and for owners its name.
+
 ### If your editor has no store
 
 Some copies of the editor are not set up with a store - the public one, for
-example. **File → Documents** then shows **No store**. Choose **Connect to a
+example. **File → Storage and local documents** then shows **No store**. Choose **Connect to a
 store** and type the address your administrator gave you. The editor checks
 that a store answers there before remembering it, and reloads.
 
@@ -48,7 +63,7 @@ where they are whichever you choose.
 
 ## Which workspaces you have
 
-A workspace is yours in one of two ways, and the panel tells you which:
+A workspace is yours in one of two ways, and its settings tell you which:
 
 > You are an editor here, through the group /platform-eng.
 
@@ -69,8 +84,8 @@ owners, or your administrator.
 
 ## Putting a document in a workspace
 
-Open the document, then **File → Documents**, pick the workspace, and choose
-**Add a copy to …**.
+Open the document, choose the breadcrumb at the start of the toolbar, pick
+the workspace, and choose **Add a copy of this document here**.
 
 The workspace gets a copy, and the editor switches you to it. The original
 stays in your browser, untouched; delete it from your documents list if you
@@ -78,8 +93,8 @@ no longer want it. From then on the copy saves to the workspace as you work.
 
 ## Opening one
 
-**File → Documents**, pick the workspace, and choose **Open** beside the
-document. It arrives from the store with everyone's changes.
+Choose the breadcrumb at the start of the toolbar, pick the workspace, and
+choose the document. It arrives from the store with everyone's changes.
 
 The "Linked document" field on a diagram node offers workspace documents
 too, including ones you have never opened.
@@ -151,18 +166,20 @@ A document that is not in a workspace keeps a team of its own.
 
 ## Deleting, and getting a document back
 
-An editor can delete a document from a workspace with the bin beside it. It
-is gone for everyone in the workspace, but not at once from the store: your
+An editor can delete a document from a workspace with the bin beside it in
+the workspace's settings. It is gone for everyone in the workspace, but not at once from the store: your
 organization keeps deleted documents for a period, so a mistake can be
 undone.
 
-Choose **Deleted** in the workspace panel to see what is being kept and for
+Choose **Deleted documents** in the workspace's settings to see what is being kept and for
 how long, and **Restore** to bring one back. If you had it open, saving
 resumes when you return to the tab.
 
 ## Managing a workspace
 
-Owners see more in the panel.
+A workspace's settings open from the cog beside its name in the breadcrumb's
+menu, or from **Members of …** in the Share panel. Owners can change what is
+there.
 
 **Members** lists the people added by name and the groups that have a role.
 

@@ -15,7 +15,7 @@ inside your own network and protect it accordingly.
 docker compose -f docker/store/compose.yaml up --build
 ```
 
-Open <http://localhost:8088>, then **File → Documents**, and sign in as
+Open <http://localhost:8088>, choose **Sign in** in the toolbar, and sign in as
 `demo` / `demo`. That account is a store administrator, so it can create a
 workspace. `otter` / `otter` and `badger` / `badger` are in the groups
 `/design-team-a` and `/design-team-b`; give a group a role under a

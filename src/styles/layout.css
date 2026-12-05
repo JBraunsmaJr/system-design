@@ -353,6 +353,196 @@ option {
   background: transparent;
 }
 
+/* ---------- Breadcrumb: where the document is kept / its title ---------- */
+
+.location-switcher {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.location-switcher__trigger {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  color: var(--chrome-text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.location-switcher__trigger:hover,
+.location-switcher__trigger[aria-expanded='true'] {
+  background: var(--chrome-bg);
+}
+
+.location-switcher__trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.location-switcher__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbar__breadcrumb-separator {
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm-plus);
+  flex-shrink: 0;
+}
+
+.location-menu__view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.location-menu button[role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.location-menu button[role='menuitem'] > svg {
+  flex: none;
+  color: var(--chrome-text-dim);
+}
+
+.location-menu__label {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.location-menu__heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 4px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--chrome-text-dim);
+}
+
+.location-menu__divider {
+  height: 1px;
+  background: var(--chrome-border);
+  margin: 4px 2px;
+}
+
+.location-menu__note {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--chrome-text-dim);
+  white-space: normal;
+}
+
+.location-menu__note--error {
+  color: var(--danger);
+}
+
+.location-menu__title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.location-menu button.location-menu__back {
+  flex: 1 1 0;
+  font-weight: 600;
+}
+
+.location-menu__input {
+  margin: 4px;
+  padding: 6px 8px;
+  min-width: 0;
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  color: var(--chrome-text);
+  font-size: var(--text-xs);
+  font-family: inherit;
+}
+
+.location-menu__input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.location-menu__form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.location-menu__form .location-menu__input {
+  flex: 1 1 0;
+}
+
+.location-menu__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.location-menu__document .location-menu__label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.location-menu__document-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.location-menu__meta {
+  font-size: var(--text-2xs);
+  color: var(--chrome-text-dim);
+}
+
+.location-menu button.is-current:disabled {
+  color: var(--chrome-text);
+  cursor: default;
+}
+
+.location-menu button.is-current > svg:last-child {
+  color: var(--accent);
+}
+
+/* ---------- Help ---------- */
+
+.help-menu__dropdown a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  color: var(--chrome-text);
+  font-size: var(--text-sm-plus);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.help-menu__dropdown a:hover {
+  background: var(--chrome-bg-raised);
+}
+
 /* ---------- Account: sign in, and who is signed in ---------- */
 
 /* Filled, like Save: on an editor that has somewhere to sign in to, this

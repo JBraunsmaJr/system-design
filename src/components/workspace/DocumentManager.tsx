@@ -31,8 +31,8 @@ interface DocumentManagerProps {
   onRenameCurrent: (title: string) => void;
   onOpenDocument: (docId: string) => void;
   onNewDocument: () => void;
-  /** The workspace section, where a store is configured (WS9-R4). */
-  workspace?: ReactNode;
+  /** Which store this browser uses, and changing it. */
+  storeConnection?: ReactNode;
   /** WS13-R6: timed downloads, a browser-wide preference. */
   timedCopies?: TimedCopiesSettings;
   onTimedCopiesChange?: (next: TimedCopiesSettings) => void;
@@ -52,6 +52,9 @@ function formatWhen(iso: string): string {
 }
 
 /**
+ * Opening a document is the toolbar breadcrumb's job (LocationSwitcher);
+ * this is where the ones in this browser are looked after.
+ *
  * Every document stored in this browser (WS2-R3), how much space they use and
  * whether the browser may evict them (WS2-R5), and the irreversible "forget"
  * action (WS2-R6) - deliberately separate from leaving a session, which never
@@ -65,7 +68,7 @@ export function DocumentManager({
   onRenameCurrent,
   onOpenDocument,
   onNewDocument,
-  workspace,
+  storeConnection,
   timedCopies,
   onTimedCopiesChange,
 }: DocumentManagerProps) {
@@ -242,7 +245,7 @@ export function DocumentManager({
       isOpen={isOpen}
       onClose={onClose}
       className="document-manager"
-      ariaLabel="Documents"
+      ariaLabel="Storage and local documents"
       width={760}
       maxWidth="95vw"
       padding={0}
@@ -256,7 +259,7 @@ export function DocumentManager({
       <div className="document-manager__header">
         <div className="document-manager__title-wrap">
           <FileText size={18} style={{ color: 'var(--accent)' }} />
-          <strong>Documents in this browser</strong>
+          <strong>Storage and local documents</strong>
         </div>
         <div className="document-manager__header-actions">
           <Button
@@ -299,7 +302,7 @@ export function DocumentManager({
         )}
       </div>
 
-      {workspace}
+      {storeConnection}
 
       {timedCopies && onTimedCopiesChange && (
         <div className="document-manager__timed-copies">

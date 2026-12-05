@@ -32,7 +32,9 @@ import { DependenciesView } from './components/dependencies/DependenciesView';
 import { DocumentManager } from './components/workspace/DocumentManager';
 import { DurabilityIndicator } from './components/workspace/DurabilityIndicator';
 import { LeaveGuardDialog } from './components/workspace/LeaveGuardDialog';
-import { TrustedWorkspacePanel } from './components/workspace/TrustedWorkspacePanel';
+import { LocationSwitcher } from './components/workspace/LocationSwitcher';
+import { WorkspaceSettingsModal } from './components/workspace/WorkspaceSettingsModal';
+import { StoreAdministrationHost } from './components/workspace/StoreAdministrationHost';
 import { useTrustedWorkspaceSync } from './collab/trusted/useTrustedWorkspaceSync';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { getStoreMode } from './collab/trusted/storeMode';
@@ -99,6 +101,10 @@ function App() {
   const { openDocId, openDoc, documentStore, documentLibrary, openDocumentInTab } =
     useOpenDocument();
   const [isDocumentManagerOpen, setIsDocumentManagerOpen] = useState(false);
+  // The breadcrumb's menu, and the two windows it leads to.
+  const [isLocationMenuOpen, setIsLocationMenuOpen] = useState(false);
+  const [workspaceSettingsId, setWorkspaceSettingsId] = useState<string | null>(null);
+  const [isAdministering, setIsAdministering] = useState(false);
   /** The file this document is continuously saved to, if any (WS13-R1). */
   const fileSaving = useFileSaving(openDocId);
   /** Where the workspace is, if this deployment has one. Absent means the
@@ -107,7 +113,7 @@ function App() {
   /**
    * Whether that store is one this editor can use, settled before the
    * first render (see storeMode.ts). A store that predates workspaces is
-   * not: the editor then works on its own, and File > Documents says why.
+   * not: the editor then works on its own, and File > Storage and local documents says why.
    */
   const [storeMode] = useState(() => getStoreMode(storeUrl));
   const trustedStoreUrl = storeMode === 'trusted' ? storeUrl : null;
@@ -676,10 +682,16 @@ function App() {
   const handleOpenWorkspaceDocument = useCallback(
     (docId: string) => {
       setIsDocumentManagerOpen(false);
+      setWorkspaceSettingsId(null);
       openDocumentInTab(docId);
     },
     [openDocumentInTab],
   );
+
+  const openDocumentManager = useCallback(() => setIsDocumentManagerOpen(true), []);
+  const openAdministration = useCallback(() => setIsAdministering(true), []);
+  const closeAdministration = useCallback(() => setIsAdministering(false), []);
+  const closeWorkspaceSettings = useCallback(() => setWorkspaceSettingsId(null), []);
 
   const planSection = planSectionFor(viewMode, planChartMode);
 
@@ -731,7 +743,7 @@ function App() {
                 isLoggedIn={storeIdentity !== null}
                 onAddToWorkspace={
                   trustedStoreUrl && storeIdentity !== null && !workspaceSync.active
-                    ? () => setIsDocumentManagerOpen(true)
+                    ? () => setIsLocationMenuOpen(true)
                     : undefined
                 }
               />
@@ -740,9 +752,26 @@ function App() {
               <AccountMenu
                 onSignIn={!storeIdentity && isOidcAvailable ? handleLoginOidc : undefined}
                 signedInAs={storeIdentity ? (signedInName ?? storeIdentity.subject) : null}
-                workspaceName={workspaceSync.workspace?.name ?? null}
-                onOpenDocuments={() => setIsDocumentManagerOpen(true)}
                 onSignOut={handleLogout}
+              />
+            }
+            locationSwitcher={
+              <LocationSwitcher
+                workspaceName={workspaceSync.workspace?.name ?? null}
+                storeUrl={trustedStoreUrl}
+                library={documentLibrary}
+                currentDocId={openDocId}
+                currentTitle={title}
+                getDocumentState={getDocumentState}
+                isInSession={!!activeSession && !activeSession.autoJoined}
+                isOpen={isLocationMenuOpen}
+                onOpenChange={setIsLocationMenuOpen}
+                onOpenDocument={handleOpenWorkspaceDocument}
+                onNewDocument={onNew}
+                onSignIn={!storeIdentity && isOidcAvailable ? handleLoginOidc : undefined}
+                onOpenStorage={openDocumentManager}
+                onOpenWorkspaceSettings={setWorkspaceSettingsId}
+                onOpenAdministration={openAdministration}
               />
             }
             // A workspace session does not lock the document: see
@@ -772,7 +801,8 @@ function App() {
                   workspaceSync.workspace
                     ? {
                         name: workspaceSync.workspace.name,
-                        onManage: () => setIsDocumentManagerOpen(true),
+                        onManage: () =>
+                          setWorkspaceSettingsId(workspaceSync.workspace?.workspaceId ?? null),
                       }
                     : null
                 }
@@ -1000,24 +1030,28 @@ function App() {
           onRenameCurrent={setTitle}
           timedCopies={timedCopies}
           onTimedCopiesChange={setTimedCopies}
-          workspace={
-            <>
-              <StoreConnection storeUrl={storeUrl} unsupported={storeMode === 'outdated'} />
-              {trustedStoreUrl ? (
-                <TrustedWorkspacePanel
-                  storeUrl={trustedStoreUrl}
-                  currentDocId={openDocId}
-                  currentTitle={title}
-                  onOpenDocument={handleOpenWorkspaceDocument}
-                  getDocumentState={getDocumentState}
-                  onSignIn={isOidcAvailable ? handleLoginOidc : undefined}
-                />
-              ) : null}
-            </>
+          storeConnection={
+            <StoreConnection storeUrl={storeUrl} unsupported={storeMode === 'outdated'} />
           }
           onOpenDocument={openDocumentInTab}
           onNewDocument={onNew}
         />
+        {trustedStoreUrl && workspaceSettingsId && (
+          <WorkspaceSettingsModal
+            storeUrl={trustedStoreUrl}
+            workspaceId={workspaceSettingsId}
+            currentDocId={openDocId}
+            onOpenDocument={handleOpenWorkspaceDocument}
+            onClose={closeWorkspaceSettings}
+          />
+        )}
+        {trustedStoreUrl && isAdministering && (
+          <StoreAdministrationHost
+            storeUrl={trustedStoreUrl}
+            currentDocId={openDocId}
+            onClose={closeAdministration}
+          />
+        )}
         <LibraryManagerModal
           isOpen={isLibraryModalOpen}
           onClose={() => setIsLibraryModalOpen(false)}

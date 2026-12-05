@@ -300,7 +300,9 @@ export function DurabilityIndicator({
 
   return (
     <div
-      className={`durability durability--${state.tone}${expanded ? ' durability--expanded' : ''}`}
+      // Quiet while all is well: the breadcrumb beside it already says where
+      // the document is kept, so the words appear only when something is not.
+      className={`durability durability--${state.tone}${state.tone === 'ok' ? ' durability--quiet' : ''}${expanded ? ' durability--expanded' : ''}`}
     >
       <button
         ref={triggerRef}

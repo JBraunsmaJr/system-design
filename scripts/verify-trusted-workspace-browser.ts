@@ -19,6 +19,16 @@
 import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
 import type { AddressInfo } from 'net';
 import { type DevServers, startDevServers } from './lib/devServers';
+import {
+  closeLocationMenu,
+  closeWorkspaceSettings,
+  createWorkspace,
+  listedWorkspaces,
+  locationMenuPhase,
+  openLocationMenu,
+  openWorkspaceSettings,
+  showWorkspace,
+} from './lib/locationMenu';
 import { startTestOidcProvider } from './lib/testIdentityProviders';
 import { createMemoryBlobStore, type MemoryTx } from '../store/src/blobStore';
 import { createDocumentService, type DocumentRecord } from '../store/src/documentService';
@@ -161,32 +171,38 @@ async function run() {
         timeout: 20000,
       });
 
+    /** The workspace these checks are about, under whatever name it has now. */
+    let workspaceName = 'Platform Team';
+
     const closeManager = async (page: Page) => {
-      if (await page.locator('.trusted-workspace').count()) {
-        await page.keyboard.press('Escape');
-        await page.waitForSelector('.trusted-workspace', { state: 'detached' }).catch(() => {});
-      }
+      await closeLocationMenu(page);
+      await closeWorkspaceSettings(page);
     };
 
+    /**
+     * Opens the workspace's settings window. Where this person is not shown
+     * the workspace, the menu is left open on its first page instead.
+     */
     const openManager = async (page: Page) => {
-      if (!(await page.locator('.trusted-workspace').count())) {
-        await page.click('button[title="File"]');
-        await page.click('.export-menu__dropdown button:has-text("Documents")');
-        await page.waitForSelector('.trusted-workspace');
-      }
-      await page.waitForFunction(
-        () =>
-          document.querySelector('.trusted-workspace')?.getAttribute('data-phase') !== 'loading',
-        null,
-        { timeout: 20000 },
-      );
+      if ((await page.locator('.workspace-settings').count()) === 1) return;
+      await openLocationMenu(page);
+      const listed = await page
+        .locator(`.location-menu__workspace:has-text("${workspaceName}")`)
+        .count();
+      if (listed > 0) await openWorkspaceSettings(page, workspaceName);
     };
+    const menuText = async (page: Page) => {
+      await openLocationMenu(page);
+      return (await page.textContent('.location-menu')) ?? '';
+    };
+    const whereIs = async (page: Page) =>
+      ((await page.textContent('.location-switcher__trigger')) ?? '').trim();
 
     /** Signs this browser in as whoever the provider currently says. */
     const signInAs = async (page: Page, subject: string, groups: string[]) => {
       theStore.idp.setSubject(subject, subject[0].toUpperCase() + subject.slice(1));
       theStore.idp.setClaims({ groups });
-      await openManager(page);
+      await openLocationMenu(page);
       await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__sign-in')]);
       await ready(page);
     };
@@ -199,43 +215,39 @@ async function run() {
     // --- An administrator sets things up ------------------------------------
     console.log('=== An administrator ===');
     const ada = await openBrowser();
+    check(
+      (await whereIs(ada)) === 'This browser',
+      'the breadcrumb says the open document is kept in this browser',
+    );
+    check(
+      (await locationMenuPhase(ada)) === 'signed-out' &&
+        (await ada.locator('.trusted-workspace__sign-in').count()) === 1,
+      'signed out, its menu asks for sign-in',
+    );
+
+    await signInAs(ada, 'ada', [ADMIN_GROUP]);
+    check(
+      (await locationMenuPhase(ada)) === 'ready' &&
+        /Ada/.test((await ada.textContent('.account-menu__trigger')) ?? ''),
+      'after signing in the menu is ready at once: nothing to enroll, nobody to wait for',
+    );
+    check(/not in any workspace yet/.test(await menuText(ada)), 'a new store has no workspaces');
+
+    await createWorkspace(ada, 'Platform Team');
+    check(
+      (await listedWorkspaces(ada)).join(',') === 'Platform Team',
+      'an administrator creates a workspace, which the menu then lists',
+    );
     await openManager(ada);
     check(
-      (await ada.locator('.workspace-panel:not(.trusted-workspace)').count()) === 0,
-      'the editor shows the trusted panel, not the key-based one',
+      /You are an owner here/.test((await ada.textContent('.trusted-workspace__role')) ?? ''),
+      'and is its owner',
     );
     check(
       /administrators can read them/.test(
         (await ada.textContent('.trusted-workspace__notice')) ?? '',
       ),
-      'which says plainly that the server can read documents',
-    );
-    check(
-      (await ada.getAttribute('.trusted-workspace', 'data-phase')) === 'signed-out',
-      'signed out, it asks for sign-in',
-    );
-
-    await signInAs(ada, 'ada', [ADMIN_GROUP]);
-    await openManager(ada);
-    check(
-      (await ada.getAttribute('.trusted-workspace', 'data-phase')) === 'ready' &&
-        (await ada.locator('.workspace-panel__who').textContent()) === 'Ada',
-      'after signing in the panel is ready at once: nothing to enroll, nobody to wait for',
-    );
-    check(
-      /not in any workspace yet/.test((await ada.textContent('.trusted-workspace')) ?? ''),
-      'a new store has no workspaces',
-    );
-
-    await ada.click('.trusted-workspace__new');
-    await ada.fill('#trusted-workspace-name', 'Platform Team');
-    await ada.click('.trusted-workspace form button[type="submit"]');
-    await ada.waitForSelector('#trusted-workspace-select');
-    check(
-      (await ada.locator('#trusted-workspace-select option').allTextContents()).join(',') ===
-        'Platform Team' &&
-        /You are an owner here/.test((await ada.textContent('.trusted-workspace__role')) ?? ''),
-      'an administrator creates a workspace and is its owner',
+      'its settings say plainly that the server can read documents',
     );
 
     await closeManager(ada);
@@ -243,7 +255,7 @@ async function run() {
     await ada.evaluate(`window.__PERF__.loadFixture("small")`);
     const nodesInFixture = await nodeCount(ada);
     const originalUrl = ada.url();
-    await openManager(ada);
+    await showWorkspace(ada, workspaceName);
     await Promise.all([ada.waitForNavigation(), ada.click('.trusted-workspace__add')]);
     await ready(ada);
     const workspace = (await theStore.workspaces.listWorkspaces())[0];
@@ -266,12 +278,20 @@ async function run() {
       'the workspace lists it by title',
     );
     check(
-      /saves there as you work/.test((await ada.textContent('.trusted-workspace')) ?? ''),
-      'the panel says the open document is in the workspace',
+      (await whereIs(ada)) === 'Platform Team',
+      'the breadcrumb says the open document is in the workspace',
     );
 
+    if (process.env.SETTINGS_SHOT) await ada.screenshot({ path: process.env.SETTINGS_SHOT });
+    if (process.env.MENU_SHOT) {
+      await openLocationMenu(ada);
+      await ada.screenshot({ path: `${process.env.MENU_SHOT}-root.png` });
+      await showWorkspace(ada, workspaceName);
+      await ada.screenshot({ path: `${process.env.MENU_SHOT}-workspace.png` });
+      await openManager(ada);
+    }
+
     // Map two identity-provider groups to roles, as an owner does.
-    await ada.click('.trusted-workspace__access-toggle');
     await ada.waitForSelector('.workspace-access');
     check(
       (await ada.locator('.workspace-access__entry[data-kind="member"]').count()) === 1 &&
@@ -307,6 +327,11 @@ async function run() {
     console.log('\n=== An editor, through a group ===');
     const ben = await openBrowser();
     await signInAs(ben, 'ben', ['platform-eng']);
+    await openLocationMenu(ben);
+    check(
+      (await ben.locator('.trusted-workspace__new').count()) === 0,
+      'they are not offered a way to create workspaces',
+    );
     await openManager(ben);
     check(
       /You are an editor here, through the group platform-eng/.test(
@@ -314,13 +339,9 @@ async function run() {
       ),
       'signing in is enough: the group gives the role, and the panel says how',
     );
-    check(
-      (await ben.locator('.trusted-workspace__new').count()) === 0,
-      'they are not offered a way to create workspaces',
-    );
     await ben.waitForSelector('.trusted-workspace__open');
     check(
-      /only in this browser/.test((await ben.textContent('.trusted-workspace')) ?? ''),
+      (await whereIs(ben)) === 'This browser',
       "their own first document is still theirs alone: it shares an id with everyone's, and is not mistaken for the workspace's",
     );
     await Promise.all([ben.waitForNavigation(), ben.click('.trusted-workspace__open')]);
@@ -363,6 +384,8 @@ async function run() {
     console.log('\n=== A viewer ===');
     const vic = await openBrowser();
     await signInAs(vic, 'vic', ['/auditors']);
+    await showWorkspace(vic, workspaceName);
+    const offeredToAdd = await vic.locator('.trusted-workspace__add').count();
     await openManager(vic);
     check(
       /You are a viewer here/.test((await vic.textContent('.trusted-workspace__role')) ?? ''),
@@ -370,7 +393,7 @@ async function run() {
     );
     await vic.waitForSelector('.trusted-workspace__document');
     check(
-      (await vic.locator('.trusted-workspace__add').count()) === 0 &&
+      offeredToAdd === 0 &&
         (await vic.locator('.trusted-workspace__document button[aria-label^="Delete"]').count()) ===
           0,
       'with no way offered to add or delete documents',
@@ -546,10 +569,9 @@ async function run() {
     console.log('\n=== Someone in no workspace ===');
     const zed = await openBrowser();
     await signInAs(zed, 'zed', []);
-    await openManager(zed);
     check(
-      /not in any workspace yet/.test((await zed.textContent('.trusted-workspace')) ?? '') &&
-        (await zed.locator('.trusted-workspace__document').count()) === 0,
+      /not in any workspace yet/.test(await menuText(zed)) &&
+        (await zed.locator('.location-menu__workspace').count()) === 0,
       'sees no workspace and no documents',
     );
     await zed.goto(`${appOrigin}/system-design/?doc=${encodeURIComponent(docId)}`);
@@ -681,7 +703,6 @@ async function run() {
 
     // A viewer sees who is here and can change none of it.
     await reopen(vic);
-    await vic.click('.trusted-workspace__access-toggle');
     await vic.waitForSelector('.workspace-access');
     check(
       (await vic.locator('.workspace-access__entry[data-kind="group"]').count()) === 2 &&
@@ -695,9 +716,6 @@ async function run() {
     // Adding someone by name. Zed has signed in, so the store knows them.
     const showMembers = async (page: Page) => {
       await openManager(page);
-      if (!(await page.locator('.workspace-access').count())) {
-        await page.click('.trusted-workspace__access-toggle');
-      }
       await page.waitForSelector('.workspace-access__section');
     };
     await showMembers(ada);
@@ -731,7 +749,6 @@ async function run() {
     );
 
     // An owner who is not an administrator is warned before giving up the role.
-    await zed.click('.trusted-workspace__access-toggle');
     await zed.waitForSelector(
       '.workspace-access .status-picker__trigger[aria-label^="Role for Zed:"]',
     );
@@ -759,7 +776,7 @@ async function run() {
     check(
       await eventually(async () => {
         await reopen(vic);
-        return /not in any workspace yet/.test((await vic.textContent('.trusted-workspace')) ?? '');
+        return /not in any workspace yet/.test(await menuText(vic));
       }),
       'removing a group mapping removes the workspace for people who had it only through that group',
     );
@@ -776,12 +793,13 @@ async function run() {
       ),
       'an owner renames the workspace',
     );
+    workspaceName = 'Platform Group';
 
     // Archiving, which only an administrator is offered.
     await reopen(ben);
     check(
       (await ben.locator('.trusted-workspace__archive').count()) === 0 &&
-        /Platform Group/.test((await ben.textContent('.trusted-workspace__select')) ?? ''),
+        (await ben.textContent('.workspace-settings__name')) === 'Platform Group',
       'an editor sees the new name and is not offered archiving',
     );
     await ada.click('.trusted-workspace__archive');
@@ -792,15 +810,12 @@ async function run() {
     await ada.click('.trusted-workspace__archive-yes');
     await ada.waitForSelector('.trusted-workspace__restore');
     check(
-      /\(archived\)/.test((await ada.textContent('.trusted-workspace__select')) ?? '') &&
+      /is archived/.test((await ada.textContent('.trusted-workspace__archived')) ?? '') &&
         (await ada.locator('.trusted-workspace__rename').count()) === 0,
       'the administrator still sees it, marked archived and not editable',
     );
     await reopen(ben);
-    check(
-      /not in any workspace yet/.test((await ben.textContent('.trusted-workspace')) ?? ''),
-      'its members no longer see it',
-    );
+    check(/not in any workspace yet/.test(await menuText(ben)), 'its members no longer see it');
     await ada.click('.trusted-workspace__restore');
     check(
       await eventually(async () => {
@@ -813,15 +828,17 @@ async function run() {
     // --- The administration page ---------------------------------------------
     console.log('\n=== Store administration ===');
     {
-      await reopen(ben);
+      await closeManager(ben);
+      await openLocationMenu(ben);
       check(
         (await ben.locator('.trusted-workspace__administration').count()) === 0,
         'someone who is not an administrator is not offered the page',
       );
-      await reopen(ada);
+      await closeManager(ada);
+      await openLocationMenu(ada);
       check(
-        /Store admin/.test((await ada.textContent('.workspace-panel__admin')) ?? ''),
-        'an administrator is told they are one',
+        (await ada.locator('.trusted-workspace__administration').count()) === 1,
+        'an administrator is, from the same menu',
       );
       await ada.click('.trusted-workspace__administration');
       await ada.waitForSelector('.store-admin[data-loaded="true"]');
@@ -879,8 +896,8 @@ async function run() {
       await ada.keyboard.press('Escape');
       await ada.waitForSelector('.store-admin', { state: 'detached' });
       check(
-        (await ada.locator('.trusted-workspace').count()) === 1,
-        'Escape closes the page and leaves the document manager open beneath it',
+        (await ada.locator('.location-switcher__trigger').count()) === 1,
+        'Escape closes the page and leaves the editor beneath it',
       );
     }
 
@@ -903,8 +920,8 @@ async function run() {
       check(
         /No store\. Documents are kept in this browser only/.test(
           (await page.textContent('.store-connection')) ?? '',
-        ) && (await page.locator('.trusted-workspace').count()) === 0,
-        'with no store, the editor says so and shows no workspaces',
+        ) && (await page.locator('.account-menu__sign-in').count()) === 0,
+        'with no store, the editor says so and offers nowhere to sign in',
       );
 
       await page.click('.store-connection__change');
@@ -937,9 +954,11 @@ async function run() {
       await page.fill('#store-connection-address', `${theStore.origin}/`);
       await Promise.all([page.waitForNavigation(), page.click('.store-connection__connect')]);
       await ready(page);
-      await openManager(page);
+      const phaseAfterConnecting = await locationMenuPhase(page);
+      await closeLocationMenu(page);
+      await openDocuments();
       check(
-        (await page.getAttribute('.trusted-workspace', 'data-phase')) === 'signed-out' &&
+        phaseAfterConnecting === 'signed-out' &&
           ((await page.textContent('.store-connection')) ?? '').includes(theStore.origin) &&
           /Chosen in this browser/.test((await page.textContent('.store-connection')) ?? ''),
         'a real store is remembered: after the reload the editor is connected to it',
@@ -948,6 +967,9 @@ async function run() {
       const before = page.url();
       theStore.idp.setSubject('ben', 'Ben');
       theStore.idp.setClaims({ groups: ['platform-eng'] });
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.document-manager', { state: 'detached' });
+      await openLocationMenu(page);
       await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__sign-in')]);
       await ready(page);
       check(
@@ -957,12 +979,14 @@ async function run() {
       await openManager(page);
       check(/You are an editor here/.test(await roleText(page)), 'and the workspaces are there');
 
+      await closeManager(page);
+      await openDocuments();
       await page.click('.store-connection__change');
       await Promise.all([page.waitForNavigation(), page.click('.store-connection__forget')]);
       await ready(page);
       await openDocuments();
       check(
-        (await page.locator('.trusted-workspace').count()) === 0 &&
+        (await page.locator('.account-menu__sign-in, .account-menu__trigger').count()) === 0 &&
           /No store\./.test((await page.textContent('.store-connection')) ?? ''),
         'forgetting the store returns the editor to working on its own',
       );

@@ -88,7 +88,7 @@ them at startup as safe to remove.
 
 The editor needs one setting of its own: `STORE_URL`, the store's public
 address. An editor served without it can still be pointed at a store by each
-person, from **File → Documents → Store**.
+person, from **File → Storage and local documents → Store**.
 
 ## Identity provider setup
 

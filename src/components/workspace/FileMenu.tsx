@@ -103,7 +103,7 @@ export function FileMenu({
                   close();
                 }}
               >
-                Documents...
+                Storage and local documents...
               </button>
             )}
             <button

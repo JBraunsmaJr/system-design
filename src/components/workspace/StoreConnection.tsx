@@ -1,6 +1,6 @@
 /**
  * Which store this browser uses, and a way to point it at one, inside
- * File > Documents.
+ * File > Storage and local documents.
  *
  * A deployment can serve the editor with its store built in. This is for
  * the other case: an editor hosted somewhere general, used with an

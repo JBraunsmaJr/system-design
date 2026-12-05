@@ -20,9 +20,19 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **A breadcrumb for finding your documents.** The toolbar now starts with where the open document is kept -
+  **This browser** or its workspace - followed by its title. Choose it to open another document: its menu lists this
+  browser and your workspaces, shows the documents in whichever you pick, and has **New document**, **New workspace**
+  and **Add a copy of this document here**. This replaces opening documents from File > Documents.
+- [MINOR] **Workspace settings in their own window.** The cog beside a workspace's name opens its members, documents,
+  deleted documents, and for owners its name. **Store administration** moves to the breadcrumb's menu.
+- [MINOR] **A tidier toolbar.** The save status is an icon that shows words only when something needs attention,
+  Documentation and the GitHub link are together under **Help**, and **Libraries** is in the File menu. File >
+  Documents is now **Storage and local documents**: the documents kept in this browser, storage, timed copies and the
+  store connection.
 - [MINOR] **Sign in from the toolbar.** An editor set up with a store that can sign people in now has a **Sign in**
-  button in the toolbar. Signed in, it shows your name, with your workspaces and **Sign out** under it. Editors with no
-  store, or a store with no sign-in, show nothing.
+  button in the toolbar. Signed in, it shows your name, with **Sign out** under it. Editors with no store, or a store
+  with no sign-in, show nothing.
 - [MINOR] **Workspace teams: undo, instant updates, and "you".** Undo and Redo now cover changes to a workspace's
   team. A team change reaches everyone else as it is made, not a few seconds later. The assignee list puts you first,
   and the Plan tab has a **My work** button showing only what is assigned to you. Two people with the same name are
