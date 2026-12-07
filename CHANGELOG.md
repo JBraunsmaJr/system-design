@@ -18,27 +18,27 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
-## [Unreleased]
+## [1.3.0] - 2026-12-07
 
-- [MINOR] **Present a demo live.** While presenting, **Go live** lets everyone who has the document open follow
+- **Present a demo live.** While presenting, **Go live** lets everyone who has the document open follow
   along, beat by beat. In a workspace that includes people who can only view the document; only editors and owners
   can present. In a session shared by link, anyone in it can present or follow. Followers can step through on their
   own and rejoin. Deployments: the store gains `GET`, `PUT` and `DELETE /v2/documents/{docId}/presentation`, with no
   change to the database.
-- [MINOR] **Feedback on demos.** Anyone watching a demo can leave feedback on the beat on screen, from the
+- **Feedback on demos.** Anyone watching a demo can leave feedback on the beat on screen, from the
   presentation or the Demos view, and select text on it to say exactly what they mean. Everyone watching sees
   what has been said. In a workspace that includes people who can only view the document. Editors
   review it in the Demos view, go to the beat it is about, resolve it, or turn it into a requirement. Deployments:
   the store gains `GET` and `POST /v2/documents/{docId}/feedback` and `PATCH` and `DELETE
 /v2/documents/{docId}/feedback/{itemId}`, with no change to the database.
-- [PATCH] **Scenarios could disappear from a shared document.** A browser opening a workspace document, or joining
+- **Scenarios could disappear from a shared document.** A browser opening a workspace document, or joining
   a session, for the first time could replace the document's scenarios with none. It no longer does.
 
-- [MINOR] **Sharper exports.** Exporting a scenario has a new **Quality** choice: Standard (1920 x 1080), High
+- **Sharper exports.** Exporting a scenario has a new **Quality** choice: Standard (1920 x 1080), High
   (2560 x 1440) or Ultra (3840 x 2160). Higher qualities render the same pictures with more pixels, for video, PNG
   and PDF; a GIF goes up to 1920 x 1080.
 
-- [MINOR] **Demos.** A new **Demos** tab builds a presentation from the document: scenario walkthroughs, slides
+- **Demos.** A new **Demos** tab builds a presentation from the document: scenario walkthroughs, slides
   written in Markdown, images, and code that changes from one state to the next. In each state you can emphasize
   whole lines or just the text you select, and show its output beneath, colored as JSON or another language, with the lines that
   changed marked if you want. Movement between code states is animated for
