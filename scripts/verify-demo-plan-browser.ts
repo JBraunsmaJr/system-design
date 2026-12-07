@@ -78,6 +78,14 @@ function buildDocument() {
       });
     }
   });
+  // Work that belongs to no epic.
+  items.push({
+    id: 'TICKET-90',
+    typeId: 'ticket',
+    title: 'Rotate the signing keys',
+    body: '',
+    sprintId: 'sp-1-3',
+  });
   ['Three customers live on SSO', 'Audit exports under 30 seconds', 'Billing rehearsed'].forEach(
     (title, i) =>
       items.push({
@@ -108,11 +116,11 @@ function buildDocument() {
       settings: { defaultPointsPerDay: 1, excludeUsHolidays: true, extraDaysOff: [] },
     } as never,
     [
-      // On the first and the last day shown: the ones a chart is likeliest
-      // to push off its edge.
+      // On the first day shown, and a release after the last sprint: the
+      // ones a chart is likeliest to push off its edge or leave out.
       { id: 'ms-1', type: 'release', name: 'Kickoff release candidate', scheduledAt: '2026-01-05' },
       { id: 'ms-2', type: 'release', name: 'Customer pilot', scheduledAt: '2026-02-20' },
-      { id: 'ms-3', type: 'release', name: 'General availability', scheduledAt: '2026-06-21' },
+      { id: 'ms-3', type: 'release', name: 'General availability', scheduledAt: '2026-07-15' },
     ] as never,
     undefined,
     {
@@ -180,8 +188,26 @@ try {
   await page.click('.demos-add button:has-text("Plan")');
   await page.waitForSelector('.demo-stage .demo-plan--gantt');
   check((await count(page, '.demo-plan__sprint')) === 12, 'a new plan segment charts every sprint');
-  check((await count(page, '.demo-plan__bar')) === 6, 'with a row for each epic');
-  check((await count(page, '.demo-plan__marker')) === 3, 'and the markers');
+  check(
+    (await count(page, '.demo-plan__bar')) === 7,
+    'with a row for each epic, and one for the ticket under no epic',
+  );
+  await field(page, 'Rows').selectOption('items');
+  await page.waitForFunction(
+    () => document.querySelectorAll('.demo-stage .demo-plan__bar').length === 16,
+  );
+  check(
+    /and \d+ more items/.test((await page.textContent('.demo-stage')) ?? '') && (await fits(page)),
+    'asked for work items, it charts tickets: as many as fit, the rest counted',
+  );
+  await field(page, 'Rows').selectOption('epics');
+  await page.waitForFunction(
+    () => document.querySelectorAll('.demo-stage .demo-plan__bar').length === 7,
+  );
+  check(
+    (await count(page, '.demo-plan__marker')) === 3,
+    'and every marker, the release after the last sprint included',
+  );
   check(await fits(page), 'all of it inside the stage, markers on the first and last day included');
   check(
     (await page.locator('.demo-stage .demo-plan__sprint-name').first().textContent()) === '1.1',
@@ -214,13 +240,17 @@ try {
     'and says the sprint goal',
   );
   check(
-    (await count(page, '.demo-plan__row--item.is-dimmed')) > 0 &&
-      (await count(page, '.demo-plan__row--item:not(.is-dimmed)')) > 0,
-    'the epics with no work in it step back',
+    (await count(page, '.demo-plan__row--item')) > 0 &&
+      (await count(page, '.demo-plan__row--item')) < 7 &&
+      (await count(page, '.demo-plan__row--item.is-dimmed')) === 0 &&
+      (await count(page, '.demo-plan__sprint')) === 6,
+    'and shows only the rows with work in it, on the same six sprints',
   );
   check(await fits(page), 'still inside the stage');
 
   console.log('\n=== One epic ===');
+  // Back to one beat: a sprint's beat would show only that sprint's work.
+  await field(page, 'Step through').selectOption('none');
   await field(page, 'Of').selectOption('epic:EPIC-4');
   await page.waitForFunction(() =>
     document.querySelector('.demo-stage .demo-plan__title')?.textContent?.startsWith('EPIC-4'),

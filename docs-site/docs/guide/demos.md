@@ -40,18 +40,24 @@ A **Plan** segment puts part of the Plan tab on stage. It always shows the plan 
 nothing to refresh before a review, and nothing on the stage can change the plan. Choose what to **Show**:
 
 - **Gantt chart** of **the whole plan**, **one program increment** or **one epic**. The chart is drawn to fit the
-  stage: the sprints share the width, markers sit on their dates, and a line marks today. For the whole plan or a
+  stage: the sprints share the width, markers sit on their dates, and a line marks today. The whole plan reaches as far as
+  its first and last marker, so a release dated after the last sprint is still on it; one PI keeps to its own
+  dates, and one epic reaches to the markers linked to it. For the whole plan or a
   PI each row is an epic, spanning the sprints its work is in and saying how much of it is done; an epic that still
-  has unscheduled work fades out instead of ending. For one epic each row is one of its work items. Up to ten rows
-  are drawn and the rest are counted underneath.
+  has unscheduled work fades out instead of ending. A ticket or other work item that is under no epic has a row of
+  its own, in the sprint it is planned into. Under **Rows**, choose **Work items** to chart every scheduled work
+  item instead of the epics. For one epic each row is one of its work items. Up to ten rows are drawn (sixteen when
+  every row is a work item) and the rest are counted underneath.
 - **PI summary**: the PI's goal, its objectives with their business value, each sprint's planned points against the
   team's capacity, and the markers that fall in it.
 - **Sprint summary**: the sprint's goal, how many items are done, and the lists of what is done and what is still to
   do. Once the sprint has ended, what is left is headed **Carried over**.
 
 A Gantt chart is one beat. Under **Step through**, choose **Each sprint** or **Each epic** to follow it with a beat
-for every sprint or row: that one is picked out and the rest step back. A sprint's beat shows the sprint's goal as
-its narration.
+for every sprint or row. A sprint's beat picks the sprint out, shows only the rows that have work in it, and has
+the sprint's goal as its narration; a sprint with nothing in it gets no beat. Because only that sprint's rows are
+drawn, tickets the whole chart had no room for are seen when their sprint comes up. A row's beat picks that row
+out and the rest step back.
 
 A segment with no title of its own is named for what it shows, such as _PI 2026.1 plan_ or _Sprint 3 summary_. If
 the PI, epic or sprint it shows is deleted, it becomes a placeholder like any other broken reference.

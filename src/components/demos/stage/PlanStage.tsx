@@ -136,7 +136,7 @@ function GanttStage({
 
         <div className="demo-plan__row demo-plan__row--band">
           <span className="demo-plan__label demo-plan__label--dim">
-            {plan.rowNoun === 'epic' ? 'Epic' : 'Item'}
+            {plan.rowNoun === 'epic' ? 'Epic' : plan.rowNoun === 'item' ? 'Item' : 'Work'}
           </span>
           <div className="demo-plan__track">
             {plan.sprints.map((s) => (
@@ -189,7 +189,7 @@ function GanttStage({
                     }
                   >
                     <span className="demo-plan__bar-done" style={{ width: percent(share) }} />
-                    {plan.rowNoun === 'epic' && row.total > 0 && (
+                    {row.kind === 'epic' && row.total > 0 && (
                       <span className="demo-plan__bar-text">
                         {row.done} / {row.total} done
                       </span>

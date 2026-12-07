@@ -90,6 +90,9 @@ export interface PlanSegment extends DemoSegmentBase {
   epicId?: string;
   /** The sprint summarized. */
   sprintId?: string;
+  /** Gantt of the whole plan or a PI only: a row for every work item
+   * rather than for every epic. */
+  rows?: 'items';
   /** Gantt only. Absent means 'none'. */
   stepping?: PlanStepping;
   narration?: string;
@@ -216,6 +219,7 @@ function parseSegment(raw: unknown): DemoSegment | null {
         ...(id(raw.piId) ? { piId: raw.piId as string } : {}),
         ...(view === 'gantt' && id(raw.epicId) ? { epicId: raw.epicId as string } : {}),
         ...(view === 'sprint' && id(raw.sprintId) ? { sprintId: raw.sprintId as string } : {}),
+        ...(view === 'gantt' && raw.rows === 'items' && !id(raw.epicId) ? { rows: 'items' } : {}),
         ...(view === 'gantt' && (raw.stepping === 'sprint' || raw.stepping === 'row')
           ? { stepping: raw.stepping }
           : {}),

@@ -16,6 +16,7 @@ import { planDemoBeats } from './demoBeats';
 import { newSegment } from './demoEditing';
 import { type Demo, parseDemo, type PlanSegment } from './demoTypes';
 import {
+  MAX_GANTT_ITEM_ROWS,
   MAX_GANTT_ROWS,
   type PlanGantt,
   type PlanPiSummary,
@@ -96,7 +97,13 @@ const requirements = {
 const milestones = [
   { id: 'm1', type: 'release', name: 'Kickoff', scheduledAt: '2026-01-05' },
   { id: 'm2', type: 'release', name: 'General availability', scheduledAt: '2026-03-01' },
-  { id: 'm3', type: 'release', name: 'Next year', scheduledAt: '2027-01-01' },
+  {
+    id: 'm3',
+    type: 'release',
+    name: 'Later',
+    scheduledAt: '2026-03-29',
+    relatedItemIds: ['EPIC-1'],
+  },
 ] as Milestone[];
 const sources: PlanSources = {
   requirements,
@@ -120,13 +127,13 @@ console.log('\n=== The whole plan ===');
   const chart = gantt();
   assert(chart.view === 'gantt' && chart.heading === 'Whole plan', 'a chart of the whole plan');
   assert(
-    chart.startDate === '2026-01-05' && chart.endDate === '2026-03-01',
-    'runs from the first sprint to the last',
+    chart.startDate === '2026-01-05' && chart.endDate === '2026-03-29',
+    'runs from the first sprint to the last marker, past the last sprint',
   );
   assert(
     chart.sprints.map((s) => s.id).join() === 's1,s2,s3,s4' &&
-      chart.sprints.every((s) => near(s.width, 0.25)) &&
-      near(chart.sprints[2].start, 0.5),
+      chart.sprints.every((s) => near(s.width, 1 / 6)) &&
+      near(chart.sprints[2].start, 1 / 3),
     'its sprints share the width by their length',
   );
   assert(
@@ -134,7 +141,9 @@ console.log('\n=== The whole plan ===');
     'and have a short name without the word they share',
   );
   assert(
-    chart.pis.map((p) => `${p.name}:${p.start}:${p.width}`).join() === 'PI 1:0:0.5,PI 2:0.5:0.5',
+    chart.pis.map((p) => p.name).join() === 'PI 1,PI 2' &&
+      near(chart.pis[1].start, 1 / 3) &&
+      near(chart.pis[1].width, 1 / 3),
     'each PI spans its sprints',
   );
   assert(
@@ -143,23 +152,23 @@ console.log('\n=== The whole plan ===');
   );
   const [one, two] = chart.rows;
   assert(
-    near(one.start, 0) && near(one.width, 0.5) && one.done === 1 && one.total === 2,
+    near(one.start, 0) && near(one.width, 1 / 3) && one.done === 1 && one.total === 2,
     'an epic spans the sprints its work is in, and says how much is done',
   );
   assert(!one.openEnded && two.openEnded, 'one with unscheduled work has no known end');
   assert(
-    chart.markers.map((m) => m.id).join() === 'm1,m2',
-    'markers outside the time shown are left out',
+    chart.markers.map((m) => m.id).join() === 'm1,m2,m3',
+    'every marker is on it: a release after the last sprint is still a release',
   );
   assert(
-    chart.markers[0].side === 'right' && chart.markers[1].side === 'left',
+    chart.markers[0].side === 'right' && chart.markers[2].side === 'left',
     'a marker at the far end is named on its left, so the name stays on the chart',
   );
   assert(
     chart.markers.every((m) => m.at > 0 && m.at < 1),
     'markers on the first and last day are within the chart',
   );
-  assert(near(chart.today ?? -1, 15.5 / 56), 'today is drawn where it falls');
+  assert(near(chart.today ?? -1, 15.5 / 84), 'today is drawn where it falls');
   assert(
     gantt({}, { ...sources, today: '2027-06-01' }).today === undefined,
     'or not at all, outside the chart',
@@ -195,6 +204,77 @@ console.log('\n=== One PI, one epic ===');
   assert(gantt({ epicId: 'EPIC-2' }).unscheduled === 1, 'work in no sprint is counted');
 }
 
+console.log('\n=== Markers decide the time shown ===');
+{
+  const only = gantt({}, { ...sources, programIncrements: [] });
+  assert(
+    only.view === 'gantt' && only.sprints.length === 0 && only.markers.length === 3,
+    'a plan of nothing but markers is charted',
+  );
+  assert(
+    only.startDate === '2025-12-29' && only.endDate === '2026-04-05',
+    'with a week either side of them',
+  );
+  const pi = gantt({ piId: 'pi-1' });
+  assert(
+    pi.endDate === '2026-02-01' && pi.markers.map((m) => m.id).join() === 'm1',
+    'a PI keeps to its own dates and the markers within them',
+  );
+  const epic = gantt({ epicId: 'EPIC-1' });
+  assert(
+    epic.endDate === '2026-03-29' && epic.markers.map((m) => m.id).join() === 'm1,m2,m3',
+    'an epic reaches to the markers tied to it',
+  );
+  assert(
+    gantt({ epicId: 'EPIC-2' }).endDate === '2026-02-15',
+    'and no further than its work otherwise',
+  );
+}
+
+console.log('\n=== Which rows ===');
+{
+  // TICKET-9 is under no epic.
+  const withLoose: PlanSources = {
+    ...sources,
+    requirements: {
+      ...requirements,
+      items: [...items, item('TICKET-9', 'ticket', { sprintId: 's2', status: 'done' })],
+    },
+  };
+  const mixed = gantt({}, withLoose);
+  assert(
+    mixed.rows.map((r) => `${r.id}:${r.kind}`).join() === 'EPIC-1:epic,TICKET-9:item,EPIC-2:epic',
+    'work under no epic has a row of its own beside the epics',
+  );
+  assert(mixed.rowNoun === 'row', 'and the rows are then not all epics');
+  assert(gantt().rowNoun === 'epic', 'as they are when every item is under one');
+
+  const byItem = gantt({ rows: 'items' }, withLoose);
+  assert(
+    byItem.rowNoun === 'item' &&
+      byItem.rows.map((r) => r.id).join() === 'TICKET-1,TICKET-2,TICKET-9,TICKET-3',
+    'asked for work items, every scheduled one has a row and no epic does',
+  );
+  assert(
+    gantt({ rows: 'items', piId: 'pi-2' }, withLoose)
+      .rows.map((r) => r.id)
+      .join() === 'TICKET-3',
+    'within a PI, the ones in its sprints',
+  );
+  const read = parseDemo({
+    id: 'd',
+    segments: [
+      { id: 'a', kind: 'plan', view: 'gantt', rows: 'items' },
+      { id: 'b', kind: 'plan', view: 'gantt', rows: 'items', epicId: 'EPIC-1' },
+      { id: 'c', kind: 'plan', view: 'pi', rows: 'items' },
+    ],
+  })!.segments as PlanSegment[];
+  assert(
+    read.map((s) => s.rows ?? '-').join() === 'items,-,-',
+    'the choice is kept only where it means something',
+  );
+}
+
 console.log('\n=== Bounds ===');
 {
   const many: RequirementItem[] = Array.from({ length: 14 }, (_, i) =>
@@ -206,7 +286,28 @@ console.log('\n=== Bounds ===');
   );
   assert(chart.rowNoun === 'item', 'a plan with no epics charts the work itself');
   assert(
-    chart.rows.length === MAX_GANTT_ROWS && chart.hiddenRows === 14 - MAX_GANTT_ROWS,
+    chart.rows.length === 14 && chart.hiddenRows === 0 && MAX_GANTT_ITEM_ROWS >= 14,
+    'which may be more rows than epics are given',
+  );
+  const epicsOnly = Array.from({ length: 14 }, (_, i) => [
+    item(`EPIC-${i + 10}`, 'epic'),
+    item(`TICKET-${i + 50}`, 'ticket', { sprintId: 's1' }),
+  ]).flat();
+  const crowded = gantt(
+    {},
+    {
+      ...sources,
+      requirements: {
+        ...requirements,
+        items: epicsOnly,
+        relationships: Array.from({ length: 14 }, (_, i) =>
+          parent(`EPIC-${i + 10}`, `TICKET-${i + 50}`),
+        ),
+      },
+    },
+  );
+  assert(
+    crowded.rows.length === MAX_GANTT_ROWS && crowded.hiddenRows === 14 - MAX_GANTT_ROWS,
     'only as many rows as can be read, the rest counted',
   );
   assert(
@@ -222,7 +323,8 @@ console.log('\n=== Nothing to show ===');
     return view.view === null ? `${view.missing}:${view.message}` : 'shown';
   };
   assert(
-    none(plan(), { ...sources, programIncrements: [] }) === 'false:The plan has no sprints yet',
+    none(plan(), { ...sources, programIncrements: [], milestones: [] }) ===
+      'false:The plan has no sprints yet',
     'an empty plan is not a broken reference',
   );
   assert(
@@ -327,6 +429,53 @@ console.log('\n=== Beats ===');
       bySprint[1].narration === 'Tokens',
     'each picks its sprint out and says its goal',
   );
+  const whole = beats(plan({ stepping: 'sprint' }));
+  assert(
+    whole.map((b) => b.key).join() === 'seg,seg:sprint:s1,seg:sprint:s2,seg:sprint:s3',
+    'a sprint with nothing in it has no beat',
+  );
+  const rowsOf = (b: (typeof whole)[number]) =>
+    b.kind === 'plan' && b.plan.view === 'gantt' ? b.plan.rows.map((r) => r.id).join() : '';
+  assert(
+    rowsOf(whole[0]) === 'EPIC-1,EPIC-2' &&
+      rowsOf(whole[1]) === 'EPIC-1' &&
+      rowsOf(whole[3]) === 'EPIC-2',
+    'a sprint beat shows only the rows with work in that sprint',
+  );
+  assert(
+    whole[3].kind === 'plan' &&
+      whole[3].plan.view === 'gantt' &&
+      whole[3].plan.sprints.length === 4 &&
+      whole[3].plan.startDate === '2026-01-05',
+    'on the same time axis as the whole chart',
+  );
+  {
+    // Twenty tickets, eighteen of them in one sprint: more than a chart draws.
+    const crowd = Array.from({ length: 20 }, (_, i) =>
+      item(`TICKET-${i + 10}`, 'ticket', { sprintId: i < 2 ? 's1' : 's2' }),
+    );
+    const crowded = beats(plan({ stepping: 'sprint', rows: 'items' }), {
+      ...sources,
+      requirements: { ...requirements, items: crowd, relationships: [] },
+    });
+    const first = crowded[1];
+    const second = crowded[2];
+    assert(
+      rowsOf(first) === 'TICKET-10,TICKET-11' &&
+        first.kind === 'plan' &&
+        first.plan.view === 'gantt' &&
+        first.plan.hiddenRows === 0,
+      'a sprint beat is not crowded out by the rest of the plan',
+    );
+    assert(
+      second.kind === 'plan' &&
+        second.plan.view === 'gantt' &&
+        second.plan.rows[0].id === 'TICKET-12' &&
+        second.plan.rows.length === 16 &&
+        second.plan.hiddenRows === 2,
+      'and counts only what is left of its own sprint',
+    );
+  }
   const byRow = beats(plan({ stepping: 'row' }));
   assert(
     byRow.map((b) => b.title).join() ===

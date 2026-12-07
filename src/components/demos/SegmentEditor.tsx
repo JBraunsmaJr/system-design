@@ -588,7 +588,7 @@ function PlanEditor({
    * cannot use is let go, and a summary starts on the first PI or sprint. */
   const setView = (next: PlanSegmentView) =>
     onChange((s) => {
-      const { epicId: _epic, sprintId: _sprint, stepping: _stepping, ...rest } = s;
+      const { epicId: _epic, sprintId: _sprint, stepping: _stepping, rows: _rows, ...rest } = s;
       if (next === 'gantt') return { ...rest, view: next };
       if (next === 'pi') return { ...rest, view: next, piId: s.piId ?? pis[0]?.id };
       const { piId: _pi, ...bare } = rest;
@@ -600,7 +600,11 @@ function PlanEditor({
     onChange((s) => {
       const { piId: _pi, epicId: _epic, ...rest } = s;
       if (value.startsWith('pi:')) return { ...rest, piId: value.slice(3) };
-      if (value.startsWith('epic:')) return { ...rest, epicId: value.slice(5) };
+      if (value.startsWith('epic:')) {
+        // An epic's chart is always its work items.
+        const { rows: _rows, ...bare } = rest;
+        return { ...bare, epicId: value.slice(5) };
+      }
       return rest;
     });
 
@@ -653,6 +657,23 @@ function PlanEditor({
               )}
             </select>
           </Field>
+          {!segment.epicId && (
+            <Field label="Rows" hint="Work that is under no epic always has a row of its own.">
+              <select
+                value={segment.rows ?? 'epics'}
+                disabled={readOnly}
+                onChange={(e) =>
+                  onChange((s) => {
+                    const { rows: _rows, ...rest } = s;
+                    return e.target.value === 'items' ? { ...rest, rows: 'items' } : rest;
+                  })
+                }
+              >
+                <option value="epics">Epics - each one a bar over its work</option>
+                <option value="items">Work items - tickets and other work, one by one</option>
+              </select>
+            </Field>
+          )}
           <Field
             label="Step through"
             hint="Each sprint or row gets a beat of its own after the whole chart, and is picked out on it."
@@ -670,7 +691,9 @@ function PlanEditor({
             >
               <option value="none">Nothing - the chart is one beat</option>
               <option value="sprint">Each sprint</option>
-              <option value="row">{segment.epicId ? 'Each item' : 'Each epic'}</option>
+              <option value="row">
+                {segment.epicId || segment.rows === 'items' ? 'Each item' : 'Each epic'}
+              </option>
             </select>
           </Field>
         </>

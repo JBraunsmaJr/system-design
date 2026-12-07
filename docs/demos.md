@@ -60,11 +60,16 @@ is given. There is deliberately no snapshot: a demo is of the current plan.
 
 - **It is drawn for the stage, not reused from the Plan tab.** The working Gantt chart scrolls, is as wide as its
   dates and has a row per item. On stage everything shown shares the width (positions are fractions of the time
-  shown), rows are epics (an epic's chart has its work items), and at most `MAX_GANTT_ROWS` are drawn with the rest
-  counted. The sprint board is not offered: a wall of cards cannot be read by an audience.
+  shown), rows are epics plus any work under no epic (an epic's chart, or `rows: 'items'`, has work items instead), and at
+  most `MAX_GANTT_ROWS` are drawn - `MAX_GANTT_ITEM_ROWS` when every row is a work item - with the rest counted. The sprint board is not offered: a wall of cards cannot be read by an audience.
+- **Markers decide the time shown** as much as sprints do: the whole plan runs from its first sprint or marker to
+  its last, and an epic's chart reaches to the markers linked to the epic. A PI's chart keeps to the PI. A plan of
+  nothing but markers is still charted.
 - **Read-only.** Nothing on the stage changes the plan.
 - **Beats.** One beat, unless `stepping` is `sprint` or `row`: then the whole chart is followed by a beat for each
-  sprint or row, which is picked out while the rest steps back. A sprint's beat says the sprint's goal.
+  sprint or row. A sprint's beat draws only the rows with work in that sprint (`ganttInSprint`, chosen from every
+  row rather than the ones the whole chart had room for) on the same time axis, and says the sprint's goal; a
+  sprint with no rows has no beat. A row's beat picks the row out while the rest step back.
 - **Missing references** (a deleted PI, epic or sprint) become a placeholder beat, as for a scenario. A plan that
   simply has nothing to show yet (no sprints, nothing scheduled) is a placeholder that is not counted as broken.
 - **Following a live presentation**, the plan is each follower's own copy of the document, like the diagram.

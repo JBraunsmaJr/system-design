@@ -17,7 +17,13 @@ import type {
   PlanSegment,
   SlideSegment,
 } from './demoTypes.ts';
-import { type PlanSources, type PlanView, planSegmentTitle, resolvePlanView } from './planViews.ts';
+import {
+  ganttInSprint,
+  type PlanSources,
+  type PlanView,
+  planSegmentTitle,
+  resolvePlanView,
+} from './planViews.ts';
 
 interface BeatBase {
   /** Unique within the demo, and stable while the demo is edited around it. */
@@ -231,23 +237,32 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
       };
       if (plan.view !== 'gantt' || !segment.stepping || segment.stepping === 'none') return [whole];
       // The whole chart first, then each sprint or row in turn. A sprint's
-      // beat says the sprint's goal; a row's says how far along it is.
+      // beat shows only what is in that sprint and says the sprint's goal -
+      // and a sprint with nothing in it has no beat: there is nothing to
+      // say about it. A row's beat says how far along it is.
       const steps: Unplaced<PlanBeat>[] =
         segment.stepping === 'sprint'
-          ? plan.sprints.map((sprint) => ({
-              ...whole,
-              key: `${segment.id}:sprint:${sprint.id}`,
-              focus: { type: 'sprint', id: sprint.id },
-              title: sprint.name,
-              narration: sprint.goal,
-            }))
+          ? plan.sprints.flatMap((sprint) => {
+              const inSprint = ganttInSprint(plan, sprint.id);
+              if (!inSprint) return [];
+              return [
+                {
+                  ...whole,
+                  plan: inSprint,
+                  key: `${segment.id}:sprint:${sprint.id}`,
+                  focus: { type: 'sprint', id: sprint.id },
+                  title: sprint.name,
+                  narration: sprint.goal,
+                },
+              ];
+            })
           : plan.rows.map((row) => ({
               ...whole,
               key: `${segment.id}:row:${row.id}`,
               focus: { type: 'row', id: row.id },
               title: `${row.id} ${row.title}`,
               narration:
-                plan.rowNoun === 'epic' && row.total > 0 ? `${row.done} of ${row.total} done` : '',
+                row.kind === 'epic' && row.total > 0 ? `${row.done} of ${row.total} done` : '',
             }));
       return [whole, ...steps];
     }

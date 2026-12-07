@@ -28,7 +28,11 @@ import {
   getAllEpicsWithInferredSchedule,
   getChildItemsForParent,
 } from '../timeline/epicScheduling.ts';
-import { getMilestoneColor, type Milestone } from '../timeline/milestones.ts';
+import {
+  getMilestoneColor,
+  getMilestoneRelatedItemIds,
+  type Milestone,
+} from '../timeline/milestones.ts';
 import {
   computeSprintDateRanges,
   formatISODate,
@@ -54,6 +58,9 @@ export interface PlanSources {
 
 /** Rows a Gantt chart draws; the rest are counted. */
 export const MAX_GANTT_ROWS = 10;
+/** The same when every row is a work item: asked for, so more are let in,
+ * at the smallest size that can still be read. */
+export const MAX_GANTT_ITEM_ROWS = 16;
 /** Lines a summary lists in one column; the rest are counted. */
 export const MAX_SUMMARY_LINES = 7;
 /** Marker lanes above the chart; later markers share the last one. */
@@ -108,6 +115,7 @@ export interface PlanGanttMarker {
 export interface PlanGanttRow {
   /** The item's id: "EPIC-3". */
   id: string;
+  kind: 'epic' | 'item';
   title: string;
   color: string;
   start: number;
@@ -125,8 +133,9 @@ export interface PlanGantt {
   view: 'gantt';
   /** What is charted: "Whole plan", a PI's name, or an epic's. */
   heading: string;
-  /** What the rows are. */
-  rowNoun: 'epic' | 'item';
+  /** What the rows are: 'row' when epics and work outside any epic are
+   * both there. */
+  rowNoun: 'epic' | 'item' | 'row';
   startDate: string;
   endDate: string;
   pis: { id: string; name: string; start: number; width: number }[];
@@ -136,6 +145,8 @@ export interface PlanGantt {
   rows: PlanGanttRow[];
   /** Rows there was no room for. */
   hiddenRows: number;
+  /** Every row, drawn or not, for showing one sprint's (ganttInSprint). */
+  everyRow: PlanGanttRow[];
   /** Work under the epic charted that is in no sprint yet. */
   unscheduled: number;
   /** Where today is, when it is within the time shown. */
@@ -258,7 +269,12 @@ function sharedLeadingWords(names: string[]): number {
 function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUnavailable {
   const { requirements, programIncrements, milestones } = sources;
   const all = datedSprints(programIncrements);
-  if (all.length === 0) return unavailable('The plan has no sprints yet');
+  const dated = milestones.filter((m) => ISO_DATE.test(m.scheduledAt ?? ''));
+  const wholePlan = !segment.epicId && !segment.piId;
+  // Markers alone are a plan worth showing: a list of releases, say.
+  if (all.length === 0 && !(wholePlan && dated.length > 0)) {
+    return unavailable('The plan has no sprints yet');
+  }
 
   // --- What is charted, and over which sprints -------------------------------
   let heading = 'Whole plan';
@@ -287,8 +303,23 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
     if (shown.length === 0) return unavailable('This program increment has no sprints yet');
   }
 
-  const startDate = shown[0].startDate;
-  const endDate = shown.map((s) => s.endDate).sort()[shown.length - 1];
+  // The time shown is the sprints charted - and, so that no release is left
+  // off, every marker of the whole plan or every marker tied to the epic,
+  // wherever it falls. A PI's chart keeps to the PI.
+  const reaching = wholePlan
+    ? dated
+    : epic
+      ? dated.filter((m) => getMilestoneRelatedItemIds(m).includes(epic.id))
+      : [];
+  const starts = [...shown.map((s) => s.startDate), ...reaching.map((m) => m.scheduledAt)].sort();
+  const ends = [...shown.map((s) => s.endDate), ...reaching.map((m) => m.scheduledAt)].sort();
+  let startDate = starts[0];
+  let endDate = ends[ends.length - 1];
+  if (shown.length === 0) {
+    // Nothing but markers: a week either side, so none sits on the edge.
+    startDate = formatISODate(parseISODate(startDate) - 7);
+    endDate = formatISODate(parseISODate(endDate) + 7);
+  }
   const origin = parseISODate(startDate);
   const days = parseISODate(endDate) - origin + 1;
   /** A span of days as fractions of the time shown, cut to it. */
@@ -322,8 +353,7 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
 
   // --- Markers ---------------------------------------------------------------
   const lanes: number[] = [];
-  const markers: PlanGanttMarker[] = milestones
-    .filter((m) => ISO_DATE.test(m.scheduledAt ?? ''))
+  const markers: PlanGanttMarker[] = dated
     .filter((m) => m.scheduledAt >= startDate && m.scheduledAt <= endDate)
     .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id))
     .map((m) => {
@@ -356,6 +386,7 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
     if (!sprint || !shownSprintIds.has(sprint.sprint.id)) return null;
     return {
       id: item.id,
+      kind: 'item',
       title: itemTitle(item),
       color: getStatusMeta(item.status).color,
       ...span(sprint.startDate, sprint.endDate),
@@ -378,7 +409,11 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
       [...programIncrements],
       [...milestones],
     );
-    if (epics.length > 0) {
+    const isEpic = new Set(epics.map(({ epic: item }) => item.id));
+    const work = requirements.items.filter(
+      (i) => !isEpic.has(i.id) && isItemWorkable(requirements, i),
+    );
+    if (epics.length > 0 && segment.rows !== 'items') {
       rowNoun = 'epic';
       candidates = [];
       for (const { epic: item, schedule } of epics) {
@@ -391,6 +426,7 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
         if (to < startDate || from > endDate) continue;
         candidates.push({
           id: item.id,
+          kind: 'epic',
           title: itemTitle(item),
           color: typeColor(item),
           ...span(from, to),
@@ -400,12 +436,20 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
           sprintIds: inSprints.map((s) => s.sprint.id).filter((id) => shownSprintIds.has(id)),
         });
       }
-    } else {
-      // A plan without epics: the work itself.
-      candidates = requirements.items
-        .filter((i) => isItemWorkable(requirements, i))
+      // Work under no epic has a row of its own: an epic's row stands for
+      // its work, and nothing stands for this.
+      const underAnEpic = new Set(epics.flatMap(({ schedule }) => schedule.childItemIds));
+      const loose = work
+        .filter((i) => !underAnEpic.has(i.id))
         .map(itemRow)
         .filter((r): r is PlanGanttRow => r !== null);
+      if (loose.length > 0) {
+        rowNoun = candidates.length > 0 ? 'row' : 'item';
+        candidates.push(...loose);
+      }
+    } else {
+      // Asked for, or a plan without epics: the work itself.
+      candidates = work.map(itemRow).filter((r): r is PlanGanttRow => r !== null);
     }
   }
   // Earliest first; rows that start together keep the document's order.
@@ -413,6 +457,8 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
     .map((row, index) => ({ row, index }))
     .sort((a, b) => a.row.start - b.row.start || a.index - b.index)
     .map(({ row }) => row);
+
+  const maxRows = rowNoun === 'item' ? MAX_GANTT_ITEM_ROWS : MAX_GANTT_ROWS;
 
   const today =
     sources.today && sources.today >= startDate && sources.today <= endDate
@@ -429,8 +475,9 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
     sprints,
     markers,
     markerLanes: lanes.length,
-    rows: ordered.slice(0, MAX_GANTT_ROWS),
-    hiddenRows: Math.max(0, ordered.length - MAX_GANTT_ROWS),
+    rows: ordered.slice(0, maxRows),
+    hiddenRows: Math.max(0, ordered.length - maxRows),
+    everyRow: ordered,
     unscheduled,
     ...(today !== undefined ? { today } : {}),
   };
@@ -564,6 +611,20 @@ function sprintSummaryOf(
     hiddenRemaining: Math.max(0, remaining.length - MAX_SUMMARY_LINES),
     over: sources.today !== undefined && sources.today > found.endDate,
   };
+}
+
+/**
+ * The chart with only the rows that have work in one sprint - what a beat
+ * about that sprint shows. The time shown stays as it was, so the picture
+ * does not jump between beats; the rows are chosen from all of them, not
+ * from the ones the whole chart had room for, so a sprint's work is seen
+ * even when the plan's is too much to draw. Null when the sprint has none.
+ */
+export function ganttInSprint(chart: PlanGantt, sprintId: string): PlanGantt | null {
+  const mine = chart.everyRow.filter((row) => row.sprintIds.includes(sprintId));
+  if (mine.length === 0) return null;
+  const max = mine.every((row) => row.kind === 'item') ? MAX_GANTT_ITEM_ROWS : MAX_GANTT_ROWS;
+  return { ...chart, rows: mine.slice(0, max), hiddenRows: Math.max(0, mine.length - max) };
 }
 
 /** What a plan segment shows now, or why it shows nothing. */
