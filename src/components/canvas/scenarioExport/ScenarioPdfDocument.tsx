@@ -16,6 +16,8 @@ const PAGE = { width: FRAME_WIDTH * SCALE, height: FRAME_HEIGHT * SCALE };
 export interface PdfSlide {
   index: number;
   title: string;
+  /** The image shows the title itself: the caption leaves it out. */
+  titleInPicture?: boolean;
   narration: string;
   levelLabel: string;
   /** JPEG data URL of the diagram, at the layout's diagram size. */
@@ -161,9 +163,11 @@ export function ScenarioPdfDocument({
             </Text>
           </View>
           <View style={s.caption}>
-            <Text style={[s.stepTitle, { maxLines: 1, textOverflow: 'ellipsis' }]}>
-              {slide.title}
-            </Text>
+            {slide.titleInPicture ? null : (
+              <Text style={[s.stepTitle, { maxLines: 1, textOverflow: 'ellipsis' }]}>
+                {slide.title}
+              </Text>
+            )}
             {slide.narration && layout.narrationLines > 0 ? (
               <Text
                 style={[s.narration, { maxLines: layout.narrationLines, textOverflow: 'ellipsis' }]}

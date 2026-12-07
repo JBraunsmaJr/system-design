@@ -20,8 +20,15 @@ import { sanitizeFileName } from '../../common/utils/string.ts';
 import { downloadFile } from '../../common/utils/download.ts';
 import { compactSrdState, expandSrdFileValue, type SrdFileValue } from '../srd/srdSettings.ts';
 import type { SrdDocumentState } from '../srd/srdTypes.ts';
+import {
+  type Demo,
+  type DemoMedia,
+  type DemosDocument,
+  parseDemosDocument,
+  referencedMediaIds,
+} from '../demos/demoTypes.ts';
 
-export const SCHEMA_VERSION = '0.8';
+export const SCHEMA_VERSION = '0.9';
 
 export interface DiagramFile {
   schemaVersion: string;
@@ -45,6 +52,13 @@ export interface DiagramFile {
    * domain/srd/srdSettings.ts.
    */
   srd?: SrdFileValue;
+  /** Demos (docs/demos.md). Absent when the document has none. */
+  demos?: Demo[];
+  /**
+   * The images demos show, by content hash. Only those a demo still points
+   * at are written.
+   */
+  demoMedia?: Record<string, DemoMedia>;
   shapeFallbacks?: Record<string, ShapeDefinition>;
   iconFallbacks?: Record<string, IconDefinition>;
   metadata: {
@@ -96,9 +110,11 @@ export function toDiagramFile(
   team: TeamDocument,
   milestones: Milestone[] = [],
   srd?: SrdDocumentState,
+  demos?: DemosDocument,
 ): DiagramFile {
   const { shapeFallbacks, iconFallbacks } = collectAssetFallbacks(nodes);
   const srdValue = srd ? compactSrdState(srd) : undefined;
+  const demoFields = demosFileFields(demos);
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -111,9 +127,25 @@ export function toDiagramFile(
     team,
     milestones,
     ...(srdValue ? { srd: srdValue } : {}),
+    ...demoFields,
     ...(Object.keys(shapeFallbacks).length > 0 ? { shapeFallbacks } : {}),
     ...(Object.keys(iconFallbacks).length > 0 ? { iconFallbacks } : {}),
     metadata: { updatedAt: new Date().toISOString() },
+  };
+}
+
+/** The file's demo fields: nothing at all for a document with no demos, and
+ * only the images a demo still shows. */
+function demosFileFields(demos?: DemosDocument): Pick<DiagramFile, 'demos' | 'demoMedia'> {
+  if (!demos || demos.demos.length === 0) return {};
+  const used = referencedMediaIds(demos.demos);
+  const media: Record<string, DemoMedia> = {};
+  for (const id of [...used].sort()) {
+    if (demos.media[id]) media[id] = demos.media[id];
+  }
+  return {
+    demos: demos.demos,
+    ...(Object.keys(media).length > 0 ? { demoMedia: media } : {}),
   };
 }
 
@@ -330,6 +362,19 @@ function parseMilestones(raw: unknown): Milestone[] {
   return result;
 }
 
+/** Normalized demo fields, absent (not empty) when the file has none, so a
+ * file without demos round-trips without gaining keys. */
+function parsedDemoFields(
+  rawDemos: unknown,
+  rawMedia: unknown,
+): { demos: Demo[] | undefined; demoMedia: Record<string, DemoMedia> | undefined } {
+  const parsed = parseDemosDocument(rawDemos, rawMedia);
+  return {
+    demos: parsed.demos.length > 0 ? parsed.demos : undefined,
+    demoMedia: Object.keys(parsed.media).length > 0 ? parsed.media : undefined,
+  };
+}
+
 /**
  * Parses and lightly validates a diagram file loaded from disk.
  * `scenarios`/`requirements`/`programIncrements`/`team`/`milestones` all default to an empty
@@ -390,6 +435,7 @@ export function parseDiagramFile(raw: string): DiagramFile {
     // Normalized through the document reader and compacted again, so a file
     // carries the same minimal, sanitized value whichever build wrote it.
     srd: upgraded.srd === undefined ? undefined : compactSrdState(expandSrdFileValue(upgraded.srd)),
+    ...parsedDemoFields(upgraded.demos, upgraded.demoMedia),
     shapeFallbacks: upgraded.shapeFallbacks,
     iconFallbacks: upgraded.iconFallbacks,
     metadata: upgraded.metadata ?? { updatedAt: new Date().toISOString() },

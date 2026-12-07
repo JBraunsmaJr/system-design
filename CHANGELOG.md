@@ -20,6 +20,18 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Sharper exports.** Exporting a scenario has a new **Quality** choice: Standard (1920 x 1080), High
+  (2560 x 1440) or Ultra (3840 x 2160). Higher qualities render the same pictures with more pixels, for video, PNG
+  and PDF; a GIF goes up to 1920 x 1080.
+
+- [MINOR] **Demos.** A new **Demos** tab builds a presentation from the document: scenario walkthroughs, slides
+  written in Markdown, images, and code that changes from one state to the next. In each state you can emphasize
+  whole lines or just the text you select, and show its output beneath, colored as JSON or another language, with the lines that
+  changed marked if you want. Movement between code states is animated for
+  you. Present a demo full screen or export it as an MP4, GIF, PDF or PNGs. A demo refers to its scenarios rather
+  than copying them, so it stays current. Demos are saved with the document; files are now schema 0.9, and older
+  files open unchanged.
+
 ## [1.2.1] - 2026-12-05
 
 - **Releases publish all at once.** The release workflow now runs the test suite once, builds all three images and

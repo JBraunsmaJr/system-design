@@ -46,6 +46,8 @@ import {
 } from '../stores/yjsDocumentMetaStore.ts';
 import { createYjsSrdStore, seedYjsSrd } from '../stores/yjsSrdStore.ts';
 import type { SrdDocumentState } from '../../domain/srd/srdTypes.ts';
+import { createYjsDemosStore, seedYjsDemos } from '../stores/yjsDemosStore.ts';
+import type { DemosDocument } from '../../domain/demos/demoTypes.ts';
 
 export interface DocumentContents {
   root: SubDiagram;
@@ -55,6 +57,7 @@ export interface DocumentContents {
   milestones: Milestone[];
   meta: DocumentMeta;
   srd: SrdDocumentState;
+  demos: DemosDocument;
 }
 
 /** Reads every collection as plain values, with no CRDT metadata attached. */
@@ -77,6 +80,7 @@ export function readDocumentContents(doc: Y.Doc): DocumentContents {
     milestones: read(createYjsMilestonesStore(doc)),
     meta: read(createYjsDocumentMetaStore(doc)),
     srd: read(createYjsSrdStore(doc)),
+    demos: read(createYjsDemosStore(doc)),
   };
 }
 
@@ -111,6 +115,7 @@ export function rebaseDocument(source: Y.Doc): RebaseResult {
   team.destroy();
   seedYjsDocumentMeta(doc, contents.meta);
   seedYjsSrd(doc, contents.srd);
+  seedYjsDemos(doc, contents.demos);
 
   return {
     doc,

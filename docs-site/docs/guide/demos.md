@@ -1,0 +1,145 @@
+# Demos
+
+A **demo** is a presentation built from your document: scenario walkthroughs, slides, code and images, played in
+order. Present it full screen to your team, or export it as a video or slides for people to watch later.
+
+A demo refers to what it shows rather than copying it. When a scenario changes, every demo that includes it shows the
+change.
+
+## Building a demo
+
+Open the **Demos** tab and choose **New demo**. A demo is a list of **segments**, shown on the left. Add one with the
+buttons under **Add**; it is placed after the segment that is open.
+
+| Segment  | What it shows                                                                         |
+| -------- | ------------------------------------------------------------------------------------- |
+| Slide    | A title and a body written in Markdown. A **Title** layout centers it.                |
+| Scenario | One of the document's [scenarios](./diagram#_3-scenarios-presentation-mode), by name. |
+| Code     | A code snippet that changes from one state to the next.                               |
+| Image    | One PNG, JPEG, WebP or GIF image, up to 1 MB.                                         |
+
+To change the order, drag a segment up or down the list; a line shows where it will land. With the keyboard, focus a
+segment and press Alt+Up or Alt+Down. Press Escape while dragging to leave it where it was.
+
+The middle of the tab previews the demo. The right side edits the open segment, and has the buttons to move it
+earlier or later, duplicate it and remove it.
+
+Drag the edge of either side panel to make it wider or narrower - useful when you are writing code. Double-click the
+edge to put it back. The widths are remembered in your browser.
+
+Each stop of the presentation is a **beat**. A slide or an image is one beat. A scenario has a beat for each of its
+steps, and a code segment has a beat for each of its states.
+
+If a scenario or an image a segment refers to is deleted, the segment stays in the demo and shows a placeholder that
+names what is missing.
+
+## Code that changes
+
+A code segment has a language and one or more **states**. Each state has:
+
+- **Code** - the snippet as it reads at this point.
+- **Emphasis** - what to draw attention to. Everything else dims. Use it to show what is about to run.
+- **Output** - text shown in a panel under the code. It is what you type; the code is never run.
+- **Caption** and **Narration** - shown beneath the stage while the state is on screen.
+
+### Writing the code
+
+The code field colors the code as you type and numbers its lines.
+
+| Key              | Action                                                                  |
+| ---------------- | ----------------------------------------------------------------------- |
+| Tab              | Indent. With several lines selected, indents all of them.               |
+| Shift+Tab        | Remove one level of indentation.                                        |
+| Enter            | New line at the same indentation, one level deeper after `{`, `(`, `:`. |
+| Ctrl+E           | Emphasize the selected text.                                            |
+| Escape, then Tab | Move to the next field.                                                 |
+
+### Emphasis
+
+Each state has one **Emphasis** list that says what to draw attention to. It is a list of entries separated by
+commas:
+
+| Entry     | Emphasizes                        |
+| --------- | --------------------------------- |
+| `7`       | Line 7                            |
+| `2-4`     | Lines 2 to 4                      |
+| `3:10-24` | Characters 10 to 24 of line 3     |
+| `3:10`    | The one character at 10 on line 3 |
+
+For example `2-4, 7, 3:10-24`. Lines and characters count from 1. An emphasized line is lit in full; emphasized
+characters are highlighted on stage while the rest of their line dims.
+
+You do not have to count characters. Select text in the code, then choose:
+
+- **Selection** to add exactly that text to the list (or press Ctrl+E). With nothing selected, it adds the word the
+  cursor is in.
+- **Lines** to add the whole lines the selection touches.
+
+Choose either again to take the entry back out, or the eraser to clear the list. You can also edit or delete entries
+in the list by hand.
+
+The list follows the code: when you add or remove a line, or type earlier on a line, the entries are renumbered so
+they stay on the code they were put on.
+
+### Output
+
+**Output** is what you type for a state: it is shown in a panel under the code and the code is never run.
+
+- Choose a language beside **Output** - JSON, Bash and so on - to color it. The choice applies to every state of the
+  segment. Leave it as **Plain text** for console output.
+- Turn on **Highlight what changed since the state before** to mark, in each state, what is new in its output
+  compared with the previous state.
+
+When the output is JSON it is compared as data, so only the data that is new is marked. Going from
+`{ "something": "nothing" }` to `{ "something": "nothing", "else": "here" }` marks `"else": "here"` - however either is
+formatted, and whatever order the properties are in. A changed value marks just the value, and a new item in a list
+marks just that item.
+
+Other output, such as console lines, is compared word by word: a new line is marked in full, and a line where some
+words changed marks those words.
+
+### Between states
+
+Moving from one state to the next is animated for you: lines that both states share slide to their new place, new
+lines fade in, removed lines fade out, the emphasis moves, and the output appears. Output that changes between two states moves the same way. A new state starts as a copy of
+the one before it, so you only type what changes.
+
+## Presenting
+
+Choose **Present** to show the demo full screen, starting at the beat that is open.
+
+| Key                                    | Action         |
+| -------------------------------------- | -------------- |
+| Right arrow, Space, Enter or Page Down | Next beat      |
+| Left arrow, Backspace or Page Up       | Previous beat  |
+| Home / End                             | First and last |
+| Escape                                 | Leave          |
+
+## Exporting
+
+Choose **Export** to save the demo as an MP4 video, an animated GIF, PDF slides or a PNG image for each beat. The
+choices are the same as for exporting a scenario.
+
+A slide shows its own title, so its caption carries only the narration, and a slide without narration has no
+caption at all.
+
+**Quality** sets how many pixels the pictures are rendered with. The layout is the same at every quality; a higher
+one draws it sharper, which shows on large screens and when zooming in.
+
+| Quality  | Video, PNG and PDF images | GIF         |
+| -------- | ------------------------- | ----------- |
+| Standard | 1920 x 1080               | 960 x 540   |
+| High     | 2560 x 1440               | 1280 x 720  |
+| Ultra    | 3840 x 2160 (4K)          | 1920 x 1080 |
+
+Higher qualities take longer and make larger files. Video at High and Ultra is also encoded at a higher bit rate.
+Text, code and diagrams are drawn fresh at the chosen size; an image you added can be no sharper than the file it
+came from.
+
+In a video each beat is a still picture that fades into the next. The movement between code states is shown when
+presenting, and is not yet part of the video.
+
+## Saving and sharing
+
+Demos are part of the document. They are saved in its file, kept in step with everyone in a live session, and undo
+and redo apply to them. Images are stored inside the document, which is why their size is limited.

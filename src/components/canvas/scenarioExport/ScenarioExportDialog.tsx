@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
-import { FileImage, FileText, Film, Images } from 'lucide-react';
 import { BaseModal } from '../../../common/components/modal/BaseModal';
 import { Button } from '../../../common/components/button/Button';
 import { getBreadcrumbLabelsFlat } from '../../../collab/stores/diagramStore';
@@ -8,12 +7,14 @@ import type { ArchEdgeData, ArchNodeData, Scenario } from '../../../domain/canva
 import {
   buildTimeline,
   DEFAULT_EXPORT_OPTIONS,
+  exportPixelScale,
   planScenarioFrames,
-  type ScenarioExportFormat,
   type ScenarioExportOptions,
 } from '../../../domain/scenarioExport/scenarioExportPlan';
 import { SrdCaptureSurface } from '../../srd/capture/SrdCaptureSurface';
 import { layoutFor, loadCaptionFonts, readExportTheme } from './composeFrame';
+import { ExportFormFields, ExportStatusLine } from './ExportFormFields';
+import { canEncodeVideo, type ExportStatus, formatDuration } from './exportFormShared';
 import { ExportCancelledError, useScenarioStepCapture } from './useScenarioStepCapture';
 
 export interface ScenarioExportDialogProps {
@@ -21,40 +22,6 @@ export interface ScenarioExportDialogProps {
   diagramSnapshot: { nodes: Node<ArchNodeData>[]; edges: Edge<ArchEdgeData>[] };
   documentTitle: string;
   onClose: () => void;
-}
-
-const FORMATS: {
-  id: ScenarioExportFormat;
-  label: string;
-  detail: string;
-  icon: typeof FileText;
-}[] = [
-  { id: 'pdf', label: 'PDF slides', detail: 'One slide per step', icon: FileText },
-  { id: 'png', label: 'PNG images', detail: 'One image per step, zipped', icon: Images },
-  { id: 'gif', label: 'Animated GIF', detail: 'Plays inline in docs and wikis', icon: FileImage },
-  { id: 'mp4', label: 'MP4 video', detail: 'For slides and sharing', icon: Film },
-];
-
-const PACE_CHOICES: { value: ScenarioExportOptions['secondsPerStep']; label: string }[] = [
-  { value: 'auto', label: 'Auto (by narration length)' },
-  { value: 3, label: '3 seconds' },
-  { value: 5, label: '5 seconds' },
-  { value: 8, label: '8 seconds' },
-];
-
-type Status =
-  | { kind: 'idle' }
-  | { kind: 'working'; phase: string; done: number; total: number }
-  | { kind: 'done'; fileName: string; note?: string }
-  | { kind: 'error'; message: string };
-
-function canEncodeVideo(): boolean {
-  return typeof VideoEncoder !== 'undefined' && typeof OffscreenCanvas !== 'undefined';
-}
-
-function formatDuration(seconds: number): string {
-  const s = Math.round(seconds);
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
 /**
@@ -69,7 +36,7 @@ export default function ScenarioExportDialog({
   onClose,
 }: ScenarioExportDialogProps) {
   const [options, setOptions] = useState<ScenarioExportOptions>(DEFAULT_EXPORT_OPTIONS);
-  const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const [status, setStatus] = useState<ExportStatus>({ kind: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
   const { surfaceProps, captureSteps } = useScenarioStepCapture();
   const [videoSupported] = useState(canEncodeVideo);
@@ -115,6 +82,7 @@ export default function ScenarioExportDialog({
       const layout = layoutFor(measuring, plans, captions, theme);
       const steps = await captureSteps(diagram, plans, layout, {
         signal,
+        pixelRatio: exportPixelScale(options),
         onProgress: (done, total) =>
           setStatus({ kind: 'working', phase: 'Rendering steps', done, total }),
       });
@@ -195,91 +163,12 @@ export default function ScenarioExportDialog({
         closeOnBackdropClick={!working}
         footer={footer}
       >
-        <fieldset className="scenario-export__formats" disabled={working}>
-          <legend className="scenario-export__label">Format</legend>
-          {FORMATS.map((f) => {
-            const unsupported = f.id === 'mp4' && !videoSupported;
-            const Icon = f.icon;
-            return (
-              <label
-                key={f.id}
-                className={`scenario-export__format${options.format === f.id ? ' is-selected' : ''}${
-                  unsupported ? ' is-unsupported' : ''
-                }`}
-                title={unsupported ? "This browser doesn't support video encoding" : undefined}
-              >
-                <input
-                  type="radio"
-                  name="scenario-export-format"
-                  value={f.id}
-                  checked={options.format === f.id}
-                  disabled={unsupported}
-                  onChange={() => set('format', f.id)}
-                />
-                <Icon size={16} aria-hidden="true" />
-                <span className="scenario-export__format-text">
-                  <span className="scenario-export__format-name">{f.label}</span>
-                  <span className="scenario-export__format-detail">
-                    {unsupported ? 'Not supported in this browser' : f.detail}
-                  </span>
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
-
-        <fieldset className="scenario-export__options" disabled={working}>
-          <legend className="scenario-export__label">Options</legend>
-          {options.format === 'pdf' ? (
-            <label className="scenario-export__check">
-              <input
-                type="checkbox"
-                checked={options.titleSlide}
-                onChange={(e) => set('titleSlide', e.target.checked)}
-              />
-              Start with a title slide listing the steps
-            </label>
-          ) : (
-            <label className="scenario-export__check">
-              <input
-                type="checkbox"
-                checked={options.captions}
-                onChange={(e) => set('captions', e.target.checked)}
-              />
-              Show the step title and narration
-            </label>
-          )}
-          {isVideo && (
-            <>
-              <label className="scenario-export__field">
-                <span>Time per step</span>
-                <select
-                  value={String(options.secondsPerStep)}
-                  onChange={(e) =>
-                    set(
-                      'secondsPerStep',
-                      e.target.value === 'auto' ? 'auto' : Number(e.target.value),
-                    )
-                  }
-                >
-                  {PACE_CHOICES.map((c) => (
-                    <option key={String(c.value)} value={String(c.value)}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="scenario-export__check">
-                <input
-                  type="checkbox"
-                  checked={options.crossfade}
-                  onChange={(e) => set('crossfade', e.target.checked)}
-                />
-                Fade between steps
-              </label>
-            </>
-          )}
-        </fieldset>
+        <ExportFormFields
+          options={options}
+          onChange={set}
+          working={working}
+          videoSupported={videoSupported}
+        />
 
         <p className="scenario-export__summary">
           {plans.length} {plans.length === 1 ? 'step' : 'steps'}
@@ -296,33 +185,7 @@ export default function ScenarioExportDialog({
           </p>
         )}
 
-        <div className="scenario-export__status" aria-live="polite">
-          {status.kind === 'working' && (
-            <>
-              <div className="scenario-export__status-text">
-                {status.phase}
-                {status.total > 1 &&
-                  ` ${Math.min(status.done + 1, status.total)} of ${status.total}`}
-                …
-              </div>
-              <progress
-                className="scenario-export__progress"
-                value={status.total > 0 ? status.done : undefined}
-                max={status.total || 1}
-              />
-            </>
-          )}
-          {status.kind === 'done' && (
-            <div className="scenario-export__status-text">
-              Saved <strong>{status.fileName}</strong>.{status.note && ` ${status.note}`}
-            </div>
-          )}
-          {status.kind === 'error' && (
-            <div className="scenario-export__error" role="alert">
-              {status.message}
-            </div>
-          )}
-        </div>
+        <ExportStatusLine status={status} />
       </BaseModal>
       <SrdCaptureSurface {...surfaceProps} />
     </>

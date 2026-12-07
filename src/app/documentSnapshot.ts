@@ -15,6 +15,7 @@ import { EMPTY_TEAM_DOCUMENT, type TeamDocument } from '../domain/timeline/teamT
 import type { Milestone } from '../domain/timeline/milestones';
 import { expandSrdFileValue } from '../domain/srd/srdSettings';
 import type { SrdDocumentState } from '../domain/srd/srdTypes';
+import { type DemosDocument, parseDemosDocument } from '../domain/demos/demoTypes';
 
 /*
  * Moved unchanged from App.tsx. Pure functions and constants: nothing here
@@ -38,6 +39,8 @@ export interface DiagramSnapshot {
    * new document; both read as the defaults. Carried through so opening a
    * file or restoring an autosave keeps the file's SRD. */
   srd?: SrdDocumentState;
+  /** Absent for a document with no demos. */
+  demos?: DemosDocument;
 }
 
 /**
@@ -76,6 +79,7 @@ export function diagramFileToSnapshot(file: ReturnType<typeof parseDiagramFile>)
     team: file.team ?? EMPTY_TEAM_DOCUMENT,
     milestones: file.milestones ?? [],
     srd: file.srd === undefined ? undefined : expandSrdFileValue(file.srd),
+    demos: file.demos === undefined ? undefined : parseDemosDocument(file.demos, file.demoMedia),
   };
 }
 
@@ -106,5 +110,6 @@ export function snapshotToDiagramFile(snapshot: DiagramSnapshot) {
     snapshot.team,
     snapshot.milestones,
     snapshot.srd,
+    snapshot.demos,
   );
 }

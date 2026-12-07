@@ -233,7 +233,7 @@ async function run() {
 
     console.log('=== MP4 video ===');
     const mp4 = await exportAs(p, 'mp4', async () => {
-      await p.selectOption('.scenario-export__field select', '3');
+      await p.selectOption('.scenario-export__field:has-text("Time per") select', '3');
     });
     check(mp4.name === 'login-flow.mp4', `named after the scenario (${mp4.name})`);
     const input = new Input({

@@ -51,6 +51,14 @@ import {
   SRD_MAP,
   type SrdStore,
 } from '../stores/yjsSrdStore.ts';
+import {
+  createYjsDemosStore,
+  DEMO_MEDIA_MAP,
+  DEMOS_MAP,
+  type DemosStore,
+  seedYjsDemos,
+} from '../stores/yjsDemosStore.ts';
+import { parseDemosDocument } from '../../domain/demos/demoTypes.ts';
 import { expandSrdFileValue } from '../../domain/srd/srdSettings.ts';
 import type { TeamStore } from '../stores/teamStore.ts';
 import { seedTeamStore, WORKSPACE_TEAM_ADOPTED_MAP } from '../stores/teamStore.ts';
@@ -89,6 +97,8 @@ export interface OpenDocumentStores {
   meta: DocumentMetaStore;
   /** The SRD's template, settings and snapshot framing. */
   srd: SrdStore;
+  /** Demos and the images they show. */
+  demos: DemosStore;
 }
 
 /** Every store over `doc`. The single place the set is built, so a session and
@@ -102,6 +112,7 @@ export function createDocumentStores(doc: Y.Doc): OpenDocumentStores {
     milestones: createYjsMilestonesStore(doc),
     meta: createYjsDocumentMetaStore(doc),
     srd: createYjsSrdStore(doc),
+    demos: createYjsDemosStore(doc),
   };
 }
 
@@ -292,6 +303,8 @@ export function seedDocument(
   // Files from before the SRD was document content have none; absent reads
   // as the defaults, so there is nothing to seed for them.
   if (file.srd !== undefined) seedYjsSrd(doc, expandSrdFileValue(file.srd));
+  // Files from before demos have neither field; both read as empty.
+  seedYjsDemos(doc, parseDemosDocument(file.demos, file.demoMedia));
 }
 
 /**
@@ -356,6 +369,8 @@ export function replaceDocumentContents(doc: Y.Doc, file: DiagramFile): void {
       META_MAP,
       SRD_MAP,
       SRD_FRAMING_MAP,
+      DEMOS_MAP,
+      DEMO_MEDIA_MAP,
     ]) {
       doc.getMap(name).clear();
     }

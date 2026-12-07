@@ -6,7 +6,10 @@ import type { Scenario } from '../canvas/types';
 import {
   buildTimeline,
   CROSSFADE_FRAMES,
+  DEFAULT_EXPORT_OPTIONS,
   exportFileName,
+  exportPixelScale,
+  exportSize,
   FRAME_HEIGHT,
   frameLayout,
   MAX_NARRATION_LINES,
@@ -104,6 +107,37 @@ console.log('Testing scenario export planning...');
   );
   assert(plans[4].levelLabel === 'Deleted sub-diagram', 'a deleted level is labeled as such');
   assert(!plans[5].levelExists, 'a path whose node lives elsewhere does not resolve');
+}
+
+console.log('Testing export quality...');
+{
+  const size = (format: 'pdf' | 'png' | 'gif' | 'mp4', quality: 'standard' | 'high' | 'ultra') => {
+    const s = exportSize({ format, quality });
+    return `${s.width}x${s.height}`;
+  };
+  assert(
+    size('mp4', 'standard') === '1920x1080' &&
+      size('mp4', 'high') === '2560x1440' &&
+      size('mp4', 'ultra') === '3840x2160',
+    'video and images go from 1080p to 1440p to 4K',
+  );
+  assert(
+    size('gif', 'standard') === '960x540' &&
+      size('gif', 'high') === '1280x720' &&
+      size('gif', 'ultra') === '1920x1080',
+    'a GIF goes from 540p to 1080p',
+  );
+  assert(
+    exportPixelScale({ format: 'png', quality: 'ultra' }) === 2 &&
+      exportPixelScale({ format: 'pdf', quality: 'high' }) === 4 / 3 &&
+      exportPixelScale({ format: 'png', quality: 'standard' }) === 1,
+    'pictures are rendered with as many pixels as the quality asks for',
+  );
+  assert(
+    exportPixelScale({ format: 'gif', quality: 'ultra' }) === 1,
+    'a GIF never needs more than the 1920-wide frame it is scaled from',
+  );
+  assert(DEFAULT_EXPORT_OPTIONS.quality === 'standard', 'standard is the default');
 }
 
 console.log('Testing frame layout...');

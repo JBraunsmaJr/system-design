@@ -1,0 +1,128 @@
+import { ImageOff } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkBreaks from 'remark-breaks';
+import remarkGfm from 'remark-gfm';
+import type { DemoBeat } from '../../../domain/demos/demoBeats';
+import type { CodeState, SlideSegment } from '../../../domain/demos/demoTypes';
+import { CodeStage } from './CodeStage';
+import { ScenarioStage, type StageDiagram } from './ScenarioStage';
+
+export interface DemoStageProps {
+  beat: DemoBeat | null;
+  /** The code state the beat is arriving from, when that move is animated. */
+  codeBefore?: CodeState | null;
+  /** 0 to 1 through the beat's transition. */
+  progress?: number;
+  diagram: StageDiagram;
+  /** Shown when there is no beat: an empty demo. */
+  emptyMessage?: string;
+  /** No entrance animation - for a capture, which must not catch one midway. */
+  still?: boolean;
+  className?: string;
+}
+
+// Slides are shown to an audience and exported: a remote image would be
+// fetched from outside the document, on their network or not at all.
+const DISALLOWED = ['img'];
+const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
+
+function SlideStage({ segment, title }: { segment: SlideSegment; title: string }) {
+  const body = segment.body.trim();
+  return (
+    <div className={`demo-slide demo-slide--${segment.layout}`}>
+      {/* The segment's own title: an untitled slide has no heading, rather
+          than a made-up one. */}
+      {segment.title.trim() && <h1 className="demo-slide__title">{title}</h1>}
+      {body && (
+        <div className="demo-slide__body">
+          <ReactMarkdown
+            remarkPlugins={REMARK_PLUGINS}
+            disallowedElements={DISALLOWED}
+            components={{
+              // A presentation is not a place to navigate away from.
+              a: ({ children }) => <span className="demo-slide__link">{children}</span>,
+            }}
+          >
+            {body}
+          </ReactMarkdown>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What the audience sees for one beat. A fixed 16:9 frame whose contents
+ * scale with it, so a beat looks the same in the editor's preview, full
+ * screen and in an export.
+ *
+ * Everything animated is drawn from `progress`, never from a CSS transition
+ * with its own clock.
+ */
+export function DemoStage({
+  beat,
+  codeBefore = null,
+  progress = 1,
+  diagram,
+  emptyMessage = 'Nothing to show yet',
+  still = false,
+  className = '',
+}: DemoStageProps) {
+  let content;
+  // Beats of one segment share a content element, so moving between a
+  // scenario's steps or a snippet's states does not replay the entrance.
+  let contentKey = 'empty';
+  if (!beat) {
+    content = (
+      <div className="demo-stage__placeholder">
+        <div className="demo-stage__placeholder-message">{emptyMessage}</div>
+      </div>
+    );
+  } else {
+    contentKey = beat.segmentId;
+    switch (beat.kind) {
+      case 'slide':
+        content = <SlideStage segment={beat.segment} title={beat.title} />;
+        break;
+      case 'code':
+        content = (
+          <CodeStage
+            segment={beat.segment}
+            state={beat.state}
+            before={codeBefore}
+            progress={progress}
+          />
+        );
+        break;
+      case 'image':
+        content = (
+          <div className="demo-image">
+            <img src={beat.media.dataUrl} alt={beat.title} draggable={false} />
+          </div>
+        );
+        break;
+      case 'scenario':
+        content = (
+          <ScenarioStage scenario={beat.scenario} stepIndex={beat.stepIndex} diagram={diagram} />
+        );
+        break;
+      case 'placeholder':
+        content = (
+          <div className="demo-stage__placeholder">
+            <ImageOff className="demo-stage__placeholder-icon" aria-hidden="true" />
+            <div className="demo-stage__placeholder-title">{beat.segmentTitle}</div>
+            <div className="demo-stage__placeholder-message">{beat.message}</div>
+          </div>
+        );
+        break;
+    }
+  }
+
+  return (
+    <div className={`demo-stage${still ? ' is-still' : ''} ${className}`.trimEnd()}>
+      <div key={contentKey} className="demo-stage__content">
+        {content}
+      </div>
+    </div>
+  );
+}

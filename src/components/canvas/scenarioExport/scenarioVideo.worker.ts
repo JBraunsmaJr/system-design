@@ -15,11 +15,13 @@ import {
 
 export interface VideoRequest {
   kind: 'gif' | 'mp4';
-  /** One composed 1920x1080 frame per step, in order. */
+  /** One composed frame per step, in order. */
   frames: ImageBitmap[];
   timeline: TimelineFrame[];
   width: number;
   height: number;
+  /** MP4: keep still more detail than the default, for a larger picture. */
+  highBitrate?: boolean;
 }
 
 export type VideoResponse =
@@ -82,13 +84,34 @@ async function encodeGif(req: VideoRequest): Promise<ArrayBuffer> {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
+/**
+ * How hard the encoder may compress. The frames are text and thin lines on
+ * a dark background - the detail a bit rate tuned for camera footage smears
+ * first, small and dimmed text most of all - so the encoder is asked for a
+ * constant quality (a quantizer) rather than a size: every frame is as
+ * sharp as the next, and a held step still costs almost nothing because
+ * nothing in it changes. An encoder that can't work that way (some hardware
+ * ones) gets a bit rate instead, generous for the same reason.
+ */
+function videoQuality(
+  Quality: typeof import('mediabunny').Quality,
+  codec: string,
+  req: VideoRequest,
+) {
+  // H.264 quantizers run 0-51, VP9's and AV1's 0-63; lower keeps more.
+  const quantizer = codec === 'avc' ? (req.highBitrate ? 14 : 17) : req.highBitrate ? 18 : 22;
+  const megapixels = (req.width * req.height) / 1_000_000;
+  const bitrate = Math.round(megapixels * (req.highBitrate ? 9 : 7) * 1_000_000);
+  return new Quality({ quantizer, bitrate, bitrateMode: 'variable' });
+}
+
 async function encodeMp4(req: VideoRequest): Promise<{ bytes: ArrayBuffer; codec: string }> {
   const {
     BufferTarget,
     CanvasSource,
     Mp4OutputFormat,
     Output,
-    QUALITY_HIGH,
+    Quality,
     getFirstEncodableVideoCodec,
   } = await import('mediabunny');
   // H.264 first: it plays everywhere, including PowerPoint and Keynote.
@@ -106,7 +129,14 @@ async function encodeMp4(req: VideoRequest): Promise<{ bytes: ArrayBuffer; codec
     target: new BufferTarget(),
   });
   // Key frames every second keep scrubbing responsive anywhere in a step.
-  const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH, keyFrameInterval: 1 });
+  const source = new CanvasSource(canvas, {
+    codec,
+    quality: videoQuality(Quality, codec, req),
+    keyFrameInterval: 1,
+    latencyMode: 'quality',
+    // Sharp edges matter more than smooth motion: these are frames of text.
+    contentHint: 'text',
+  });
   // A constant frame rate (see MP4_FPS): a held step is the same frame
   // repeated, which the encoder stores in almost nothing.
   output.addVideoTrack(source, { frameRate: MP4_FPS });

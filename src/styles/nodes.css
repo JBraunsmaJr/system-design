@@ -974,51 +974,51 @@
    or actively typing - react-simple-code-editor's own highlighted layer
    lives inside .code-node__editor-highlight, nested within .code-node either
    way. */
-.code-node .token.comment {
+:is(.code-node, .demo-code, .code-field) .token.comment {
   color: var(--chrome-text-dim);
   font-style: italic;
 }
 
-.code-node .token.property,
-.code-node .token.literal-property,
-.code-node .token.attr-name,
-.code-node .token.parameter {
+:is(.code-node, .demo-code, .code-field) .token.property,
+:is(.code-node, .demo-code, .code-field) .token.literal-property,
+:is(.code-node, .demo-code, .code-field) .token.attr-name,
+:is(.code-node, .demo-code, .code-field) .token.parameter {
   color: color-mix(in srgb, var(--info) 65%, var(--white));
 }
 
-.code-node .token.string,
-.code-node .token.string-property,
-.code-node .token.template-string,
-.code-node .token.attr-value {
+:is(.code-node, .demo-code, .code-field) .token.string,
+:is(.code-node, .demo-code, .code-field) .token.string-property,
+:is(.code-node, .demo-code, .code-field) .token.template-string,
+:is(.code-node, .demo-code, .code-field) .token.attr-value {
   color: color-mix(in srgb, var(--success) 45%, var(--white));
 }
 
-.code-node .token.number {
+:is(.code-node, .demo-code, .code-field) .token.number {
   color: color-mix(in srgb, var(--warning) 70%, var(--white));
 }
 
-.code-node .token.boolean,
-.code-node .token.null,
-.code-node .token.keyword,
-.code-node .token.operator {
+:is(.code-node, .demo-code, .code-field) .token.boolean,
+:is(.code-node, .demo-code, .code-field) .token.null,
+:is(.code-node, .demo-code, .code-field) .token.keyword,
+:is(.code-node, .demo-code, .code-field) .token.operator {
   color: color-mix(in srgb, var(--violet) 50%, var(--white));
 }
 
-.code-node .token.punctuation {
+:is(.code-node, .demo-code, .code-field) .token.punctuation {
   color: var(--chrome-text-dim);
 }
 
-.code-node .token.function,
-.code-node .token.tag {
+:is(.code-node, .demo-code, .code-field) .token.function,
+:is(.code-node, .demo-code, .code-field) .token.tag {
   color: color-mix(in srgb, var(--accent) 50%, var(--white));
 }
 
-.code-node .token.class-name {
+:is(.code-node, .demo-code, .code-field) .token.class-name {
   color: color-mix(in srgb, var(--danger) 50%, var(--white));
 }
 
-.code-node .token.constant,
-.code-node .token.regex {
+:is(.code-node, .demo-code, .code-field) .token.constant,
+:is(.code-node, .demo-code, .code-field) .token.regex {
   color: color-mix(in srgb, var(--danger) 55%, var(--white));
 }
 

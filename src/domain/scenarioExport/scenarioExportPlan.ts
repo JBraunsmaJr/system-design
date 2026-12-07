@@ -23,6 +23,8 @@ export interface ScenarioExportOptions {
   secondsPerStep: 'auto' | number;
   /** GIF and MP4: fade from one step to the next instead of cutting. */
   crossfade: boolean;
+  /** How large the pictures are rendered. */
+  quality: ExportQuality;
 }
 
 export const DEFAULT_EXPORT_OPTIONS: ScenarioExportOptions = {
@@ -31,7 +33,47 @@ export const DEFAULT_EXPORT_OPTIONS: ScenarioExportOptions = {
   titleSlide: true,
   secondsPerStep: 'auto',
   crossfade: true,
+  quality: 'standard',
 };
+
+/**
+ * How large an export is rendered. Frames are laid out on a 1920x1080 grid
+ * whatever the quality; a higher one renders that same layout with more
+ * pixels, so text and lines are sharper rather than smaller.
+ */
+export type ExportQuality = 'standard' | 'high' | 'ultra';
+
+export const EXPORT_QUALITIES: { id: ExportQuality; label: string; scale: number }[] = [
+  { id: 'standard', label: 'Standard', scale: 1 },
+  { id: 'high', label: 'High', scale: 4 / 3 },
+  { id: 'ultra', label: 'Ultra', scale: 2 },
+];
+
+const qualityScale = (quality: ExportQuality): number =>
+  EXPORT_QUALITIES.find((q) => q.id === quality)?.scale ?? 1;
+
+/** The size of the file's pictures, in pixels. */
+export function exportSize(options: Pick<ScenarioExportOptions, 'format' | 'quality'>): {
+  width: number;
+  height: number;
+} {
+  const scale = qualityScale(options.quality);
+  const base =
+    options.format === 'gif'
+      ? { width: GIF_WIDTH, height: GIF_HEIGHT }
+      : { width: FRAME_WIDTH, height: FRAME_HEIGHT };
+  return { width: Math.round(base.width * scale), height: Math.round(base.height * scale) };
+}
+
+/**
+ * How many pixels each unit of the 1920x1080 layout is rendered with. A GIF
+ * is at most 1920 wide, so its frames never need more than one.
+ */
+export function exportPixelScale(
+  options: Pick<ScenarioExportOptions, 'format' | 'quality'>,
+): number {
+  return options.format === 'gif' ? 1 : qualityScale(options.quality);
+}
 
 /** One step, resolved against the current diagram. */
 export interface ScenarioFramePlan {
@@ -51,6 +93,9 @@ export interface ScenarioFramePlan {
   frameNodeIds: string[];
   /** Focus ids that no longer exist - deleted since the step was made. */
   missingCount: number;
+  /** The picture already shows the title (a demo's slide does), so the
+   * caption leaves it out rather than say it twice. */
+  titleInPicture?: boolean;
 }
 
 type FlatData = { parentPath?: string[] } | undefined;

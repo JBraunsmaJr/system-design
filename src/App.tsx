@@ -69,6 +69,8 @@ import './App.css';
 // Loaded on first visit: the SRD view carries the PDF exporter, which no
 // other view needs, so it stays out of the bundle every session downloads.
 const SrdView = lazy(() => import('./components/srd/SrdViewEntry'));
+// Loaded on first visit, with its styles, like the SRD view.
+const DemosView = lazy(() => import('./components/demos/DemosViewEntry'));
 // Loaded when a scenario is first exported: its encoders (react-pdf, gifenc,
 // Mediabunny) load later still, each only for its own format.
 const ScenarioExportDialog = lazy(
@@ -198,6 +200,8 @@ function App() {
     diagramStore,
     srdStore,
     srdSnapshot,
+    demosStore,
+    demosSnapshot,
     title,
     scenarios,
     setTitle,
@@ -264,6 +268,7 @@ function App() {
     teamSnapshot,
     milestonesSnapshot,
     srdSnapshot,
+    demosSnapshot,
     sessionPersistence,
     presencePeers,
   });
@@ -509,6 +514,7 @@ function App() {
     teamSnapshot,
     milestonesSnapshot,
     srdSnapshot,
+    demosSnapshot,
     setPath,
     setActiveScenarioId,
     setActiveStepIndex,
@@ -994,6 +1000,19 @@ function App() {
                 />
               )}
             </div>
+          )}
+          {viewMode === 'demos' && (
+            <Suspense fallback={null}>
+              <DemosView
+                demosStore={demosStore}
+                demos={demosSnapshot}
+                scenarios={scenarios}
+                diagramSnapshot={diagramSnapshot}
+                documentTitle={title}
+                readOnly={viewOnlyIn !== null}
+                showToast={showToast}
+              />
+            </Suspense>
           )}
           {viewMode === 'srd' && (
             <Suspense fallback={null}>

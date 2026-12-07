@@ -1,0 +1,531 @@
+import { type CSSProperties, lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { SegmentList } from './SegmentList';
+import { useResizableSidebar } from './useResizableSidebar';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Code2,
+  Copy,
+  Download,
+  Image as ImageIcon,
+  Play,
+  Plus,
+  Presentation,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
+import { Button } from '../../common/components/button/Button';
+import type { ToastType } from '../../common/components/toast/Toast';
+import type { DemosStore } from '../../collab/stores/yjsDemosStore';
+import type { Scenario } from '../../domain/canvas/types';
+import {
+  beatOfCodeState,
+  countMissingReferences,
+  firstBeatOfSegment,
+  planDemoBeats,
+  segmentDisplayTitle,
+} from '../../domain/demos/demoBeats';
+import {
+  newDemo,
+  newSegment,
+  withCodeStateAdded,
+  withCodeStateMoved,
+  withCodeStateRemoved,
+  withCodeStateUpdated,
+  withSegmentAdded,
+  withSegmentDuplicated,
+  withSegmentMoved,
+  withSegmentMovedTo,
+  withSegmentRemoved,
+  withSegmentUpdated,
+} from '../../domain/demos/demoEditing';
+import { createInlineMedia, describeMediaRejection } from '../../domain/demos/demoMedia';
+import {
+  type CodeState,
+  type Demo,
+  type DemoMedia,
+  type DemosDocument,
+  type DemoSegment,
+  type DemoSegmentKind,
+  SEGMENT_KIND_LABELS,
+  type SlideLayout,
+} from '../../domain/demos/demoTypes';
+import { DemoPlayer } from './DemoPlayer';
+import { SegmentEditor } from './SegmentEditor';
+import { DemoStage } from './stage/DemoStage';
+import type { StageDiagram } from './stage/ScenarioStage';
+import { useDemoPlayback } from './useDemoPlayback';
+
+// Loaded when a demo is first exported, like the scenario exporter.
+const DemoExportDialog = lazy(() => import('./export/DemoExportDialog'));
+
+export interface DemosViewProps {
+  demosStore: DemosStore;
+  demos: DemosDocument;
+  scenarios: Scenario[];
+  diagramSnapshot: StageDiagram;
+  documentTitle: string;
+  /** The document can be read here but not changed. */
+  readOnly: boolean;
+  showToast: (message: string, type?: ToastType, description?: string) => void;
+}
+
+const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
+
+/**
+ * The Demos tab: the document's demos, the segments of the one that is open,
+ * a preview of the beat being worked on, and that segment's fields.
+ */
+export default function DemosView({
+  demosStore,
+  demos,
+  scenarios,
+  diagramSnapshot,
+  documentTitle,
+  readOnly,
+  showToast,
+}: DemosViewProps) {
+  const outlineSize = useResizableSidebar({
+    name: 'outline-width',
+    label: 'Resize the outline',
+    defaultWidth: 264,
+    min: 200,
+    max: 520,
+    maxShare: 0.3,
+    handleOn: 'right',
+  });
+  const inspectorSize = useResizableSidebar({
+    name: 'inspector-width',
+    label: 'Resize the editor',
+    defaultWidth: 360,
+    min: 280,
+    max: 1200,
+    maxShare: 0.55,
+    handleOn: 'left',
+  });
+  const [activeDemoId, setActiveDemoId] = useState<string | null>(null);
+  const [isPresenting, setIsPresenting] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  // Falls back to the first demo, so opening the tab shows one.
+  const demo = demos.demos.find((d) => d.id === activeDemoId) ?? demos.demos[0] ?? null;
+
+  const beats = useMemo(
+    () => (demo ? planDemoBeats(demo, { scenarios, media: demos.media }) : []),
+    [demo, scenarios, demos.media],
+  );
+  const { index, beat, codeBefore, progress, goTo, next, prev } = useDemoPlayback(beats);
+  const segment = demo?.segments.find((s) => s.id === beat?.segmentId) ?? null;
+  const missing = countMissingReferences(beats);
+
+  // --- Writing ---------------------------------------------------------------
+
+  /** Applies an edit to the open demo as the document holds it now, not as
+   * this render saw it, so two quick edits never overwrite each other. */
+  const edit = useCallback(
+    (update: (current: Demo) => Demo, newMedia?: DemoMedia[]) => {
+      if (!demo) return;
+      const current = demosStore.getSnapshot().demos.find((d) => d.id === demo.id);
+      if (!current) return;
+      const updated = update(current);
+      if (updated !== current) demosStore.setDemo(updated, newMedia);
+    },
+    [demo, demosStore],
+  );
+
+  const onCreateDemo = () => {
+    const id = newId('demo');
+    demosStore.setDemo(newDemo(id, `Demo ${demos.demos.length + 1}`, new Date().toISOString()));
+    setActiveDemoId(id);
+  };
+
+  const onDeleteDemo = () => {
+    if (!demo) return;
+    if (!window.confirm(`Delete “${demo.title || 'Untitled demo'}”? Undo brings it back.`)) return;
+    demosStore.deleteDemo(demo.id);
+    setActiveDemoId(null);
+  };
+
+  const onAddSegment = (
+    kind: DemoSegmentKind,
+    options: { scenarioId?: string; layout?: SlideLayout } = {},
+  ) => {
+    if (!demo) return;
+    const added = newSegment(kind, { id: newId('seg'), stateId: newId('state'), ...options });
+    edit((d) => withSegmentAdded(d, added, segment?.id));
+    // The new segment's beat does not exist until the store has it; its
+    // position is known, so go there by index.
+    const at = segment
+      ? demo.segments.findIndex((s) => s.id === segment.id) + 1
+      : demo.segments.length;
+    const beatsBefore = beats.filter((b) => b.segmentIndex < at).length;
+    setPendingBeat(beatsBefore);
+  };
+
+  // A jump to a beat that the next render will have. Resolved during
+  // render, once the beats include it.
+  const [pendingBeat, setPendingBeat] = useState<number | null>(null);
+  if (pendingBeat !== null && pendingBeat < beats.length) {
+    setPendingBeat(null);
+    goTo(pendingBeat);
+  }
+
+  const onChangeSegment = (segmentId: string) => (update: (s: DemoSegment) => DemoSegment) =>
+    edit((d) => withSegmentUpdated(d, segmentId, update));
+
+  const onChooseImage = async (segmentId: string, file: File) => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const result = await createInlineMedia(file.name, file.type, bytes);
+    if (!result.ok) {
+      showToast('That image cannot be added', 'error', describeMediaRejection(result.reason));
+      return;
+    }
+    edit(
+      (d) =>
+        withSegmentUpdated(d, segmentId, (s) =>
+          s.kind === 'image' ? { ...s, mediaId: result.media.id } : s,
+        ),
+      [result.media],
+    );
+  };
+
+  const onAddState = (segmentId: string, afterStateId: string) => {
+    const stateId = newId('state');
+    edit((d) => withCodeStateAdded(d, segmentId, stateId, afterStateId));
+    const after = beatOfCodeState(beats, afterStateId);
+    if (after !== -1) setPendingBeat(after + 1);
+  };
+
+  const selectSegment = (segmentId: string) => {
+    const at = firstBeatOfSegment(beats, segmentId);
+    if (at !== -1) goTo(at);
+  };
+
+  // --- Render ----------------------------------------------------------------
+
+  if (!demo) {
+    return (
+      <div className="demos-view demos-view--empty">
+        <div className="demos-empty">
+          <Presentation size={28} aria-hidden="true" />
+          <h2>No demos yet</h2>
+          <p>
+            A demo presents this document to an audience: scenario walkthroughs, slides, code and
+            images, played in order and exported as a video.
+          </p>
+          <Button
+            variant="primary"
+            icon={<Plus size={14} />}
+            onClick={onCreateDemo}
+            disabled={readOnly}
+          >
+            New demo
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const segmentIndex = segment ? demo.segments.findIndex((s) => s.id === segment.id) : -1;
+
+  return (
+    <div
+      className={`demos-view${outlineSize.dragging || inspectorSize.dragging ? ' is-resizing' : ''}`}
+      style={
+        {
+          '--demos-outline-width': `${outlineSize.width}px`,
+          '--demos-inspector-width': `${inspectorSize.width}px`,
+        } as CSSProperties
+      }
+    >
+      <aside className="demos-outline" aria-label="Demo outline">
+        <div className="demos-outline__demo">
+          <select
+            className="demos-outline__picker"
+            value={demo.id}
+            onChange={(e) => setActiveDemoId(e.target.value)}
+            aria-label="Demo"
+          >
+            {demos.demos.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title || 'Untitled demo'}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="demos-icon-button"
+            onClick={onCreateDemo}
+            disabled={readOnly}
+            title="New demo"
+            aria-label="New demo"
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            className="demos-icon-button"
+            onClick={onDeleteDemo}
+            disabled={readOnly}
+            title="Delete this demo"
+            aria-label="Delete this demo"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+        <input
+          className="demos-outline__title"
+          type="text"
+          value={demo.title}
+          readOnly={readOnly}
+          placeholder="Untitled demo"
+          aria-label="Demo title"
+          onChange={(e) => edit((d) => ({ ...d, title: e.target.value }))}
+        />
+        <div className="demos-outline__actions">
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<Play size={13} />}
+            onClick={() => setIsPresenting(true)}
+            disabled={beats.length === 0}
+          >
+            Present
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Download size={13} />}
+            onClick={() => setIsExporting(true)}
+            disabled={beats.length === 0}
+          >
+            Export
+          </Button>
+        </div>
+        {missing > 0 && (
+          <p className="demos-outline__warning">
+            <TriangleAlert size={13} aria-hidden="true" />
+            {missing} {missing === 1 ? 'segment points' : 'segments point'} at something that no
+            longer exists.
+          </p>
+        )}
+
+        <SegmentList
+          segments={demo.segments}
+          beats={beats}
+          scenarios={scenarios}
+          activeSegmentId={segment?.id ?? null}
+          readOnly={readOnly}
+          onSelect={selectSegment}
+          onMove={(segmentId, to) => edit((d) => withSegmentMovedTo(d, segmentId, to))}
+        />
+        {demo.segments.length === 0 && (
+          <p className="demos-outline__hint">Add a segment to start the demo.</p>
+        )}
+
+        <div className="demos-add" aria-label="Add a segment">
+          <span className="demos-add__label">Add</span>
+          <button
+            type="button"
+            onClick={() =>
+              onAddSegment('slide', { layout: demo.segments.length === 0 ? 'title' : 'content' })
+            }
+            disabled={readOnly}
+          >
+            <Presentation size={13} /> Slide
+          </button>
+          <button type="button" onClick={() => onAddSegment('code')} disabled={readOnly}>
+            <Code2 size={13} /> Code
+          </button>
+          <button type="button" onClick={() => onAddSegment('image')} disabled={readOnly}>
+            <ImageIcon size={13} /> Image
+          </button>
+          <select
+            value=""
+            disabled={readOnly || scenarios.length === 0}
+            onChange={(e) => {
+              if (e.target.value) onAddSegment('scenario', { scenarioId: e.target.value });
+            }}
+            aria-label="Add a scenario"
+            title={
+              scenarios.length === 0
+                ? 'This document has no scenarios yet. Create one on the Diagram tab.'
+                : 'Add a scenario'
+            }
+          >
+            <option value="">Scenario…</option>
+            {scenarios.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.title || 'Untitled scenario'}
+              </option>
+            ))}
+          </select>
+        </div>
+      </aside>
+      <div {...outlineSize.handleProps} />
+
+      <main className="demos-preview">
+        <div className="demos-preview__frame">
+          <DemoStage
+            beat={beat}
+            codeBefore={codeBefore}
+            progress={progress}
+            diagram={diagramSnapshot}
+            emptyMessage="This demo has no segments yet"
+          />
+        </div>
+        <div className="demos-preview__bar">
+          <button
+            type="button"
+            className="demos-icon-button"
+            onClick={prev}
+            disabled={index <= 0}
+            aria-label="Previous beat"
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <div className="demos-preview__caption">
+            {beat ? (
+              <>
+                <span className="demos-preview__caption-title">{beat.title}</span>
+                {beat.narration && (
+                  <span className="demos-preview__caption-narration">{beat.narration}</span>
+                )}
+              </>
+            ) : (
+              <span className="demos-preview__caption-narration">Nothing to preview</span>
+            )}
+          </div>
+          <span className="demos-preview__count">
+            {beats.length === 0 ? '0 / 0' : `${index + 1} / ${beats.length}`}
+          </span>
+          <button
+            type="button"
+            className="demos-icon-button"
+            onClick={next}
+            disabled={index >= beats.length - 1}
+            aria-label="Next beat"
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </main>
+
+      <div {...inspectorSize.handleProps} />
+      <aside className="demos-inspector" aria-label="Segment">
+        {segment ? (
+          <>
+            <div className="demos-inspector__header">
+              <span className="demos-inspector__kind">{SEGMENT_KIND_LABELS[segment.kind]}</span>
+              <span className="demos-inspector__actions">
+                <button
+                  type="button"
+                  className="demos-icon-button"
+                  onClick={() => edit((d) => withSegmentMoved(d, segment.id, 'up'))}
+                  disabled={readOnly || segmentIndex === 0}
+                  title="Move earlier"
+                  aria-label="Move segment earlier"
+                >
+                  <ArrowUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="demos-icon-button"
+                  onClick={() => edit((d) => withSegmentMoved(d, segment.id, 'down'))}
+                  disabled={readOnly || segmentIndex === demo.segments.length - 1}
+                  title="Move later"
+                  aria-label="Move segment later"
+                >
+                  <ArrowDown size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="demos-icon-button"
+                  onClick={() =>
+                    edit((d) =>
+                      withSegmentDuplicated(d, segment.id, {
+                        segmentId: newId('seg'),
+                        nextStateId: () => newId('state'),
+                      }),
+                    )
+                  }
+                  disabled={readOnly}
+                  title="Duplicate"
+                  aria-label="Duplicate segment"
+                >
+                  <Copy size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="demos-icon-button"
+                  onClick={() => edit((d) => withSegmentRemoved(d, segment.id))}
+                  disabled={readOnly}
+                  title="Remove from the demo"
+                  aria-label="Remove segment"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </span>
+            </div>
+            <SegmentEditor
+              // A fresh editor per segment: nothing typed into one carries
+              // into the next.
+              key={segment.id}
+              segment={segment}
+              fallbackTitle={segmentDisplayTitle(
+                { ...segment, title: '' },
+                scenarios,
+                segmentIndex,
+              )}
+              scenarios={scenarios}
+              media={demos.media}
+              activeStateId={beat?.kind === 'code' ? beat.state.id : null}
+              readOnly={readOnly}
+              onChange={onChangeSegment(segment.id)}
+              onSelectState={(stateId) => {
+                const at = beatOfCodeState(beats, stateId);
+                if (at !== -1) goTo(at);
+              }}
+              onAddState={(afterStateId) => onAddState(segment.id, afterStateId)}
+              onUpdateState={(stateId: string, patch: Partial<Omit<CodeState, 'id'>>) =>
+                edit((d) => withCodeStateUpdated(d, segment.id, stateId, patch))
+              }
+              onRemoveState={(stateId) => edit((d) => withCodeStateRemoved(d, segment.id, stateId))}
+              onMoveState={(stateId, direction) =>
+                edit((d) => withCodeStateMoved(d, segment.id, stateId, direction))
+              }
+              onChooseImage={(file) => void onChooseImage(segment.id, file)}
+            />
+          </>
+        ) : (
+          <p className="demos-outline__hint">Select a segment to edit it.</p>
+        )}
+      </aside>
+
+      {isPresenting && (
+        <DemoPlayer
+          demoTitle={demo.title || 'Untitled demo'}
+          beats={beats}
+          startIndex={Math.max(index, 0)}
+          diagram={diagramSnapshot}
+          onExit={(last) => {
+            setIsPresenting(false);
+            goTo(last);
+          }}
+        />
+      )}
+      {isExporting && (
+        <Suspense fallback={null}>
+          <DemoExportDialog
+            demo={demo}
+            beats={beats}
+            diagramSnapshot={diagramSnapshot}
+            documentTitle={documentTitle}
+            onClose={() => setIsExporting(false)}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}

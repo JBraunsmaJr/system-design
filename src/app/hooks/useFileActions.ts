@@ -40,6 +40,7 @@ import type { ProgramIncrement } from '../../domain/timeline/programIncrements';
 import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import type { Milestone } from '../../domain/timeline/milestones';
 import type { SrdDocumentState } from '../../domain/srd/srdTypes';
+import type { DemosDocument } from '../../domain/demos/demoTypes';
 import { diagramFileToSnapshot, snapshotToDiagramFile } from '../documentSnapshot';
 
 export interface UseFileActionsOptions {
@@ -58,6 +59,7 @@ export interface UseFileActionsOptions {
   teamSnapshot: TeamDocument;
   milestonesSnapshot: Milestone[];
   srdSnapshot: SrdDocumentState;
+  demosSnapshot: DemosDocument;
   setPath: Dispatch<SetStateAction<DiagramPath>>;
   setActiveScenarioId: Dispatch<SetStateAction<string | null>>;
   setActiveStepIndex: Dispatch<SetStateAction<number>>;
@@ -92,6 +94,7 @@ export function useFileActions({
   teamSnapshot,
   milestonesSnapshot,
   srdSnapshot,
+  demosSnapshot,
   setPath,
   setActiveScenarioId,
   setActiveStepIndex,
@@ -126,6 +129,7 @@ export function useFileActions({
       teamSnapshot,
       milestonesSnapshot,
       srdSnapshot,
+      demosSnapshot,
     );
   }, [
     title,
@@ -136,6 +140,7 @@ export function useFileActions({
     teamSnapshot,
     milestonesSnapshot,
     srdSnapshot,
+    demosSnapshot,
   ]);
 
   const onSave = useCallback(() => {

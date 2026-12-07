@@ -92,6 +92,7 @@ function fileFromDoc(doc: Y.Doc): DiagramFile {
     c.team,
     c.milestones,
     c.srd,
+    c.demos,
   );
 }
 
