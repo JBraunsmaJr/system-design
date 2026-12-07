@@ -50,6 +50,7 @@ import {
 } from './domain/requirements/mentions';
 import { withDocumentParam } from './domain/storage/currentDocument';
 import { type FeedbackItem, requirementFromFeedback } from './domain/demos/feedback';
+import { type PlanSources, planToday } from './domain/demos/planViews';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { getStoreMode } from './collab/trusted/storeMode';
 import { StoreConnection } from './components/workspace/StoreConnection';
@@ -539,6 +540,18 @@ ${liveOther.position.demoId}`
 
   // One pair of buttons over the document and, in a workspace, its team.
   const undoButtons = useMemo(() => combineUndo(undo, teamUndo), [undo, teamUndo]);
+
+  // What a demo's plan segments show: the plan as it stands, never a copy.
+  const demoPlan = useMemo<PlanSources>(
+    () => ({
+      requirements: requirementsSnapshot,
+      programIncrements: programIncrementsSnapshot,
+      milestones: milestonesSnapshot,
+      team: teamSnapshot,
+      today: planToday(),
+    }),
+    [requirementsSnapshot, programIncrementsSnapshot, milestonesSnapshot, teamSnapshot],
+  );
   const canUndo = useSyncExternalStore(undoButtons.subscribe, undoButtons.canUndo);
   const canRedo = useSyncExternalStore(undoButtons.subscribe, undoButtons.canRedo);
 
@@ -1136,6 +1149,7 @@ ${liveOther.position.demoId}`
                 demosStore={demosStore}
                 demos={demosSnapshot}
                 scenarios={scenarios}
+                plan={demoPlan}
                 diagramSnapshot={diagramSnapshot}
                 documentTitle={title}
                 readOnly={viewOnlyIn !== null}
@@ -1237,6 +1251,7 @@ ${liveOther.position.demoId}`
               state={liveOther}
               demos={demosSnapshot}
               scenarios={scenarios}
+              plan={demoPlan}
               diagram={diagramSnapshot}
               feedback={demoFeedback}
               onClose={() => setFollowingLive(false)}

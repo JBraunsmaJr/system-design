@@ -41,6 +41,9 @@ export function newSegment(kind: DemoSegmentKind, options: NewSegmentOptions): D
       };
     case 'image':
       return { id: options.id, kind, title: '', mediaId: null };
+    case 'plan':
+      // The whole plan as a Gantt chart: the one that needs nothing chosen.
+      return { id: options.id, kind, title: '', view: 'gantt' };
   }
 }
 

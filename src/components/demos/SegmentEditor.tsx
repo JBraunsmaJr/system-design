@@ -33,9 +33,12 @@ import type {
   DemoMedia,
   DemoSegment,
   ImageSegment,
+  PlanSegment,
+  PlanSegmentView,
   ScenarioSegment,
   SlideSegment,
 } from '../../domain/demos/demoTypes';
+import { type PlanSources, resolvePlanView } from '../../domain/demos/planViews';
 import { CodeField, type CodeFieldHandle } from './editor/CodeField';
 
 export interface SegmentEditorProps {
@@ -44,6 +47,8 @@ export interface SegmentEditorProps {
   fallbackTitle: string;
   scenarios: readonly Scenario[];
   media: Readonly<Record<string, DemoMedia>>;
+  /** The document's plan, for a plan segment's choices. */
+  plan: PlanSources;
   /** The code state on stage, when the segment is code. */
   activeStateId: string | null;
   readOnly: boolean;
@@ -555,6 +560,182 @@ function CodeEditor({
   );
 }
 
+const isEpic = (typeId: string) => typeId === 'epic' || typeId.toLowerCase().includes('epic');
+
+/** What a Gantt chart charts, as one value for its menu. */
+const ganttScope = (segment: PlanSegment) =>
+  segment.epicId ? `epic:${segment.epicId}` : segment.piId ? `pi:${segment.piId}` : 'all';
+
+function PlanEditor({
+  segment,
+  plan,
+  readOnly,
+  onChange,
+}: {
+  segment: PlanSegment;
+  plan: PlanSources;
+  readOnly: boolean;
+  onChange: (update: (s: PlanSegment) => PlanSegment) => void;
+}) {
+  const pis = plan.programIncrements;
+  const epics = plan.requirements.items.filter((i) => isEpic(i.typeId));
+  const pi = pis.find((p) => p.id === segment.piId);
+  const epic = epics.find((e) => e.id === segment.epicId);
+  const sprintExists = pis.some((p) => p.sprints.some((s) => s.id === segment.sprintId));
+  const view = resolvePlanView(segment, plan);
+
+  /** Another view of the plan: what the last one pointed at that this one
+   * cannot use is let go, and a summary starts on the first PI or sprint. */
+  const setView = (next: PlanSegmentView) =>
+    onChange((s) => {
+      const { epicId: _epic, sprintId: _sprint, stepping: _stepping, ...rest } = s;
+      if (next === 'gantt') return { ...rest, view: next };
+      if (next === 'pi') return { ...rest, view: next, piId: s.piId ?? pis[0]?.id };
+      const { piId: _pi, ...bare } = rest;
+      const first = (pis.find((p) => p.id === s.piId) ?? pis[0])?.sprints[0]?.id;
+      return { ...bare, view: next, ...(first ? { sprintId: first } : {}) };
+    });
+
+  const setScope = (value: string) =>
+    onChange((s) => {
+      const { piId: _pi, epicId: _epic, ...rest } = s;
+      if (value.startsWith('pi:')) return { ...rest, piId: value.slice(3) };
+      if (value.startsWith('epic:')) return { ...rest, epicId: value.slice(5) };
+      return rest;
+    });
+
+  return (
+    <>
+      <Field label="Show">
+        <select
+          value={segment.view}
+          disabled={readOnly}
+          onChange={(e) => setView(e.target.value as PlanSegmentView)}
+        >
+          <option value="gantt">Gantt chart</option>
+          <option value="pi">PI summary - objectives and capacity</option>
+          <option value="sprint">Sprint summary - done and still to do</option>
+        </select>
+      </Field>
+
+      {segment.view === 'gantt' && (
+        <>
+          <Field label="Of">
+            <select
+              value={ganttScope(segment)}
+              disabled={readOnly}
+              onChange={(e) => setScope(e.target.value)}
+            >
+              <option value="all">The whole plan</option>
+              {segment.piId && !segment.epicId && !pi && (
+                <option value={`pi:${segment.piId}`}>Deleted program increment</option>
+              )}
+              {segment.epicId && !epic && (
+                <option value={`epic:${segment.epicId}`}>Deleted epic</option>
+              )}
+              {pis.length > 0 && (
+                <optgroup label="One program increment">
+                  {pis.map((p) => (
+                    <option key={p.id} value={`pi:${p.id}`}>
+                      {p.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {epics.length > 0 && (
+                <optgroup label="One epic">
+                  {epics.map((e) => (
+                    <option key={e.id} value={`epic:${e.id}`}>
+                      {e.id} {e.title || 'Untitled'}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </Field>
+          <Field
+            label="Step through"
+            hint="Each sprint or row gets a beat of its own after the whole chart, and is picked out on it."
+          >
+            <select
+              value={segment.stepping ?? 'none'}
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => {
+                  const { stepping: _stepping, ...rest } = s;
+                  const next = e.target.value;
+                  return next === 'sprint' || next === 'row' ? { ...rest, stepping: next } : rest;
+                })
+              }
+            >
+              <option value="none">Nothing - the chart is one beat</option>
+              <option value="sprint">Each sprint</option>
+              <option value="row">{segment.epicId ? 'Each item' : 'Each epic'}</option>
+            </select>
+          </Field>
+        </>
+      )}
+
+      {segment.view === 'pi' && (
+        <Field label="Program increment">
+          <select
+            value={pi ? pi.id : ''}
+            disabled={readOnly}
+            onChange={(e) => onChange((s) => ({ ...s, piId: e.target.value }))}
+          >
+            {!pi && <option value="">{segment.piId ? 'Deleted program increment' : 'None'}</option>}
+            {pis.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
+      {segment.view === 'sprint' && (
+        <Field label="Sprint">
+          <select
+            value={sprintExists ? segment.sprintId : ''}
+            disabled={readOnly}
+            onChange={(e) => onChange((s) => ({ ...s, sprintId: e.target.value }))}
+          >
+            {!sprintExists && (
+              <option value="">{segment.sprintId ? 'Deleted sprint' : 'None'}</option>
+            )}
+            {pis.map((p) => (
+              <optgroup key={p.id} label={p.name}>
+                {p.sprints.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </Field>
+      )}
+
+      {view.view === null && view.missing ? (
+        <p className="demo-editor__warning">
+          {view.message}. Choose another, or remove the segment.
+        </p>
+      ) : (
+        <p className="demo-editor__note">
+          {view.view === null ? `${view.message}. ` : ''}
+          Shows the plan as it is when the demo is given, and cannot be changed from here: edit it
+          on the Plan tab.
+        </p>
+      )}
+      <Narration
+        value={segment.narration}
+        readOnly={readOnly}
+        onChange={(narration) => onChange((s) => ({ ...s, narration }))}
+      />
+    </>
+  );
+}
+
 /** The fields of one segment. Every change is written as it is typed. */
 export function SegmentEditor(props: SegmentEditorProps) {
   const { segment, fallbackTitle, readOnly, onChange } = props;
@@ -594,6 +775,14 @@ export function SegmentEditor(props: SegmentEditorProps) {
           readOnly={readOnly}
           onChange={changeAs('image')}
           onChooseImage={props.onChooseImage}
+        />
+      )}
+      {segment.kind === 'plan' && (
+        <PlanEditor
+          segment={segment}
+          plan={props.plan}
+          readOnly={readOnly}
+          onChange={changeAs('plan')}
         />
       )}
       {segment.kind === 'code' && (

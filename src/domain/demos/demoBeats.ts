@@ -14,8 +14,10 @@ import type {
   DemoMedia,
   DemoSegment,
   ImageSegment,
+  PlanSegment,
   SlideSegment,
 } from './demoTypes.ts';
+import { type PlanSources, type PlanView, planSegmentTitle, resolvePlanView } from './planViews.ts';
 
 interface BeatBase {
   /** Unique within the demo, and stable while the demo is edited around it. */
@@ -56,6 +58,20 @@ export interface ImageBeat extends BeatBase {
   media: DemoMedia;
 }
 
+/** What a plan beat draws attention to: one sprint or one row of a chart. */
+export interface PlanFocus {
+  type: 'sprint' | 'row';
+  id: string;
+}
+
+export interface PlanBeat extends BeatBase {
+  kind: 'plan';
+  segment: PlanSegment;
+  /** The plan as it stood when the beats were worked out. */
+  plan: PlanView;
+  focus: PlanFocus | null;
+}
+
 /** Stands in for a segment that has nothing to show, and says why. */
 export interface PlaceholderBeat extends BeatBase {
   kind: 'placeholder';
@@ -65,11 +81,14 @@ export interface PlaceholderBeat extends BeatBase {
   message: string;
 }
 
-export type DemoBeat = ScenarioBeat | SlideBeat | CodeBeat | ImageBeat | PlaceholderBeat;
+export type DemoBeat = ScenarioBeat | SlideBeat | CodeBeat | ImageBeat | PlanBeat | PlaceholderBeat;
 
 export interface DemoSources {
   scenarios: readonly Scenario[];
   media: Readonly<Record<string, DemoMedia>>;
+  /** The document's plan, for plan segments. Without it they have nothing
+   * to show. */
+  plan?: PlanSources;
 }
 
 /** What a segment is called in lists and headers. */
@@ -77,6 +96,7 @@ export function segmentDisplayTitle(
   segment: DemoSegment,
   scenarios: readonly Scenario[],
   index: number,
+  plan?: PlanSources,
 ): string {
   const own = segment.title.trim();
   if (own) return own;
@@ -84,6 +104,8 @@ export function segmentDisplayTitle(
     const scenario = scenarios.find((s) => s.id === segment.scenarioId);
     return scenario?.title.trim() || 'Scenario';
   }
+  // Named for what it shows: "PI 2026.1 plan", "Sprint 3 summary".
+  if (segment.kind === 'plan') return planSegmentTitle(segment, plan);
   const noun = { slide: 'Slide', code: 'Code', image: 'Image' }[segment.kind];
   return `${noun} ${index + 1}`;
 }
@@ -181,6 +203,54 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
       }
       return [{ kind: 'image', key: segment.id, segment, media, title, narration }];
     }
+    case 'plan': {
+      const narration = segment.narration?.trim() ?? '';
+      const plan = sources.plan
+        ? resolvePlanView(segment, sources.plan)
+        : { view: null, missing: false, message: 'The plan is not available here' };
+      if (plan.view === null) {
+        return [
+          {
+            kind: 'placeholder',
+            key: segment.id,
+            missing: plan.missing,
+            title,
+            narration,
+            message: plan.message,
+          },
+        ];
+      }
+      const whole: Unplaced<PlanBeat> = {
+        kind: 'plan',
+        key: segment.id,
+        segment,
+        plan,
+        focus: null,
+        title,
+        narration,
+      };
+      if (plan.view !== 'gantt' || !segment.stepping || segment.stepping === 'none') return [whole];
+      // The whole chart first, then each sprint or row in turn. A sprint's
+      // beat says the sprint's goal; a row's says how far along it is.
+      const steps: Unplaced<PlanBeat>[] =
+        segment.stepping === 'sprint'
+          ? plan.sprints.map((sprint) => ({
+              ...whole,
+              key: `${segment.id}:sprint:${sprint.id}`,
+              focus: { type: 'sprint', id: sprint.id },
+              title: sprint.name,
+              narration: sprint.goal,
+            }))
+          : plan.rows.map((row) => ({
+              ...whole,
+              key: `${segment.id}:row:${row.id}`,
+              focus: { type: 'row', id: row.id },
+              title: `${row.id} ${row.title}`,
+              narration:
+                plan.rowNoun === 'epic' && row.total > 0 ? `${row.done} of ${row.total} done` : '',
+            }));
+      return [whole, ...steps];
+    }
   }
 }
 
@@ -188,7 +258,12 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
 export function planDemoBeats(demo: Demo, sources: DemoSources): DemoBeat[] {
   const beats: DemoBeat[] = [];
   demo.segments.forEach((segment, segmentIndex) => {
-    const segmentTitle = segmentDisplayTitle(segment, sources.scenarios, segmentIndex);
+    const segmentTitle = segmentDisplayTitle(
+      segment,
+      sources.scenarios,
+      segmentIndex,
+      sources.plan,
+    );
     for (const beat of segmentBeats(segment, sources, segmentTitle)) {
       beats.push({
         ...beat,

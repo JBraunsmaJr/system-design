@@ -1,0 +1,435 @@
+/**
+ * Verification for plan segments: what a demo shows of the plan
+ * (planViews.ts) and the beats it becomes (demoBeats.ts).
+ *
+ * Run with: npx tsx --tsconfig tsconfig.app.json src/domain/demos/planViews.verify.ts
+ */
+import {
+  BUILT_IN_ITEM_TYPES,
+  BUILT_IN_RELATIONSHIP_TYPES,
+} from '../requirements/requirementsRegistry';
+import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes';
+import type { Milestone } from '../timeline/milestones';
+import type { ProgramIncrement } from '../timeline/programIncrements';
+import { EMPTY_TEAM_DOCUMENT } from '../timeline/teamTypes';
+import { planDemoBeats } from './demoBeats';
+import { newSegment } from './demoEditing';
+import { type Demo, parseDemo, type PlanSegment } from './demoTypes';
+import {
+  MAX_GANTT_ROWS,
+  type PlanGantt,
+  type PlanPiSummary,
+  type PlanSources,
+  type PlanSprintSummary,
+  planSegmentTitle,
+  resolvePlanView,
+} from './planViews';
+
+let failures = 0;
+function assert(condition: boolean, message: string) {
+  if (condition) console.log(`ok: ${message}`);
+  else {
+    failures++;
+    console.error(`FAIL: ${message}`);
+  }
+}
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+
+// Two PIs of two two-week sprints, back to back: 56 days from January 5.
+const pis: ProgramIncrement[] = [
+  {
+    id: 'pi-1',
+    name: 'PI 1',
+    startDate: '2026-01-05',
+    goal: 'Ship sign-in',
+    sprints: [
+      { id: 's1', name: 'Sprint 1', durationDays: 14, goal: 'Tokens' },
+      { id: 's2', name: 'Sprint 2', durationDays: 14 },
+    ],
+  },
+  {
+    id: 'pi-2',
+    name: 'PI 2',
+    startDate: '2026-02-02',
+    sprints: [
+      { id: 's3', name: 'Sprint 3', durationDays: 14 },
+      { id: 's4', name: 'Sprint 4', durationDays: 14 },
+    ],
+  },
+];
+const item = (id: string, typeId: string, extra: Partial<RequirementItem> = {}): RequirementItem =>
+  ({ id, typeId, title: `Title of ${id}`, body: '', ...extra }) as RequirementItem;
+const items: RequirementItem[] = [
+  item('EPIC-1', 'epic'),
+  item('EPIC-2', 'epic'),
+  item('TICKET-1', 'ticket', { sprintId: 's1', status: 'done', points: 3 }),
+  item('TICKET-2', 'ticket', { sprintId: 's2', status: 'in-progress', points: 5 }),
+  item('TICKET-3', 'ticket', { sprintId: 's3', points: 2 }),
+  item('TICKET-4', 'ticket'),
+  item('OBJ-1', 'objective', { objectivePiId: 'pi-1', businessValue: 8 }),
+  item('OBJ-2', 'objective', {
+    objectivePiId: 'pi-1',
+    objectiveCommitment: 'stretch',
+    businessValue: 3,
+  }),
+  item('REQ-1', 'requirement'),
+];
+const parent = (from: string, to: string) => ({
+  id: `${from}-${to}`,
+  typeId: 'parent-of',
+  fromItemId: from,
+  toItemId: to,
+});
+const requirements = {
+  itemTypes: BUILT_IN_ITEM_TYPES,
+  relationshipTypes: BUILT_IN_RELATIONSHIP_TYPES,
+  categories: [],
+  items,
+  relationships: [
+    parent('EPIC-1', 'TICKET-1'),
+    parent('EPIC-1', 'TICKET-2'),
+    parent('EPIC-2', 'TICKET-3'),
+    parent('EPIC-2', 'TICKET-4'),
+  ],
+  nextSequence: {},
+} as RequirementsDocument;
+const milestones = [
+  { id: 'm1', type: 'release', name: 'Kickoff', scheduledAt: '2026-01-05' },
+  { id: 'm2', type: 'release', name: 'General availability', scheduledAt: '2026-03-01' },
+  { id: 'm3', type: 'release', name: 'Next year', scheduledAt: '2027-01-01' },
+] as Milestone[];
+const sources: PlanSources = {
+  requirements,
+  programIncrements: pis,
+  milestones,
+  team: EMPTY_TEAM_DOCUMENT,
+  today: '2026-01-20',
+};
+const plan = (extra: Partial<PlanSegment> = {}): PlanSegment => ({
+  id: 'seg',
+  kind: 'plan',
+  title: '',
+  view: 'gantt',
+  ...extra,
+});
+const gantt = (extra: Partial<PlanSegment> = {}, from = sources) =>
+  resolvePlanView(plan(extra), from) as PlanGantt;
+
+console.log('\n=== The whole plan ===');
+{
+  const chart = gantt();
+  assert(chart.view === 'gantt' && chart.heading === 'Whole plan', 'a chart of the whole plan');
+  assert(
+    chart.startDate === '2026-01-05' && chart.endDate === '2026-03-01',
+    'runs from the first sprint to the last',
+  );
+  assert(
+    chart.sprints.map((s) => s.id).join() === 's1,s2,s3,s4' &&
+      chart.sprints.every((s) => near(s.width, 0.25)) &&
+      near(chart.sprints[2].start, 0.5),
+    'its sprints share the width by their length',
+  );
+  assert(
+    chart.sprints.map((s) => s.shortName).join() === '1,2,3,4',
+    'and have a short name without the word they share',
+  );
+  assert(
+    chart.pis.map((p) => `${p.name}:${p.start}:${p.width}`).join() === 'PI 1:0:0.5,PI 2:0.5:0.5',
+    'each PI spans its sprints',
+  );
+  assert(
+    chart.rowNoun === 'epic' && chart.rows.map((r) => r.id).join() === 'EPIC-1,EPIC-2',
+    'the rows are the epics',
+  );
+  const [one, two] = chart.rows;
+  assert(
+    near(one.start, 0) && near(one.width, 0.5) && one.done === 1 && one.total === 2,
+    'an epic spans the sprints its work is in, and says how much is done',
+  );
+  assert(!one.openEnded && two.openEnded, 'one with unscheduled work has no known end');
+  assert(
+    chart.markers.map((m) => m.id).join() === 'm1,m2',
+    'markers outside the time shown are left out',
+  );
+  assert(
+    chart.markers[0].side === 'right' && chart.markers[1].side === 'left',
+    'a marker at the far end is named on its left, so the name stays on the chart',
+  );
+  assert(
+    chart.markers.every((m) => m.at > 0 && m.at < 1),
+    'markers on the first and last day are within the chart',
+  );
+  assert(near(chart.today ?? -1, 15.5 / 56), 'today is drawn where it falls');
+  assert(
+    gantt({}, { ...sources, today: '2027-06-01' }).today === undefined,
+    'or not at all, outside the chart',
+  );
+  assert(
+    gantt({}, { ...sources, today: undefined }).today === undefined,
+    'or when it is not given',
+  );
+}
+
+console.log('\n=== One PI, one epic ===');
+{
+  const chart = gantt({ piId: 'pi-2' });
+  assert(
+    chart.heading === 'PI 2' && chart.sprints.map((s) => s.id).join() === 's3,s4',
+    'a PI is charted over its own sprints',
+  );
+  assert(chart.rows.map((r) => r.id).join() === 'EPIC-2', 'with the epics that have work in them');
+  assert(chart.markers.map((m) => m.id).join() === 'm2', 'and the markers within them');
+  const clipped = gantt({ piId: 'pi-1' }).rows[0];
+  assert(near(clipped.start, 0) && near(clipped.width, 1), 'an epic is cut to the time shown');
+
+  const epic = gantt({ epicId: 'EPIC-1' });
+  assert(
+    epic.heading === 'EPIC-1 Title of EPIC-1' && epic.rowNoun === 'item',
+    'an epic is charted as its work',
+  );
+  assert(
+    epic.sprints.map((s) => s.id).join() === 's1,s2' &&
+      epic.rows.map((r) => `${r.id}:${r.done}`).join() === 'TICKET-1:1,TICKET-2:0',
+    'over the sprints that work is in',
+  );
+  assert(gantt({ epicId: 'EPIC-2' }).unscheduled === 1, 'work in no sprint is counted');
+}
+
+console.log('\n=== Bounds ===');
+{
+  const many: RequirementItem[] = Array.from({ length: 14 }, (_, i) =>
+    item(`TICKET-${i + 10}`, 'ticket', { sprintId: i % 2 ? 's1' : 's2' }),
+  );
+  const chart = gantt(
+    {},
+    { ...sources, requirements: { ...requirements, items: many, relationships: [] } },
+  );
+  assert(chart.rowNoun === 'item', 'a plan with no epics charts the work itself');
+  assert(
+    chart.rows.length === MAX_GANTT_ROWS && chart.hiddenRows === 14 - MAX_GANTT_ROWS,
+    'only as many rows as can be read, the rest counted',
+  );
+  assert(
+    chart.rows.every((r, i) => i === 0 || chart.rows[i - 1].start <= r.start),
+    'earliest first',
+  );
+}
+
+console.log('\n=== Nothing to show ===');
+{
+  const none = (segment: PlanSegment, from = sources) => {
+    const view = resolvePlanView(segment, from);
+    return view.view === null ? `${view.missing}:${view.message}` : 'shown';
+  };
+  assert(
+    none(plan(), { ...sources, programIncrements: [] }) === 'false:The plan has no sprints yet',
+    'an empty plan is not a broken reference',
+  );
+  assert(
+    none(plan({ piId: 'gone' })) === 'true:This program increment no longer exists',
+    'a deleted PI is',
+  );
+  assert(
+    none(plan({ epicId: 'gone' })) === 'true:This epic no longer exists',
+    'and a deleted epic',
+  );
+  assert(
+    none(plan({ epicId: 'EPIC-2' }), {
+      ...sources,
+      requirements: { ...requirements, items: items.filter((i) => i.id !== 'TICKET-3') },
+    }) === 'false:Nothing under this epic is in a sprint yet',
+    'an epic with nothing scheduled says so',
+  );
+  assert(
+    none(plan({ view: 'pi' })) === 'false:No program increment chosen yet',
+    'a summary with no PI',
+  );
+  assert(
+    none(plan({ view: 'sprint', sprintId: 'gone' })) === 'true:This sprint no longer exists',
+    'and one of a deleted sprint',
+  );
+}
+
+console.log('\n=== Summaries ===');
+{
+  const pi = resolvePlanView(plan({ view: 'pi', piId: 'pi-1' }), sources) as PlanPiSummary;
+  assert(
+    pi.view === 'pi' && pi.heading === 'PI 1' && pi.goal === 'Ship sign-in',
+    'a PI summary: name and goal',
+  );
+  assert(pi.dates === 'Jan 5 – Feb 1, 2026', 'its dates');
+  assert(
+    pi.objectives.map((o) => `${o.id}:${o.note}`).join() ===
+      'OBJ-1:Committed · value 8,OBJ-2:Stretch · value 3',
+    'its objectives, committed first, with their business value',
+  );
+  assert(/^Planned 8/.test(pi.objectivesTotal), 'what they add up to');
+  assert(
+    pi.sprints.map((s) => `${s.name}:${s.planned}:${s.done}`).join() ===
+      'Sprint 1:3:3,Sprint 2:5:0',
+    'each sprint: points planned and points done',
+  );
+  assert(
+    pi.markers.map((m) => `${m.name}:${m.date}`).join() === 'Kickoff:Jan 5',
+    'and its markers',
+  );
+
+  const sprint = (today?: string) =>
+    resolvePlanView(plan({ view: 'sprint', sprintId: 's2' }), {
+      ...sources,
+      today,
+    }) as PlanSprintSummary;
+  const s = sprint('2026-01-20');
+  assert(
+    s.heading === 'Sprint 2' && s.piName === 'PI 1' && s.total === 1 && s.doneCount === 0,
+    'a sprint summary: what was planned and how much is done',
+  );
+  assert(
+    s.remaining.map((l) => `${l.id}:${l.note}`).join() === 'TICKET-2:In Progress · 5 pts' &&
+      s.done.length === 0,
+    'what is not done, with how far along it is',
+  );
+  assert(!s.over && sprint('2026-02-02').over, 'after its last day, what is left carries over');
+  assert(!sprint(undefined).over, 'which is not claimed without knowing the date');
+}
+
+console.log('\n=== Beats ===');
+{
+  const demo = (segment: PlanSegment): Demo => ({
+    id: 'd',
+    title: 'Demo',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    segments: [segment],
+  });
+  const beats = (segment: PlanSegment, from: PlanSources | undefined = sources) =>
+    planDemoBeats(demo(segment), { scenarios: [], media: {}, plan: from });
+
+  const one = beats(plan({ narration: ' Where we are ' }));
+  assert(
+    one.length === 1 && one[0].kind === 'plan' && one[0].focus === null,
+    'a chart is one beat',
+  );
+  assert(
+    one[0].title === 'Whole plan' && one[0].narration === 'Where we are',
+    'named for what it shows, with the segment narration',
+  );
+  assert(beats(plan({ title: 'Roadmap' }))[0].title === 'Roadmap', 'or by its own title');
+
+  const bySprint = beats(plan({ piId: 'pi-1', stepping: 'sprint' }));
+  assert(
+    bySprint.map((b) => b.key).join() === 'seg,seg:sprint:s1,seg:sprint:s2',
+    'stepping through sprints: the whole chart, then a beat for each',
+  );
+  assert(
+    bySprint[1].kind === 'plan' &&
+      bySprint[1].focus?.id === 's1' &&
+      bySprint[1].title === 'Sprint 1' &&
+      bySprint[1].narration === 'Tokens',
+    'each picks its sprint out and says its goal',
+  );
+  const byRow = beats(plan({ stepping: 'row' }));
+  assert(
+    byRow.map((b) => b.title).join() ===
+      'Whole plan,EPIC-1 Title of EPIC-1,EPIC-2 Title of EPIC-2' &&
+      byRow[1].narration === '1 of 2 done',
+    'stepping through rows: a beat for each epic, saying how far along it is',
+  );
+  assert(
+    beats(plan({ view: 'pi', piId: 'pi-1', stepping: 'sprint' })).length === 1,
+    'a summary is always one beat',
+  );
+
+  const gone = beats(plan({ piId: 'gone' }));
+  assert(
+    gone.length === 1 && gone[0].kind === 'placeholder' && gone[0].missing,
+    'a segment that points at nothing is a placeholder that says so',
+  );
+  const without = planDemoBeats(demo(plan()), { scenarios: [], media: {} });
+  assert(
+    without[0].kind === 'placeholder' && !without[0].missing,
+    'as is one shown where there is no plan',
+  );
+
+  // The plan is looked up when the beats are worked out: nothing is kept.
+  const later: PlanSources = {
+    ...sources,
+    requirements: {
+      ...requirements,
+      items: items.map((i) => (i.id === 'TICKET-2' ? { ...i, status: 'done' } : i)),
+    },
+  };
+  const before = beats(plan())[0];
+  const after = beats(plan(), later)[0];
+  assert(
+    before.kind === 'plan' &&
+      after.kind === 'plan' &&
+      before.plan.view === 'gantt' &&
+      after.plan.view === 'gantt' &&
+      before.plan.rows[0].done === 1 &&
+      after.plan.rows[0].done === 2,
+    'the same segment shows the plan as it stands now',
+  );
+}
+
+console.log('\n=== The segment ===');
+{
+  const made = newSegment('plan', { id: 'p', stateId: 'x' });
+  assert(
+    JSON.stringify(made) === JSON.stringify({ id: 'p', kind: 'plan', title: '', view: 'gantt' }),
+    'a new plan segment charts the whole plan',
+  );
+  const read = (segment: Record<string, unknown>) =>
+    parseDemo({ id: 'd', segments: [{ id: 's', kind: 'plan', ...segment }] })?.segments[0];
+  assert(
+    JSON.stringify(read({ view: 'gantt', piId: 'pi-1', stepping: 'sprint', narration: 'n' })) ===
+      JSON.stringify({
+        id: 's',
+        title: '',
+        kind: 'plan',
+        view: 'gantt',
+        piId: 'pi-1',
+        stepping: 'sprint',
+        narration: 'n',
+      }),
+    'read back from a file as it was written',
+  );
+  const odd = read({
+    view: 'burndown',
+    stepping: 'everything',
+    sprintId: 's1',
+    epicId: 7,
+  }) as PlanSegment;
+  assert(
+    odd.view === 'gantt' &&
+      odd.stepping === undefined &&
+      odd.sprintId === undefined &&
+      odd.epicId === undefined,
+    'what this build does not understand falls back to a plain chart',
+  );
+  const summary = read({
+    view: 'sprint',
+    sprintId: 's1',
+    stepping: 'row',
+    epicId: 'EPIC-1',
+  }) as PlanSegment;
+  assert(
+    summary.sprintId === 's1' && summary.stepping === undefined && summary.epicId === undefined,
+    'a summary keeps only what a summary uses',
+  );
+  assert(planSegmentTitle(plan({ piId: 'pi-1' }), sources) === 'PI 1 plan', 'named: a PI chart');
+  assert(
+    planSegmentTitle(plan({ epicId: 'EPIC-1' }), sources) === 'EPIC-1 schedule',
+    'an epic chart',
+  );
+  assert(
+    planSegmentTitle(plan({ view: 'sprint', sprintId: 's3' }), sources) === 'Sprint 3 summary',
+    'a sprint summary',
+  );
+  assert(
+    planSegmentTitle(plan({ view: 'pi', piId: 'gone' }), sources) === 'PI summary',
+    'and one whose PI is gone',
+  );
+}
+
+console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);
+if (failures > 0) throw new Error(`${failures} test(s) failed`);

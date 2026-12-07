@@ -20,6 +20,11 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **The plan in a demo.** A new **Plan** segment shows part of the Plan tab on stage, always as the plan
+  stands at that moment: a Gantt chart of the whole plan, one PI or one epic, drawn to fit the stage and optionally
+  stepped through a sprint or an epic at a time; a PI summary with its goal, objectives, capacity and markers; or a
+  sprint summary of what is done and what is not.
+- [PATCH] A marker dated at the very start or end of the Gantt chart no longer sits half under the item column.
 - [MINOR] **One set of priorities.** Requirements, tickets, other work items and epics can be given a priority: _Critical_, _High_,
   _Medium_, _Low_ or _Lowest_ to start with. A team sets its own levels under **Team → Settings → Priorities**:
   rename, recolor, reorder, add or remove them, and the order is what sorting follows. In a workspace the levels

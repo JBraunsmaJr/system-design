@@ -1,0 +1,600 @@
+/**
+ * The plan as a demo shows it (pure).
+ *
+ * A plan segment puts part of the Plan tab on stage: a Gantt chart of the
+ * whole plan, one PI or one epic; a summary of one PI; or a summary of one
+ * sprint. It holds only what to show (demoTypes.ts) - never a copy of the
+ * plan - so what is on stage is the plan as it stands when it is shown.
+ *
+ * This works out what there is to draw. Everything is sized as a fraction
+ * of the time shown, so the stage can draw it at whatever size it is, and
+ * everything is bounded: a stage is read from across a room, so past a
+ * handful of rows the rest are counted rather than drawn.
+ */
+import {
+  describeObjectivesSummary,
+  getObjectiveCommitmentMeta,
+  businessValueOf,
+  realizedBusinessValueOf,
+  summarizeObjectives,
+} from '../requirements/objectives.ts';
+import {
+  getItemType,
+  getStatusMeta,
+  isItemWorkable,
+} from '../requirements/requirementsRegistry.ts';
+import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes.ts';
+import {
+  getAllEpicsWithInferredSchedule,
+  getChildItemsForParent,
+} from '../timeline/epicScheduling.ts';
+import { getMilestoneColor, type Milestone } from '../timeline/milestones.ts';
+import {
+  computeSprintDateRanges,
+  formatISODate,
+  getSprintActiveReservations,
+  parseISODate,
+  type ProgramIncrement,
+  type Sprint,
+} from '../timeline/programIncrements.ts';
+import { computeSprintCapacity } from '../timeline/teamCapacity.ts';
+import type { TeamDocument } from '../timeline/teamTypes.ts';
+import type { PlanSegment } from './demoTypes.ts';
+
+/** The plan a demo is shown from: the document's own, as it is now. */
+export interface PlanSources {
+  requirements: RequirementsDocument;
+  programIncrements: readonly ProgramIncrement[];
+  milestones: readonly Milestone[];
+  team: TeamDocument;
+  /** ISO date. Draws the "today" line and says whether a sprint is over.
+   * Left out, neither is shown. */
+  today?: string;
+}
+
+/** Rows a Gantt chart draws; the rest are counted. */
+export const MAX_GANTT_ROWS = 10;
+/** Lines a summary lists in one column; the rest are counted. */
+export const MAX_SUMMARY_LINES = 7;
+/** Marker lanes above the chart; later markers share the last one. */
+const MAX_MARKER_LANES = 3;
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Jan 5" - a date as the stage writes it. */
+export function formatPlanDate(iso: string): string {
+  const [, month, day] = iso.split('-').map(Number);
+  return `${MONTHS[month - 1] ?? ''} ${day}`.trim();
+}
+
+/** "Jan 5 - Mar 1, 2026" */
+export function formatPlanDateRange(startDate: string, endDate: string): string {
+  return `${formatPlanDate(startDate)} – ${formatPlanDate(endDate)}, ${endDate.slice(0, 4)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Gantt
+// ---------------------------------------------------------------------------
+
+export interface PlanGanttSprint {
+  id: string;
+  name: string;
+  /** The name without what every sprint shown starts with ("Sprint "), for
+   * when there are too many to write in full. The name when that leaves
+   * nothing. */
+  shortName: string;
+  piId: string;
+  startDate: string;
+  endDate: string;
+  goal: string;
+  /** Fractions of the time shown. */
+  start: number;
+  width: number;
+}
+
+export interface PlanGanttMarker {
+  id: string;
+  name: string;
+  date: string;
+  color: string;
+  /** Fraction of the time shown. */
+  at: number;
+  lane: number;
+  /** Which side of its diamond the name is written on. */
+  side: 'left' | 'right';
+}
+
+export interface PlanGanttRow {
+  /** The item's id: "EPIC-3". */
+  id: string;
+  title: string;
+  color: string;
+  start: number;
+  width: number;
+  /** Not everything under it is scheduled yet: where it ends is not known. */
+  openEnded: boolean;
+  /** Work items done and in all. For a work item, 0 or 1 of 1. */
+  done: number;
+  total: number;
+  /** The sprints it has work in. */
+  sprintIds: string[];
+}
+
+export interface PlanGantt {
+  view: 'gantt';
+  /** What is charted: "Whole plan", a PI's name, or an epic's. */
+  heading: string;
+  /** What the rows are. */
+  rowNoun: 'epic' | 'item';
+  startDate: string;
+  endDate: string;
+  pis: { id: string; name: string; start: number; width: number }[];
+  sprints: PlanGanttSprint[];
+  markers: PlanGanttMarker[];
+  markerLanes: number;
+  rows: PlanGanttRow[];
+  /** Rows there was no room for. */
+  hiddenRows: number;
+  /** Work under the epic charted that is in no sprint yet. */
+  unscheduled: number;
+  /** Where today is, when it is within the time shown. */
+  today?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Summaries
+// ---------------------------------------------------------------------------
+
+export interface PlanSummaryLine {
+  id: string;
+  title: string;
+  /** "Committed · 8", "5 pts" - said after the title. */
+  note: string;
+  color: string;
+}
+
+export interface PlanLoad {
+  id: string;
+  name: string;
+  dates: string;
+  /** Points planned into the sprint. */
+  planned: number;
+  /** Points the team has for it after reservations and time off. */
+  capacity: number;
+  /** Points of the work that is done. */
+  done: number;
+}
+
+export interface PlanPiSummary {
+  view: 'pi';
+  heading: string;
+  dates: string;
+  goal: string;
+  objectives: PlanSummaryLine[];
+  hiddenObjectives: number;
+  /** "Planned 24 · Realized 20 · 83% achieved (3 of 4 evaluated)", or
+   * empty when the PI has no objectives. */
+  objectivesTotal: string;
+  sprints: PlanLoad[];
+  markers: { id: string; name: string; date: string; color: string }[];
+}
+
+export interface PlanSprintSummary {
+  view: 'sprint';
+  heading: string;
+  piName: string;
+  dates: string;
+  goal: string;
+  load: PlanLoad;
+  /** Work items in the sprint, and how many of them are done. */
+  total: number;
+  doneCount: number;
+  done: PlanSummaryLine[];
+  hiddenDone: number;
+  /** Everything not done. */
+  remaining: PlanSummaryLine[];
+  hiddenRemaining: number;
+  /** The sprint has ended: what is not done carries over. */
+  over: boolean;
+}
+
+export type PlanView = PlanGantt | PlanPiSummary | PlanSprintSummary;
+
+/** Why there is nothing to show. `missing` when what the segment points at
+ * no longer exists, as opposed to not being there yet. */
+export interface PlanUnavailable {
+  view: null;
+  missing: boolean;
+  message: string;
+}
+
+const unavailable = (message: string, missing = false): PlanUnavailable => ({
+  view: null,
+  missing,
+  message,
+});
+
+// ---------------------------------------------------------------------------
+
+interface DatedSprint {
+  sprint: Sprint;
+  pi: ProgramIncrement;
+  startDate: string;
+  endDate: string;
+}
+
+/** Every sprint that has dates, earliest first. */
+function datedSprints(programIncrements: readonly ProgramIncrement[]): DatedSprint[] {
+  const out: DatedSprint[] = [];
+  for (const pi of programIncrements) {
+    if (!ISO_DATE.test(pi.startDate)) continue;
+    const ranges = new Map(computeSprintDateRanges(pi).map((r) => [r.sprintId, r]));
+    for (const sprint of pi.sprints) {
+      const range = ranges.get(sprint.id);
+      if (range) out.push({ sprint, pi, startDate: range.startDate, endDate: range.endDate });
+    }
+  }
+  return out.sort((a, b) => a.startDate.localeCompare(b.startDate));
+}
+
+const itemTitle = (item: RequirementItem) => item.title.trim() || 'Untitled';
+const pointsOf = (item: RequirementItem) =>
+  typeof item.points === 'number' && !Number.isNaN(item.points) ? item.points : 0;
+
+/** How many characters every name starts with, ending at a space: the
+ * "Sprint " of "Sprint 1.1", "Sprint 1.2". 0 when they share no word. */
+function sharedLeadingWords(names: string[]): number {
+  if (names.length < 2) return 0;
+  let shared = names[0];
+  for (const name of names) {
+    let i = 0;
+    while (i < shared.length && i < name.length && shared[i] === name[i]) i++;
+    shared = shared.slice(0, i);
+  }
+  return shared.lastIndexOf(' ') + 1;
+}
+
+function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUnavailable {
+  const { requirements, programIncrements, milestones } = sources;
+  const all = datedSprints(programIncrements);
+  if (all.length === 0) return unavailable('The plan has no sprints yet');
+
+  // --- What is charted, and over which sprints -------------------------------
+  let heading = 'Whole plan';
+  let shown = all;
+  let epic: RequirementItem | undefined;
+  let children: RequirementItem[] = [];
+  if (segment.epicId) {
+    epic = requirements.items.find((i) => i.id === segment.epicId);
+    if (!epic) return unavailable('This epic no longer exists', true);
+    heading = `${epic.id} ${itemTitle(epic)}`;
+    children = getChildItemsForParent(epic.id, requirements).filter((i) =>
+      isItemWorkable(requirements, i),
+    );
+    const used = new Set(children.map((i) => i.sprintId).filter(Boolean));
+    const mine = all.filter((s) => used.has(s.sprint.id));
+    if (mine.length === 0) return unavailable('Nothing under this epic is in a sprint yet');
+    // From its first sprint to its last, the ones between included.
+    const from = mine[0].startDate;
+    const to = mine.map((s) => s.endDate).sort()[mine.length - 1];
+    shown = all.filter((s) => s.endDate >= from && s.startDate <= to);
+  } else if (segment.piId) {
+    const pi = programIncrements.find((p) => p.id === segment.piId);
+    if (!pi) return unavailable('This program increment no longer exists', true);
+    heading = pi.name;
+    shown = all.filter((s) => s.pi.id === pi.id);
+    if (shown.length === 0) return unavailable('This program increment has no sprints yet');
+  }
+
+  const startDate = shown[0].startDate;
+  const endDate = shown.map((s) => s.endDate).sort()[shown.length - 1];
+  const origin = parseISODate(startDate);
+  const days = parseISODate(endDate) - origin + 1;
+  /** A span of days as fractions of the time shown, cut to it. */
+  const span = (from: string, to: string) => {
+    const a = Math.max(0, parseISODate(from) - origin);
+    const b = Math.min(days, parseISODate(to) - origin + 1);
+    return { start: a / days, width: Math.max(0, b - a) / days };
+  };
+
+  const shared = sharedLeadingWords(shown.map((s) => s.sprint.name));
+  const sprints: PlanGanttSprint[] = shown.map((s) => ({
+    id: s.sprint.id,
+    name: s.sprint.name,
+    shortName: s.sprint.name.slice(shared).trim() || s.sprint.name,
+    piId: s.pi.id,
+    startDate: s.startDate,
+    endDate: s.endDate,
+    goal: s.sprint.goal?.trim() ?? '',
+    ...span(s.startDate, s.endDate),
+  }));
+  const shownSprintIds = new Set(sprints.map((s) => s.id));
+  const sprintById = new Map(all.map((s) => [s.sprint.id, s]));
+
+  const pis: PlanGantt['pis'] = [];
+  for (const s of shown) {
+    const at = span(s.startDate, s.endDate);
+    const last = pis[pis.length - 1];
+    if (last && last.id === s.pi.id) last.width = at.start + at.width - last.start;
+    else pis.push({ id: s.pi.id, name: s.pi.name, ...at });
+  }
+
+  // --- Markers ---------------------------------------------------------------
+  const lanes: number[] = [];
+  const markers: PlanGanttMarker[] = milestones
+    .filter((m) => ISO_DATE.test(m.scheduledAt ?? ''))
+    .filter((m) => m.scheduledAt >= startDate && m.scheduledAt <= endDate)
+    .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id))
+    .map((m) => {
+      const at = (parseISODate(m.scheduledAt) - origin + 0.5) / days;
+      // Roughly how much of the width the name takes at the stage's size.
+      const length = 0.03 + Math.min(m.name.length, 28) * 0.0085;
+      const side: 'left' | 'right' = at + length > 1 ? 'left' : 'right';
+      const from = side === 'right' ? at - 0.01 : at - length;
+      const to = side === 'right' ? at + length : at + 0.01;
+      let lane = lanes.findIndex((end) => end <= from);
+      if (lane === -1) lane = Math.min(lanes.length, MAX_MARKER_LANES - 1);
+      lanes[lane] = Math.max(lanes[lane] ?? 0, to);
+      return {
+        id: m.id,
+        name: m.name,
+        date: m.scheduledAt,
+        color: getMilestoneColor(m),
+        at,
+        lane,
+        side,
+      };
+    });
+
+  // --- Rows ------------------------------------------------------------------
+  const typeColor = (item: RequirementItem) =>
+    getItemType(requirements, item.typeId)?.color ?? '#8b90a0';
+  /** A work item's row: the sprint it is in. */
+  const itemRow = (item: RequirementItem): PlanGanttRow | null => {
+    const sprint = item.sprintId ? sprintById.get(item.sprintId) : undefined;
+    if (!sprint || !shownSprintIds.has(sprint.sprint.id)) return null;
+    return {
+      id: item.id,
+      title: itemTitle(item),
+      color: getStatusMeta(item.status).color,
+      ...span(sprint.startDate, sprint.endDate),
+      openEnded: false,
+      done: item.status === 'done' ? 1 : 0,
+      total: 1,
+      sprintIds: [sprint.sprint.id],
+    };
+  };
+
+  let rowNoun: PlanGantt['rowNoun'] = 'item';
+  let candidates: PlanGanttRow[];
+  let unscheduled = 0;
+  if (epic) {
+    candidates = children.map(itemRow).filter((r): r is PlanGanttRow => r !== null);
+    unscheduled = children.filter((i) => !i.sprintId || !sprintById.has(i.sprintId)).length;
+  } else {
+    const epics = getAllEpicsWithInferredSchedule(
+      requirements,
+      [...programIncrements],
+      [...milestones],
+    );
+    if (epics.length > 0) {
+      rowNoun = 'epic';
+      candidates = [];
+      for (const { epic: item, schedule } of epics) {
+        const inSprints = schedule.scheduledSprintIds
+          .map((id) => sprintById.get(id))
+          .filter((s): s is DatedSprint => s !== undefined);
+        if (inSprints.length === 0) continue;
+        const from = inSprints.map((s) => s.startDate).sort()[0];
+        const to = inSprints.map((s) => s.endDate).sort()[inSprints.length - 1];
+        if (to < startDate || from > endDate) continue;
+        candidates.push({
+          id: item.id,
+          title: itemTitle(item),
+          color: typeColor(item),
+          ...span(from, to),
+          openEnded: !schedule.isFullyScheduled,
+          done: schedule.completedChildrenCount,
+          total: schedule.totalChildrenCount,
+          sprintIds: inSprints.map((s) => s.sprint.id).filter((id) => shownSprintIds.has(id)),
+        });
+      }
+    } else {
+      // A plan without epics: the work itself.
+      candidates = requirements.items
+        .filter((i) => isItemWorkable(requirements, i))
+        .map(itemRow)
+        .filter((r): r is PlanGanttRow => r !== null);
+    }
+  }
+  // Earliest first; rows that start together keep the document's order.
+  const ordered = candidates
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => a.row.start - b.row.start || a.index - b.index)
+    .map(({ row }) => row);
+
+  const today =
+    sources.today && sources.today >= startDate && sources.today <= endDate
+      ? (parseISODate(sources.today) - origin + 0.5) / days
+      : undefined;
+
+  return {
+    view: 'gantt',
+    heading,
+    rowNoun,
+    startDate,
+    endDate,
+    pis,
+    sprints,
+    markers,
+    markerLanes: lanes.length,
+    rows: ordered.slice(0, MAX_GANTT_ROWS),
+    hiddenRows: Math.max(0, ordered.length - MAX_GANTT_ROWS),
+    unscheduled,
+    ...(today !== undefined ? { today } : {}),
+  };
+}
+
+/** What a sprint was planned to take, has room for and has finished. */
+function loadOf(s: DatedSprint, sources: PlanSources): PlanLoad {
+  const { requirements, team } = sources;
+  const capacity = computeSprintCapacity(
+    s.sprint,
+    { startDate: s.startDate, endDate: s.endDate },
+    team,
+    requirements.items,
+    getSprintActiveReservations(s.pi.reservations, s.sprint.id),
+  );
+  let done = 0;
+  for (const item of requirements.items) {
+    if (item.sprintId === s.sprint.id && item.status === 'done') done += pointsOf(item);
+  }
+  return {
+    id: s.sprint.id,
+    name: s.sprint.name,
+    dates: `${formatPlanDate(s.startDate)} – ${formatPlanDate(s.endDate)}`,
+    planned: capacity.totalAssignedPoints,
+    capacity: capacity.totalCapacityPoints,
+    done,
+  };
+}
+
+function piSummaryOf(segment: PlanSegment, sources: PlanSources): PlanPiSummary | PlanUnavailable {
+  const { requirements, programIncrements, milestones } = sources;
+  if (!segment.piId) return unavailable('No program increment chosen yet');
+  const pi = programIncrements.find((p) => p.id === segment.piId);
+  if (!pi) return unavailable('This program increment no longer exists', true);
+  const mine = datedSprints([pi]);
+  if (mine.length === 0) return unavailable('This program increment has no sprints yet');
+  const startDate = mine[0].startDate;
+  const endDate = mine.map((s) => s.endDate).sort()[mine.length - 1];
+
+  const summary = summarizeObjectives(requirements, pi.id);
+  const objectives: PlanSummaryLine[] = summary.objectives.map((item) => {
+    const commitment = getObjectiveCommitmentMeta(item.objectiveCommitment);
+    const planned = businessValueOf(item);
+    const realized = realizedBusinessValueOf(item);
+    return {
+      id: item.id,
+      title: itemTitle(item),
+      note: [
+        commitment.label,
+        planned !== undefined && `value ${planned}`,
+        realized !== undefined && `realized ${realized}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      color: commitment.id === 'stretch' ? '#8b90a0' : '#0FA36B',
+    };
+  });
+
+  return {
+    view: 'pi',
+    heading: pi.name,
+    dates: formatPlanDateRange(startDate, endDate),
+    goal: pi.goal?.trim() ?? '',
+    objectives: objectives.slice(0, MAX_SUMMARY_LINES),
+    hiddenObjectives: Math.max(0, objectives.length - MAX_SUMMARY_LINES),
+    objectivesTotal: objectives.length > 0 ? describeObjectivesSummary(summary) : '',
+    sprints: mine.map((s) => loadOf(s, sources)),
+    markers: milestones
+      .filter((m) => ISO_DATE.test(m.scheduledAt ?? ''))
+      .filter((m) => m.scheduledAt >= startDate && m.scheduledAt <= endDate)
+      .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id))
+      .slice(0, MAX_SUMMARY_LINES)
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        date: formatPlanDate(m.scheduledAt),
+        color: getMilestoneColor(m),
+      })),
+  };
+}
+
+function sprintSummaryOf(
+  segment: PlanSegment,
+  sources: PlanSources,
+): PlanSprintSummary | PlanUnavailable {
+  const { requirements, programIncrements } = sources;
+  if (!segment.sprintId) return unavailable('No sprint chosen yet');
+  const found = datedSprints(programIncrements).find((s) => s.sprint.id === segment.sprintId);
+  if (!found) {
+    const exists = programIncrements.some((p) => p.sprints.some((s) => s.id === segment.sprintId));
+    return exists
+      ? unavailable('This sprint has no dates yet')
+      : unavailable('This sprint no longer exists', true);
+  }
+  const items = requirements.items.filter(
+    (i) => i.sprintId === found.sprint.id && isItemWorkable(requirements, i),
+  );
+  const line = (item: RequirementItem): PlanSummaryLine => {
+    const points = pointsOf(item);
+    return {
+      id: item.id,
+      title: itemTitle(item),
+      note: [
+        item.status === 'done' ? '' : getStatusMeta(item.status).label,
+        points ? `${points} ${points === 1 ? 'pt' : 'pts'}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      color: getStatusMeta(item.status).color,
+    };
+  };
+  const done = items.filter((i) => i.status === 'done').map(line);
+  // What is under way is said before what has not been started.
+  const remaining = [
+    ...items.filter((i) => i.status === 'in-progress'),
+    ...items.filter((i) => i.status !== 'done' && i.status !== 'in-progress'),
+  ].map(line);
+
+  return {
+    view: 'sprint',
+    heading: found.sprint.name,
+    piName: found.pi.name,
+    dates: formatPlanDateRange(found.startDate, found.endDate),
+    goal: found.sprint.goal?.trim() ?? '',
+    load: loadOf(found, sources),
+    total: items.length,
+    doneCount: done.length,
+    done: done.slice(0, MAX_SUMMARY_LINES),
+    hiddenDone: Math.max(0, done.length - MAX_SUMMARY_LINES),
+    remaining: remaining.slice(0, MAX_SUMMARY_LINES),
+    hiddenRemaining: Math.max(0, remaining.length - MAX_SUMMARY_LINES),
+    over: sources.today !== undefined && sources.today > found.endDate,
+  };
+}
+
+/** What a plan segment shows now, or why it shows nothing. */
+export function resolvePlanView(
+  segment: PlanSegment,
+  sources: PlanSources,
+): PlanView | PlanUnavailable {
+  if (segment.view === 'pi') return piSummaryOf(segment, sources);
+  if (segment.view === 'sprint') return sprintSummaryOf(segment, sources);
+  return ganttOf(segment, sources);
+}
+
+/** What a plan segment is called when it has no title of its own. */
+export function planSegmentTitle(segment: PlanSegment, sources: PlanSources | undefined): string {
+  const pi = sources?.programIncrements.find((p) => p.id === segment.piId);
+  if (segment.view === 'pi') return pi ? `${pi.name} summary` : 'PI summary';
+  if (segment.view === 'sprint') {
+    for (const p of sources?.programIncrements ?? []) {
+      const sprint = p.sprints.find((s) => s.id === segment.sprintId);
+      if (sprint) return `${sprint.name} summary`;
+    }
+    return 'Sprint summary';
+  }
+  if (segment.epicId) {
+    const epic = sources?.requirements.items.find((i) => i.id === segment.epicId);
+    return epic ? `${epic.id} schedule` : 'Epic schedule';
+  }
+  return pi ? `${pi.name} plan` : segment.piId ? 'Plan' : 'Whole plan';
+}
+
+/** Today as the plan's dates are written, in this machine's time zone. */
+export function planToday(now = new Date()): string {
+  return formatISODate(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+}

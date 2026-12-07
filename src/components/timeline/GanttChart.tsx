@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type CSSProperties, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -801,7 +801,16 @@ export function GanttChart({
                     <div
                       key={milestone.id}
                       className="gantt-chart__milestone-anchor"
-                      style={{ left, top: topOffset }}
+                      style={
+                        {
+                          left,
+                          top: topOffset,
+                          // How far the marker can reach to either side before
+                          // it leaves the track (see gantt.css).
+                          '--marker-room-left': `${left}px`,
+                          '--marker-room-right': `${totalWidth - left}px`,
+                        } as CSSProperties
+                      }
                     >
                       <button
                         type="button"

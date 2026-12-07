@@ -45,9 +45,30 @@ A demo is an ordered list of **segments**. A segment is one of:
 | `slide`    | A templated slide: a title and a markdown body.               |
 | `code`     | A code snippet as a sequence of states. Each state is a beat. |
 | `image`    | One image with a caption.                                     |
+| `plan`     | Part of the plan: a Gantt chart, or a PI or sprint summary.   |
 
 A **beat** is one stop of the presentation: what Next advances to. A slide or an image is one beat; a scenario
 segment has one beat per step; a code segment has one beat per state.
+
+### Plan segments
+
+A plan segment (`planViews.ts`) shows part of the Plan tab: a Gantt chart of the whole plan, one PI or one epic; a
+summary of one PI (goal, objectives and business value, each sprint's planned points against capacity, markers);
+or a summary of one sprint (goal, what is done, what is not). Like a scenario segment it holds a reference
+(`view`, and `piId`, `epicId` or `sprintId`) and none of the plan, so it shows the plan as it stands when the demo
+is given. There is deliberately no snapshot: a demo is of the current plan.
+
+- **It is drawn for the stage, not reused from the Plan tab.** The working Gantt chart scrolls, is as wide as its
+  dates and has a row per item. On stage everything shown shares the width (positions are fractions of the time
+  shown), rows are epics (an epic's chart has its work items), and at most `MAX_GANTT_ROWS` are drawn with the rest
+  counted. The sprint board is not offered: a wall of cards cannot be read by an audience.
+- **Read-only.** Nothing on the stage changes the plan.
+- **Beats.** One beat, unless `stepping` is `sprint` or `row`: then the whole chart is followed by a beat for each
+  sprint or row, which is picked out while the rest steps back. A sprint's beat says the sprint's goal.
+- **Missing references** (a deleted PI, epic or sprint) become a placeholder beat, as for a scenario. A plan that
+  simply has nothing to show yet (no sprints, nothing scheduled) is a placeholder that is not counted as broken.
+- **Following a live presentation**, the plan is each follower's own copy of the document, like the diagram.
+- **Feedback** on a plan beat is found again by its beat key; it records no subject.
 
 ### Code segments
 

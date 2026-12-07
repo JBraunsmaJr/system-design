@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
 import type { DemoBeat } from '../../../domain/demos/demoBeats';
 import type { CodeState, SlideSegment } from '../../../domain/demos/demoTypes';
 import { CodeStage } from './CodeStage';
+import { PlanStage } from './PlanStage';
 import { ScenarioStage, type StageDiagram } from './ScenarioStage';
 
 export interface DemoStageProps {
@@ -99,6 +100,16 @@ export function DemoStage({
           <div className="demo-image">
             <img src={beat.media.dataUrl} alt={beat.title} draggable={false} />
           </div>
+        );
+        break;
+      case 'plan':
+        content = (
+          <PlanStage
+            plan={beat.plan}
+            // The segment's own title, or what the plan calls what is shown.
+            title={beat.segment.title.trim() || beat.plan.heading}
+            focus={beat.focus}
+          />
         );
         break;
       case 'scenario':

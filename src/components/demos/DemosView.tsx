@@ -12,6 +12,7 @@ import { useResizableSidebar } from './useResizableSidebar';
 import {
   ArrowDown,
   ArrowUp,
+  CalendarRange,
   ChevronLeft,
   ChevronRight,
   Code2,
@@ -36,6 +37,7 @@ import {
   planDemoBeats,
   segmentDisplayTitle,
 } from '../../domain/demos/demoBeats';
+import type { PlanSources } from '../../domain/demos/planViews';
 import {
   newDemo,
   newSegment,
@@ -80,6 +82,8 @@ export interface DemosViewProps {
   demosStore: DemosStore;
   demos: DemosDocument;
   scenarios: Scenario[];
+  /** The document's plan, which plan segments show as it stands. */
+  plan: PlanSources;
   diagramSnapshot: StageDiagram;
   documentTitle: string;
   /** The document can be read here but not changed. */
@@ -105,6 +109,7 @@ export default function DemosView({
   demosStore,
   demos,
   scenarios,
+  plan,
   diagramSnapshot,
   documentTitle,
   readOnly,
@@ -157,8 +162,8 @@ export default function DemosView({
   const demo = demos.demos.find((d) => d.id === activeDemoId) ?? demos.demos[0] ?? null;
 
   const beats = useMemo(
-    () => (demo ? planDemoBeats(demo, { scenarios, media: demos.media }) : []),
-    [demo, scenarios, demos.media],
+    () => (demo ? planDemoBeats(demo, { scenarios, media: demos.media, plan }) : []),
+    [demo, scenarios, demos.media, plan],
   );
   const { index, beat, codeBefore, progress, goTo, next, prev } = useDemoPlayback(beats);
   const [quote, clearQuote] = useQuoteSelection(beat?.key ?? null);
@@ -372,6 +377,7 @@ export default function DemosView({
           segments={demo.segments}
           beats={beats}
           scenarios={scenarios}
+          plan={plan}
           activeSegmentId={segment?.id ?? null}
           readOnly={readOnly}
           onSelect={selectSegment}
@@ -397,6 +403,14 @@ export default function DemosView({
           </button>
           <button type="button" onClick={() => onAddSegment('image')} disabled={readOnly}>
             <ImageIcon size={13} /> Image
+          </button>
+          <button
+            type="button"
+            onClick={() => onAddSegment('plan')}
+            disabled={readOnly}
+            title="A Gantt chart, or a summary of a PI or a sprint, from the Plan tab"
+          >
+            <CalendarRange size={13} /> Plan
           </button>
           <select
             value=""
@@ -553,9 +567,11 @@ export default function DemosView({
                 { ...segment, title: '' },
                 scenarios,
                 segmentIndex,
+                plan,
               )}
               scenarios={scenarios}
               media={demos.media}
+              plan={plan}
               activeStateId={beat?.kind === 'code' ? beat.state.id : null}
               readOnly={readOnly}
               onChange={onChangeSegment(segment.id)}

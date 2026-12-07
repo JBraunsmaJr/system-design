@@ -17,6 +17,7 @@ buttons under **Add**; it is placed after the segment that is open.
 | Scenario | One of the document's [scenarios](./diagram#_3-scenarios-presentation-mode), by name. |
 | Code     | A code snippet that changes from one state to the next.                               |
 | Image    | One PNG, JPEG, WebP or GIF image, up to 1 MB.                                         |
+| Plan     | Part of the [plan](./timeline): a Gantt chart, or a summary of a PI or a sprint.      |
 
 To change the order, drag a segment up or down the list; a line shows where it will land. With the keyboard, focus a
 segment and press Alt+Up or Alt+Down. Press Escape while dragging to leave it where it was.
@@ -27,11 +28,36 @@ earlier or later, duplicate it and remove it.
 Drag the edge of either side panel to make it wider or narrower - useful when you are writing code. Double-click the
 edge to put it back. The widths are remembered in your browser.
 
-Each stop of the presentation is a **beat**. A slide or an image is one beat. A scenario has a beat for each of its
+Each stop of the presentation is a **beat**. A slide, an image or a plan summary is one beat. A scenario has a beat for each of its
 steps, and a code segment has a beat for each of its states.
 
 If a scenario or an image a segment refers to is deleted, the segment stays in the demo and shows a placeholder that
 names what is missing.
+
+## Showing the plan
+
+A **Plan** segment puts part of the Plan tab on stage. It always shows the plan as it is at that moment: there is
+nothing to refresh before a review, and nothing on the stage can change the plan. Choose what to **Show**:
+
+- **Gantt chart** of **the whole plan**, **one program increment** or **one epic**. The chart is drawn to fit the
+  stage: the sprints share the width, markers sit on their dates, and a line marks today. For the whole plan or a
+  PI each row is an epic, spanning the sprints its work is in and saying how much of it is done; an epic that still
+  has unscheduled work fades out instead of ending. For one epic each row is one of its work items. Up to ten rows
+  are drawn and the rest are counted underneath.
+- **PI summary**: the PI's goal, its objectives with their business value, each sprint's planned points against the
+  team's capacity, and the markers that fall in it.
+- **Sprint summary**: the sprint's goal, how many items are done, and the lists of what is done and what is still to
+  do. Once the sprint has ended, what is left is headed **Carried over**.
+
+A Gantt chart is one beat. Under **Step through**, choose **Each sprint** or **Each epic** to follow it with a beat
+for every sprint or row: that one is picked out and the rest step back. A sprint's beat shows the sprint's goal as
+its narration.
+
+A segment with no title of its own is named for what it shows, such as _PI 2026.1 plan_ or _Sprint 3 summary_. If
+the PI, epic or sprint it shows is deleted, it becomes a placeholder like any other broken reference.
+
+The sprint board itself is not offered: it is a working view, too dense to read from a seat in the audience. Use a
+sprint summary instead.
 
 ## Code that changes
 

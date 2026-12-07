@@ -1,4 +1,5 @@
 import {
+  CalendarRange,
   Code2,
   GripVertical,
   Image as ImageIcon,
@@ -13,6 +14,7 @@ import {
   type DemoSegmentKind,
   SEGMENT_KIND_LABELS,
 } from '../../domain/demos/demoTypes';
+import type { PlanSources } from '../../domain/demos/planViews';
 import { useDragReorder } from './useDragReorder';
 
 const KIND_ICONS: Record<DemoSegmentKind, typeof Code2> = {
@@ -20,12 +22,14 @@ const KIND_ICONS: Record<DemoSegmentKind, typeof Code2> = {
   slide: Presentation,
   code: Code2,
   image: ImageIcon,
+  plan: CalendarRange,
 };
 
 export interface SegmentListProps {
   segments: readonly DemoSegment[];
   beats: readonly DemoBeat[];
   scenarios: readonly Scenario[];
+  plan: PlanSources;
   activeSegmentId: string | null;
   readOnly: boolean;
   onSelect: (segmentId: string) => void;
@@ -41,6 +45,7 @@ export function SegmentList({
   segments,
   beats,
   scenarios,
+  plan,
   activeSegmentId,
   readOnly,
   onSelect,
@@ -81,7 +86,9 @@ export function SegmentList({
               )}
               <Icon size={14} aria-hidden="true" />
               <span className="demos-segment__text">
-                <span className="demos-segment__title">{segmentDisplayTitle(s, scenarios, i)}</span>
+                <span className="demos-segment__title">
+                  {segmentDisplayTitle(s, scenarios, i, plan)}
+                </span>
                 <span className="demos-segment__meta">
                   {SEGMENT_KIND_LABELS[s.kind]}
                   {count > 1 && ` · ${count} beats`}

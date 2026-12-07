@@ -70,7 +70,32 @@ export interface ImageSegment extends DemoSegmentBase {
   narration?: string;
 }
 
-export type DemoSegment = ScenarioSegment | SlideSegment | CodeSegment | ImageSegment;
+export type PlanSegmentView = 'gantt' | 'pi' | 'sprint';
+/** What Next steps through on a Gantt chart: nothing (it is one beat), its
+ * sprints, or its rows. */
+export type PlanStepping = 'none' | 'sprint' | 'row';
+
+/**
+ * Part of the plan (planViews.ts): a Gantt chart, or a summary of one PI or
+ * one sprint. Like a scenario segment it says what to show and holds none
+ * of it, so the stage shows the plan as it is when the demo is given.
+ */
+export interface PlanSegment extends DemoSegmentBase {
+  kind: 'plan';
+  view: PlanSegmentView;
+  /** The PI charted or summarized. A Gantt chart with neither this nor an
+   * epic charts the whole plan. */
+  piId?: string;
+  /** The epic whose work a Gantt chart shows. */
+  epicId?: string;
+  /** The sprint summarized. */
+  sprintId?: string;
+  /** Gantt only. Absent means 'none'. */
+  stepping?: PlanStepping;
+  narration?: string;
+}
+
+export type DemoSegment = ScenarioSegment | SlideSegment | CodeSegment | ImageSegment | PlanSegment;
 export type DemoSegmentKind = DemoSegment['kind'];
 
 export interface Demo {
@@ -115,6 +140,7 @@ export const SEGMENT_KIND_LABELS: Record<DemoSegmentKind, string> = {
   slide: 'Slide',
   code: 'Code',
   image: 'Image',
+  plan: 'Plan',
 };
 
 // ---------------------------------------------------------------------------
@@ -180,6 +206,22 @@ function parseSegment(raw: unknown): DemoSegment | null {
         mediaId: typeof raw.mediaId === 'string' ? raw.mediaId : null,
         ...(narration ? { narration } : {}),
       };
+    case 'plan': {
+      const view = raw.view === 'pi' || raw.view === 'sprint' ? raw.view : 'gantt';
+      const id = (v: unknown) => optionalText(v);
+      return {
+        ...base,
+        kind: 'plan',
+        view,
+        ...(id(raw.piId) ? { piId: raw.piId as string } : {}),
+        ...(view === 'gantt' && id(raw.epicId) ? { epicId: raw.epicId as string } : {}),
+        ...(view === 'sprint' && id(raw.sprintId) ? { sprintId: raw.sprintId as string } : {}),
+        ...(view === 'gantt' && (raw.stepping === 'sprint' || raw.stepping === 'row')
+          ? { stepping: raw.stepping }
+          : {}),
+        ...(narration ? { narration } : {}),
+      };
+    }
     default:
       // A kind this build does not know: dropped, like a malformed entry.
       return null;

@@ -4,6 +4,7 @@ import type { Scenario } from '../../../domain/canvas/types';
 import { planDemoBeats } from '../../../domain/demos/demoBeats';
 import { beatIndexOf, type LiveState } from '../../../domain/demos/livePresentation';
 import type { DemosDocument } from '../../../domain/demos/demoTypes';
+import type { PlanSources } from '../../../domain/demos/planViews';
 import { placeOfBeat } from '../../../domain/demos/feedback';
 import { DemoPlayer } from '../DemoPlayer';
 import type { DemoFeedback } from '../feedback/useDemoFeedback';
@@ -14,6 +15,8 @@ export interface LiveFollowerProps {
   state: LiveState | null;
   demos: DemosDocument;
   scenarios: Scenario[];
+  /** This person's copy of the plan, for plan segments. */
+  plan: PlanSources;
   diagram: StageDiagram;
   /** Where feedback goes; following is when most of it is left. */
   feedback: DemoFeedback;
@@ -28,6 +31,7 @@ export default function LiveFollower({
   state,
   demos,
   scenarios,
+  plan,
   diagram,
   feedback,
   onClose,
@@ -44,8 +48,8 @@ export default function LiveFollower({
 
   const demo = shown ? demos.demos.find((d) => d.id === shown.position.demoId) : undefined;
   const beats = useMemo(
-    () => (demo ? planDemoBeats(demo, { scenarios, media: demos.media }) : []),
-    [demo, scenarios, demos.media],
+    () => (demo ? planDemoBeats(demo, { scenarios, media: demos.media, plan }) : []),
+    [demo, scenarios, demos.media, plan],
   );
 
   if (!shown || !demo) {

@@ -405,9 +405,18 @@
   position: relative;
 }
 
+/* A marker is centered on its date, but never reaches past either end of the
+   track: one dated at the very start would otherwise sit half under the
+   label column, which is above the track so that markers scroll beneath it.
+   Its dashed line stays on the date. */
 .gantt-chart__milestone-anchor {
   position: absolute;
-  transform: translateX(-50%);
+  transform: translateX(
+    max(
+      min(-50%, calc(var(--marker-room-right, 100vw) - 4px - 100%)),
+      calc(4px - var(--marker-room-left, 100vw))
+    )
+  );
   z-index: 5;
   display: flex;
   flex-direction: column;

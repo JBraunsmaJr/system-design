@@ -372,6 +372,527 @@
   border-radius: var(--radius-sm);
 }
 
+/* ---------- Plan ---------- */
+
+/* Part of the plan (PlanStage.tsx). Sized in container units like the rest
+   of the stage; positions along the time axis are percentages of the track,
+   so the chart is the same picture at any size. */
+.demo-plan {
+  --plan-label: 25cqw;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2.4cqh;
+  min-width: 0;
+  min-height: 0;
+  padding: 5cqh 4.5cqw 4cqh;
+  overflow: hidden;
+}
+
+.demo-plan__header {
+  display: flex;
+  flex-direction: column;
+  gap: 1cqh;
+}
+
+.demo-plan__heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2cqw;
+}
+
+.demo-plan__title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 3.2cqw;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-plan__detail {
+  flex: none;
+  font-size: 1.5cqw;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__goal {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.75cqw;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--chrome-text) 85%, transparent);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.demo-plan__chart {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  border: 0.12cqw solid var(--chrome-border);
+  border-radius: 0.6cqw;
+  background: color-mix(in srgb, var(--chrome-bg) 70%, transparent);
+  overflow: hidden;
+}
+
+.demo-plan__grid {
+  position: absolute;
+  inset: 0 0 0 var(--plan-label);
+  pointer-events: none;
+}
+
+.demo-plan__column {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 0.1cqw solid color-mix(in srgb, var(--chrome-border) 80%, transparent);
+}
+
+.demo-plan__column.is-lit {
+  border-left-color: transparent;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 0.15cqw color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.demo-plan__marker-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 0.12cqw dashed;
+  opacity: 0.55;
+}
+
+.demo-plan__today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 0.16cqw solid var(--danger);
+}
+
+.demo-plan__today > span {
+  position: absolute;
+  bottom: 0.6cqh;
+  left: 0.4cqw;
+  font-size: 1.05cqw;
+  font-weight: 600;
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+.demo-plan__row {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: stretch;
+}
+
+.demo-plan__label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.8cqw;
+  width: var(--plan-label);
+  min-width: 0;
+  padding: 0 1.2cqw;
+  border-right: 0.12cqw solid var(--chrome-border);
+  font-size: 1.45cqw;
+}
+
+.demo-plan__label--dim {
+  font-size: 1.05cqw;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.demo-plan__row--markers .demo-plan__track {
+  height: calc(var(--lanes, 1) * 3.4cqh + 1.2cqh);
+}
+
+.demo-plan__row--markers,
+.demo-plan__row--band {
+  border-bottom: 0.12cqw solid var(--chrome-border);
+  background: var(--chrome-bg-raised);
+}
+
+.demo-plan__row--band .demo-plan__track {
+  height: 5.2cqh;
+}
+
+.demo-plan__marker {
+  position: absolute;
+  top: calc(var(--lane, 0) * 3.4cqh + 0.9cqh);
+  display: flex;
+  align-items: center;
+  gap: 0.5cqw;
+  height: 3cqh;
+  /* The diamond sits on the date; the name runs off to one side of it. */
+  transform: translateX(-0.55cqw);
+  white-space: nowrap;
+}
+
+.demo-plan__marker--left {
+  flex-direction: row-reverse;
+  transform: translateX(calc(-100% + 0.55cqw));
+}
+
+.demo-plan__diamond {
+  flex: none;
+  width: 1.1cqw;
+  height: 1.1cqw;
+  background: currentColor;
+  border-radius: 0.15cqw;
+  transform: rotate(45deg) scale(0.8);
+}
+
+.demo-plan__marker-name {
+  font-size: 1.25cqw;
+  font-weight: 600;
+  color: var(--chrome-text);
+}
+
+.demo-plan__marker-name em,
+.demo-plan__load-name em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__pi,
+.demo-plan__sprint {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  min-width: 0;
+  padding: 0 0.7cqw;
+  overflow: hidden;
+}
+
+.demo-plan__pi {
+  align-items: center;
+  font-size: 1.3cqw;
+  font-weight: 700;
+  white-space: nowrap;
+  border-left: 0.1cqw solid var(--chrome-border);
+}
+
+.demo-plan__sprint {
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.25;
+}
+
+.demo-plan__sprint-name {
+  overflow: hidden;
+  font-size: 1.25cqw;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-plan__sprint-date {
+  font-size: 1cqw;
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.demo-plan__sprint.is-lit .demo-plan__sprint-name {
+  color: var(--accent);
+}
+
+.demo-plan__rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Rows share the height there is, up to a comfortable size: three rows do
+   not stretch to fill the chart, and ten still fit. */
+.demo-plan__row--item {
+  flex: 1 1 0;
+  max-height: 6.4cqh;
+  min-height: 0;
+  border-bottom: 0.1cqw solid color-mix(in srgb, var(--chrome-border) 60%, transparent);
+}
+
+.demo-plan__chart.has-focus .demo-plan__row--item.is-dimmed {
+  opacity: 0.28;
+}
+
+.demo-plan__row--item.is-lit {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.demo-plan__id {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 0.82em;
+  font-weight: 600;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-plan__bar {
+  position: absolute;
+  top: 18%;
+  bottom: 18%;
+  display: flex;
+  align-items: center;
+  min-width: 0.6cqw;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bar) 30%, var(--chrome-bg));
+  border: 0.14cqw solid var(--bar);
+  border-radius: 0.5cqw;
+}
+
+/* Where it ends is not known: the bar fades out instead of stopping. */
+.demo-plan__bar.is-open-ended {
+  border-right-color: transparent;
+  border-radius: 0.5cqw 0 0 0.5cqw;
+  mask-image: linear-gradient(to right, var(--black) 70%, transparent);
+}
+
+.demo-plan__bar-done {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--bar) 65%, transparent);
+}
+
+.demo-plan__bar-text {
+  position: relative;
+  padding: 0 0.7cqw;
+  font-size: 1.1cqw;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.demo-plan__note,
+.demo-plan__more,
+.demo-plan__total {
+  margin: 0;
+  font-size: 1.3cqw;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__empty {
+  margin: 0;
+  padding: 2cqh 1.2cqw;
+  font-size: 1.5cqw;
+  color: var(--chrome-text-dim);
+}
+
+/* --- Summaries --- */
+
+.demo-plan--summary {
+  gap: 3cqh;
+  padding: 6cqh 6cqw 5cqh;
+}
+
+.demo-plan__columns {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4cqw;
+  min-height: 0;
+}
+
+.demo-plan__column-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2.4cqh;
+  min-width: 0;
+}
+
+.demo-plan__section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.3cqh;
+  min-width: 0;
+}
+
+.demo-plan__section .demo-plan__empty {
+  padding: 0;
+}
+
+.demo-plan__section-title {
+  margin: 0;
+  padding-bottom: 0.9cqh;
+  font-size: 1.15cqw;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--chrome-text-dim);
+  border-bottom: 0.12cqw solid var(--chrome-border);
+}
+
+.demo-plan__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1cqh;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-plan__line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8cqw;
+  min-width: 0;
+  font-size: 1.8cqw;
+  line-height: 1.3;
+}
+
+/* A summary's lines are read, not scanned: a long title takes a second
+   line before it is cut short. */
+.demo-plan__line .demo-plan__name {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.demo-plan__line .demo-plan__dot,
+.demo-plan__line .demo-plan__diamond {
+  align-self: center;
+}
+
+.demo-plan__dot {
+  flex: none;
+  width: 0.9cqw;
+  height: 0.9cqw;
+  border-radius: var(--radius-round);
+}
+
+.demo-plan__line-note {
+  flex: none;
+  font-size: 1.2cqw;
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.demo-plan__stats {
+  display: flex;
+  align-items: center;
+  gap: 4cqw;
+}
+
+.demo-plan__stat {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 0.8cqw;
+  font-size: 1.5cqw;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__stat strong {
+  font-size: 3cqw;
+  font-weight: 700;
+  color: var(--chrome-text);
+}
+
+.demo-plan__stat--wide {
+  flex: 1;
+  min-width: 0;
+}
+
+.demo-plan__load {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.7cqh 1.5cqw;
+  align-items: center;
+  min-width: 0;
+  font-size: 1.55cqw;
+}
+
+.demo-plan__load-name {
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--chrome-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-plan__load-text {
+  grid-row: 1;
+  grid-column: 2;
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.demo-plan__load.is-over .demo-plan__load-text {
+  color: var(--danger);
+}
+
+.demo-plan__meter {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 1.5cqh;
+  background: color-mix(in srgb, var(--chrome-text) 9%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.demo-plan__meter-planned {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.demo-plan__load.is-over .demo-plan__meter-planned {
+  background: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+.demo-plan__meter-done {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--success);
+}
+
+/* Where the team's capacity is on the meter. */
+.demo-plan__meter-capacity {
+  position: absolute;
+  top: -0.5cqh;
+  bottom: -0.5cqh;
+  width: 0.22cqw;
+  background: var(--chrome-text);
+  border-radius: var(--radius-pill);
+  transform: translateX(-50%);
+}
+
 /* ---------- Scenario ---------- */
 
 .demo-scenario {
