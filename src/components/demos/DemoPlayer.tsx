@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Maximize2, Radio, X } from 'lucide-react';
 import type { DemoBeat } from '../../domain/demos/demoBeats';
 import { DemoStage } from './stage/DemoStage';
 import type { StageDiagram } from './stage/ScenarioStage';
@@ -11,26 +11,83 @@ export interface DemoPlayerProps {
   startIndex: number;
   diagram: StageDiagram;
   onExit: (lastIndex: number) => void;
+  /** Offers to present live, to the people who have the document open. */
+  share?: PlayerShare;
+  /** Follows someone else's presentation instead of being driven here. */
+  follow?: PlayerFollow;
 }
+
+export interface PlayerShare {
+  on: boolean;
+  /** Who would see it. */
+  audience: 'workspace' | 'session';
+  /** Someone else who is presenting now: going live takes over from them. */
+  otherPresenter: string | null;
+  onToggle: () => void;
+  /** The beat on screen, while live: when going live and on every move. */
+  onBeat: (index: number) => void;
+}
+
+export interface PlayerFollow {
+  /** The beat the presenter is on, in this copy of the demo. */
+  index: number;
+  presenterName: string;
+  /** They have stopped; the demo stays where they left it. */
+  ended: boolean;
+}
+
+const AUDIENCE = {
+  workspace:
+    'Everyone who has this document open can follow, including people who can only view it',
+  session: 'Everyone in this session can follow',
+};
 
 /**
  * Presents a demo: the stage filling the window, a caption under it, and
  * nothing of the editor. Arrow keys, Space and Page Up/Down move between
  * beats; Escape leaves.
  */
-export function DemoPlayer({ demoTitle, beats, startIndex, diagram, onExit }: DemoPlayerProps) {
-  const { index, beat, codeBefore, progress, goTo, next, prev } = useDemoPlayback(
-    beats,
-    startIndex,
-  );
+export function DemoPlayer({
+  demoTitle,
+  beats,
+  startIndex,
+  diagram,
+  onExit,
+  share,
+  follow,
+}: DemoPlayerProps) {
+  // A follower who moves by themselves is left where they go until they
+  // rejoin: the presenter's next move does not pull them away.
+  const [detached, setDetached] = useState(false);
+  const following = !!follow && !follow.ended && !detached;
+  const playback = useDemoPlayback(beats, startIndex, following ? follow.index : null);
+  const { index, beat, codeBefore, progress } = playback;
+  const own = <A extends unknown[]>(move: (...args: A) => void) =>
+    follow
+      ? (...args: A) => {
+          setDetached(true);
+          move(...args);
+        }
+      : move;
+  const goTo = own(playback.goTo);
+  const next = own(playback.next);
+  const prev = own(playback.prev);
   const rootRef = useRef<HTMLDivElement>(null);
   const total = beats.length;
 
   // Read through a ref so the listener is attached once, not per beat.
-  const actions = useRef({ next, prev, goTo, onExit, index, total });
+  const actions = useRef({ next, prev, goTo, onExit, index, total, share });
   useEffect(() => {
-    actions.current = { next, prev, goTo, onExit, index, total };
+    actions.current = { next, prev, goTo, onExit, index, total, share };
   });
+
+  // While live, the audience is told the beat on screen: on going live, and
+  // on every move after.
+  const live = share?.on ?? false;
+  const beatKey = beat?.key ?? null;
+  useEffect(() => {
+    if (live && beatKey !== null) actions.current.share?.onBeat(index);
+  }, [live, index, beatKey]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -88,7 +145,7 @@ export function DemoPlayer({ demoTitle, beats, startIndex, diagram, onExit }: De
       className="demo-player"
       role="dialog"
       aria-modal="true"
-      aria-label={`Presenting ${demoTitle}`}
+      aria-label={follow ? `Following ${demoTitle}` : `Presenting ${demoTitle}`}
       tabIndex={-1}
     >
       <header className="demo-player__top">
@@ -99,6 +156,56 @@ export function DemoPlayer({ demoTitle, beats, startIndex, diagram, onExit }: De
         <span className="demo-player__progress">
           {total === 0 ? 'No beats' : `${index + 1} / ${total}`}
         </span>
+        {follow && (
+          <span className="demo-player__following" aria-live="polite">
+            {follow.ended ? (
+              `${follow.presenterName} stopped presenting`
+            ) : detached ? (
+              <>
+                Browsing on your own
+                <button
+                  type="button"
+                  className="demo-player__button demo-player__button--accent"
+                  onClick={() => setDetached(false)}
+                >
+                  Rejoin {follow.presenterName} at {follow.index + 1}
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="demo-player__live-dot" aria-hidden="true" />
+                Following {follow.presenterName}
+              </>
+            )}
+          </span>
+        )}
+        {share && (
+          <button
+            type="button"
+            className={`demo-player__button demo-player__share${share.on ? ' is-live' : ''}`}
+            onClick={share.onToggle}
+            aria-pressed={share.on}
+            title={
+              share.on
+                ? `${AUDIENCE[share.audience]}. Click to stop.`
+                : share.otherPresenter
+                  ? `${share.otherPresenter} is presenting now. Going live takes over from them.`
+                  : `${AUDIENCE[share.audience]}.`
+            }
+          >
+            {share.on ? (
+              <>
+                <span className="demo-player__live-dot" aria-hidden="true" />
+                Live - stop sharing
+              </>
+            ) : (
+              <>
+                <Radio size={14} />
+                Go live
+              </>
+            )}
+          </button>
+        )}
         <button
           type="button"
           className="demo-player__button"

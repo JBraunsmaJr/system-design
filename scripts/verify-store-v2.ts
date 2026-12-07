@@ -331,6 +331,15 @@ async function run(label: string, backend: Backend) {
         needs: 'editor',
       },
       { method: 'GET', path: `/documents/${D1}/session`, needs: 'editor' },
+      { method: 'GET', path: `/documents/${D1}/presentation`, needs: 'viewer' },
+      { method: 'GET', path: `/documents/${D1}/presentation?since=0&wait=5`, needs: 'viewer' },
+      {
+        method: 'PUT',
+        path: `/documents/${D1}/presentation`,
+        body: { demoId: 'demo-x', beatKey: 'beat-x', beatIndex: 0 },
+        needs: 'editor',
+      },
+      { method: 'DELETE', path: `/documents/${D1}/presentation`, needs: 'editor' },
       { method: 'GET', path: `/workspaces/${A}/team`, needs: 'viewer' },
       { method: 'GET', path: `/workspaces/${A}/team/updates?since=0`, needs: 'viewer' },
       {
@@ -1042,6 +1051,154 @@ async function run(label: string, backend: Backend) {
         title: 'Not a team',
       });
       check(claimed.status === 400, "nor can a document be given a team's id");
+    }
+
+    // --- Following a presentation ------------------------------------------------------------
+    {
+      const createdP = await call(admin, 'POST', '/workspaces', { name: 'V2T Presenting' });
+      const P = (createdP.body.workspace as { workspaceId: string }).workspaceId;
+      await member(P, ed, 'editor');
+      await member(P, mo, 'editor');
+      await member(P, vic, 'viewer');
+      const DP = 'v2t-presented';
+      await call(ed, 'POST', `/workspaces/${P}/documents`, { docId: DP, title: 'Presented' });
+      await call(ed, 'POST', `/documents/${DP}/updates`, { bytes: b64('content') });
+      const at = `/documents/${DP}/presentation`;
+      interface Presentation {
+        version: number;
+        live: boolean;
+        position: { demoId: string; beatKey: string; beatIndex: number } | null;
+        presenter: { userId: string; name: string | null } | null;
+        mine: boolean;
+      }
+      const seen = async (actor: Actor, query = '') =>
+        (await call(actor, 'GET', `${at}${query}`)).body.presentation as Presentation;
+      const documentVersion = async () =>
+        ((await call(ed, 'GET', `/documents/${DP}`)).body.document as { version: number }).version;
+      const versionBefore = await documentVersion();
+
+      const idle = await seen(vic);
+      check(
+        idle.version === 0 && !idle.live && idle.position === null && idle.presenter === null,
+        'before anyone presents, a viewer is told nobody is',
+      );
+      check(
+        (await call(vic, 'PUT', at, { demoId: 'd', beatKey: 'b', beatIndex: 0 })).status === 403 &&
+          !(await seen(vic)).live,
+        'a viewer cannot present',
+      );
+
+      const first = { demoId: 'demo-1', beatKey: 'seg-1:0', beatIndex: 0 };
+      const started = await call(ed, 'PUT', at, { ...first, presenter: { userId: 'forged' } });
+      const mine = started.body.presentation as Presentation;
+      check(
+        started.status === 200 && mine.live && mine.mine && mine.version > 0,
+        'an editor starts presenting',
+      );
+      const followed = await seen(vic);
+      check(
+        followed.live &&
+          !followed.mine &&
+          JSON.stringify(followed.position) === JSON.stringify(first) &&
+          followed.presenter?.userId === ed.userId,
+        'and a viewer sees where they are, and who they are - from their sign-in, not the request',
+      );
+      check(
+        (await documentVersion()) === versionBefore,
+        'presenting does not change the document or its version',
+      );
+
+      // A held read: answered when the presenter moves, not before.
+      const startedWaiting = Date.now();
+      const held = seen(vic, `?since=${followed.version}&wait=10`);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await call(ed, 'PUT', at, { demoId: 'demo-1', beatKey: 'seg-1:1', beatIndex: 1 });
+      const moved = await held;
+      const heldFor = Date.now() - startedWaiting;
+      check(
+        moved.position?.beatIndex === 1 && heldFor >= 250 && heldFor < 5000,
+        `a follower asked to wait is answered the moment the presenter moves (${heldFor} ms)`,
+      );
+      const quiet = Date.now();
+      const unmoved = await seen(vic, `?since=${moved.version}&wait=1`);
+      check(
+        unmoved.version === moved.version && Date.now() - quiet >= 900,
+        'and is told the same again when the wait runs out with no move',
+      );
+
+      for (const [body, why] of [
+        [{ demoId: '', beatKey: 'b', beatIndex: 0 }, 'an empty demo id'],
+        [{ demoId: 'd', beatKey: 'x'.repeat(201), beatIndex: 0 }, 'an overlong beat key'],
+        [{ demoId: 'd', beatKey: 'b', beatIndex: -1 }, 'a negative beat'],
+        [{ demoId: 'd', beatKey: 'b', beatIndex: 1.5 }, 'a fractional beat'],
+        [{ demoId: 'd', beatKey: 'b' }, 'no beat at all'],
+      ] as const) {
+        check((await call(ed, 'PUT', at, body)).status === 400, `${why} is refused`);
+      }
+      check((await seen(vic)).position?.beatIndex === 1, 'and none of those moved anything');
+
+      // Someone else takes over; the first presenter stopping does not end theirs.
+      await call(mo, 'PUT', at, { demoId: 'demo-2', beatKey: 'seg-9:0', beatIndex: 4 });
+      const stale = await call(ed, 'DELETE', at);
+      const afterStale = await seen(vic);
+      check(
+        stale.status === 200 &&
+          afterStale.live &&
+          afterStale.presenter?.userId === mo.userId &&
+          afterStale.position?.demoId === 'demo-2',
+        'another editor can take over, and the first one stopping afterward does not end it',
+      );
+      check(
+        (await call(vic, 'DELETE', at)).status === 403 && (await seen(vic)).live,
+        'a viewer cannot end it',
+      );
+      const ended = await call(mo, 'DELETE', at);
+      const afterEnd = await seen(vic);
+      check(
+        ended.status === 200 && !afterEnd.live && afterEnd.position === null && !afterEnd.presenter,
+        'the presenter ends it, and followers are told nobody is presenting',
+      );
+
+      check(
+        (await call(out, 'GET', at)).status === 404 &&
+          (await call(out, 'GET', `${at}?since=0&wait=5`)).status === 404 &&
+          (await call(out, 'PUT', at, first)).status === 404,
+        'to an outsider there is no presentation, and they are refused before any waiting',
+      );
+      check((await call(null, 'GET', at)).status === 401, 'nor to someone not signed in');
+      const logId = `presentation:${DP}`;
+      check(
+        (await call(ed, 'GET', `/documents/${encodeURIComponent(logId)}`)).status === 404 &&
+          (await call(ed, 'GET', `/documents/${encodeURIComponent(logId)}/updates?since=0`))
+            .status === 404,
+        'where it is kept cannot be reached as a document',
+      );
+      check(
+        (
+          await call(ed, 'POST', `/workspaces/${P}/documents`, {
+            docId: `presentation:${D2}`,
+            title: 'Not a presentation',
+          })
+        ).status === 400,
+        "nor can a document be given a presentation's id",
+      );
+      const listedP = await call(vic, 'GET', `/workspaces/${P}/documents`);
+      check(
+        (listedP.body.documents as unknown[]).length === 1,
+        "and it is not one of the workspace's documents",
+      );
+      const started2 = await call(ed, 'PUT', at, first);
+      const recorded = audit
+        .all()
+        .filter((entry) => entry.docId === DP && entry.operation.startsWith('presentation.'))
+        .map((entry) => `${entry.operation}:${entry.outcome}`);
+      check(
+        started2.status === 200 &&
+          recorded.filter((entry) => entry === 'presentation.start:ok').length === 3 &&
+          recorded.filter((entry) => entry === 'presentation.end:ok').length === 1,
+        `starting, taking over and ending are in the audit trail; each beat is not (${recorded.filter((e) => e.endsWith(':ok')).length} entries)`,
+      );
+      await call(ed, 'DELETE', at);
     }
 
     // --- Nothing is cacheable ----------------------------------------------------------------

@@ -137,15 +137,42 @@ Later: segments that reference requirements and the timeline, builds, animated v
 | Code field (highlighting, Tab, marks)  | `src/components/demos/editor/CodeField.tsx`      |
 | Export (frames, capture, dialog)       | `src/components/demos/export/`, `demoExportPlan` |
 | Browser checks                         | `scripts/verify-demos-browser.ts`                |
+| Live position (model, checks)          | `src/domain/demos/livePresentation.ts`           |
+| Live: the store's routes               | `store/src/v2/presentationRoutes.ts`             |
+| Live: following and presenting         | `src/collab/trusted/presentationChannel.ts`      |
+| Live: choosing store or session, UI    | `src/components/demos/live/`                     |
+| Live: browser checks                   | `scripts/verify-demos-live-browser.ts`           |
 
 Step 1 as built: the exported video is stills with crossfades. The code morph is drawn from
 `codeFrameAt(before, after, progress)`, so a frame-by-frame export can call it with its own progress later.
+
+Step 2 as built:
+
+- **What is sent** is a position: a demo id, a beat key and the beat's place. No content. A follower shows the beat
+  from their own copy, so following never shows anyone something they could not already open.
+- **Through the store** (workspace documents): `GET /v2/documents/:doc/presentation` for anyone who may read the
+  document, held open with `wait=` until the presenter moves; `PUT` and `DELETE` for anyone who may change it. The
+  presenter is the caller, from their sign-in, never from the request. It is kept as a hidden log beside the
+  document (`presentation:<doc id>`), so it has a version to wait on and works through every instance of the store;
+  it is not part of the document and does not change its version. A position is live for 45 seconds after its last
+  write and the presenter's browser rewrites it every 15, so a presenter who vanishes stops being followed. Viewers
+  are not in the document's live session and do not need to be.
+- **In a link session** the position is a field of the presenter's presence (`presenting`). Of several people
+  presenting, the one who started last is followed and the others stop.
+- **In the editor** the two are one interface (`useLivePresentation`), null when there is nobody to present to.
+  Presenting is a rehearsal until **Go live**. Followers are offered the presentation by a notice in any view, can
+  browse on their own and rejoin, and are told when it ends.
+- A page that is not visible does not hold a read open: browsers allow few connections per server, shared by all
+  tabs.
+
+Not built: a count of who is following, and following for people who are not signed in (deliberately - the store
+answers them 401).
 
 ## Status
 
 | Step | State       |
 | ---- | ----------- |
 | 1    | Done        |
-| 2    | Not started |
+| 2    | Done        |
 | 3    | Not started |
 | 4    | Not started |

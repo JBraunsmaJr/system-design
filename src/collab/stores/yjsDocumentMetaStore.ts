@@ -109,7 +109,13 @@ export function seedYjsDocumentMeta(doc: Y.Doc, initial: Partial<DocumentMeta>):
   // the real title as an ordinary concurrent edit, at random (WS8-R4).
   const seedsPlaceholder = initial.title === DEFAULT_DOCUMENT_TITLE;
   const needsTitle = !meta.has(TITLE) && initial.title !== undefined && !seedsPlaceholder;
-  const needsScenarios = !meta.has(SCENARIOS) && initial.scenarios !== undefined;
+  // Nor an empty list of scenarios, for the same reason and at a higher
+  // price: the list is one value, so an empty one written by a browser that
+  // has just opened a shared document competes with the document's real
+  // scenarios, and when it wins they are gone - for everyone, once that
+  // browser saves. A document with no list reports none (getSnapshot).
+  const needsScenarios =
+    !meta.has(SCENARIOS) && initial.scenarios !== undefined && initial.scenarios.length > 0;
   if (!needsTitle && !needsScenarios) return;
   doc.transact(() => {
     if (needsTitle) meta.set(TITLE, initial.title);

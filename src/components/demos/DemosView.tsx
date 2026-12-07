@@ -1,4 +1,12 @@
-import { type CSSProperties, lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import {
+  type CSSProperties,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { SegmentList } from './SegmentList';
 import { useResizableSidebar } from './useResizableSidebar';
 import {
@@ -53,6 +61,8 @@ import {
   type SlideLayout,
 } from '../../domain/demos/demoTypes';
 import { DemoPlayer } from './DemoPlayer';
+import type { LivePresentation } from './live/useLivePresentation';
+import { positionOfBeat } from '../../domain/demos/livePresentation';
 import { SegmentEditor } from './SegmentEditor';
 import { DemoStage } from './stage/DemoStage';
 import type { StageDiagram } from './stage/ScenarioStage';
@@ -69,6 +79,9 @@ export interface DemosViewProps {
   documentTitle: string;
   /** The document can be read here but not changed. */
   readOnly: boolean;
+  /** How a presentation reaches other people; null when there is nobody
+   * to present to (a document open on its own). */
+  live: LivePresentation | null;
   showToast: (message: string, type?: ToastType, description?: string) => void;
 }
 
@@ -85,6 +98,7 @@ export default function DemosView({
   diagramSnapshot,
   documentTitle,
   readOnly,
+  live,
   showToast,
 }: DemosViewProps) {
   const outlineSize = useResizableSidebar({
@@ -107,6 +121,20 @@ export default function DemosView({
   });
   const [activeDemoId, setActiveDemoId] = useState<string | null>(null);
   const [isPresenting, setIsPresenting] = useState(false);
+  // Presenting live: asked for, then confirmed once the channel says the
+  // presentation is this browser's.
+  const [sharing, setSharing] = useState<'off' | 'starting' | 'on'>('off');
+  const liveIsMine = live?.state?.mine ?? false;
+  if (sharing === 'starting' && liveIsMine) setSharing('on');
+  // Someone took over, the store refused, or the session ended.
+  if (sharing !== 'off' && (!live || (sharing === 'on' && !liveIsMine))) setSharing('off');
+  const stopLive = live?.stop;
+  // Leaving the Demos tab, or the document, ends a live presentation.
+  const isSharing = sharing !== 'off';
+  useEffect(() => {
+    if (!isSharing || !stopLive) return;
+    return () => stopLive();
+  }, [isSharing, stopLive]);
   const [isExporting, setIsExporting] = useState(false);
   // Falls back to the first demo, so opening the tab shows one.
   const demo = demos.demos.find((d) => d.id === activeDemoId) ?? demos.demos[0] ?? null;
@@ -511,8 +539,23 @@ export default function DemosView({
           diagram={diagramSnapshot}
           onExit={(last) => {
             setIsPresenting(false);
+            setSharing('off');
             goTo(last);
           }}
+          share={
+            live?.canPresent
+              ? {
+                  on: sharing !== 'off',
+                  audience: live.audience,
+                  otherPresenter: live.state && !live.state.mine ? live.state.presenterName : null,
+                  onToggle: () => setSharing((now) => (now === 'off' ? 'starting' : 'off')),
+                  onBeat: (at) => {
+                    const beatNow = beats[at];
+                    if (beatNow) live.present(positionOfBeat(demo.id, beatNow));
+                  },
+                }
+              : undefined
+          }
         />
       )}
       {isExporting && (

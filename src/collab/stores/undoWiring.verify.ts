@@ -353,6 +353,37 @@ console.log('\n=== Meta seeding ===');
   assert(meta.getSnapshot() === snap, 'the snapshot is cached until the map changes');
   meta.destroy();
 
+  // A browser opening a shared document it has no copy of seeds a new one
+  // first; the document's content arrives after. Whatever the seed wrote
+  // competes with it, and which wins depends on the two browsers' ids - so
+  // every pairing of ids is tried.
+  let lost = 0;
+  for (const [sharedId, newcomerId] of [
+    [1, 2],
+    [2, 1],
+  ]) {
+    const shared = new Y.Doc();
+    shared.clientID = sharedId;
+    seedYjsDocumentMeta(shared, { title: 'Shared', scenarios: [SCENARIO] });
+    const newcomer = new Y.Doc();
+    newcomer.clientID = newcomerId;
+    seedYjsDocumentMeta(newcomer, { title: DEFAULT_DOCUMENT_TITLE, scenarios: [] });
+    assert(
+      createYjsDocumentMetaStore(newcomer).getSnapshot().scenarios.length === 0,
+      'a new document with nothing seeded reports no scenarios',
+    );
+    Y.applyUpdate(newcomer, Y.encodeStateAsUpdate(shared));
+    Y.applyUpdate(shared, Y.encodeStateAsUpdate(newcomer));
+    for (const doc of [shared, newcomer]) {
+      const merged = createYjsDocumentMetaStore(doc).getSnapshot();
+      if (merged.scenarios.length !== 1 || merged.title !== 'Shared') lost++;
+    }
+  }
+  assert(
+    lost === 0,
+    "opening a shared document never replaces its scenarios or title with a new browser's empty ones",
+  );
+
   // A document persisted before title lived in the document: populated, but
   // no meta. The restored autosave is where its title still is.
   const key = `legacy-${Math.random().toString(36).slice(2)}`;

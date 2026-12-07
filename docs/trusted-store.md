@@ -84,6 +84,8 @@ Served under `/v2`, beside the existing API, which is unchanged. Sign-in still g
 | `PUT`, `DELETE /v2/documents/:doc/hold`               | administrator | Place or release a legal hold                                                                                                                                                                 |
 | `POST /v2/documents/:doc/purge`                       | administrator | Remove a document for good                                                                                                                                                                    |
 | `GET /v2/workspaces/:id/team`, `.../updates?since=`   | viewer        | The team the workspace's documents share, and its updates after a version                                                                                                                     |
+| `GET /v2/documents/:doc/presentation`                 | viewer        | Who is presenting one of the document's demos, and which beat they are on (`wait=` holds the reply until it changes)                                                                          |
+| `PUT`, `DELETE /v2/documents/:doc/presentation`       | editor        | Present or move to a beat; stop presenting                                                                                                                                                    |
 | `POST /v2/workspaces/:id/team/updates`, `.../compact` | editor        | Append a team update; replace the team's log with a snapshot                                                                                                                                  |
 
 With `WORKSPACE_CREATION=anyone`, any signed-in person may create a workspace.

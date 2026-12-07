@@ -1819,6 +1819,149 @@
         }
       }
     },
+    "/v2/documents/{docId}/presentation": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        }
+      ],
+      "get": {
+        "summary": "Who is presenting, and where",
+        "operationId": "readPresentation",
+        "tags": ["Sessions"],
+        "x-required-role": "viewer",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller last saw. Used with `wait`."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "Hold the reply up to this many seconds, until the version is greater than `since`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The presentation as it stands. `live` is false when nobody is presenting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presentation": {
+                      "$ref": "#/components/schemas/Presentation"
+                    }
+                  },
+                  "required": ["presentation"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "How an audience follows a demo, including people who may only read the document. The position names a demo and a beat by id and carries none of the document's content. A position stops being live 45 seconds after it was last written."
+      },
+      "put": {
+        "summary": "Present, or move to another beat",
+        "operationId": "present",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresentationPosition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The caller is now the presenter, at this position.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presentation": {
+                      "$ref": "#/components/schemas/Presentation"
+                    }
+                  },
+                  "required": ["presentation"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "The presenter is the caller, from their sign-in. Writing again, at the same position or another, keeps the presentation live; an editor who writes while someone else is presenting takes over. Does not change the document or its version."
+      },
+      "delete": {
+        "summary": "Stop presenting",
+        "operationId": "endPresentation",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "The presentation as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presentation": {
+                      "$ref": "#/components/schemas/Presentation"
+                    }
+                  },
+                  "required": ["presentation"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Ends the caller's own presentation. When someone else is presenting, or nobody is, nothing changes and the reply says what is so."
+      }
+    },
     "/v2/documents/{docId}/session": {
       "parameters": [
         {
@@ -2144,6 +2287,74 @@
       }
     },
     "schemas": {
+      "PresentationPosition": {
+        "type": "object",
+        "properties": {
+          "demoId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "beatKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The beat's key within the demo."
+          },
+          "beatIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The beat's place in the demo, from 0: where to go when the key is not found."
+          }
+        },
+        "required": ["demoId", "beatKey", "beatIndex"]
+      },
+      "Presentation": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up with every write. 0 before anyone has presented."
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PresentationPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "presenter": {
+            "type": ["object", "null"],
+            "properties": {
+              "userId": {
+                "type": "string"
+              },
+              "name": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["userId", "name"]
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether the caller is the presenter."
+          },
+          "updatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "required": ["docId", "version", "live", "position", "presenter", "mine", "updatedAt"]
+      },
       "Error": {
         "type": "object",
         "properties": {

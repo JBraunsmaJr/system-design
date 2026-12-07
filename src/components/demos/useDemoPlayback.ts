@@ -12,16 +12,38 @@ interface Position {
   fromKey: string | null;
 }
 
+/** The position after moving to the beat at `target`, clamped to the demo. */
+function movedTo(current: Position, beats: readonly DemoBeat[], target: number): Position {
+  if (beats.length === 0) return current;
+  const next = Math.min(Math.max(target, 0), beats.length - 1);
+  const key = beats[next].key;
+  if (current.key === key) return current;
+  return { key, index: next, fromKey: current.key };
+}
+
 /**
  * Which beat of a demo is showing, and how far through its transition.
  * Shared by the editor's preview and the presenter.
+ *
+ * `followIndex` is the beat someone else is on, when following them: the
+ * demo moves there whenever it changes, and when following starts. Null
+ * leaves the demo where it is.
  */
-export function useDemoPlayback(beats: readonly DemoBeat[], startIndex = 0) {
+export function useDemoPlayback(
+  beats: readonly DemoBeat[],
+  startIndex = 0,
+  followIndex: number | null = null,
+) {
   const [position, setPosition] = useState<Position>(() => ({
     key: beats[startIndex]?.key ?? null,
     index: startIndex,
     fromKey: null,
   }));
+  const [followed, setFollowed] = useState<number | null>(null);
+  if (followed !== followIndex) {
+    setFollowed(followIndex);
+    if (followIndex !== null) setPosition((current) => movedTo(current, beats, followIndex));
+  }
 
   const index = useMemo(() => {
     if (beats.length === 0) return -1;
@@ -44,15 +66,7 @@ export function useDemoPlayback(beats: readonly DemoBeat[], startIndex = 0) {
   );
 
   const goTo = useCallback(
-    (target: number) => {
-      if (beats.length === 0) return;
-      const next = Math.min(Math.max(target, 0), beats.length - 1);
-      setPosition((current) => {
-        const key = beats[next].key;
-        if (current.key === key) return current;
-        return { key, index: next, fromKey: current.key };
-      });
-    },
+    (target: number) => setPosition((current) => movedTo(current, beats, target)),
     [beats],
   );
   const next = useCallback(() => goTo(index + 1), [goTo, index]);

@@ -46,6 +46,20 @@ export interface TrustedDocumentSession {
   relayTokenExpiresAt: string | null;
 }
 
+/** Who is presenting one of a document's demos, and where they are. */
+export interface TrustedPresentation {
+  docId: string;
+  /** Goes up with every write; 0 before anyone has presented. */
+  version: number;
+  live: boolean;
+  /** Unchecked: see parseLivePosition. */
+  position: unknown;
+  presenter: { userId: string; name: string | null } | null;
+  /** Whether the signed-in person is the presenter. */
+  mine: boolean;
+  updatedAt: string | null;
+}
+
 export interface TrustedMe {
   user: { userId: string; displayName: string | null };
   groups: string[];
@@ -103,13 +117,14 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
 
   async function request(
     path: string,
-    init: { method?: string; body?: unknown; keepalive?: boolean } = {},
+    init: { method?: string; body?: unknown; keepalive?: boolean; signal?: AbortSignal } = {},
   ): Promise<{ body: Record<string, unknown>; version: number | null }> {
     let response: Response;
     try {
       response = await call(`${base}${path}`, {
         method: init.method ?? 'GET',
         keepalive: init.keepalive,
+        signal: init.signal,
         headers: init.body !== undefined ? { 'content-type': 'application/json' } : undefined,
         body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
       });
@@ -352,6 +367,48 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
      */
     documentLog(docId: string): DocumentLog {
       return logAt(`/documents/${id(docId)}`, 'document');
+    },
+
+    /**
+     * Who is presenting a demo of this document, for anyone who may read
+     * it. With `waitSeconds` the store holds the reply until the version
+     * passes `since` or the wait runs out.
+     */
+    async presentation(
+      docId: string,
+      options: { since?: number; waitSeconds?: number; signal?: AbortSignal } = {},
+    ): Promise<TrustedPresentation> {
+      const query = options.waitSeconds
+        ? `?since=${options.since ?? 0}&wait=${options.waitSeconds}`
+        : '';
+      const { body } = await request(`/documents/${id(docId)}/presentation${query}`, {
+        signal: options.signal,
+      });
+      return body.presentation as TrustedPresentation;
+    },
+
+    /** Presents, or moves to another beat. Editors only. */
+    async present(
+      docId: string,
+      position: { demoId: string; beatKey: string; beatIndex: number },
+    ): Promise<TrustedPresentation> {
+      const { body } = await request(`/documents/${id(docId)}/presentation`, {
+        method: 'PUT',
+        body: position,
+      });
+      return body.presentation as TrustedPresentation;
+    },
+
+    /** Stops presenting. `keepalive` lets it be sent as the page closes. */
+    async endPresentation(
+      docId: string,
+      options: { keepalive?: boolean } = {},
+    ): Promise<TrustedPresentation> {
+      const { body } = await request(`/documents/${id(docId)}/presentation`, {
+        method: 'DELETE',
+        keepalive: options.keepalive,
+      });
+      return body.presentation as TrustedPresentation;
     },
 
     /**

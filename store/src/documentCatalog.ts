@@ -78,7 +78,25 @@ export function workspaceTeamLogId(workspaceId: string): string {
   return `${WORKSPACE_TEAM_LOG_PREFIX}${workspaceId}`;
 }
 
+/**
+ * Where a document's live presentation is kept: who is presenting one of
+ * its demos and which beat they are on. A log beside the document's own,
+ * reached only through the document, so that following a presentation is
+ * decided by the same roles as reading the document.
+ */
+export const PRESENTATION_LOG_PREFIX = 'presentation:';
+
+export function presentationLogId(docId: string): string {
+  return `${PRESENTATION_LOG_PREFIX}${docId}`;
+}
+
 export function requireDocId(docId: unknown): string {
+  if (typeof docId === 'string' && docId.startsWith(PRESENTATION_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${PRESENTATION_LOG_PREFIX}": those name a document's live presentation. Give the document a new id.`,
+      'invalid',
+    );
+  }
   if (typeof docId === 'string' && docId.startsWith(WORKSPACE_TEAM_LOG_PREFIX)) {
     throw new CatalogError(
       `A document id cannot start with "${WORKSPACE_TEAM_LOG_PREFIX}": those name a workspace's team. Give the document a new id.`,

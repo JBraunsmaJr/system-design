@@ -1,0 +1,70 @@
+/* "Dana is presenting…": floats over whatever view is open. */
+.live-banner {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--layer-modal);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-bg-raised);
+  color: var(--chrome-text);
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--black) 35%, transparent);
+}
+
+.live-banner__icon {
+  flex: none;
+  color: var(--accent-text);
+}
+
+.live-banner__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-banner__demo {
+  color: var(--chrome-text-dim);
+}
+
+.live-banner__follow {
+  flex: none;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--white);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.live-banner__follow:hover {
+  filter: brightness(1.1);
+}
+
+.live-banner__dismiss {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  color: var(--chrome-text-dim);
+  cursor: pointer;
+}
+
+.live-banner__dismiss:hover {
+  background: var(--chrome-bg-hover);
+  color: var(--chrome-text);
+}

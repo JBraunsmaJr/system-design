@@ -124,6 +124,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/workspaceRoutes.ts',
     'store/src/v2/documentRoutes.ts',
     'store/src/v2/teamRoutes.ts',
+    'store/src/v2/presentationRoutes.ts',
   ];
   const normal = (path: string) =>
     path
@@ -307,6 +308,10 @@ console.log('\n=== A running store answers as described ===');
     await run('compactDocument', { body: { bytes: b64('all'), expectedVersion: 2 } });
     await run('updateDocument', { body: { title: 'Renamed' } });
     await run('documentSession');
+    await run('readPresentation');
+    await run('present', { body: { demoId: 'demo-1', beatKey: 'segment-1:0', beatIndex: 0 } });
+    await run('readPresentation', { query: '?since=0&wait=1' });
+    await run('endPresentation');
     await run('readTeam');
     await run('appendTeamUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readTeamUpdates', { query: '?since=1' });

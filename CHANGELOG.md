@@ -20,6 +20,14 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Present a demo live.** While presenting, **Go live** lets everyone who has the document open follow
+  along, beat by beat. In a workspace that includes people who can only view the document; only editors and owners
+  can present. In a session shared by link, anyone in it can present or follow. Followers can step through on their
+  own and rejoin. Deployments: the store gains `GET`, `PUT` and `DELETE /v2/documents/{docId}/presentation`, with no
+  change to the database.
+- [PATCH] **Scenarios could disappear from a shared document.** A browser opening a workspace document, or joining
+  a session, for the first time could replace the document's scenarios with none. It no longer does.
+
 - [MINOR] **Sharper exports.** Exporting a scenario has a new **Quality** choice: Standard (1920 x 1080), High
   (2560 x 1440) or Ultra (3840 x 2160). Higher qualities render the same pictures with more pixels, for video, PNG
   and PDF; a GIF goes up to 1920 x 1080.

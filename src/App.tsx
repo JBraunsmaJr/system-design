@@ -36,6 +36,8 @@ import { LocationSwitcher } from './components/workspace/LocationSwitcher';
 import { WorkspaceSettingsModal } from './components/workspace/WorkspaceSettingsModal';
 import { StoreAdministrationHost } from './components/workspace/StoreAdministrationHost';
 import { useTrustedWorkspaceSync } from './collab/trusted/useTrustedWorkspaceSync';
+import { useLivePresentation } from './components/demos/live/useLivePresentation';
+import { LiveBanner } from './components/demos/live/LiveBanner';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { getStoreMode } from './collab/trusted/storeMode';
 import { StoreConnection } from './components/workspace/StoreConnection';
@@ -71,6 +73,7 @@ import './App.css';
 const SrdView = lazy(() => import('./components/srd/SrdViewEntry'));
 // Loaded on first visit, with its styles, like the SRD view.
 const DemosView = lazy(() => import('./components/demos/DemosViewEntry'));
+const LiveFollower = lazy(() => import('./components/demos/live/LiveFollowerEntry'));
 // Loaded when a scenario is first exported: its encoders (react-pdf, gifenc,
 // Mediabunny) load later still, each only for its own format.
 const ScenarioExportDialog = lazy(
@@ -225,6 +228,28 @@ function App() {
     ? (workspaceSync.workspace?.name ?? 'this workspace')
     : null;
   useViewOnly({ doc: openDoc.doc, viewOnlyIn, showToast });
+
+  // --- Live presentations --------------------------------------------------
+  // Someone presenting a demo of this document, and following them. Through
+  // the store for a workspace document, so that people who may only view it
+  // can follow; among the browsers of a session otherwise.
+  const live = useLivePresentation({
+    storeUrl: trustedStoreUrl,
+    docId: openDocId,
+    inWorkspace: workspaceSync.active && workspaceSync.workspace !== null,
+    readOnly: workspaceSync.readOnly,
+    inSession: activeSession !== null,
+    peers: presencePeers,
+    broadcastPresence,
+  });
+  const liveOther = live?.state && !live.state.mine ? live.state : null;
+  const [followingLive, setFollowingLive] = useState(false);
+  const [dismissedLive, setDismissedLive] = useState<string | null>(null);
+  // One presentation, as far as dismissing its notice goes.
+  const liveNotice = liveOther
+    ? `${liveOther.presenterName}
+${liveOther.position.demoId}`
+    : null;
   useDocumentSessionJoin({
     session: workspaceSync.session,
     // The session code is set up before the hook above runs, so it
@@ -1010,6 +1035,7 @@ function App() {
                 diagramSnapshot={diagramSnapshot}
                 documentTitle={title}
                 readOnly={viewOnlyIn !== null}
+                live={live}
                 showToast={showToast}
               />
             </Suspense>
@@ -1089,6 +1115,27 @@ function App() {
               </Suspense>
             ) : null;
           })()}
+        {liveOther && !followingLive && dismissedLive !== liveNotice && (
+          <LiveBanner
+            presenterName={liveOther.presenterName}
+            demoTitle={
+              demosSnapshot.demos.find((d) => d.id === liveOther.position.demoId)?.title || null
+            }
+            onFollow={() => setFollowingLive(true)}
+            onDismiss={() => setDismissedLive(liveNotice)}
+          />
+        )}
+        {followingLive && (
+          <Suspense fallback={null}>
+            <LiveFollower
+              state={liveOther}
+              demos={demosSnapshot}
+              scenarios={scenarios}
+              diagram={diagramSnapshot}
+              onClose={() => setFollowingLive(false)}
+            />
+          </Suspense>
+        )}
         {toast && (
           <Toast
             key={toast.id}

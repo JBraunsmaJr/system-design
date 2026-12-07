@@ -115,6 +115,28 @@ Choose **Present** to show the demo full screen, starting at the beat that is op
 | Home / End                             | First and last |
 | Escape                                 | Leave          |
 
+### Presenting live
+
+When other people have the document open, the presenter's top bar has **Go live**. Until you choose it you are
+rehearsing: nobody else sees anything. Once live, everyone with the document open sees a notice, _Dana is presenting
+Sign-in review_, with **Follow along**, whatever part of the notebook they are in.
+
+Someone following sees the demo full screen and moves with you, beat by beat. They can step through it on their
+own with the same keys, which stops their screen following yours until they choose **Rejoin**. When you leave the
+presentation or choose **Live - stop sharing**, they are told it has ended and stay on the last beat.
+
+Who can follow depends on where the document is:
+
+| The document is                 | Who can present                  | Who can follow                              |
+| ------------------------------- | -------------------------------- | ------------------------------------------- |
+| In a workspace                  | Editors and owners               | Everyone who can open it, including viewers |
+| In a session you shared by link | Anyone in the session            | Everyone in the session                     |
+| Open on its own                 | Nobody: **Go live** is not shown | -                                           |
+
+Only one person presents at a time. If you go live while someone else is presenting, you take over and their
+audience follows you. Following shows the demo from each person's own copy of the document, so nobody sees
+anything they could not already open; the only thing sent is which beat you are on.
+
 ## Exporting
 
 Choose **Export** to save the demo as an MP4 video, an animated GIF, PDF slides or a PNG image for each beat. The

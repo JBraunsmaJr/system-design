@@ -1207,6 +1207,56 @@
   background: var(--chrome-bg-raised);
 }
 
+.demo-player__button--accent {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Following someone, or presenting to them. */
+.demo-player__following {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.demo-player__share.is-live {
+  border-color: var(--success);
+  color: var(--chrome-text);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+
+.demo-player__live-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-round);
+  background: var(--success);
+  animation: demo-live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes demo-live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-player__live-dot {
+    animation: none;
+  }
+}
+
+.demo-player--waiting {
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  font-size: var(--text-md);
+  color: var(--chrome-text-dim);
+}
+
 .demo-player__stage-area {
   display: flex;
   flex: 1;

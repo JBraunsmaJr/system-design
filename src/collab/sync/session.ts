@@ -1,4 +1,8 @@
 import {
+  parsePresenceBroadcast,
+  type PresenceBroadcast,
+} from '../../domain/demos/livePresentation';
+import {
   parseGestureBroadcast,
   parseEdgeGestureBroadcast,
   type GestureBroadcast,
@@ -98,6 +102,13 @@ export interface LocalPresenceInfo {
   gesture?: GestureBroadcast | null;
   /** Edge bends this peer is dragging right now, as full waypoint lists. */
   edgeGesture?: EdgeGestureBroadcast | null;
+  /**
+   * The demo this peer is presenting and the beat they are on, for the
+   * others to follow. Null when they are not presenting. Used in sessions
+   * started by link, where everyone is a full peer; a workspace document's
+   * audience follows through the store instead (presentationChannel.ts).
+   */
+  presenting?: PresenceBroadcast | null;
 }
 
 /** What you observe about ANOTHER peer - everything they set about
@@ -275,6 +286,7 @@ export function parsePresenceState(clientId: number, state: unknown): PresenceIn
     // Untrusted and rendered directly, so validated rather than passed on.
     gesture: parseGestureBroadcast(candidate.gesture),
     edgeGesture: parseEdgeGestureBroadcast(candidate.edgeGesture),
+    presenting: parsePresenceBroadcast(candidate.presenting),
     // Anything other than an explicit true means "no replica known". See the
     // field's own comment - assuming otherwise is the dangerous direction.
     hasPersistedReplica: candidate.hasPersistedReplica === true,
