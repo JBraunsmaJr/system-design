@@ -228,6 +228,10 @@ Click **Present** to launch the presentation mode:
 Click **Export** next to **Present** to take a scenario outside the editor. Each step is drawn exactly as Presentation
 Mode shows it (the same framing, dimming and highlights), on a hidden canvas, so your own view never moves.
 
+**Quality** sets how sharp the pictures are: Standard (1920 x 1080), High (2560 x 1440) or Ultra (3840 x 2160). A
+higher quality draws the same layout with more pixels, takes longer and makes a larger file. A GIF is half those
+sizes.
+
 | Format           | What you get                                                                            | Best for                                  |
 | ---------------- | --------------------------------------------------------------------------------------- | ----------------------------------------- |
 | **PDF slides**   | A 16:9 deck: an optional title slide listing the steps, then one slide per step         | Review meetings, attaching to a ticket    |

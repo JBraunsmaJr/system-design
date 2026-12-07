@@ -120,8 +120,8 @@ export function drawDiagram(
 }
 
 /**
- * Draws one complete frame - header, diagram, caption - onto a 1920x1080
- * canvas. The diagram fills its rectangle edge to edge: it was captured at
+ * Draws one complete frame - header, diagram, caption - in 1920x1080
+ * units (the caller scales the canvas for a higher quality). The diagram fills its rectangle edge to edge: it was captured at
  * exactly that size.
  */
 export function drawFrame(
@@ -172,7 +172,11 @@ export function drawFrame(
   }
 
   const c = layout.caption;
-  if (c.height > 0) {
+  const showTitle = !plan.titleInPicture;
+  const showNarration = !!plan.narration && layout.narrationLines > 0;
+  // With nothing to say - the picture shows its own title and there is no
+  // narration - the band is left as plain background, not an empty caption.
+  if (c.height > 0 && (showTitle || showNarration)) {
     ctx.fillStyle = theme.chrome;
     ctx.fillRect(c.x, c.y, c.width, c.height);
     ctx.fillStyle = theme.border;
@@ -184,13 +188,15 @@ export function drawFrame(
     const textWidth = c.width - CAPTION_PADDING_X * 2;
     let y = c.y + CAPTION_PADDING_Y;
     ctx.textBaseline = 'top';
-    ctx.font = titleFont(theme);
-    ctx.fillStyle = theme.text;
-    ctx.fillText(fit(ctx, plan.title, textWidth), CAPTION_PADDING_X, y + 4);
-    y += CAPTION_TITLE_LINE;
+    if (showTitle) {
+      ctx.font = titleFont(theme);
+      ctx.fillStyle = theme.text;
+      ctx.fillText(fit(ctx, plan.title, textWidth), CAPTION_PADDING_X, y + 4);
+      y += CAPTION_TITLE_LINE;
+    }
 
-    if (plan.narration && layout.narrationLines > 0) {
-      y += CAPTION_GAP;
+    if (showNarration) {
+      if (showTitle) y += CAPTION_GAP;
       const lines = wrapText(
         plan.narration,
         textWidth,

@@ -1,0 +1,254 @@
+/**
+ * Demos: audience-facing presentations composed from the whole document.
+ * See docs/demos.md for the design.
+ *
+ * A demo is an ordered list of segments. A segment references what it shows
+ * (a scenario, an image) by id rather than copying it, so the demo follows
+ * the document as it changes.
+ */
+import { type FeedbackItem, parseFeedbackItems } from './feedback.ts';
+
+/** One state of a code segment: what the snippet looks like at one beat. */
+export interface CodeState {
+  id: string;
+  /** Shown in the caption; "State 2" when empty. */
+  title?: string;
+  narration?: string;
+  code: string;
+  /**
+   * What to emphasize, as typed: whole lines ("2-4, 7") and parts of lines
+   * ("3:54-64", characters 54 to 64 of line 3). Everything else dims. Empty
+   * means nothing is dimmed. Kept as text so an edit in progress ("2-") is
+   * not thrown away; see parseEmphasis.
+   */
+  emphasis?: string;
+  /** Authored output, shown in a panel under the code. Never executed. */
+  output?: string;
+}
+
+interface DemoSegmentBase {
+  id: string;
+  /** For a scenario segment, empty means "use the scenario's own title". */
+  title: string;
+}
+
+/** An existing scenario; each of its steps is a beat. */
+export interface ScenarioSegment extends DemoSegmentBase {
+  kind: 'scenario';
+  scenarioId: string;
+}
+
+export type SlideLayout = 'title' | 'content';
+
+/** A templated slide. */
+export interface SlideSegment extends DemoSegmentBase {
+  kind: 'slide';
+  layout: SlideLayout;
+  /** Markdown. The subtitle of a title slide, the content of a content slide. */
+  body: string;
+  narration?: string;
+}
+
+/** A code snippet shown as a sequence of states; each state is a beat. */
+export interface CodeSegment extends DemoSegmentBase {
+  kind: 'code';
+  /** A language id from codeRegistry.ts, or "plaintext". */
+  language: string;
+  /** The language the output is colored as: JSON, say. Plain when absent. */
+  outputLanguage?: string;
+  /** Mark the output lines that differ from the state before. */
+  outputChanges?: boolean;
+  /** Never empty. */
+  states: CodeState[];
+}
+
+/** One image. */
+export interface ImageSegment extends DemoSegmentBase {
+  kind: 'image';
+  /** A key of DemosDocument.media; null until an image is chosen. */
+  mediaId: string | null;
+  narration?: string;
+}
+
+export type DemoSegment = ScenarioSegment | SlideSegment | CodeSegment | ImageSegment;
+export type DemoSegmentKind = DemoSegment['kind'];
+
+export interface Demo {
+  id: string;
+  title: string;
+  /** ISO time; demos are listed oldest first. */
+  createdAt: string;
+  segments: DemoSegment[];
+}
+
+/**
+ * An image kept in the document. Addressed by the SHA-256 of its bytes, so
+ * the same image added twice - or imported again from a file - is one entry.
+ */
+export interface DemoMedia {
+  /** Lowercase hex SHA-256 of the bytes. */
+  id: string;
+  name: string;
+  mimeType: string;
+  /** Bytes. */
+  size: number;
+  /** The image itself. Inline until media can go through the store. */
+  dataUrl: string;
+}
+
+export interface DemosDocument {
+  demos: Demo[];
+  media: Record<string, DemoMedia>;
+  /**
+   * Feedback kept in the document: what people said about the demos where
+   * there is no store to keep it (feedback.ts). A workspace document's is
+   * kept by the store instead, so that people who may only read the
+   * document can leave some.
+   */
+  feedback: FeedbackItem[];
+}
+
+export const EMPTY_DEMOS_DOCUMENT: DemosDocument = { demos: [], media: {}, feedback: [] };
+
+export const SEGMENT_KIND_LABELS: Record<DemoSegmentKind, string> = {
+  scenario: 'Scenario',
+  slide: 'Slide',
+  code: 'Code',
+  image: 'Image',
+};
+
+// ---------------------------------------------------------------------------
+// Reading a file
+// ---------------------------------------------------------------------------
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+const text = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+const optionalText = (v: unknown): string | undefined =>
+  typeof v === 'string' && v !== '' ? v : undefined;
+
+function parseCodeState(raw: unknown): CodeState | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string') return null;
+  const code = text(raw.code);
+  return {
+    id: raw.id,
+    code,
+    ...(optionalText(raw.title) ? { title: raw.title as string } : {}),
+    ...(optionalText(raw.narration) ? { narration: raw.narration as string } : {}),
+    ...(optionalText(raw.emphasis) ? { emphasis: raw.emphasis as string } : {}),
+    ...(optionalText(raw.output) ? { output: raw.output as string } : {}),
+  };
+}
+
+function parseSegment(raw: unknown): DemoSegment | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string') return null;
+  const base = { id: raw.id, title: text(raw.title) };
+  const narration = optionalText(raw.narration);
+  switch (raw.kind) {
+    case 'scenario':
+      if (typeof raw.scenarioId !== 'string') return null;
+      return { ...base, kind: 'scenario', scenarioId: raw.scenarioId };
+    case 'slide':
+      return {
+        ...base,
+        kind: 'slide',
+        layout: raw.layout === 'title' ? 'title' : 'content',
+        body: text(raw.body),
+        ...(narration ? { narration } : {}),
+      };
+    case 'code': {
+      const states = Array.isArray(raw.states)
+        ? raw.states.map(parseCodeState).filter((s): s is CodeState => s !== null)
+        : [];
+      // A code segment always has a state to show.
+      if (states.length === 0) states.push({ id: `${raw.id}-state`, code: '' });
+      return {
+        ...base,
+        kind: 'code',
+        language: text(raw.language, 'plaintext'),
+        ...(optionalText(raw.outputLanguage)
+          ? { outputLanguage: raw.outputLanguage as string }
+          : {}),
+        ...(raw.outputChanges === true ? { outputChanges: true } : {}),
+        states,
+      };
+    }
+    case 'image':
+      return {
+        ...base,
+        kind: 'image',
+        mediaId: typeof raw.mediaId === 'string' ? raw.mediaId : null,
+        ...(narration ? { narration } : {}),
+      };
+    default:
+      // A kind this build does not know: dropped, like a malformed entry.
+      return null;
+  }
+}
+
+export function parseDemo(raw: unknown): Demo | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string') return null;
+  return {
+    id: raw.id,
+    title: text(raw.title, 'Untitled demo'),
+    createdAt: text(raw.createdAt, new Date(0).toISOString()),
+    segments: Array.isArray(raw.segments)
+      ? raw.segments.map(parseSegment).filter((s): s is DemoSegment => s !== null)
+      : [],
+  };
+}
+
+export function parseDemoMedia(raw: unknown): DemoMedia | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string') return null;
+  // Only images, and only inline ones: nothing here is ever fetched.
+  if (typeof raw.dataUrl !== 'string' || !raw.dataUrl.startsWith('data:image/')) return null;
+  return {
+    id: raw.id,
+    name: text(raw.name, 'image'),
+    mimeType: text(raw.mimeType, 'image/png'),
+    size: typeof raw.size === 'number' && raw.size >= 0 ? raw.size : 0,
+    dataUrl: raw.dataUrl,
+  };
+}
+
+/**
+ * Demos and their media from a file. A malformed demo, segment or image is
+ * dropped rather than failing the whole file - one bad entry should not take
+ * everything else in the document with it.
+ */
+export function parseDemosDocument(
+  rawDemos: unknown,
+  rawMedia: unknown,
+  rawFeedback?: unknown,
+): DemosDocument {
+  const demos = Array.isArray(rawDemos)
+    ? rawDemos.map(parseDemo).filter((d): d is Demo => d !== null)
+    : [];
+  const media: Record<string, DemoMedia> = {};
+  if (isRecord(rawMedia)) {
+    for (const [id, entry] of Object.entries(rawMedia)) {
+      const parsed = parseDemoMedia(entry);
+      // The key is the address; an entry filed under another id is not it.
+      if (parsed && parsed.id === id) media[id] = parsed;
+    }
+  }
+  return { demos, media, feedback: parseFeedbackItems(rawFeedback) };
+}
+
+/** Listed oldest first; the id settles two made in the same millisecond. */
+export function sortDemos(demos: Demo[]): Demo[] {
+  return [...demos].sort(
+    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+  );
+}
+
+/** The media a set of demos still points at. */
+export function referencedMediaIds(demos: readonly Demo[]): Set<string> {
+  const ids = new Set<string>();
+  for (const demo of demos) {
+    for (const segment of demo.segments) {
+      if (segment.kind === 'image' && segment.mediaId) ids.add(segment.mediaId);
+    }
+  }
+  return ids;
+}

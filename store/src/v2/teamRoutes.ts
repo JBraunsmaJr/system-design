@@ -27,6 +27,7 @@ import { StoreError, type DocumentRecord } from '../documentService.ts';
 import { fromBase64, positiveInt, positiveIntHeader, toBase64 } from '../httpService.ts';
 import { workspaceTeamLogId } from '../documentCatalog.ts';
 import { fail, methodNotAllowed, workspaceFor, type V2Context } from './context.ts';
+import { createChangeWaiters, MAX_WAIT_SECONDS } from './holdUntilChanged.ts';
 
 const teamJson = (workspaceId: string, record: { version: number; updatedAt: string | null }) => ({
   workspaceId,
@@ -39,64 +40,37 @@ const blobsJson = (blobs: { meta: unknown; bytes: Uint8Array }[]) =>
 
 const isMissing = (error: unknown) => error instanceof StoreError && error.reason === 'not-found';
 
-/** Makes the workspace's team log if it has none. Two people asking at once
- * both succeed: the second finds the first one's. */
-/** Requests waiting for a team to change, in this process, by log id. */
-const waiting = new Map<string, Set<() => void>>();
-/** The longest a read is held open. Under the timeouts proxies commonly
- * apply to an idle request. */
-const MAX_WAIT_SECONDS = 25;
-/** How often a held read looks for itself. This is what notices a change
- * made through another instance of the store, which cannot wake it. */
-const RECHECK_MS = 1000;
-
-function teamChanged(logId: string): void {
-  for (const wake of waiting.get(logId) ?? []) wake();
-}
+const waiters = createChangeWaiters();
+const teamChanged = (logId: string) => waiters.changed(logId);
 
 /**
  * Holds a read open until the team has a version after `since`, the wait
  * runs out, or the caller goes away. This is what lets a change reach other
  * people at once without each browser asking every few seconds.
  */
-async function waitForChange(
+function waitForChange(
   context: V2Context,
   logId: string,
   since: number,
   seconds: number,
 ): Promise<void> {
-  const changed = async () => {
-    try {
-      return (await context.deps.documents.head(logId)).version > since;
-    } catch (error) {
-      if (!isMissing(error)) throw error;
-      return false;
-    }
-  };
-  if (await changed()) return;
-  await new Promise<void>((resolve) => {
-    let wakers = waiting.get(logId);
-    if (!wakers) waiting.set(logId, (wakers = new Set()));
-    const done = () => {
-      clearTimeout(deadline);
-      clearInterval(recheck);
-      context.request.off('close', done);
-      wakers.delete(done);
-      if (wakers.size === 0 && waiting.get(logId) === wakers) waiting.delete(logId);
-      resolve();
-    };
-    const deadline = setTimeout(done, seconds * 1000);
-    const recheck = setInterval(() => {
-      void changed().then(
-        (yes) => yes && done(),
-        () => done(),
-      );
-    }, RECHECK_MS);
-    wakers.add(done);
-    context.request.on('close', done);
-  });
+  return waiters.wait(
+    context.request,
+    logId,
+    async () => {
+      try {
+        return (await context.deps.documents.head(logId)).version > since;
+      } catch (error) {
+        if (!isMissing(error)) throw error;
+        return false;
+      }
+    },
+    seconds,
+  );
 }
 
+/** Makes the workspace's team log if it has none. Two people asking at once
+ * both succeed: the second finds the first one's. */
 async function ensureLog(context: V2Context, logId: string): Promise<void> {
   try {
     await context.deps.documents.head(logId);

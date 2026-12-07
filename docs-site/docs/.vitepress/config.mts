@@ -49,6 +49,7 @@ export default defineConfig({
           { text: 'Timeline & Planning', link: '/guide/timeline' },
           { text: 'Team & Capacity', link: '/guide/team' },
           { text: 'Solution Requirement Documents', link: '/guide/srd' },
+          { text: 'Demos', link: '/guide/demos' },
           { text: 'Workspaces', link: '/guide/workspaces' },
           { text: 'How your work is protected', link: '/guide/security' },
         ],

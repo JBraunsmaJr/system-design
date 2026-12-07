@@ -331,6 +331,29 @@ async function run(label: string, backend: Backend) {
         needs: 'editor',
       },
       { method: 'GET', path: `/documents/${D1}/session`, needs: 'editor' },
+      { method: 'GET', path: `/documents/${D1}/presentation`, needs: 'viewer' },
+      { method: 'GET', path: `/documents/${D1}/presentation?since=0&wait=5`, needs: 'viewer' },
+      {
+        method: 'PUT',
+        path: `/documents/${D1}/presentation`,
+        body: { demoId: 'demo-x', beatKey: 'beat-x', beatIndex: 0 },
+        needs: 'editor',
+      },
+      { method: 'DELETE', path: `/documents/${D1}/presentation`, needs: 'editor' },
+      { method: 'GET', path: `/documents/${D1}/feedback`, needs: 'viewer' },
+      {
+        method: 'POST',
+        path: `/documents/${D1}/feedback`,
+        body: { text: 'Hello', place: { demoId: 'demo-x', beatKey: 'beat-x', beatIndex: 0 } },
+        needs: 'viewer',
+      },
+      {
+        method: 'PATCH',
+        path: `/documents/${D1}/feedback/no-such-item`,
+        body: { status: 'resolved' },
+        needs: 'editor',
+      },
+      { method: 'DELETE', path: `/documents/${D1}/feedback/no-such-item`, needs: 'viewer' },
       { method: 'GET', path: `/workspaces/${A}/team`, needs: 'viewer' },
       { method: 'GET', path: `/workspaces/${A}/team/updates?since=0`, needs: 'viewer' },
       {
@@ -1042,6 +1065,416 @@ async function run(label: string, backend: Backend) {
         title: 'Not a team',
       });
       check(claimed.status === 400, "nor can a document be given a team's id");
+    }
+
+    // --- Following a presentation ------------------------------------------------------------
+    {
+      const createdP = await call(admin, 'POST', '/workspaces', { name: 'V2T Presenting' });
+      const P = (createdP.body.workspace as { workspaceId: string }).workspaceId;
+      await member(P, ed, 'editor');
+      await member(P, mo, 'editor');
+      await member(P, vic, 'viewer');
+      const DP = 'v2t-presented';
+      await call(ed, 'POST', `/workspaces/${P}/documents`, { docId: DP, title: 'Presented' });
+      await call(ed, 'POST', `/documents/${DP}/updates`, { bytes: b64('content') });
+      const at = `/documents/${DP}/presentation`;
+      interface Presentation {
+        version: number;
+        live: boolean;
+        position: { demoId: string; beatKey: string; beatIndex: number } | null;
+        presenter: { userId: string; name: string | null } | null;
+        mine: boolean;
+      }
+      const seen = async (actor: Actor, query = '') =>
+        (await call(actor, 'GET', `${at}${query}`)).body.presentation as Presentation;
+      const documentVersion = async () =>
+        ((await call(ed, 'GET', `/documents/${DP}`)).body.document as { version: number }).version;
+      const versionBefore = await documentVersion();
+
+      const idle = await seen(vic);
+      check(
+        idle.version === 0 && !idle.live && idle.position === null && idle.presenter === null,
+        'before anyone presents, a viewer is told nobody is',
+      );
+      check(
+        (await call(vic, 'PUT', at, { demoId: 'd', beatKey: 'b', beatIndex: 0 })).status === 403 &&
+          !(await seen(vic)).live,
+        'a viewer cannot present',
+      );
+
+      const first = { demoId: 'demo-1', beatKey: 'seg-1:0', beatIndex: 0 };
+      const started = await call(ed, 'PUT', at, { ...first, presenter: { userId: 'forged' } });
+      const mine = started.body.presentation as Presentation;
+      check(
+        started.status === 200 && mine.live && mine.mine && mine.version > 0,
+        'an editor starts presenting',
+      );
+      const followed = await seen(vic);
+      check(
+        followed.live &&
+          !followed.mine &&
+          JSON.stringify(followed.position) === JSON.stringify(first) &&
+          followed.presenter?.userId === ed.userId,
+        'and a viewer sees where they are, and who they are - from their sign-in, not the request',
+      );
+      check(
+        (await documentVersion()) === versionBefore,
+        'presenting does not change the document or its version',
+      );
+
+      // A held read: answered when the presenter moves, not before.
+      const startedWaiting = Date.now();
+      const held = seen(vic, `?since=${followed.version}&wait=10`);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await call(ed, 'PUT', at, { demoId: 'demo-1', beatKey: 'seg-1:1', beatIndex: 1 });
+      const moved = await held;
+      const heldFor = Date.now() - startedWaiting;
+      check(
+        moved.position?.beatIndex === 1 && heldFor >= 250 && heldFor < 5000,
+        `a follower asked to wait is answered the moment the presenter moves (${heldFor} ms)`,
+      );
+      const quiet = Date.now();
+      const unmoved = await seen(vic, `?since=${moved.version}&wait=1`);
+      check(
+        unmoved.version === moved.version && Date.now() - quiet >= 900,
+        'and is told the same again when the wait runs out with no move',
+      );
+
+      for (const [body, why] of [
+        [{ demoId: '', beatKey: 'b', beatIndex: 0 }, 'an empty demo id'],
+        [{ demoId: 'd', beatKey: 'x'.repeat(201), beatIndex: 0 }, 'an overlong beat key'],
+        [{ demoId: 'd', beatKey: 'b', beatIndex: -1 }, 'a negative beat'],
+        [{ demoId: 'd', beatKey: 'b', beatIndex: 1.5 }, 'a fractional beat'],
+        [{ demoId: 'd', beatKey: 'b' }, 'no beat at all'],
+      ] as const) {
+        check((await call(ed, 'PUT', at, body)).status === 400, `${why} is refused`);
+      }
+      check((await seen(vic)).position?.beatIndex === 1, 'and none of those moved anything');
+
+      // Someone else takes over; the first presenter stopping does not end theirs.
+      await call(mo, 'PUT', at, { demoId: 'demo-2', beatKey: 'seg-9:0', beatIndex: 4 });
+      const stale = await call(ed, 'DELETE', at);
+      const afterStale = await seen(vic);
+      check(
+        stale.status === 200 &&
+          afterStale.live &&
+          afterStale.presenter?.userId === mo.userId &&
+          afterStale.position?.demoId === 'demo-2',
+        'another editor can take over, and the first one stopping afterward does not end it',
+      );
+      check(
+        (await call(vic, 'DELETE', at)).status === 403 && (await seen(vic)).live,
+        'a viewer cannot end it',
+      );
+      const ended = await call(mo, 'DELETE', at);
+      const afterEnd = await seen(vic);
+      check(
+        ended.status === 200 && !afterEnd.live && afterEnd.position === null && !afterEnd.presenter,
+        'the presenter ends it, and followers are told nobody is presenting',
+      );
+
+      check(
+        (await call(out, 'GET', at)).status === 404 &&
+          (await call(out, 'GET', `${at}?since=0&wait=5`)).status === 404 &&
+          (await call(out, 'PUT', at, first)).status === 404,
+        'to an outsider there is no presentation, and they are refused before any waiting',
+      );
+      check((await call(null, 'GET', at)).status === 401, 'nor to someone not signed in');
+      const logId = `presentation:${DP}`;
+      check(
+        (await call(ed, 'GET', `/documents/${encodeURIComponent(logId)}`)).status === 404 &&
+          (await call(ed, 'GET', `/documents/${encodeURIComponent(logId)}/updates?since=0`))
+            .status === 404,
+        'where it is kept cannot be reached as a document',
+      );
+      check(
+        (
+          await call(ed, 'POST', `/workspaces/${P}/documents`, {
+            docId: `presentation:${D2}`,
+            title: 'Not a presentation',
+          })
+        ).status === 400,
+        "nor can a document be given a presentation's id",
+      );
+      const listedP = await call(vic, 'GET', `/workspaces/${P}/documents`);
+      check(
+        (listedP.body.documents as unknown[]).length === 1,
+        "and it is not one of the workspace's documents",
+      );
+      const started2 = await call(ed, 'PUT', at, first);
+      const recorded = audit
+        .all()
+        .filter((entry) => entry.docId === DP && entry.operation.startsWith('presentation.'))
+        .map((entry) => `${entry.operation}:${entry.outcome}`);
+      check(
+        started2.status === 200 &&
+          recorded.filter((entry) => entry === 'presentation.start:ok').length === 3 &&
+          recorded.filter((entry) => entry === 'presentation.end:ok').length === 1,
+        `starting, taking over and ending are in the audit trail; each beat is not (${recorded.filter((e) => e.endsWith(':ok')).length} entries)`,
+      );
+      await call(ed, 'DELETE', at);
+    }
+
+    // --- Feedback on a document's demos --------------------------------------------------------
+    {
+      const createdF = await call(admin, 'POST', '/workspaces', { name: 'V2T Feedback' });
+      const F = (createdF.body.workspace as { workspaceId: string }).workspaceId;
+      await member(F, ed, 'editor');
+      await member(F, vic, 'viewer');
+      await member(F, mo, 'viewer');
+      const DF = 'v2t-feedback';
+      await call(ed, 'POST', `/workspaces/${F}/documents`, { docId: DF, title: 'Reviewed' });
+      await call(ed, 'POST', `/documents/${DF}/updates`, { bytes: b64('content') });
+      const at = `/documents/${DF}/feedback`;
+      interface FeedbackItem {
+        id: string;
+        text: string;
+        author: { id: string; name: string | null };
+        createdAt: string;
+        place: Record<string, unknown>;
+        status: string;
+        requirementId: string | null;
+        mine: boolean;
+      }
+      type Feedback = { version: number; items: FeedbackItem[] | null };
+      const seen = async (actor: Actor, query = '') =>
+        (await call(actor, 'GET', `${at}${query}`)).body.feedback as Feedback;
+      const place = { demoId: 'demo-1', beatKey: 'seg-1:0', beatIndex: 0 };
+      const documentVersion = async () =>
+        ((await call(ed, 'GET', `/documents/${DF}`)).body.document as { version: number }).version;
+      const versionBefore = await documentVersion();
+
+      const none = await seen(vic);
+      check(
+        none.version === 0 && none.items?.length === 0,
+        'before anyone has said anything, there is no feedback',
+      );
+
+      const left = await call(vic, 'POST', at, {
+        text: '  The token step went by too fast.  ',
+        place: {
+          ...place,
+          demoTitle: 'Sign-in review',
+          segmentTitle: 'Login flow',
+          beatTitle: 'Validate',
+          subject: { kind: 'scenario', scenarioId: 's1', stepId: 'st1', nodeIds: ['n1', 7, 'n2'] },
+          smuggled: '<script>',
+        },
+        // None of these are the caller's to say.
+        id: 'chosen-id',
+        author: { id: ed.userId, name: 'Forged' },
+        createdAt: '2001-01-01T00:00:00.000Z',
+        status: 'resolved',
+        requirementId: 'REQ-1',
+      });
+      const [first] = (left.body.feedback as Feedback).items!;
+      check(
+        left.status === 201 && first.text === 'The token step went by too fast.',
+        'a viewer leaves feedback',
+      );
+      check(
+        first.id !== 'chosen-id' &&
+          first.author.id === vic.userId &&
+          first.mine &&
+          first.status === 'open' &&
+          first.requirementId === null &&
+          Math.abs(Date.parse(first.createdAt) - Date.now()) < 60_000,
+        "its id, author, time and state are the store's and the caller's own, whatever was sent",
+      );
+      check(
+        JSON.stringify(first.place) ===
+          JSON.stringify({
+            ...place,
+            demoTitle: 'Sign-in review',
+            segmentTitle: 'Login flow',
+            beatTitle: 'Validate',
+            subject: { kind: 'scenario', scenarioId: 's1', stepId: 'st1', nodeIds: ['n1', 'n2'] },
+          }),
+        'where it was raised is kept, and only the fields that say so',
+      );
+      check(
+        (await documentVersion()) === versionBefore,
+        'leaving feedback does not change the document or its version',
+      );
+      const others = await seen(ed);
+      check(
+        others.items?.length === 1 && !others.items[0].mine,
+        'everyone who can read the document can read it',
+      );
+
+      for (const [body, why] of [
+        [{ text: '', place }, 'empty feedback'],
+        [{ text: '   ', place }, 'feedback that is only spaces'],
+        [{ text: 'x'.repeat(2001), place }, 'overlong feedback'],
+        [{ text: 'Hi' }, 'feedback with no place'],
+        [{ text: 'Hi', place: { ...place, beatIndex: -1 } }, 'a negative beat'],
+        [{ text: 'Hi', place: { ...place, demoId: 'x'.repeat(201) } }, 'an overlong demo id'],
+      ] as const) {
+        check((await call(vic, 'POST', at, body)).status === 400, `${why} is refused`);
+      }
+      const long = await call(vic, 'POST', at, {
+        text: 'ok',
+        place: { ...place, beatTitle: 'y'.repeat(900), subject: { kind: 'made-up' } },
+      });
+      const second = (long.body.feedback as Feedback).items!.find((item) => item.text === 'ok')!;
+      check(
+        (second.place.beatTitle as string).length === 200 && second.place.subject === null,
+        'a long name is cut short and an unknown subject dropped, rather than stored',
+      );
+      const quoted = await call(vic, 'POST', at, {
+        text: 'Typo',
+        place: { ...place, quote: `  recieve ${'q'.repeat(900)}` },
+      });
+      const third = (quoted.body.feedback as Feedback).items!.find((i) => i.text === 'Typo')!;
+      check(
+        (third.place.quote as string).startsWith('recieve q') &&
+          (third.place.quote as string).length === 500 &&
+          !('quote' in second.place),
+        'feedback can quote what it is about, cut to size; without a quote there is none',
+      );
+      await call(vic, 'DELETE', `${at}/${third.id}`);
+
+      // Asking again with the version held.
+      const current = await seen(vic);
+      const unchanged = await seen(vic, `?since=${current.version}`);
+      check(
+        unchanged.version === current.version && unchanged.items === null,
+        'asked with the version already held, the store says nothing changed instead of resending',
+      );
+      check(
+        (await seen(vic, `?since=${current.version - 1}`)).items?.length === 2,
+        'and sends everything when something has',
+      );
+
+      // Resolving, reopening and linking: editors.
+      const item = `${at}/${first.id}`;
+      check(
+        (await call(vic, 'PATCH', item, { status: 'resolved' })).status === 403 &&
+          (await call(vic, 'PATCH', item, { requirementId: 'REQ-9' })).status === 403,
+        'a viewer cannot resolve feedback or link it, not even their own',
+      );
+      const resolved = await call(ed, 'PATCH', item, { status: 'resolved' });
+      check(
+        resolved.status === 200 &&
+          (resolved.body.feedback as Feedback).items!.find((i) => i.id === first.id)?.status ===
+            'resolved',
+        'an editor resolves it',
+      );
+      const linked = await call(ed, 'PATCH', item, { requirementId: 'REQ-12' });
+      const afterLink = (linked.body.feedback as Feedback).items!.find((i) => i.id === first.id);
+      check(
+        afterLink?.requirementId === 'REQ-12' && afterLink.status === 'resolved',
+        'and links it to a requirement, which leaves its state alone',
+      );
+      check(
+        (await call(ed, 'PATCH', item, { status: 'open' })).status === 200 &&
+          (await seen(vic)).items!.find((i) => i.id === first.id)?.status === 'open',
+        'and reopens it',
+      );
+      for (const [body, why] of [
+        [{}, 'neither a status nor a requirement'],
+        [{ status: 'open', requirementId: 'REQ-1' }, 'both at once'],
+        [{ status: 'done' }, 'an unknown status'],
+        [{ requirementId: 12 }, 'a requirement id that is not text'],
+      ] as const) {
+        check((await call(ed, 'PATCH', item, body)).status === 400, `${why} is refused`);
+      }
+      check(
+        (await call(ed, 'PATCH', `${at}/no-such-item`, { status: 'resolved' })).status === 404,
+        'an item that does not exist cannot be changed',
+      );
+
+      // Removing: the author, or an editor.
+      check(
+        (await call(mo, 'DELETE', item)).status === 403 &&
+          (await seen(vic)).items!.some((i) => i.id === first.id),
+        "a viewer cannot remove someone else's feedback",
+      );
+      check(
+        (await call(vic, 'DELETE', item)).status === 200 &&
+          !(await seen(ed)).items!.some((i) => i.id === first.id),
+        'but can remove their own',
+      );
+      check(
+        (await call(ed, 'DELETE', `${at}/${second.id}`)).status === 200 &&
+          (await seen(vic)).items!.length === 0,
+        "and an editor can remove anyone's",
+      );
+      check(
+        (await call(ed, 'DELETE', `${at}/${second.id}`)).status === 404,
+        'once removed it is gone',
+      );
+
+      // Storage a viewer can write to is capped.
+      for (let i = 0; i < 200; i++) await call(mo, 'POST', at, { text: `Note ${i}`, place });
+      const full = await call(mo, 'POST', at, { text: 'One more', place });
+      const afterFill = await seen(ed);
+      check(
+        full.status === 409 && full.reason === 'quota' && afterFill.items!.length === 200,
+        'one person can leave 200 items on a document and no more',
+      );
+      check(
+        (await call(vic, 'POST', at, { text: 'Mine still fits', place })).status === 201,
+        "which does not stop anyone else's",
+      );
+      const ordered = (await seen(ed)).items!;
+      check(
+        ordered.every((entry, i) => i === 0 || ordered[i - 1].createdAt <= entry.createdAt) &&
+          ordered[0].text === 'Note 0',
+        'items come back oldest first, the same after the log is tidied',
+      );
+      await call(ed, 'DELETE', `${at}/${ordered[0].id}`);
+      check(
+        (await call(mo, 'POST', at, { text: 'Room again', place })).status === 201,
+        'removing one makes room',
+      );
+
+      check(
+        (await call(out, 'GET', at)).status === 404 &&
+          (await call(out, 'POST', at, { text: 'Hi', place })).status === 404 &&
+          (await call(out, 'DELETE', `${at}/${ordered[1].id}`)).status === 404,
+        'to an outsider there is no feedback, to read, leave or remove',
+      );
+      check(
+        (await call(null, 'GET', at)).status === 401 &&
+          (await call(null, 'POST', at, { text: 'Hi', place })).status === 401,
+        'nor to someone not signed in',
+      );
+      const logId = `feedback:${DF}`;
+      check(
+        (await call(ed, 'GET', `/documents/${encodeURIComponent(logId)}`)).status === 404 &&
+          (
+            await call(ed, 'POST', `/documents/${encodeURIComponent(logId)}/updates`, {
+              bytes: b64('{"t":"remove","id":"x"}'),
+            })
+          ).status === 404,
+        'where it is kept cannot be reached, or written to, as a document',
+      );
+      check(
+        (
+          await call(ed, 'POST', `/workspaces/${F}/documents`, {
+            docId: `feedback:${D2}`,
+            title: 'Not feedback',
+          })
+        ).status === 400,
+        "nor can a document be given a feedback log's id",
+      );
+      const trail = audit
+        .all()
+        .filter((entry) => entry.docId === DF && entry.operation.startsWith('feedback.'));
+      check(
+        trail.some((e) => e.operation === 'feedback.add' && e.outcome === 'ok') &&
+          trail.some((e) => e.operation === 'feedback.remove' && e.outcome === 'ok') &&
+          !JSON.stringify(trail).includes('too fast'),
+        'leaving, changing and removing feedback are in the audit trail, without what was said',
+      );
+
+      await call(admin, 'POST', `/workspaces/${F}/archive`);
+      check(
+        (await call(admin, 'POST', at, { text: 'Late', place })).status === 403 &&
+          (await call(admin, 'GET', at)).status === 200,
+        'in an archived workspace feedback can be read by an administrator and not added to',
+      );
     }
 
     // --- Nothing is cacheable ----------------------------------------------------------------

@@ -67,6 +67,10 @@ const TRACKED_MAPS = [
   // SRD settings and snapshot framing (yjsSrdStore.ts).
   'srd',
   'srdFraming',
+  // Demos and their images (yjsDemosStore.ts).
+  'demos',
+  'demoMedia',
+  'demoFeedback',
 ] as const;
 
 export interface UndoController {

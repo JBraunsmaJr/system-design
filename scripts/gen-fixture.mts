@@ -288,6 +288,74 @@ const srd = srdSettings?.expandSrdFileValue({
   },
 });
 
+// Demos (schema 0.9 onward): one segment of every kind, a code segment with
+// two states, and an image a segment points at. Older commits ignore the
+// trailing argument. The image is a 1x1 PNG; its id is the SHA-256 of its
+// bytes, as the editor would compute it.
+const PIXEL_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg==';
+const pixelId = (await import('node:crypto'))
+  .createHash('sha256')
+  .update(Buffer.from(PIXEL_PNG, 'base64'))
+  .digest('hex');
+const demos = {
+  demos: [
+    {
+      id: 'demo-1',
+      title: 'Sign-in review',
+      createdAt: FIXED_DATE,
+      segments: [
+        { id: 'seg-1', kind: 'slide', title: 'Sign-in review', layout: 'title', body: 'Sprint 12' },
+        { id: 'seg-2', kind: 'scenario', title: '', scenarioId: 's1' },
+        {
+          id: 'seg-3',
+          kind: 'code',
+          title: 'Token check',
+          language: 'typescript',
+          outputLanguage: 'bash',
+          outputChanges: true,
+          states: [
+            { id: 'seg-3-a', code: 'const token = read(request);', emphasis: '1' },
+            {
+              id: 'seg-3-b',
+              title: 'Validate it',
+              narration: 'The validator rejects expired tokens.',
+              code: ['const token = read(request);', 'const ok = validate(token);'].join('\n'),
+              // The whole line, and validate(token) within it.
+              emphasis: '2, 2:12-26',
+              output: 'ok = true',
+            },
+          ],
+        },
+        {
+          id: 'seg-4',
+          kind: 'image',
+          title: 'Proof of concept',
+          mediaId: pixelId,
+          narration: 'Screenshot of the prototype.',
+        },
+        {
+          id: 'seg-5',
+          kind: 'slide',
+          title: 'Next steps',
+          layout: 'content',
+          body: ['- Decide on token lifetime', '- Load test the validator'].join('\n'),
+          narration: 'Two decisions to take.',
+        },
+      ],
+    },
+  ],
+  media: {
+    [pixelId]: {
+      id: pixelId,
+      name: 'pixel.png',
+      mimeType: 'image/png',
+      size: Buffer.from(PIXEL_PNG, 'base64').length,
+      dataUrl: `data:image/png;base64,${PIXEL_PNG}`,
+    },
+  },
+};
+
 const toDiagramFile = serialization.toDiagramFile as (
   ...args: unknown[]
 ) => Record<string, unknown>;
@@ -302,6 +370,7 @@ const file = toDiagramFile(
   team,
   milestones,
   srd,
+  demos,
 );
 
 // Pin the timestamp so fixtures are byte-stable across regeneration.

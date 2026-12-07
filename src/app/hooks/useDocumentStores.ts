@@ -79,6 +79,10 @@ export function useDocumentStores({ activeSession, openDoc }: UseDocumentStoresO
   // identity, so this costs App a render only when the SRD actually changes.
   const srdStore = useMemo(() => undoableStore(rawStores.srd, undo), [rawStores, undo]);
   const srdSnapshot = useSyncExternalStore(srdStore.subscribe, srdStore.getSnapshot);
+  // Demos, subscribed here for the same reason: saves and autosave read it.
+  // It changes only when a demo is edited, never during canvas work.
+  const demosStore = useMemo(() => undoableStore(rawStores.demos, undo), [rawStores, undo]);
+  const demosSnapshot = useSyncExternalStore(demosStore.subscribe, demosStore.getSnapshot);
   const { title, scenarios } = metaSnapshot;
 
   // Same value-or-updater shape as the useState setters these replaced, so
@@ -141,6 +145,8 @@ export function useDocumentStores({ activeSession, openDoc }: UseDocumentStoresO
     diagramStore,
     srdStore,
     srdSnapshot,
+    demosStore,
+    demosSnapshot,
     title,
     scenarios,
     setTitle,

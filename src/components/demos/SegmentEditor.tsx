@@ -1,0 +1,614 @@
+import { type ChangeEvent, type MouseEvent, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Eraser,
+  Highlighter,
+  ImagePlus,
+  Plus,
+  Rows3,
+  Trash2,
+} from 'lucide-react';
+import { Button } from '../../common/components/button/Button';
+import { CODE_LANGUAGES } from '../../domain/canvas/codeRegistry';
+import type { Scenario } from '../../domain/canvas/types';
+import {
+  isMarked,
+  linesOfRange,
+  remapEmphasis,
+  toggleEmphasisLines,
+  toggleEmphasisRange,
+  trimRange,
+  wordAt,
+} from '../../domain/demos/codeMarks';
+import { parseEmphasis } from '../../domain/demos/codeMorph';
+import {
+  formatBytes,
+  INLINE_IMAGE_TYPES,
+  MAX_INLINE_IMAGE_BYTES,
+} from '../../domain/demos/demoMedia';
+import type {
+  CodeSegment,
+  CodeState,
+  DemoMedia,
+  DemoSegment,
+  ImageSegment,
+  ScenarioSegment,
+  SlideSegment,
+} from '../../domain/demos/demoTypes';
+import { CodeField, type CodeFieldHandle } from './editor/CodeField';
+
+export interface SegmentEditorProps {
+  segment: DemoSegment;
+  /** What the segment is called when it has no title of its own. */
+  fallbackTitle: string;
+  scenarios: readonly Scenario[];
+  media: Readonly<Record<string, DemoMedia>>;
+  /** The code state on stage, when the segment is code. */
+  activeStateId: string | null;
+  readOnly: boolean;
+  onChange: (update: (segment: DemoSegment) => DemoSegment) => void;
+  onSelectState: (stateId: string) => void;
+  onAddState: (afterStateId: string) => void;
+  onUpdateState: (stateId: string, patch: Partial<Omit<CodeState, 'id'>>) => void;
+  onRemoveState: (stateId: string) => void;
+  onMoveState: (stateId: string, direction: 'up' | 'down') => void;
+  /** Reads the file and attaches it; reports a refusal itself. */
+  onChooseImage: (file: File) => void;
+}
+
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="demo-field">
+      <span className="demo-field__label">{label}</span>
+      {children}
+      {hint && <span className="demo-field__hint">{hint}</span>}
+    </label>
+  );
+}
+
+function Narration({
+  value,
+  readOnly,
+  onChange,
+}: {
+  value: string | undefined;
+  readOnly: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field label="Narration" hint="Shown under the stage and in exports.">
+      <textarea
+        className="demo-field__textarea"
+        rows={3}
+        value={value ?? ''}
+        readOnly={readOnly}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </Field>
+  );
+}
+
+function SlideEditor({
+  segment,
+  readOnly,
+  onChange,
+}: {
+  segment: SlideSegment;
+  readOnly: boolean;
+  onChange: (update: (s: SlideSegment) => SlideSegment) => void;
+}) {
+  return (
+    <>
+      <Field label="Layout">
+        <select
+          value={segment.layout}
+          disabled={readOnly}
+          onChange={(e) =>
+            onChange((s) => ({ ...s, layout: e.target.value === 'title' ? 'title' : 'content' }))
+          }
+        >
+          <option value="title">Title - centered</option>
+          <option value="content">Content - heading and body</option>
+        </select>
+      </Field>
+      <Field
+        label={segment.layout === 'title' ? 'Subtitle' : 'Body'}
+        hint="Markdown: lists, **bold**, `code`, tables."
+      >
+        <textarea
+          className="demo-field__textarea"
+          rows={segment.layout === 'title' ? 3 : 10}
+          value={segment.body}
+          readOnly={readOnly}
+          onChange={(e) => onChange((s) => ({ ...s, body: e.target.value }))}
+        />
+      </Field>
+      <Narration
+        value={segment.narration}
+        readOnly={readOnly}
+        onChange={(narration) => onChange((s) => ({ ...s, narration }))}
+      />
+    </>
+  );
+}
+
+function ScenarioEditor({
+  segment,
+  scenarios,
+  readOnly,
+  onChange,
+}: {
+  segment: ScenarioSegment;
+  scenarios: readonly Scenario[];
+  readOnly: boolean;
+  onChange: (update: (s: ScenarioSegment) => ScenarioSegment) => void;
+}) {
+  const scenario = scenarios.find((s) => s.id === segment.scenarioId);
+  return (
+    <>
+      <Field label="Scenario">
+        <select
+          value={scenario ? segment.scenarioId : ''}
+          disabled={readOnly}
+          onChange={(e) => onChange((s) => ({ ...s, scenarioId: e.target.value }))}
+        >
+          {!scenario && <option value="">Deleted scenario</option>}
+          {scenarios.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.title || 'Untitled scenario'}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {scenario ? (
+        <p className="demo-editor__note">
+          {scenario.steps.length} {scenario.steps.length === 1 ? 'step' : 'steps'}, each a beat. The
+          demo follows the scenario: edit its steps under Scenarios on the Diagram tab.
+        </p>
+      ) : (
+        <p className="demo-editor__warning">
+          The scenario this segment showed has been deleted. Choose another, or remove the segment.
+        </p>
+      )}
+    </>
+  );
+}
+
+function ImageEditor({
+  segment,
+  media,
+  readOnly,
+  onChange,
+  onChooseImage,
+}: {
+  segment: ImageSegment;
+  media: Readonly<Record<string, DemoMedia>>;
+  readOnly: boolean;
+  onChange: (update: (s: ImageSegment) => ImageSegment) => void;
+  onChooseImage: (file: File) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const image = segment.mediaId ? media[segment.mediaId] : undefined;
+  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Cleared so choosing the same file again still fires.
+    event.target.value = '';
+    if (file) onChooseImage(file);
+  };
+  return (
+    <>
+      <div className="demo-field">
+        <span className="demo-field__label">Image</span>
+        {image ? (
+          <span className="demo-editor__file">
+            {image.name} · {formatBytes(image.size)}
+          </span>
+        ) : segment.mediaId ? (
+          <span className="demo-editor__warning">
+            This image is not available here. Choose it again to restore it.
+          </span>
+        ) : null}
+        <input
+          ref={inputRef}
+          type="file"
+          accept={INLINE_IMAGE_TYPES.join(',')}
+          className="demo-editor__file-input"
+          onChange={onFile}
+          aria-label="Choose an image"
+          tabIndex={-1}
+        />
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<ImagePlus size={14} />}
+          disabled={readOnly}
+          onClick={() => inputRef.current?.click()}
+        >
+          {image ? 'Replace image' : 'Choose image'}
+        </Button>
+        <span className="demo-field__hint">
+          PNG, JPEG, WebP or GIF, up to {formatBytes(MAX_INLINE_IMAGE_BYTES)}. The image is kept in
+          the document.
+        </span>
+      </div>
+      <Narration
+        value={segment.narration}
+        readOnly={readOnly}
+        onChange={(narration) => onChange((s) => ({ ...s, narration }))}
+      />
+    </>
+  );
+}
+
+function CodeEditor({
+  segment,
+  activeStateId,
+  readOnly,
+  onChange,
+  onSelectState,
+  onAddState,
+  onUpdateState,
+  onRemoveState,
+  onMoveState,
+}: {
+  segment: CodeSegment;
+  onChange: (update: (s: CodeSegment) => CodeSegment) => void;
+} & Pick<
+  SegmentEditorProps,
+  | 'activeStateId'
+  | 'readOnly'
+  | 'onSelectState'
+  | 'onAddState'
+  | 'onUpdateState'
+  | 'onRemoveState'
+  | 'onMoveState'
+>) {
+  const index = Math.max(
+    0,
+    segment.states.findIndex((s) => s.id === activeStateId),
+  );
+  const state = segment.states[index];
+  const field = useRef<CodeFieldHandle>(null);
+  // The selection in the code, for what the emphasis buttons will do. Tagged
+  // with its state so another state does not inherit it.
+  const [selected, setSelected] = useState({ stateId: '', start: 0, end: 0 });
+  const selection =
+    selected.stateId === state.id ? selected : { stateId: state.id, start: 0, end: 0 };
+  // One list says what is emphasized: the Emphasis field. The buttons write
+  // entries into it, and the code is drawn from what it parses to.
+  const { lines: litLines, marks } = useMemo(
+    () => parseEmphasis(state.emphasis, state.code),
+    [state.emphasis, state.code],
+  );
+
+  /** What "emphasize the selection" applies to: the selected text without
+   * the blank space at its ends, or the word the caret is in. */
+  const markTarget = (start: number, end: number) =>
+    end > start ? trimRange(state.code, start, end) : wordAt(state.code, start);
+  const target = markTarget(selection.start, selection.end);
+  const targetMarked = !!target && isMarked(marks, target.from, target.to);
+  const selectedLines = linesOfRange(state.code, selection.start, selection.end);
+  const linesLit = selectedLines.every((n) => litLines.has(n));
+
+  const emphasizeSelection = () => {
+    const now = field.current?.selection() ?? selection;
+    const range = markTarget(now.start, now.end);
+    if (!range || range.to <= range.from) return;
+    onUpdateState(state.id, {
+      emphasis: toggleEmphasisRange(state.emphasis, state.code, range.from, range.to),
+    });
+  };
+  const emphasizeLines = () => {
+    const now = field.current?.selection() ?? selection;
+    onUpdateState(state.id, {
+      emphasis: toggleEmphasisLines(
+        state.emphasis,
+        state.code,
+        linesOfRange(state.code, now.start, now.end),
+      ),
+    });
+  };
+  // The buttons act on the selection, so pressing one must not take the
+  // focus (and with it the selection) out of the code.
+  const keepSelection = (event: MouseEvent) => event.preventDefault();
+
+  return (
+    <>
+      <Field label="Language">
+        <select
+          value={segment.language}
+          disabled={readOnly}
+          onChange={(e) => onChange((s) => ({ ...s, language: e.target.value }))}
+        >
+          {CODE_LANGUAGES.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <div className="demo-field">
+        <span className="demo-field__label">States</span>
+        <div className="demo-states" role="tablist" aria-label="Code states">
+          {segment.states.map((s, i) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={i === index}
+              className={`demo-states__tab${i === index ? ' is-active' : ''}`}
+              onClick={() => onSelectState(s.id)}
+              title={s.title?.trim() || `State ${i + 1}`}
+            >
+              {i + 1}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="demo-states__add"
+            onClick={() => onAddState(state.id)}
+            disabled={readOnly}
+            title="Add a state after this one, starting from its code"
+            aria-label="Add a state"
+          >
+            <Plus size={13} />
+          </button>
+        </div>
+        <span className="demo-field__hint">
+          Each state is a beat. Moving to the next one animates what changed.
+        </span>
+      </div>
+
+      <div className="demo-state">
+        <div className="demo-state__header">
+          <span>
+            State {index + 1} of {segment.states.length}
+          </span>
+          <span className="demo-state__actions">
+            <button
+              type="button"
+              onClick={() => onMoveState(state.id, 'up')}
+              disabled={readOnly || index === 0}
+              title="Move earlier"
+              aria-label="Move state earlier"
+            >
+              <ArrowUp size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onMoveState(state.id, 'down')}
+              disabled={readOnly || index === segment.states.length - 1}
+              title="Move later"
+              aria-label="Move state later"
+            >
+              <ArrowDown size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onRemoveState(state.id)}
+              disabled={readOnly || segment.states.length === 1}
+              title="Delete this state"
+              aria-label="Delete this state"
+            >
+              <Trash2 size={13} />
+            </button>
+          </span>
+        </div>
+        <Field label="Caption">
+          <input
+            type="text"
+            value={state.title ?? ''}
+            readOnly={readOnly}
+            placeholder={`State ${index + 1}`}
+            onChange={(e) => onUpdateState(state.id, { title: e.target.value })}
+          />
+        </Field>
+        <div className="demo-field">
+          <span className="demo-field__label">Code</span>
+          <CodeField
+            key={state.id}
+            ref={field}
+            label="Code"
+            language={segment.language}
+            value={state.code}
+            readOnly={readOnly}
+            marks={marks}
+            litLines={litLines}
+            onChange={(code) =>
+              onUpdateState(state.id, {
+                code,
+                // Carried through the edit, so it stays on the code it was put on.
+                ...(state.emphasis
+                  ? { emphasis: remapEmphasis(state.emphasis, state.code, code) }
+                  : {}),
+              })
+            }
+            onSelectionChange={(start, end) => setSelected({ stateId: state.id, start, end })}
+            onEmphasize={readOnly ? undefined : emphasizeSelection}
+          />
+          <span className="demo-field__hint">
+            Tab indents. Press Esc, then Tab, to leave the editor.
+          </span>
+        </div>
+        <div className="demo-field">
+          <div className="demo-field__row">
+            <span className="demo-field__label" id={`emphasis-${state.id}`}>
+              Emphasis
+            </span>
+            <span className="demo-emphasis" role="group" aria-label="Add from the code">
+              <button
+                type="button"
+                className={`demo-emphasis__button${targetMarked ? ' is-on' : ''}`}
+                aria-pressed={targetMarked}
+                disabled={readOnly || !target}
+                onMouseDown={keepSelection}
+                onClick={emphasizeSelection}
+                title="Add the text selected in the code, or the word the cursor is in (Ctrl+E). Again to remove it."
+              >
+                <Highlighter size={13} />
+                Selection
+              </button>
+              <button
+                type="button"
+                className={`demo-emphasis__button${linesLit ? ' is-on' : ''}`}
+                aria-pressed={linesLit}
+                disabled={readOnly}
+                onMouseDown={keepSelection}
+                onClick={emphasizeLines}
+                title="Add the whole lines the selection in the code touches. Again to remove them."
+              >
+                <Rows3 size={13} />
+                Lines
+              </button>
+              <button
+                type="button"
+                className="demo-emphasis__button"
+                disabled={readOnly || !state.emphasis}
+                onMouseDown={keepSelection}
+                onClick={() => onUpdateState(state.id, { emphasis: '' })}
+                title="Remove all emphasis from this state"
+                aria-label="Clear emphasis"
+              >
+                <Eraser size={13} />
+              </button>
+            </span>
+          </div>
+          <input
+            type="text"
+            className="demo-emphasis__list"
+            aria-labelledby={`emphasis-${state.id}`}
+            value={state.emphasis ?? ''}
+            readOnly={readOnly}
+            spellCheck={false}
+            placeholder="2-4, 7, 3:10-24"
+            onChange={(e) => onUpdateState(state.id, { emphasis: e.target.value })}
+          />
+          <span className="demo-field__hint">
+            What to draw attention to; everything else dims. A line is <code>7</code>, lines{' '}
+            <code>2-4</code>, and part of a line <code>3:10-24</code> (line 3, characters 10 to 24).
+            Select code and use the buttons to add entries, or type them.
+          </span>
+        </div>
+        <div className="demo-field">
+          <div className="demo-field__row">
+            <span className="demo-field__label">Output</span>
+            <select
+              className="demo-output__language"
+              aria-label="Output language"
+              title="What the output is colored as, in every state of this segment"
+              value={segment.outputLanguage ?? 'plaintext'}
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => ({
+                  ...s,
+                  outputLanguage: e.target.value === 'plaintext' ? '' : e.target.value,
+                }))
+              }
+            >
+              <option value="plaintext">Plain text</option>
+              {CODE_LANGUAGES.filter((l) => l.id !== 'plaintext').map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <CodeField
+            key={state.id}
+            label="Output"
+            language={segment.outputLanguage || 'plaintext'}
+            minLines={3}
+            value={state.output ?? ''}
+            readOnly={readOnly}
+            onChange={(output) => onUpdateState(state.id, { output })}
+          />
+          <span className="demo-field__hint">
+            Typed in, never run. Shown in a panel under the code.
+          </span>
+          <label className="demo-check">
+            <input
+              type="checkbox"
+              checked={segment.outputChanges === true}
+              disabled={readOnly}
+              onChange={(e) => onChange((s) => ({ ...s, outputChanges: e.target.checked }))}
+            />
+            <span>Highlight what changed since the state before</span>
+          </label>
+        </div>
+        <Narration
+          value={state.narration}
+          readOnly={readOnly}
+          onChange={(narration) => onUpdateState(state.id, { narration })}
+        />
+      </div>
+    </>
+  );
+}
+
+/** The fields of one segment. Every change is written as it is typed. */
+export function SegmentEditor(props: SegmentEditorProps) {
+  const { segment, fallbackTitle, readOnly, onChange } = props;
+  // Each editor updates its own kind; a change that arrives after the
+  // segment became another kind is dropped rather than applied to it.
+  const changeAs =
+    <K extends DemoSegment['kind']>(kind: K) =>
+    (update: (s: Extract<DemoSegment, { kind: K }>) => Extract<DemoSegment, { kind: K }>) =>
+      onChange((s) => (s.kind === kind ? update(s as Extract<DemoSegment, { kind: K }>) : s));
+
+  return (
+    <div className="demo-editor">
+      <Field label="Title">
+        <input
+          type="text"
+          value={segment.title}
+          readOnly={readOnly}
+          placeholder={fallbackTitle}
+          onChange={(e) => onChange((s) => ({ ...s, title: e.target.value }))}
+        />
+      </Field>
+      {segment.kind === 'slide' && (
+        <SlideEditor segment={segment} readOnly={readOnly} onChange={changeAs('slide')} />
+      )}
+      {segment.kind === 'scenario' && (
+        <ScenarioEditor
+          segment={segment}
+          scenarios={props.scenarios}
+          readOnly={readOnly}
+          onChange={changeAs('scenario')}
+        />
+      )}
+      {segment.kind === 'image' && (
+        <ImageEditor
+          segment={segment}
+          media={props.media}
+          readOnly={readOnly}
+          onChange={changeAs('image')}
+          onChooseImage={props.onChooseImage}
+        />
+      )}
+      {segment.kind === 'code' && (
+        <CodeEditor
+          segment={segment}
+          activeStateId={props.activeStateId}
+          readOnly={readOnly}
+          onChange={changeAs('code')}
+          onSelectState={props.onSelectState}
+          onAddState={props.onAddState}
+          onUpdateState={props.onUpdateState}
+          onRemoveState={props.onRemoveState}
+          onMoveState={props.onMoveState}
+        />
+      )}
+    </div>
+  );
+}

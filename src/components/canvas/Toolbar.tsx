@@ -5,6 +5,7 @@ import {
   FileDown,
   FileText,
   ListChecks,
+  MonitorPlay,
   Redo2,
   Route,
   Save,
@@ -237,6 +238,15 @@ export function Toolbar({
           >
             <FileText size={13} />
             <span className="toolbar__label">SRD</span>
+          </button>
+          <button
+            type="button"
+            className={viewMode === 'demos' ? 'active' : undefined}
+            onClick={() => onSetViewMode('demos')}
+            title="Demos - present scenarios, slides, code and images, and export them as a video"
+          >
+            <MonitorPlay size={13} />
+            <span className="toolbar__label">Demos</span>
           </button>
         </div>
       </div>

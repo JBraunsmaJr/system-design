@@ -107,7 +107,13 @@ export function useScenarioStepCapture() {
       {
         signal,
         onProgress,
-      }: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {},
+        pixelRatio = 1,
+      }: {
+        signal?: AbortSignal;
+        onProgress?: (done: number, total: number) => void;
+        /** Pixels per unit of the layout: above 1 for a sharper export. */
+        pixelRatio?: number;
+      } = {},
     ): Promise<CapturedStep[]> => {
       const levelCounts = populatedLevelCounts(diagram.nodes);
       const results: CapturedStep[] = [];
@@ -153,7 +159,7 @@ export function useScenarioStepCapture() {
                   height: layout.diagram.height,
                   padding: FRAME_PADDING,
                   maxZoom: MAX_ZOOM,
-                  pixelRatio: 1,
+                  pixelRatio,
                   format: 'png',
                   fontEmbedCSS: await embeddedFonts(rendered.root),
                 },

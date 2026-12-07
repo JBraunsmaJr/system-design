@@ -34,6 +34,10 @@
       "name": "Sessions"
     },
     {
+      "name": "Feedback",
+      "description": "What people watching a document's demos said about them."
+    },
+    {
       "name": "Retention"
     }
   ],
@@ -1819,6 +1823,379 @@
         }
       }
     },
+    "/v2/documents/{docId}/presentation": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        }
+      ],
+      "get": {
+        "summary": "Who is presenting, and where",
+        "operationId": "readPresentation",
+        "tags": ["Sessions"],
+        "x-required-role": "viewer",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller last saw. Used with `wait`."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "Hold the reply up to this many seconds, until the version is greater than `since`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The presentation as it stands. `live` is false when nobody is presenting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presentation": {
+                      "$ref": "#/components/schemas/Presentation"
+                    }
+                  },
+                  "required": ["presentation"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "How an audience follows a demo, including people who may only read the document. The position names a demo and a beat by id and carries none of the document's content. A position stops being live 45 seconds after it was last written."
+      },
+      "put": {
+        "summary": "Present, or move to another beat",
+        "operationId": "present",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresentationPosition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The caller is now the presenter, at this position.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presentation": {
+                      "$ref": "#/components/schemas/Presentation"
+                    }
+                  },
+                  "required": ["presentation"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "The presenter is the caller, from their sign-in. Writing again, at the same position or another, keeps the presentation live; an editor who writes while someone else is presenting takes over. Does not change the document or its version."
+      },
+      "delete": {
+        "summary": "Stop presenting",
+        "operationId": "endPresentation",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "The presentation as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presentation": {
+                      "$ref": "#/components/schemas/Presentation"
+                    }
+                  },
+                  "required": ["presentation"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Ends the caller's own presentation. When someone else is presenting, or nobody is, nothing changes and the reply says what is so."
+      }
+    },
+    "/v2/documents/{docId}/feedback": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        }
+      ],
+      "get": {
+        "summary": "Feedback left on the document's demos",
+        "operationId": "readFeedback",
+        "tags": ["Feedback"],
+        "x-required-role": "viewer",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller holds. When it is still the current one, `items` is null instead of the whole list."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every item, oldest first; or `items: null` when nothing has changed since `since`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "feedback": {
+                      "$ref": "#/components/schemas/Feedback"
+                    }
+                  },
+                  "required": ["feedback"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Feedback is kept beside the document, not in it: leaving, changing or removing an item does not change the document or its version."
+      },
+      "post": {
+        "summary": "Leave feedback",
+        "operationId": "leaveFeedback",
+        "tags": ["Feedback"],
+        "x-required-role": "viewer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The feedback, with the new item in it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "feedback": {
+                      "$ref": "#/components/schemas/Feedback"
+                    }
+                  },
+                  "required": ["feedback"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The document, or this person, has as many items as allowed (1000 and 200). Reason `quota`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "The one thing someone who may only read a document may add. The item's id, author, time and state are set by the store; anything else sent is ignored. Refused with 403 in an archived workspace."
+      }
+    },
+    "/v2/documents/{docId}/feedback/{itemId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        },
+        {
+          "name": "itemId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The feedback item's id, as the store gave it."
+        }
+      ],
+      "patch": {
+        "summary": "Resolve, reopen, or link a requirement",
+        "operationId": "updateFeedback",
+        "tags": ["Feedback"],
+        "x-required-role": "editor",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": ["open", "resolved"]
+                      }
+                    },
+                    "required": ["status"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "requirementId": {
+                        "type": ["string", "null"],
+                        "maxLength": 200
+                      }
+                    },
+                    "required": ["requirementId"]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The feedback, with the change made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "feedback": {
+                      "$ref": "#/components/schemas/Feedback"
+                    }
+                  },
+                  "required": ["feedback"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Send a status or a requirementId, not both."
+      },
+      "delete": {
+        "summary": "Remove feedback",
+        "operationId": "removeFeedback",
+        "tags": ["Feedback"],
+        "x-required-role": "viewer",
+        "responses": {
+          "200": {
+            "description": "The feedback, without the item.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "feedback": {
+                      "$ref": "#/components/schemas/Feedback"
+                    }
+                  },
+                  "required": ["feedback"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "A viewer may remove only what they wrote themselves (403 otherwise); an editor may remove any item."
+      }
+    },
     "/v2/documents/{docId}/session": {
       "parameters": [
         {
@@ -2144,6 +2521,196 @@
       }
     },
     "schemas": {
+      "FeedbackPlace": {
+        "type": "object",
+        "properties": {
+          "demoId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "beatKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "beatIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "demoTitle": {
+            "type": "string",
+            "description": "What the demo, segment and beat were called when the feedback was left. Cut to 200 characters."
+          },
+          "segmentTitle": {
+            "type": "string"
+          },
+          "beatTitle": {
+            "type": "string"
+          },
+          "subject": {
+            "type": ["object", "null"],
+            "description": "What the beat was showing: a scenario step, a code state, a slide or an image, by id. An unrecognized one is stored as null."
+          },
+          "quote": {
+            "type": "string",
+            "description": "The text on the beat that the feedback is about, when its author selected some. Cut to 500 characters; absent when there is none."
+          }
+        },
+        "required": ["demoId", "beatKey", "beatIndex"]
+      },
+      "FeedbackDraft": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "place": {
+            "$ref": "#/components/schemas/FeedbackPlace"
+          }
+        },
+        "required": ["text", "place"]
+      },
+      "FeedbackItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "author": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "name"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "place": {
+            "$ref": "#/components/schemas/FeedbackPlace"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["open", "resolved"]
+          },
+          "requirementId": {
+            "type": ["string", "null"]
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether the caller wrote it."
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "author",
+          "createdAt",
+          "place",
+          "status",
+          "requirementId",
+          "mine"
+        ]
+      },
+      "Feedback": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up with every change. 0 before any feedback."
+          },
+          "items": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/FeedbackItem"
+            }
+          }
+        },
+        "required": ["docId", "version", "items"]
+      },
+      "PresentationPosition": {
+        "type": "object",
+        "properties": {
+          "demoId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "beatKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The beat's key within the demo."
+          },
+          "beatIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The beat's place in the demo, from 0: where to go when the key is not found."
+          }
+        },
+        "required": ["demoId", "beatKey", "beatIndex"]
+      },
+      "Presentation": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up with every write. 0 before anyone has presented."
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PresentationPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "presenter": {
+            "type": ["object", "null"],
+            "properties": {
+              "userId": {
+                "type": "string"
+              },
+              "name": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["userId", "name"]
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether the caller is the presenter."
+          },
+          "updatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "required": ["docId", "version", "live", "position", "presenter", "mine", "updatedAt"]
+      },
       "Error": {
         "type": "object",
         "properties": {

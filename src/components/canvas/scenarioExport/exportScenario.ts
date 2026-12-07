@@ -2,11 +2,11 @@ import {
   buildTimeline,
   CROSSFADE_FRAMES,
   exportFileName,
+  exportPixelScale,
+  exportSize,
   FRAME_HEIGHT,
   FRAME_WIDTH,
   type FrameLayout,
-  GIF_HEIGHT,
-  GIF_WIDTH,
   type ScenarioExportOptions,
   stepFileName,
 } from '../../../domain/scenarioExport/scenarioExportPlan';
@@ -56,10 +56,23 @@ function toBlob(c: HTMLCanvasElement, type: string, quality?: number): Promise<B
   );
 }
 
+/**
+ * A canvas for whole frames at the export's quality. Drawing on it is still
+ * in 1920x1080 units: the context is scaled, so a higher quality draws the
+ * same layout with more pixels.
+ */
+function frameCanvas(ctx: EncodeContext): { c: HTMLCanvasElement; g: CanvasRenderingContext2D } {
+  const scale = exportPixelScale(ctx.options);
+  const c = canvas(Math.round(FRAME_WIDTH * scale), Math.round(FRAME_HEIGHT * scale));
+  const g = c.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.scale(scale, scale);
+  return { c, g };
+}
+
 /** Every step drawn as a complete frame. */
 async function composeFrames(ctx: EncodeContext): Promise<ImageBitmap[]> {
-  const c = canvas(FRAME_WIDTH, FRAME_HEIGHT);
-  const g = c.getContext('2d')!;
+  const { c, g } = frameCanvas(ctx);
   const frames: ImageBitmap[] = [];
   for (const step of ctx.steps) {
     checkCancelled(ctx.signal);
@@ -77,8 +90,7 @@ async function composeFrames(ctx: EncodeContext): Promise<ImageBitmap[]> {
 
 async function exportPngZip(ctx: EncodeContext): Promise<ExportResult> {
   const { zipSync } = await import('fflate');
-  const c = canvas(FRAME_WIDTH, FRAME_HEIGHT);
-  const g = c.getContext('2d')!;
+  const { c, g } = frameCanvas(ctx);
   const files: Record<string, Uint8Array> = {};
   for (const [i, step] of ctx.steps.entries()) {
     checkCancelled(ctx.signal);
@@ -103,8 +115,11 @@ async function exportPngZip(ctx: EncodeContext): Promise<ExportResult> {
 
 async function exportPdf(ctx: EncodeContext): Promise<ExportResult> {
   const d = ctx.layout.diagram;
-  const c = canvas(d.width, d.height);
+  const scale = exportPixelScale(ctx.options);
+  const c = canvas(Math.round(d.width * scale), Math.round(d.height * scale));
   const g = c.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.scale(scale, scale);
   const slides = [];
   for (const step of ctx.steps) {
     checkCancelled(ctx.signal);
@@ -113,9 +128,10 @@ async function exportPdf(ctx: EncodeContext): Promise<ExportResult> {
     slides.push({
       index: step.plan.index,
       title: step.plan.title,
+      titleInPicture: step.plan.titleInPicture,
       narration: step.plan.narration,
       levelLabel: step.plan.levelLabel,
-      image: c.toDataURL('image/jpeg', 0.92),
+      image: c.toDataURL('image/jpeg', scale > 1 ? 0.95 : 0.92),
     });
   }
   ctx.onProgress?.(0, 1);
@@ -141,10 +157,7 @@ async function exportVideo(ctx: EncodeContext, kind: 'gif' | 'mp4'): Promise<Exp
     ctx.options,
     CROSSFADE_FRAMES[kind],
   );
-  const size =
-    kind === 'gif'
-      ? { width: GIF_WIDTH, height: GIF_HEIGHT }
-      : { width: FRAME_WIDTH, height: FRAME_HEIGHT };
+  const size = exportSize(ctx.options);
   // A module worker built into the app's own bundle (same origin).
   const worker = new Worker(new URL('./scenarioVideo.worker.ts', import.meta.url), {
     type: 'module',
@@ -164,7 +177,15 @@ async function exportVideo(ctx: EncodeContext, kind: 'gif' | 'mp4'): Promise<Exp
           event.preventDefault();
           reject(new Error(event.message || 'The video encoder failed to start.'));
         };
-        const request: VideoRequest = { kind, frames, timeline, ...size };
+        const request: VideoRequest = {
+          kind,
+          frames,
+          timeline,
+          ...size,
+          // More pixels are asked for to see more detail: compress less to
+          // keep it.
+          highBitrate: ctx.options.quality !== 'standard',
+        };
         worker.postMessage(request, frames);
       },
     );
