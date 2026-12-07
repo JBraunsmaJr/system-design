@@ -18,6 +18,8 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
+## [Unreleased]
+
 ## [1.3.0] - 2026-12-07
 
 - **Present a demo live.** While presenting, **Go live** lets everyone who has the document open follow
