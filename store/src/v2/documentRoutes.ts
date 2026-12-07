@@ -13,6 +13,7 @@
  *   GET    /v2/documents/:docId/session            its live session (editors)
  *   ...    /v2/documents/:docId/presentation       see presentationRoutes.ts
  *   ...    /v2/documents/:docId/feedback           see feedbackRoutes.ts
+ *   ...    /v2/documents/:docId/comments           see commentRoutes.ts
  *   PUT    /v2/documents/:docId/hold               (administrators)
  *   DELETE /v2/documents/:docId/hold               (administrators)
  *   POST   /v2/documents/:docId/purge              (administrators)
@@ -31,7 +32,9 @@ import { mintRoomToken } from '../auth/roomTokens.ts';
 import { documentSession } from './sessions.ts';
 import { documentPresentation } from './presentationRoutes.ts';
 import { documentFeedback } from './feedbackRoutes.ts';
+import { documentComments, documentPeople } from './commentRoutes.ts';
 import {
+  commentsLogId,
   feedbackLogId,
   presentationLogId,
   requireDocId,
@@ -148,9 +151,11 @@ export async function documentRoutes(context: V2Context): Promise<void> {
   const docId = segment(context, 1);
   if (!docId) fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
   const tail = context.parts[2];
-  // Feedback has items under it; nothing else here goes deeper.
+  // Feedback and comments have items under them; nothing else here goes deeper.
   if (tail === 'feedback') return documentFeedback(context, docId);
+  if (tail === 'comments') return documentComments(context, docId);
   if (context.parts.length > 3) fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
+  if (tail === 'people') return documentPeople(context, docId);
   const seenVersion = positiveIntHeader(context.request, 'if-document-version');
   const audit = (operation: string, detail?: Record<string, unknown>) =>
     context.record({ operation, outcome: 'ok', subject: caller.subject, docId, detail });
@@ -349,6 +354,7 @@ export async function documentRoutes(context: V2Context): Promise<void> {
     await deps.documents.purge(presentationLogId(docId)).catch(() => {});
     // And what was said about it.
     await deps.documents.purge(feedbackLogId(docId)).catch(() => {});
+    await deps.documents.purge(commentsLogId(docId)).catch(() => {});
     // PostgreSQL removes the catalog row with the document; in memory it is
     // removed here. Either way it is gone afterward.
     await deps.catalog.remove(docId);

@@ -55,8 +55,12 @@ import {
   loadRequirementsViewPrefs,
   type RequirementsGroupBy,
   type RequirementsLayout,
+  type RequirementsSortBy,
   saveRequirementsViewPrefs,
 } from '../../domain/requirements/requirementsViewPrefs';
+import { type WorkPriorityLevel, workPrioritiesOf } from '../../domain/requirements/workPriority';
+import { commentCount } from '../../domain/requirements/comments';
+import type { ItemComments } from './comments/useItemComments';
 import { RequirementsOutline } from './RequirementsOutline';
 import { NO_EPIC_KEY, useRequirementGroups } from './useRequirementGroups';
 import { RequirementsCoverageBar } from './RequirementsCoverageBar';
@@ -113,6 +117,9 @@ interface RequirementsViewProps {
   initialGroupBy?: RequirementsGroupBy;
   /** Same, for the list/split layout. */
   initialLayout?: RequirementsLayout;
+  /** What people said about the items (useItemComments). Left out, items
+   * have no comments. */
+  comments?: ItemComments;
 }
 
 const HIGHLIGHT_DURATION_MS = 2000;
@@ -135,6 +142,15 @@ const NO_GAPS: readonly RequirementGap[] = [];
 
 const EPIC_SECTION_KEY = '__epics__';
 
+const SORT_BY_OPTIONS: MenuOption[] = [
+  { id: 'manual', label: 'Default', description: 'The order items were added in' },
+  {
+    id: 'priority',
+    label: 'Priority',
+    description: 'Most urgent work first within each group; items with no priority last',
+  },
+];
+
 const GROUP_BY_OPTIONS: MenuOption[] = [
   { id: 'type', label: 'Type', description: 'Requirements, goals, tickets and so on' },
   { id: 'category', label: 'Category', description: 'By assigned category' },
@@ -147,8 +163,14 @@ const GAP_CHIPS: {
   gap: RequirementGap;
   label: string;
   title: string;
-  count: (coverage: RequirementsCoverage) => number;
+  count: (coverage: RequirementsCoverage, unresolvedComments: number) => number;
 }[] = [
+  {
+    gap: 'unresolved-comments',
+    label: 'Unresolved comments',
+    title: 'Items with a comment thread that needs resolution, or open feedback from a demo',
+    count: (_coverage, unresolvedComments) => unresolvedComments,
+  },
   {
     gap: 'not-on-diagram',
     label: 'Not on diagram',
@@ -236,6 +258,7 @@ export function RequirementsView({
   documentId,
   initialGroupBy,
   initialLayout,
+  comments,
 }: RequirementsViewProps) {
   const doc = useSyncExternalStore(
     requirementsStore.subscribe,
@@ -250,6 +273,7 @@ export function RequirementsView({
   const [groupBy, setGroupByState] = useState<GroupBy>(
     () => initialGroupBy ?? initialPrefs.groupBy ?? 'type',
   );
+  const [sortBy, setSortBy] = useState<RequirementsSortBy>(() => initialPrefs.sortBy ?? 'manual');
   const [layout, setLayoutState] = useState<RequirementsLayout>(
     () => initialLayout ?? initialPrefs.layout ?? 'table',
   );
@@ -336,6 +360,7 @@ export function RequirementsView({
   useEffect(() => {
     saveRequirementsViewPrefs(documentId, {
       groupBy,
+      sortBy,
       layout,
       collapsedIds: [...collapsedIds],
       foldedIds: [...foldedIds],
@@ -346,6 +371,7 @@ export function RequirementsView({
   }, [
     documentId,
     groupBy,
+    sortBy,
     layout,
     collapsedIds,
     foldedIds,
@@ -389,6 +415,40 @@ export function RequirementsView({
     [team],
   );
 
+  // The team's levels, by content: the settings object is new whenever
+  // anything about the team changes, and every group depends on this.
+  const priorityLevelsKey = JSON.stringify(workPrioritiesOf(team?.settings));
+  const priorityLevels = useMemo(
+    () => JSON.parse(priorityLevelsKey) as WorkPriorityLevel[],
+    [priorityLevelsKey],
+  );
+
+  // Comments: followed while this view is open, and counted per item for
+  // the rows and for the "Unresolved comments" filter. Only items that
+  // exist count; what was said about one that is gone is not shown.
+  const watchComments = comments?.watch;
+  useEffect(() => watchComments?.(), [watchComments]);
+  const openCommentCounts = comments?.openCountByItem;
+  const openCommentItemIds = useMemo(
+    () =>
+      openCommentCounts
+        ? new Set(doc.items.filter((i) => openCommentCounts.has(i.id)).map((i) => i.id))
+        : undefined,
+    [openCommentCounts, doc.items],
+  );
+  const commentThreads = comments?.threadsByItem;
+  const linkedFeedback = comments?.feedbackByItem;
+  const commentCountByItemId = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const [itemId, threads] of commentThreads ?? []) {
+      counts.set(itemId, commentCount(threads));
+    }
+    for (const [itemId, entries] of linkedFeedback ?? []) {
+      counts.set(itemId, (counts.get(itemId) ?? 0) + entries.length);
+    }
+    return counts;
+  }, [commentThreads, linkedFeedback]);
+
   const {
     linkedNodesByItemId,
     linkedItemIds,
@@ -409,6 +469,9 @@ export function RequirementsView({
     filter,
     existingSprintIds,
     existingMemberIds,
+    sortBy,
+    priorityLevels,
+    openCommentItemIds,
   });
 
   // Every tag in the document. Keyed by its contents so the array keeps its
@@ -832,6 +895,7 @@ export function RequirementsView({
         tagSuggestions={allTags}
         isBulkSelected={bulkSelectedIds.has(item.id)}
         onToggleBulkSelected={isSelectMode && !options.isContext ? onToggleBulkSelected : undefined}
+        comments={comments}
       />
     );
   };
@@ -961,6 +1025,7 @@ export function RequirementsView({
     onVerbUsed,
     peers,
     onEditingChange,
+    comments,
   };
 
   const renderDetail = () => {
@@ -1249,7 +1314,7 @@ export function RequirementsView({
               className={isFilterBarOpen || filterActive ? 'active' : undefined}
               aria-pressed={isFilterBarOpen || filterActive}
               onClick={() => setIsFilterBarOpen((open) => !open)}
-              title="Filter by status, assignee, sprint or tag"
+              title="Filter by status, priority, assignee, sprint or tag"
             >
               <Filter size={12} />
               <span>Filter</span>
@@ -1262,7 +1327,7 @@ export function RequirementsView({
               className={isSelectMode ? 'active' : undefined}
               aria-pressed={isSelectMode}
               onClick={() => (isSelectMode ? exitSelectMode() : setIsSelectMode(true))}
-              title="Select items to change their status, sprint, category, assignee or tags together"
+              title="Select items to change their status, priority, sprint, category, assignee or tags together"
             >
               <ListChecks size={12} />
               <span>Select</span>
@@ -1271,6 +1336,17 @@ export function RequirementsView({
         </div>
 
         <div className="requirements-view__toolbar-right">
+          <div className="requirements-view__group-by">
+            <span className="requirements-view__toolbar-label">Sort by</span>
+            <MenuPicker
+              label="Sort by"
+              value={sortBy}
+              placeholder="Default"
+              width={150}
+              options={SORT_BY_OPTIONS}
+              onChange={(id) => setSortBy(id as RequirementsSortBy)}
+            />
+          </div>
           <div className="requirements-view__group-by">
             <span className="requirements-view__toolbar-label">Group by</span>
             <MenuPicker
@@ -1374,7 +1450,7 @@ export function RequirementsView({
       <RequirementsCoverageBar coverage={coverage}>
         <div className="requirements-view__gaps" role="group" aria-label="Show only gaps">
           {GAP_CHIPS.map(({ gap, label, title, count }) => {
-            const missing = count(coverage);
+            const missing = count(coverage, openCommentItemIds?.size ?? 0);
             const active = (filter.gaps ?? NO_GAPS).includes(gap);
             if (missing === 0 && !active) return null;
             return (
@@ -1479,6 +1555,9 @@ export function RequirementsView({
             ) : (
               <RequirementsTable
                 doc={doc}
+                priorityLevels={priorityLevels}
+                commentCountByItemId={commentCountByItemId}
+                openCommentCountByItemId={comments?.openCountByItem}
                 sections={tableSections}
                 linkedNodesByItemId={linkedNodesByItemId}
                 expandedIds={expandedIds}

@@ -142,6 +142,67 @@ the menus under an open item's title:
   is the assignee on a ticket.
 - **Target**: the milestone the requirement is due for. Milestones are created on the Plan tab.
 
+### Priority of Work
+
+Tickets, other work items and epics have a priority of their own, separate from a requirement's _Must / Should /
+Could_: it says how soon the work should be picked up. Set it from the **Priority** menu beside the item's status.
+
+- The levels start as _Critical_, _High_, _Medium_, _Low_ and _Lowest_. A team can rename, recolor, reorder, add and
+  remove them under **Team → Settings → Work Priorities**; in a workspace every document shares the same levels.
+- A priority is optional. An item with none, or one whose level has since been removed, shows as having no priority.
+- **Sort by → Priority** in the toolbar puts the most urgent items first within each group, and among the items under
+  each epic. Items at the same priority keep their usual order, and items with no priority come last. The sort is
+  remembered for each document in this browser.
+- The table's **Priority** column shows a requirement's priority or a work item's, whichever the item has.
+
+### Objectives and Business Value
+
+An **Objective** is what a team intends to deliver in one program increment (PI). Add one from **Add item**, or from
+the **Objectives** section of a PI on the Plan tab. An open objective has four menus and a note:
+
+- **Program increment**: the PI it is an objective of.
+- **Commitment**: _Committed_, or _Stretch_ for an objective the team will attempt if there is room.
+- **Business value**: a whole number from 1 to 10, given by the business owners at PI planning.
+- **Realized value**: a whole number from 0 to 10, scored at the end of the PI. Leave it at _Not evaluated_ until then;
+  0 is a score and means nothing of value was delivered.
+- The **note** under the menus says why the realized value is what it is.
+
+Nothing is locked by date: enter the business value when you plan and the realized value whenever the PI is reviewed.
+Link an objective to the epics and tickets that deliver it with ordinary relationships. Deleting a PI leaves its
+objectives in place with no PI.
+
+### Comments
+
+Every open item has a **Comments** section where the team can discuss it. Type a comment and press **Comment**
+(or `Ctrl+Enter`); use **Reply** to answer inside a thread. Threads go one level deep, and a comment is not edited
+once it is posted.
+
+- **Comment type**: the menu beside the Comment button. A plain _Comment_ is a note. _Needs resolution_ marks a
+  question or a concern that stays **open** until someone presses **Resolve**; it can be reopened later. The type of
+  an existing thread can be changed from the same menu on the thread.
+- **Who can do what**: anyone who can see the document can comment and reply, including people who may only view a
+  workspace document. An editor, or whoever started a thread, can resolve it or change its type. Only editors can
+  delete.
+- **Deleting**: deleting a thread deletes its replies with it, and deleting an item deletes its comments. You are
+  asked to confirm first, because comments are **not** brought back by undo.
+- **Finding what is waiting**: rows show a comment count, highlighted when something is unresolved, and the
+  **Unresolved comments** chip above the list shows only those items.
+- **Mentions**: in a workspace document, type `@` in a comment or a reply to list the people the document is shared
+  with, and choose one (arrow keys, then `Enter` or `Tab`). Their name is highlighted in the comment and they get a
+  notification. People added to the workspace by name can always be mentioned; someone who has access only through
+  a group can be mentioned once they have commented on the document.
+- **Notifications**: the bell in the toolbar counts the mentions you have not read. Choosing one opens its document,
+  item and comment, and marks it read. Each can also be marked read or unread, or dismissed, and **Mark all as
+  read** and **Clear all** do the same for the whole list. Dismissing a notification does not touch the comment.
+  The store keeps your notifications, so they are the same wherever you sign in. Deleting a comment removes its
+  notifications, and you only see notifications for documents you can still open.
+- **Demo feedback**: when a requirement was made from feedback on a demo, that feedback is shown with the item's
+  comments, marked _Demo feedback_. It stays with the demo; resolving it here resolves it there.
+
+Comments are not included in the Markdown, SRD or PDF exports. In a workspace they are kept by the store beside the
+document; in a local document or a shared session they are saved in the document file. Mentions and notifications
+need people the store knows, so they are available in workspace documents only.
+
 ### Verification and Acceptance Criteria
 
 Requirements and constraints, and items of any descriptive type you add yourself, can be verified. Goals, risks,
@@ -168,13 +229,16 @@ ignoring case. Click a tag's **×** to remove it.
 
 ### Filtering
 
-Click **Filter** in the toolbar to filter by **Status**, **Assignee**, **Sprint** and **Tag**. Each opens a checklist:
+Click **Filter** in the toolbar to filter by **Status**, **Priority**, **Assignee**, **Sprint** and **Tag**. Each opens a
+checklist:
 
 - Values within one filter are alternatives (_To Do_ or _In Progress_); different filters must all match (_In Progress_
   and assigned to Ana).
 - **Unassigned**, **Backlog** (no sprint) and **Untagged** find what hasn't been planned yet. An item assigned to a
   removed team member, or planned into a deleted sprint, counts as unassigned or backlog.
 - Status, assignee and sprint only apply to work items, so filtering on any of them hides requirements and goals.
+- **Priority** filters by the priority of work, so it shows work items and epics only. **No priority** finds the ones
+  nobody has prioritized yet.
 
 Filters combine with the search box and with every grouping and layout. The filter row stays visible while a filter is
 on, with a count of what's shown and **Clear filters**. Your filter is remembered for each document in this browser and
@@ -187,6 +251,7 @@ a second one to select everything in between, or use **Select all**. Then, in th
 
 - **Status…**, **Sprint…** (including _Backlog_) and **Assignee…** set work items; requirements and goals in the
   selection are left alone.
+- **Priority…** sets the priority of the work items and epics selected.
 - **Category…** sets the category of every selected item.
 - **Add tag** and **Remove tag…** change tags on every selected item.
 

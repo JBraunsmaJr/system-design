@@ -607,6 +607,181 @@ option {
   gap: 8px;
 }
 
+/* ---------- Notifications: the bell and its list ---------- */
+
+.notifications-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.notifications-menu__trigger {
+  position: relative;
+}
+
+.notifications-menu__badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-round);
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.notifications-menu__dropdown {
+  z-index: var(--layer-popover);
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 16px);
+  background: var(--node-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--black) 40%, transparent);
+  color: var(--chrome-text);
+}
+
+.notifications-menu__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--chrome-border);
+  font-size: var(--text-sm-plus);
+}
+
+.notifications-menu__header strong {
+  margin-right: auto;
+}
+
+.notifications-menu__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.notifications-menu__link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.notifications-menu__link:disabled {
+  color: var(--chrome-text-dim);
+  cursor: default;
+}
+
+.notifications-menu__empty,
+.notifications-menu__problem {
+  margin: 0;
+  padding: 16px 12px;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--chrome-text-dim);
+}
+
+.notifications-menu__problem {
+  padding: 8px 12px;
+  color: var(--warning);
+}
+
+.notifications-menu__list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: min(420px, 70vh);
+  overflow-y: auto;
+}
+
+.notifications-menu__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-xs);
+}
+
+.notifications-menu__item.is-unread {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.notifications-menu__item:hover {
+  background: var(--chrome-bg-raised);
+}
+
+.notifications-menu__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notifications-menu__what {
+  font-size: var(--text-sm);
+}
+
+.notifications-menu__item:not(.is-unread) .notifications-menu__what {
+  color: var(--chrome-text-dim);
+}
+
+.notifications-menu__item-id {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.notifications-menu__excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.notifications-menu__where {
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.notifications-menu__actions {
+  display: inline-flex;
+  gap: 2px;
+  padding: 8px 6px 0 0;
+}
+
+.notifications-menu__action {
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--chrome-text-dim);
+  line-height: 0;
+  cursor: pointer;
+}
+
+.notifications-menu__action:hover {
+  background: var(--chrome-bg);
+  color: var(--chrome-text);
+}
+
 /* ---------- Toolbar responsive breakpoints ----------
    Investigated the actual bug before writing these: the toolbar is one
    unwrapped flex row with no overflow handling and no responsive rules

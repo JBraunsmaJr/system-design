@@ -290,7 +290,7 @@ const srdData = aggregateSrdData({
     requirementsLayout: 'table',
   });
   assert(
-    mdTable.includes('| ID | Title | Type | Status | Points | Sprint | Assignee |'),
+    mdTable.includes('| ID | Title | Type | Priority | Status | Points | Sprint | Assignee |'),
     'Table view renders GFM table header',
   );
   assert(mdTable.includes('| `REQ-1` | **OAuth2 Authentication** |'), 'Table view renders row');

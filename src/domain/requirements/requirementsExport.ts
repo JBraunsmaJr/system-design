@@ -2,12 +2,23 @@ import type { RequirementsDocument } from './requirementsTypes';
 import { composeItemMarkdown } from './decisionRecords';
 import { describeVerification, isVerifiable } from './verification';
 import { describeAttributes } from './requirementAttributes';
+import { describeObjective, isObjectiveItem } from './objectives';
+import {
+  DEFAULT_WORK_PRIORITIES,
+  hasWorkPriority,
+  resolveWorkPriority,
+  type WorkPriorityLevel,
+} from './workPriority';
 
 /** The names an item's owner and target are stored by id for. Left out,
  * an owner on the team and a target are simply not written. */
 export interface ExportNames {
   memberNameById: ReadonlyMap<string, string>;
   milestoneNameById: ReadonlyMap<string, string>;
+  /** The team's priority levels, for the priority of work and epics. */
+  priorityLevels: readonly WorkPriorityLevel[];
+  /** Program increment names, for the PI an objective belongs to. */
+  piNameById: ReadonlyMap<string, string>;
 }
 import { sanitizeFileName } from '../../common/utils/string';
 import { downloadFile } from '../../common/utils/download';
@@ -32,6 +43,8 @@ export function toMarkdownDocument(
   const lookups: ExportNames = {
     memberNameById: names.memberNameById ?? new Map(),
     milestoneNameById: names.milestoneNameById ?? new Map(),
+    priorityLevels: names.priorityLevels ?? DEFAULT_WORK_PRIORITIES,
+    piNameById: names.piNameById ?? new Map(),
   };
   const lines: string[] = [`# ${title}`, ''];
   for (const type of doc.itemTypes) {
@@ -46,6 +59,16 @@ export function toMarkdownDocument(
       }
       if (item.tags && item.tags.length > 0) {
         lines.push(`*Tags: ${item.tags.join(', ')}*`, '');
+      }
+      if (hasWorkPriority(doc, item)) {
+        const priority = resolveWorkPriority(item, lookups.priorityLevels);
+        if (priority) lines.push(`*Priority: ${priority.label}*`, '');
+      }
+      if (isObjectiveItem(doc, item)) {
+        lines.push(`*${describeObjective(item, lookups.piNameById)}*`, '');
+        if (item.businessValueNote) {
+          lines.push(`*Realized value note: ${item.businessValueNote}*`, '');
+        }
       }
       if (isVerifiable(doc, item)) {
         lines.push(`*${describeAttributes(item, lookups)}*`, '');

@@ -4,6 +4,7 @@ import {
   type ProfilerOnRenderCallback,
   Suspense,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -39,6 +40,15 @@ import { useTrustedWorkspaceSync } from './collab/trusted/useTrustedWorkspaceSyn
 import { useLivePresentation } from './components/demos/live/useLivePresentation';
 import { LiveBanner } from './components/demos/live/LiveBanner';
 import { useDemoFeedback } from './components/demos/feedback/useDemoFeedback';
+import { useItemComments } from './components/requirements/comments/useItemComments';
+import { NotificationsMenu } from './components/notifications/NotificationsMenu';
+import {
+  type CommentTarget,
+  type MentionNotification,
+  takeCommentTarget,
+  withCommentTarget,
+} from './domain/requirements/mentions';
+import { withDocumentParam } from './domain/storage/currentDocument';
 import { type FeedbackItem, requirementFromFeedback } from './domain/demos/feedback';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { getStoreMode } from './collab/trusted/storeMode';
@@ -103,6 +113,9 @@ const ScenarioExportDialog = lazy(
  *   perf harness's canvasRenders counter). Never add state here that
  *   changes during a drag unless the canvas needs it.
  */
+/** The comment this page was opened to show, read once: see `commentTarget`. */
+const BOOT_COMMENT_TARGET = takeCommentTarget(globalThis.location?.href ?? '');
+
 function App() {
   // --- The open document --------------------------------------------------
   const { openDocId, openDoc, documentStore, documentLibrary, openDocumentInTab } =
@@ -254,6 +267,35 @@ function App() {
     demosStore,
     documentFeedback: demosSnapshot.feedback,
     authorName: presenceName,
+  });
+  // What people said about the requirement items: kept by the store for a
+  // workspace document, so that viewers can take part, and in the document
+  // otherwise. The views get a store that keeps an item's comments in step
+  // with the item (deleting, converting).
+  // Where a notification points: an item to open, and a comment in it to
+  // bring into view. It arrives in the address when the notification was
+  // for another document, which is opened first.
+  const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(
+    BOOT_COMMENT_TARGET.target,
+  );
+  const [focusCommentId, setFocusCommentId] = useState<string | null>(null);
+  const clearCommentFocus = useCallback(() => setFocusCommentId(null), []);
+  useEffect(() => {
+    if (!BOOT_COMMENT_TARGET.target) return;
+    const { href } = takeCommentTarget(window.location.href);
+    window.history.replaceState(window.history.state, '', href);
+  }, []);
+  const { comments: itemComments, guardedStore: guardedRequirementsStore } = useItemComments({
+    storeUrl: trustedStoreUrl,
+    docId: openDocId,
+    inWorkspace: workspaceSync.active && workspaceSync.workspace !== null,
+    readOnly: workspaceSync.readOnly,
+    requirementsStore,
+    documentComments: requirementsSnapshot.comments,
+    authorName: presenceName,
+    feedback: demoFeedback,
+    focusCommentId,
+    onFocusHandled: clearCommentFocus,
   });
   /** A requirement made from a piece of feedback; its id. */
   const promoteFeedback = useCallback(
@@ -736,6 +778,34 @@ ${liveOther.position.demoId}`
       }),
     [documentStore, trustedStoreUrl],
   );
+  // The item a notification points at may still be on its way from the
+  // store when its document opens: go once it is there.
+  const commentTargetIsHere =
+    commentTarget !== null &&
+    requirementsSnapshot.items.some((item) => item.id === commentTarget.itemId);
+  useEffect(() => {
+    if (!commentTarget || !commentTargetIsHere) return;
+    const frame = requestAnimationFrame(() => {
+      onNavigateToRequirement(commentTarget.itemId);
+      setFocusCommentId(commentTarget.commentId);
+      setCommentTarget(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [commentTarget, commentTargetIsHere, onNavigateToRequirement]);
+  const openNotification = useCallback(
+    (notification: MentionNotification) => {
+      const target = { itemId: notification.itemId, commentId: notification.commentId };
+      if (notification.docId === openDocId) {
+        setCommentTarget(target);
+        return;
+      }
+      const url = new URL(withDocumentParam(window.location.href, notification.docId));
+      url.hash = '';
+      window.location.assign(withCommentTarget(url.toString(), target));
+    },
+    [openDocId],
+  );
+
   const handleOpenWorkspaceDocument = useCallback(
     (docId: string) => {
       setIsDocumentManagerOpen(false);
@@ -806,11 +876,16 @@ ${liveOther.position.demoId}`
               />
             }
             accountMenu={
-              <AccountMenu
-                onSignIn={!storeIdentity && isOidcAvailable ? handleLoginOidc : undefined}
-                signedInAs={storeIdentity ? (signedInName ?? storeIdentity.subject) : null}
-                onSignOut={handleLogout}
-              />
+              <>
+                {trustedStoreUrl && storeIdentity !== null && (
+                  <NotificationsMenu storeUrl={trustedStoreUrl} onOpen={openNotification} />
+                )}
+                <AccountMenu
+                  onSignIn={!storeIdentity && isOidcAvailable ? handleLoginOidc : undefined}
+                  signedInAs={storeIdentity ? (signedInName ?? storeIdentity.subject) : null}
+                  onSignOut={handleLogout}
+                />
+              </>
             }
             locationSwitcher={
               <LocationSwitcher
@@ -991,7 +1066,8 @@ ${liveOther.position.demoId}`
           )}
           {viewMode === 'requirements' && (
             <RequirementsView
-              requirementsStore={requirementsStore}
+              requirementsStore={guardedRequirementsStore}
+              comments={itemComments}
               programIncrements={programIncrementsSnapshot}
               team={teamSnapshot}
               milestones={milestonesSnapshot}
@@ -1016,7 +1092,8 @@ ${liveOther.position.demoId}`
               {viewMode === 'timeline' && (
                 <TimelineView
                   programIncrementsStore={programIncrementsStore}
-                  requirementsStore={requirementsStore}
+                  requirementsStore={guardedRequirementsStore}
+                  comments={itemComments}
                   milestonesStore={milestonesStore}
                   team={teamSnapshot}
                   diagramRoot={diagramTree}
@@ -1041,7 +1118,8 @@ ${liveOther.position.demoId}`
               )}
               {viewMode === 'dependencies' && (
                 <DependenciesView
-                  requirementsStore={requirementsStore}
+                  requirementsStore={guardedRequirementsStore}
+                  comments={itemComments}
                   programIncrements={programIncrementsSnapshot}
                   team={teamSnapshot}
                   diagramRoot={diagramTree}

@@ -282,6 +282,7 @@ async function run(label: string, backend: Backend) {
     }
     const routes: Route[] = [
       { method: 'GET', path: '/me', needs: 'signed-in' },
+      { method: 'GET', path: '/me/notifications', needs: 'signed-in' },
       { method: 'GET', path: '/workspaces', needs: 'signed-in' },
       { method: 'POST', path: '/workspaces', body: { name: 'V2T Sneaky' }, needs: 'admin' },
       { method: 'GET', path: `/workspaces/${A}`, needs: 'viewer' },
@@ -354,6 +355,28 @@ async function run(label: string, backend: Backend) {
         needs: 'editor',
       },
       { method: 'DELETE', path: `/documents/${D1}/feedback/no-such-item`, needs: 'viewer' },
+      { method: 'GET', path: `/documents/${D1}/comments`, needs: 'viewer' },
+      { method: 'GET', path: `/documents/${D1}/people`, needs: 'viewer' },
+      {
+        method: 'POST',
+        path: `/documents/${D1}/comments`,
+        body: { itemId: 'REQ-1', text: 'Hello' },
+        needs: 'viewer',
+      },
+      {
+        method: 'PATCH',
+        path: `/documents/${D1}/comments/no-such-comment`,
+        body: { status: 'resolved' },
+        needs: 'viewer',
+      },
+      { method: 'DELETE', path: `/documents/${D1}/comments/no-such-comment`, needs: 'editor' },
+      { method: 'DELETE', path: `/documents/${D1}/comments?itemId=REQ-1`, needs: 'editor' },
+      {
+        method: 'PUT',
+        path: `/documents/${D1}/comments?itemId=REQ-1`,
+        body: { itemId: 'TICKET-1' },
+        needs: 'editor',
+      },
       { method: 'GET', path: `/workspaces/${A}/team`, needs: 'viewer' },
       { method: 'GET', path: `/workspaces/${A}/team/updates?since=0`, needs: 'viewer' },
       {
@@ -1474,6 +1497,392 @@ async function run(label: string, backend: Backend) {
         (await call(admin, 'POST', at, { text: 'Late', place })).status === 403 &&
           (await call(admin, 'GET', at)).status === 200,
         'in an archived workspace feedback can be read by an administrator and not added to',
+      );
+    }
+
+    // --- Comments on a document's requirement items ----------------------------------------------
+    {
+      const createdC = await call(admin, 'POST', '/workspaces', { name: 'V2T Comments' });
+      const C = (createdC.body.workspace as { workspaceId: string }).workspaceId;
+      await member(C, ed, 'editor');
+      await member(C, vic, 'viewer');
+      await member(C, mo, 'viewer');
+      const DC = 'v2t-comments';
+      await call(ed, 'POST', `/workspaces/${C}/documents`, { docId: DC, title: 'Discussed' });
+      await call(ed, 'POST', `/documents/${DC}/updates`, { bytes: b64('content') });
+      const at = `/documents/${DC}/comments`;
+      interface Comment {
+        id: string;
+        itemId: string;
+        parentId: string | null;
+        text: string;
+        author: { id: string; name: string | null };
+        kind?: string;
+        status?: string;
+        mine: boolean;
+      }
+      type Comments = { version: number; items: Comment[] | null };
+      const seen = async (actor: Actor, query = '') =>
+        (await call(actor, 'GET', `${at}${query}`)).body.comments as Comments;
+      const itemsOf = (reply: { body: Record<string, unknown> }) =>
+        (reply.body.comments as Comments).items!;
+      const documentVersion = async () =>
+        ((await call(ed, 'GET', `/documents/${DC}`)).body.document as { version: number }).version;
+      const versionBefore = await documentVersion();
+
+      const none = await seen(vic);
+      check(
+        none.version === 0 && none.items?.length === 0,
+        'before anyone has said anything, there are no comments',
+      );
+
+      const started = await call(vic, 'POST', at, {
+        itemId: 'REQ-1',
+        text: '  Is 200 ms the p95 or the mean?  ',
+        kind: 'needs-resolution',
+        author: { id: 'someone-else', name: 'Forged' },
+        id: 'chosen',
+      });
+      const [thread] = itemsOf(started);
+      check(
+        started.status === 201 &&
+          thread.text === 'Is 200 ms the p95 or the mean?' &&
+          thread.itemId === 'REQ-1' &&
+          thread.parentId === null &&
+          thread.kind === 'needs-resolution' &&
+          thread.status === 'open' &&
+          thread.id !== 'chosen' &&
+          thread.author.id !== 'someone-else' &&
+          thread.mine,
+        'a viewer starts a thread; its id and author are the store’s, not the request’s',
+      );
+      check(
+        (await documentVersion()) === versionBefore,
+        'commenting does not change the document or its version',
+      );
+
+      const answered = await call(ed, 'POST', at, { parentId: thread.id, text: 'The p95.' });
+      const answer = itemsOf(answered).find((c) => c.parentId === thread.id)!;
+      check(
+        answered.status === 201 &&
+          answer.itemId === 'REQ-1' &&
+          answer.kind === undefined &&
+          answer.status === undefined,
+        'a reply belongs to its thread and its item, and has no kind or status of its own',
+      );
+      const plain = await call(mo, 'POST', at, { itemId: 'REQ-2', text: 'Nice.' });
+      const note = itemsOf(plain).find((c) => c.itemId === 'REQ-2')!;
+      check(note.kind === 'comment', 'a thread is a plain comment unless it says otherwise');
+
+      for (const [body, what] of [
+        [{ itemId: 'REQ-1', text: '' }, 'an empty comment'],
+        [{ itemId: 'REQ-1', text: 'x'.repeat(2001) }, 'an overlong comment'],
+        [{ text: 'Hi' }, 'a comment about no item'],
+        [{ itemId: 'REQ-1', text: 'Hi', kind: 'urgent' }, 'an unknown kind'],
+        [{ parentId: thread.id, text: 'Hi', kind: 'needs-resolution' }, 'a reply with a kind'],
+      ] as [Record<string, unknown>, string][]) {
+        check((await call(vic, 'POST', at, body)).status === 400, `${what} is refused`);
+      }
+      check(
+        (await call(vic, 'POST', at, { parentId: answer.id, text: 'Deeper' })).status === 404 &&
+          (await call(vic, 'POST', at, { parentId: 'nope', text: 'Hi' })).status === 404,
+        'a reply cannot be replied to, nor a thread that does not exist',
+      );
+
+      check(
+        (await call(mo, 'PATCH', `${at}/${thread.id}`, { status: 'resolved' })).status === 403 &&
+          (await call(mo, 'PATCH', `${at}/${thread.id}`, { kind: 'comment' })).status === 403,
+        'a viewer cannot resolve or change a thread someone else started',
+      );
+      const resolved = await call(vic, 'PATCH', `${at}/${thread.id}`, { status: 'resolved' });
+      check(
+        resolved.status === 200 &&
+          itemsOf(resolved).find((c) => c.id === thread.id)?.status === 'resolved',
+        'whoever started a thread can resolve it',
+      );
+      const reopened = await call(ed, 'PATCH', `${at}/${thread.id}`, { status: 'open' });
+      check(
+        itemsOf(reopened).find((c) => c.id === thread.id)?.status === 'open',
+        'and an editor can reopen it',
+      );
+      check(
+        (await call(ed, 'PATCH', `${at}/${note.id}`, { status: 'resolved' })).status === 409 &&
+          (await call(ed, 'PATCH', `${at}/${answer.id}`, { status: 'resolved' })).status === 400 &&
+          (await call(ed, 'PATCH', `${at}/${thread.id}`, {})).status === 400 &&
+          (await call(ed, 'PATCH', `${at}/${thread.id}`, { status: 'open', kind: 'comment' }))
+            .status === 400,
+        'a plain comment and a reply are not resolved, and a change is one thing',
+      );
+      await call(ed, 'PATCH', `${at}/${thread.id}`, { status: 'resolved' });
+      await call(ed, 'PATCH', `${at}/${thread.id}`, { kind: 'comment' });
+      const again = await call(vic, 'PATCH', `${at}/${thread.id}`, { kind: 'needs-resolution' });
+      check(
+        itemsOf(again).find((c) => c.id === thread.id)?.status === 'open',
+        'a thread made to need resolution starts open',
+      );
+
+      const held = await seen(vic);
+      const same = await seen(vic, `?since=${held.version}`);
+      check(same.items === null && same.version === held.version, 'nothing new is said briefly');
+      const waiting = call(vic, 'GET', `${at}?since=${held.version}&wait=20`);
+      const beganAt = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      await call(mo, 'POST', at, { parentId: thread.id, text: 'Thanks.' });
+      const woken = (await waiting).body.comments as Comments;
+      check(
+        Date.now() - beganAt < 5000 && woken.items?.some((c) => c.text === 'Thanks.') === true,
+        'a read held open is answered as soon as someone comments',
+      );
+
+      check(
+        (await call(vic, 'DELETE', `${at}/${thread.id}`)).status === 403 &&
+          (await call(mo, 'DELETE', `${at}/${note.id}`)).status === 403 &&
+          (await call(vic, 'DELETE', `${at}?itemId=REQ-1`)).status === 403,
+        'a viewer cannot remove a comment, not even their own',
+      );
+      const lone = itemsOf(await call(mo, 'POST', at, { parentId: thread.id, text: 'Oops.' })).find(
+        (c) => c.text === 'Oops.',
+      )!;
+      const withoutReply = await call(ed, 'DELETE', `${at}/${lone.id}`);
+      check(
+        withoutReply.status === 200 &&
+          !itemsOf(withoutReply).some((c) => c.id === lone.id) &&
+          itemsOf(withoutReply).some((c) => c.id === thread.id),
+        'an editor removes one reply and the thread stays',
+      );
+      const withoutThread = await call(ed, 'DELETE', `${at}/${thread.id}`);
+      check(
+        !itemsOf(withoutThread).some((c) => c.id === thread.id || c.parentId === thread.id) &&
+          itemsOf(withoutThread).some((c) => c.id === note.id),
+        'removing a thread removes its replies with it, and nothing else',
+      );
+      check(
+        (await call(vic, 'POST', at, { parentId: thread.id, text: 'Late' })).status === 404,
+        'a removed thread cannot be replied to',
+      );
+      await call(vic, 'POST', at, { itemId: 'REQ-2', text: 'One more.' });
+      const moved = await call(ed, 'PUT', `${at}?itemId=REQ-2`, { itemId: 'TICKET-9' });
+      check(
+        moved.status === 200 &&
+          itemsOf(moved).length === 2 &&
+          itemsOf(moved).every((c) => c.itemId === 'TICKET-9') &&
+          (await call(vic, 'PUT', `${at}?itemId=TICKET-9`, { itemId: 'REQ-2' })).status === 403 &&
+          (await call(ed, 'PUT', `${at}?itemId=TICKET-9`, {})).status === 400,
+        'an editor points what was said about an item at its new id; a viewer cannot',
+      );
+      await call(ed, 'PUT', `${at}?itemId=TICKET-9`, { itemId: 'REQ-2' });
+      const cleared = await call(ed, 'DELETE', `${at}?itemId=REQ-2`);
+      check(
+        cleared.status === 200 && itemsOf(cleared).length === 0,
+        'an editor removes everything said about an item at once',
+      );
+      check(
+        (await call(ed, 'DELETE', at)).status === 400 &&
+          (await call(ed, 'DELETE', `${at}/nope`)).status === 404,
+        'removing says what: an item, or a comment that exists',
+      );
+
+      // Mentions, and the notifications they make.
+      interface Notice {
+        id: string;
+        kind: string;
+        docId: string;
+        docTitle: string;
+        workspaceId: string;
+        itemId: string;
+        commentId: string;
+        threadId: string;
+        from: { id: string; name: string | null };
+        excerpt: string;
+        read: boolean;
+      }
+      type Notices = { unread: number; items: Notice[] };
+      const noticesOf = (reply: { body: Record<string, unknown> }) =>
+        reply.body.notifications as Notices;
+      const notices = async (actor: Actor) =>
+        noticesOf(await call(actor, 'GET', '/me/notifications'));
+      const people = (await call(vic, 'GET', `/documents/${DC}/people`)).body.people as {
+        userId: string;
+        displayName: string;
+        me: boolean;
+      }[];
+      check(
+        people.map((p) => p.displayName).join() === 'Admin,Ed,Mo,Vic' &&
+          people.find((p) => p.me)?.userId === vic.userId &&
+          (await call(olive, 'GET', `/documents/${DC}/people`)).status === 404,
+        'a viewer sees who can be mentioned: the people the document is shared with',
+      );
+      const mentioning = await call(vic, 'POST', at, {
+        itemId: 'REQ-3',
+        text: '@Ed and @Vic, is p95 right?',
+        mentions: [ed.userId, vic.userId],
+      });
+      const ask = itemsOf(mentioning).find((c) => c.itemId === 'REQ-3')! as Comment & {
+        mentions: { id: string; name: string }[];
+      };
+      check(
+        mentioning.status === 201 &&
+          ask.mentions.map((m) => `${m.id}:${m.name}`).join() ===
+            `${ed.userId}:Ed,${vic.userId}:Vic`,
+        'a comment says who it mentions, as the store names them',
+      );
+      check(
+        (await call(vic, 'POST', at, { itemId: 'REQ-3', text: 'x', mentions: [olive.userId] }))
+          .status === 400 &&
+          (await call(vic, 'POST', at, { itemId: 'REQ-3', text: 'x', mentions: 'Ed' })).status ===
+            400 &&
+          (
+            await call(vic, 'POST', at, {
+              itemId: 'REQ-3',
+              text: 'x',
+              mentions: [ed.userId, ed.userId],
+            })
+          ).status === 400 &&
+          itemsOf(await call(vic, 'GET', at)).length === 1,
+        'someone the document is not shared with cannot be mentioned, and nothing is kept',
+      );
+      const told = await notices(ed);
+      const notice = told.items[0];
+      check(
+        told.unread === 1 &&
+          told.items.length === 1 &&
+          notice.kind === 'mention' &&
+          notice.docId === DC &&
+          notice.docTitle === 'Discussed' &&
+          notice.workspaceId === C &&
+          notice.itemId === 'REQ-3' &&
+          notice.commentId === ask.id &&
+          notice.threadId === ask.id &&
+          notice.from.id === vic.userId &&
+          notice.from.name === 'Vic' &&
+          notice.excerpt === '@Ed and @Vic, is p95 right?' &&
+          notice.read === false,
+        'whoever is mentioned is told: by whom, where, and how the comment begins',
+      );
+      check(
+        (await notices(vic)).items.length === 0 && (await notices(mo)).items.length === 0,
+        'nobody is told that they mentioned themselves, and nobody else is told',
+      );
+      const read = await call(ed, 'PATCH', `/me/notifications/${notice.id}`, { read: true });
+      const unread = await call(ed, 'PATCH', `/me/notifications/${notice.id}`, { read: false });
+      check(
+        noticesOf(read).unread === 0 &&
+          noticesOf(read).items[0].read === true &&
+          noticesOf(unread).unread === 1 &&
+          (await call(ed, 'PATCH', `/me/notifications/${notice.id}`, {})).status === 400 &&
+          (await call(vic, 'PATCH', `/me/notifications/${notice.id}`, { read: true })).status ===
+            404 &&
+          (await call(vic, 'DELETE', `/me/notifications/${notice.id}`)).status === 404 &&
+          (await notices(ed)).unread === 1,
+        'a notification is marked read or unread by the person it is for, and nobody else',
+      );
+      const inThread = await call(mo, 'POST', at, {
+        parentId: ask.id,
+        text: '@Ed it is.',
+        mentions: [ed.userId],
+      });
+      const mentionReply = itemsOf(inThread).find((c) => c.parentId === ask.id)!;
+      const two = await notices(ed);
+      check(
+        two.unread === 2 &&
+          two.items[0].commentId === mentionReply.id &&
+          two.items[0].threadId === ask.id &&
+          two.items[0].from.name === 'Mo',
+        'a mention in a reply names the thread it is in; the newest is first',
+      );
+      check(
+        noticesOf(await call(ed, 'PATCH', '/me/notifications', { read: true })).unread === 0 &&
+          (await call(ed, 'PATCH', '/me/notifications', { read: false })).status === 400,
+        'every notification is marked read at once',
+      );
+      await call(ed, 'PUT', `${at}?itemId=REQ-3`, { itemId: 'TICKET-3' });
+      check(
+        (await notices(ed)).items.every((n) => n.itemId === 'TICKET-3'),
+        'a notification follows its item to a new id',
+      );
+      await call(olive, 'DELETE', `/workspaces/${C}/members/${ed.userId}`);
+      await call(admin, 'DELETE', `/workspaces/${C}/members/${ed.userId}`);
+      const shutOut = await notices(ed);
+      await member(C, ed, 'editor');
+      check(
+        shutOut.items.length === 0 && (await notices(ed)).items.length === 2,
+        'a notification is shown only while its document can be opened',
+      );
+      await call(ed, 'DELETE', `${at}/${mentionReply.id}`);
+      const afterReply = await notices(ed);
+      await call(ed, 'DELETE', `${at}/${ask.id}`);
+      check(
+        afterReply.items.length === 1 &&
+          afterReply.items[0].commentId === ask.id &&
+          (await notices(ed)).items.length === 0,
+        'a notification goes when its comment does',
+      );
+      const mentionEd = async (text: string) =>
+        call(vic, 'POST', at, { itemId: 'REQ-4', text, mentions: [ed.userId] });
+      await mentionEd('@Ed one');
+      await mentionEd('@Ed two');
+      await mentionEd('@Ed three');
+      const three = await notices(ed);
+      const dismissed = await call(ed, 'DELETE', `/me/notifications/${three.items[0].id}`);
+      check(
+        three.items.length === 3 &&
+          noticesOf(dismissed).items.length === 2 &&
+          !noticesOf(dismissed).items.some((n) => n.id === three.items[0].id) &&
+          itemsOf(await call(ed, 'GET', at)).length === 3,
+        'dismissing a notification removes it and leaves the comment',
+      );
+      check(
+        noticesOf(await call(ed, 'DELETE', '/me/notifications')).items.length === 0 &&
+          (await call(null, 'GET', '/me/notifications')).status === 401 &&
+          (await call(ed, 'POST', '/me/notifications', {})).status === 405,
+        'every notification is dismissed at once; none are shown to someone not signed in',
+      );
+      await call(ed, 'DELETE', `${at}?itemId=REQ-4`);
+      check(
+        (await call(ed, 'GET', `/documents/${encodeURIComponent(`notifications:${ed.userId}`)}`))
+          .status === 404 &&
+          (
+            await call(ed, 'POST', `/workspaces/${C}/documents`, {
+              docId: `notifications:${vic.userId}`,
+              title: 'Not notifications',
+            })
+          ).status === 400,
+        'where notifications are kept is not a document, and no document can take its id',
+      );
+
+      check(
+        (await call(olive, 'GET', at)).status === 404 &&
+          (await call(olive, 'POST', at, { itemId: 'REQ-1', text: 'Hi' })).status === 404 &&
+          (await call(null, 'GET', at)).status === 401,
+        'to an outsider there are no comments, and none to someone not signed in',
+      );
+      const logId = `comments:${DC}`;
+      check(
+        (await call(ed, 'GET', `/documents/${encodeURIComponent(logId)}`)).status === 404 &&
+          (
+            await call(ed, 'POST', `/workspaces/${C}/documents`, {
+              docId: `comments:${D2}`,
+              title: 'Not comments',
+            })
+          ).status === 400,
+        'where they are kept is not a document, and no document can take its id',
+      );
+      const trail = audit
+        .all()
+        .filter((entry) => entry.docId === DC && entry.operation.startsWith('comments.'));
+      check(
+        trail.some((e) => e.operation === 'comments.add' && e.outcome === 'ok') &&
+          trail.some((e) => e.operation === 'comments.remove' && e.outcome === 'ok') &&
+          trail.some((e) => e.operation === 'comments.remove-item' && e.outcome === 'ok') &&
+          !JSON.stringify(trail).includes('p95'),
+        'commenting, resolving and removing are in the audit trail, without what was said',
+      );
+
+      await call(admin, 'POST', `/workspaces/${C}/archive`);
+      check(
+        (await call(admin, 'POST', at, { itemId: 'REQ-1', text: 'Late' })).status === 403 &&
+          (await call(admin, 'GET', at)).status === 200,
+        'in an archived workspace comments can be read by an administrator and not added to',
       );
     }
 

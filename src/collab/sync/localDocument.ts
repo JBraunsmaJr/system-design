@@ -29,6 +29,7 @@ import { isYjsDocEmpty } from './seedGuards.ts';
 import { createYjsDiagramStore, seedYjsDiagramDoc } from '../stores/yjsDiagramStore.ts';
 import {
   createYjsRequirementsStore,
+  REQUIREMENT_COMMENTS_MAP,
   seedYjsRequirementsDoc,
   topUpBuiltInTypes,
 } from '../stores/yjsRequirementsStore.ts';
@@ -37,7 +38,11 @@ import {
   seedYjsProgramIncrementsDoc,
 } from '../stores/yjsProgramIncrementsStore.ts';
 import { createYjsMilestonesStore, seedYjsMilestonesDoc } from '../stores/yjsMilestonesStore.ts';
-import { createYjsTeamStore } from '../stores/yjsTeamStore.ts';
+import {
+  createYjsTeamStore,
+  PRIORITIES_CUSTOMIZED_KEY,
+  PRIORITY_LEVELS_MAP,
+} from '../stores/yjsTeamStore.ts';
 import {
   createYjsDocumentMetaStore,
   type DocumentMetaStore,
@@ -363,6 +368,11 @@ export function replaceDocumentContents(doc: Y.Doc, file: DiagramFile): void {
       'milestones',
       'members',
       'extraDaysOff',
+      // The team's own priority levels: a loaded file brings its own, or
+      // none, which reads as the defaults.
+      PRIORITY_LEVELS_MAP,
+      // What was said about the items being replaced goes with them.
+      REQUIREMENT_COMMENTS_MAP,
       // Which workspaces this document's team has been moved into
       // (workspaceTeam.ts). A loaded file brings its own team, which has
       // been moved nowhere yet.
@@ -376,6 +386,7 @@ export function replaceDocumentContents(doc: Y.Doc, file: DiagramFile): void {
     ]) {
       doc.getMap(name).clear();
     }
+    doc.getMap('settings').delete(PRIORITIES_CUSTOMIZED_KEY);
   });
   seedDocument(doc, file);
 }

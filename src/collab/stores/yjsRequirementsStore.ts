@@ -9,6 +9,12 @@ import type {
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
 import {
+  commentWithChange,
+  type ItemComment,
+  parseItemComment,
+  parseItemComments,
+} from '../../domain/requirements/comments';
+import {
   addRelationship as addRelationshipPure,
   BUILT_IN_ITEM_TYPES,
   BUILT_IN_RELATIONSHIP_TYPES,
@@ -49,6 +55,12 @@ const OPTIONAL_ITEM_FIELDS = [
   'ownerId',
   'ownerName',
   'targetMilestoneId',
+  'workPriorityId',
+  'objectivePiId',
+  'objectiveCommitment',
+  'businessValue',
+  'realizedBusinessValue',
+  'businessValueNote',
 ] as const satisfies readonly (keyof RequirementItem)[];
 
 /**
@@ -76,6 +88,14 @@ const OPTIONAL_ITEM_FIELDS = [
  * the human-readable "id" field is preserved from the original data,
  * which is the only part anything else in the app actually references.
  */
+/**
+ * Comment id -> one comment on an item (comments.ts), where comments are
+ * kept in the document. Whole plain values, so two people commenting at
+ * once both keep theirs. Deliberately not in the undo manager's tracked
+ * maps: a comment is not taken back with Ctrl+Z.
+ */
+export const REQUIREMENT_COMMENTS_MAP = 'requirementComments';
+
 export function seedYjsRequirementsDoc(doc: Y.Doc, initial: RequirementsDocument): void {
   const itemTypeOrder = doc.getArray<string>('itemTypeOrder');
   const itemTypesMap = doc.getMap<Y.Map<unknown>>('itemTypes');
@@ -148,6 +168,10 @@ export function seedYjsRequirementsDoc(doc: Y.Doc, initial: RequirementsDocument
     }
     for (const [typeId, seq] of Object.entries(initial.nextSequence)) {
       nextSequenceMap.set(typeId, seq);
+    }
+    const commentsMap = doc.getMap<unknown>(REQUIREMENT_COMMENTS_MAP);
+    for (const comment of initial.comments ?? []) {
+      if (!commentsMap.has(comment.id)) commentsMap.set(comment.id, comment);
     }
   });
 }
@@ -308,6 +332,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
    * display-id prefix would be a guess.
    */
   const deletedItemTypes = doc.getMap<Y.Map<unknown>>('deletedItemTypes');
+  const comments = doc.getMap<unknown>(REQUIREMENT_COMMENTS_MAP);
 
   function itemTypeMapToPlain(id: string, m: Y.Map<unknown>): RequirementItemType {
     return {
@@ -344,6 +369,30 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
       ownerName: m.get('ownerName') as string | undefined,
       targetMilestoneId: m.get('targetMilestoneId') as string | undefined,
     };
+    // An objective's fields, only when set (see objectives.ts).
+    const objectivePiId = m.get('objectivePiId');
+    if (typeof objectivePiId === 'string' && objectivePiId !== '') {
+      item.objectivePiId = objectivePiId;
+    }
+    const objectiveCommitment = m.get('objectiveCommitment');
+    if (objectiveCommitment === 'committed' || objectiveCommitment === 'stretch') {
+      item.objectiveCommitment = objectiveCommitment;
+    }
+    const businessValue = m.get('businessValue');
+    if (typeof businessValue === 'number') item.businessValue = businessValue;
+    const realizedBusinessValue = m.get('realizedBusinessValue');
+    if (typeof realizedBusinessValue === 'number') {
+      item.realizedBusinessValue = realizedBusinessValue;
+    }
+    const businessValueNote = m.get('businessValueNote');
+    if (typeof businessValueNote === 'string' && businessValueNote !== '') {
+      item.businessValueNote = businessValueNote;
+    }
+    // Only when set, so an item without one has exactly the keys it always had.
+    const workPriorityId = m.get('workPriorityId');
+    if (typeof workPriorityId === 'string' && workPriorityId !== '') {
+      item.workPriorityId = workPriorityId;
+    }
     // Only present when the item has tags, so an untagged item's snapshot
     // has exactly the keys it always had. Normalized on the way out: tags
     // arrive from peers and files like everything else.
@@ -630,6 +679,10 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
       if (c) categories_.push(c);
     }
 
+    // Only when there are some, so a document without comments has
+    // exactly the keys it always had.
+    const comments_ = comments.size > 0 ? parseItemComments([...comments.values()]) : [];
+
     return {
       itemTypes: types,
       categories: categories_,
@@ -637,6 +690,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
       relationshipTypes: Array.from(relationshipTypes.values()),
       relationships: Array.from(relationships.values()),
       nextSequence: Object.fromEntries(nextSequence.entries()),
+      ...(comments_.length > 0 ? { comments: comments_ } : {}),
     };
   }
 
@@ -674,6 +728,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
     relationshipTypes,
     relationships,
     nextSequence,
+    comments,
   ];
   for (const target of observed) target.observeDeep(recomputeAndNotify);
   let destroyed = false;
@@ -1163,6 +1218,36 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
             m.set('sprintId', undefined);
           }
         }
+      });
+    },
+
+    addComment: (comment) => {
+      if (comments.has(comment.id)) return;
+      if (comment.parentId && parseItemComment(comments.get(comment.parentId)) === null) return;
+      doc.transact(() => comments.set(comment.id, comment));
+    },
+    updateComment: (id, change) => {
+      const current = parseItemComment(comments.get(id));
+      if (!current) return;
+      const next = commentWithChange(current, change);
+      if (next !== current) doc.transact(() => comments.set(id, next));
+    },
+    removeComments: (ids) => {
+      const there = ids.filter((id) => comments.has(id));
+      if (there.length === 0) return;
+      doc.transact(() => {
+        for (const id of there) comments.delete(id);
+      });
+    },
+    moveComments: (fromItemId, toItemId) => {
+      const moved: ItemComment[] = [];
+      for (const value of comments.values()) {
+        const comment = parseItemComment(value);
+        if (comment?.itemId === fromItemId) moved.push({ ...comment, itemId: toItemId });
+      }
+      if (moved.length === 0) return;
+      doc.transact(() => {
+        for (const comment of moved) comments.set(comment.id, comment);
       });
     },
   };

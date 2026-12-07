@@ -26,6 +26,7 @@ VERSIONS=(
   "0.7:fb6d4ee"
   # "0.8:<commit>" - add the commit that introduces schema 0.8 once it exists.
   # "0.9:<commit>" - likewise for schema 0.9 (demos).
+  # "0.10:<commit>" - likewise for schema 0.10 (priorities, objectives, comments).
 )
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"

@@ -8,6 +8,7 @@
  *
  *   GET /v2/health        what kind of store this is (no sign-in needed)
  *   GET /v2/me            the caller, and what they may do store-wide
+ *   /v2/me/notifications  notificationRoutes.ts
  *   /v2/workspaces/...    workspaceRoutes.ts (and teamRoutes.ts, for /team)
  *   /v2/documents/...     documentRoutes.ts
  *
@@ -26,6 +27,7 @@ import {
   type V2Dependencies,
 } from './context.ts';
 import { documentRoutes } from './documentRoutes.ts';
+import { meNotifications } from './notificationRoutes.ts';
 import { workspaceRoutes } from './workspaceRoutes.ts';
 
 export type { V2Dependencies } from './context.ts';
@@ -61,6 +63,7 @@ export function createV2Api(deps: V2Dependencies): V2Handler {
       });
     }
 
+    if (area === 'me' && request.parts[1] === 'notifications') return meNotifications(context);
     if (area === 'workspaces') return workspaceRoutes(context);
     if (area === 'documents') return documentRoutes(context);
 

@@ -5,6 +5,15 @@ import type {
 } from '../../domain/requirements/requirementsTypes';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes';
 import {
+  type CommentKind,
+  type CommentStatus,
+  type ItemComment,
+  withCommentAdded,
+  withCommentChanged,
+  withCommentsMoved,
+  withCommentsRemoved,
+} from '../../domain/requirements/comments';
+import {
   addRelationship as addRelationshipPure,
   buildChildItemParts,
   countItemsUsingType,
@@ -148,6 +157,23 @@ export interface RequirementsStore {
    * PI (every sprint id it contained), matching TimelineView's existing
    * onDeleteSprint / onDeletePI cleanup. */
   unassignItemsFromSprints(sprintIds: string[]): void;
+
+  /*
+   * Comments kept in the document (comments.ts). None of these is an undo
+   * step: a comment is not taken back with Ctrl+Z, and removing one is
+   * confirmed first instead. Deleting or converting an item does not touch
+   * its comments here - whoever does that removes or moves them (see
+   * useItemComments), since a workspace document's are not in the document
+   * at all.
+   */
+  /** Adds a comment. One already there under its id is kept, and a reply
+   * to a thread that is not there is not added. */
+  addComment(comment: ItemComment): void;
+  /** Changes a thread's kind, or resolves or reopens it. */
+  updateComment(id: string, change: { kind?: CommentKind; status?: CommentStatus }): void;
+  removeComments(ids: string[]): void;
+  /** Points an item's comments at its new id. */
+  moveComments(fromItemId: string, toItemId: string): void;
 }
 
 function nextCustomTypeId(doc: RequirementsDocument): string {
@@ -164,6 +190,11 @@ export function createLocalRequirementsStore(
 
   const notify = () => {
     for (const listener of listeners) listener();
+  };
+  const change = (next: RequirementsDocument) => {
+    if (next === doc) return;
+    doc = next;
+    notify();
   };
 
   return {
@@ -424,6 +455,11 @@ export function createLocalRequirementsStore(
       };
       notify();
     },
+
+    addComment: (comment) => change(withCommentAdded(doc, comment)),
+    updateComment: (id, patch) => change(withCommentChanged(doc, id, patch)),
+    removeComments: (ids) => change(withCommentsRemoved(doc, ids)),
+    moveComments: (from, to) => change(withCommentsMoved(doc, from, to)),
   };
 }
 
@@ -713,5 +749,10 @@ export function createAdapterRequirementsStore(
         ),
       }));
     },
+
+    addComment: (comment) => setSnapshot((prev) => withCommentAdded(prev, comment)),
+    updateComment: (id, patch) => setSnapshot((prev) => withCommentChanged(prev, id, patch)),
+    removeComments: (ids) => setSnapshot((prev) => withCommentsRemoved(prev, ids)),
+    moveComments: (from, to) => setSnapshot((prev) => withCommentsMoved(prev, from, to)),
   };
 }

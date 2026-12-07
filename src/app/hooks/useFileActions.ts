@@ -22,6 +22,7 @@ import {
 } from '../../domain/canvas/serialization';
 import { exportDiagramAsPng, exportDiagramAsSvg } from '../../domain/canvas/imageExport';
 import { downloadRequirementsMarkdown } from '../../domain/requirements/requirementsExport';
+import { workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { newDocumentId } from '../../domain/storage/documentStore';
 import {
   isCopyDue,
@@ -227,8 +228,10 @@ export function useFileActions({
     downloadRequirementsMarkdown(title, requirementsSnapshot, {
       memberNameById: new Map(teamSnapshot.members.map((m) => [m.id, m.name])),
       milestoneNameById: new Map(milestonesSnapshot.map((m) => [m.id, m.name])),
+      priorityLevels: workPrioritiesOf(teamSnapshot.settings),
+      piNameById: new Map(programIncrementsSnapshot.map((pi) => [pi.id, pi.name])),
     });
-  }, [title, requirementsSnapshot, teamSnapshot, milestonesSnapshot]);
+  }, [title, requirementsSnapshot, teamSnapshot, milestonesSnapshot, programIncrementsSnapshot]);
 
   const onLoadClick = useCallback(() => fileInputRef.current?.click(), []);
 

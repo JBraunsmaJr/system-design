@@ -1,0 +1,173 @@
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Bell, Circle, CircleDot, X } from 'lucide-react';
+import { useOutsideClick } from '../../common/hooks/useOutsideClick';
+import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
+import { describeUnread, type MentionNotification } from '../../domain/requirements/mentions';
+import { useNotifications } from './useNotifications';
+
+interface NotificationsMenuProps {
+  /** The store this person is signed in to. */
+  storeUrl: string;
+  /** Goes to the comment a notification is about. */
+  onOpen: (notification: MentionNotification) => void;
+}
+
+const DROPDOWN_WIDTH = 360;
+
+/** "5 min ago", "Yesterday"; a date once it is more than a week old. */
+function ago(iso: string, now = Date.now()): string {
+  const minutes = Math.round((now - Date.parse(iso)) / 60_000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.round(hours / 24);
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
+}
+
+/**
+ * The bell in the toolbar: the comments that mention the signed-in person,
+ * with a count of the ones not yet read.
+ *
+ * Choosing one goes to its comment and marks it read. Each can also be
+ * marked read or unread, or dismissed, without going anywhere; dismissing
+ * takes it off this list and leaves the comment alone. The store keeps all
+ * of that, so it is the same in every browser the person signs in from.
+ */
+export function NotificationsMenu({ storeUrl, onOpen }: NotificationsMenuProps) {
+  const notifications = useNotifications(storeUrl);
+  const { items, unread } = notifications;
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const { position } = usePositionedDropdown({ triggerRef, dropdownRef, isOpen });
+  const close = () => setIsOpen(false);
+  useOutsideClick({ refs: [triggerRef, dropdownRef], isOpen, onClose: close });
+
+  return (
+    <div className="notifications-menu">
+      <button
+        ref={triggerRef}
+        type="button"
+        className="toolbar__icon-button notifications-menu__trigger"
+        onClick={() => {
+          if (!isOpen) notifications.refresh();
+          setIsOpen((open) => !open);
+        }}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-label={describeUnread(unread)}
+        title={describeUnread(unread)}
+      >
+        <Bell size={15} />
+        {unread > 0 && (
+          <span className="notifications-menu__badge" aria-hidden="true">
+            {unread > 99 ? '99+' : unread}
+          </span>
+        )}
+      </button>
+      {isOpen &&
+        position &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            className="notifications-menu__dropdown"
+            role="dialog"
+            aria-label="Notifications"
+            style={{
+              position: 'fixed',
+              top: position.top,
+              left: position.left,
+              width: DROPDOWN_WIDTH,
+            }}
+          >
+            <div className="notifications-menu__header">
+              <strong>Notifications</strong>
+              <button
+                type="button"
+                className="notifications-menu__link"
+                disabled={unread === 0}
+                onClick={notifications.markAllRead}
+              >
+                Mark all as read
+              </button>
+              <button
+                type="button"
+                className="notifications-menu__link"
+                disabled={items.length === 0}
+                onClick={notifications.dismissAll}
+              >
+                Clear all
+              </button>
+            </div>
+            {notifications.failed && (
+              <p className="notifications-menu__problem" role="alert">
+                That did not work. Check your connection and try again.
+              </p>
+            )}
+            {items.length === 0 ? (
+              <p className="notifications-menu__empty">
+                No notifications. When someone mentions you in a comment, it shows up here.
+              </p>
+            ) : (
+              <ul className="notifications-menu__list">
+                {items.map((item) => (
+                  <li
+                    key={item.id}
+                    className={`notifications-menu__item${item.read ? '' : ' is-unread'}`}
+                  >
+                    <button
+                      type="button"
+                      className="notifications-menu__open"
+                      onClick={() => {
+                        if (!item.read) notifications.markRead(item.id, true);
+                        close();
+                        onOpen(item);
+                      }}
+                    >
+                      <span className="notifications-menu__what">
+                        <strong>{item.fromName}</strong> mentioned you on{' '}
+                        <span className="notifications-menu__item-id">{item.itemId}</span>
+                      </span>
+                      {item.excerpt && (
+                        <span className="notifications-menu__excerpt">{item.excerpt}</span>
+                      )}
+                      <span className="notifications-menu__where">
+                        {[item.docTitle, item.workspaceName, ago(item.createdAt)]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </button>
+                    <span className="notifications-menu__actions">
+                      <button
+                        type="button"
+                        className="notifications-menu__action"
+                        onClick={() => notifications.markRead(item.id, !item.read)}
+                        aria-label={item.read ? 'Mark as unread' : 'Mark as read'}
+                        title={item.read ? 'Mark as unread' : 'Mark as read'}
+                      >
+                        {item.read ? <Circle size={12} /> : <CircleDot size={12} />}
+                      </button>
+                      <button
+                        type="button"
+                        className="notifications-menu__action"
+                        onClick={() => notifications.dismiss(item.id)}
+                        aria-label="Dismiss"
+                        title="Dismiss"
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

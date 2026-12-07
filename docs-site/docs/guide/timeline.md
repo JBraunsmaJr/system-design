@@ -45,6 +45,21 @@ Program Increments (PIs) provide multi-sprint planning intervals (typically 8–
 
 ---
 
+### PI Objectives & Business Value
+
+Each program increment has an **Objectives** section listing its objectives with their commitment, business value and
+realized value. The heading shows the totals even when the section is folded:
+
+- **Planned** is the business value of the _committed_ objectives.
+- **Realized** is the realized value of every objective that has been evaluated, _stretch_ objectives included.
+- **Achieved** is realized as a percentage of planned. Delivering a stretch objective can take it above 100%, and
+  not delivering one costs nothing.
+
+Click **+ Objective** to add one to the PI, or click an objective to open it and set its values. See
+[Objectives and Business Value](requirement.md#objectives-and-business-value).
+
+---
+
 ## 2. Milestones & Date-Based Markers
 
 Milestones represent critical temporal events, releases, regulatory checkpoints, and architectural gates across the delivery timeline.
@@ -79,6 +94,9 @@ The board has a backlog column on the left for scheduling unassigned actionable 
 - **Backlog column**: Lists every unassigned workable item, with a search box for long backlogs. Click the arrow in its header to fold it down to a narrow rail when you want the width for sprints; the rail still shows how many items are waiting.
 - **Drag-and-Drop**: Drag tickets directly from the backlog into any sprint column, or drag items between sprints to re-sequence work. Drop a card on the backlog, folded or not, to take it out of its sprint.
 - **Inline Editing**: Set story point estimates, update status (`To Do`, `In Progress`, `Done`), and assign team members directly on the sprint card.
+- **Sort by Priority**: **Sort by priority** above the board puts the cards in the backlog and in each sprint in
+  priority order, most urgent first. Each card shows its priority, which you set by opening the card. The levels are
+  the team's own (see [Team & Capacity Management](team.md)).
 - **My Work**: In a workspace, where the editor knows which team member you are, **My work** above the board shows only the items assigned to you, on the board and the Gantt chart alike.
 
 ### Choosing which sprints to show

@@ -1,5 +1,6 @@
+import type { ItemComments } from '../requirements/comments/useItemComments';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Diamond, Plus, User } from 'lucide-react';
+import { Diamond, Flag, Plus, User } from 'lucide-react';
 import { useMyTeamMemberId } from '../team/myTeamMember';
 import { computeSprintDateRanges } from '../../domain/timeline/programIncrements';
 import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
@@ -31,6 +32,8 @@ import {
   type BoardFilter,
 } from '../../domain/timeline/boardFilter';
 import { loadPlanBoardPrefs, savePlanBoardPrefs } from '../../domain/timeline/planBoardPrefs';
+import { sortByWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
+import { isObjectiveType } from '../../domain/requirements/objectives';
 import { RequirementDetailModal } from './RequirementDetailModal';
 import { MilestoneDetailModal } from './MilestoneDetailModal';
 import { AddMilestoneModal } from './AddMilestoneModal';
@@ -64,6 +67,8 @@ interface TimelineViewProps {
   /** Keys the per-person board preferences (which sprints are showing,
    * whether the backlog is folded) - see planBoardPrefs.ts. */
   documentId?: string;
+  /** What people said about the items (useItemComments). */
+  comments?: ItemComments;
 }
 
 export function TimelineView({
@@ -79,6 +84,7 @@ export function TimelineView({
   onFocusedItemChange,
   chartMode = 'board',
   documentId,
+  comments,
 }: TimelineViewProps) {
   const fallbackMilestonesStore = useMemo(() => createLocalMilestonesStore([]), []);
   const activeMilestonesStore = milestonesStore ?? fallbackMilestonesStore;
@@ -112,6 +118,9 @@ export function TimelineView({
   const [isBacklogCollapsed, setIsBacklogCollapsed] = useState(
     () => loadPlanBoardPrefs(documentId).backlogCollapsed ?? false,
   );
+  const [sortByPriority, setSortByPriority] = useState(
+    () => loadPlanBoardPrefs(documentId).sortByPriority ?? false,
+  );
   // Opening another document while this view is showing keeps it mounted,
   // so its preferences are swapped in here - during render, which React
   // handles by re-rendering before anything is painted, rather than in an
@@ -121,7 +130,13 @@ export function TimelineView({
     setPrefsDocumentId(documentId);
     setBoardFilterState(prefs.filter ?? SHOW_EVERYTHING);
     setIsBacklogCollapsed(prefs.backlogCollapsed ?? false);
+    setSortByPriority(prefs.sortByPriority ?? false);
   }
+  const toggleSortByPriority = () => {
+    const next = !sortByPriority;
+    setSortByPriority(next);
+    savePlanBoardPrefs(documentId, { sortByPriority: next });
+  };
   const setBoardFilter = (filter: BoardFilter) => {
     setBoardFilterState(filter);
     savePlanBoardPrefs(documentId, { filter });
@@ -325,6 +340,25 @@ export function TimelineView({
     }
   }
 
+  // Most urgent first within each sprint, when asked for. Stable, so cards
+  // at the same priority keep the document's order.
+  const priorityLevels = workPrioritiesOf(team?.settings);
+  if (sortByPriority) {
+    for (const [sprintId, list] of itemsBySprintId) {
+      itemsBySprintId.set(sprintId, sortByWorkPriority(list, priorityLevels));
+    }
+  }
+
+  // An objective is added to a PI from that PI's card, and opened so its
+  // title and business value can be filled in straight away.
+  const objectiveTypeId = requirements.itemTypes.find(isObjectiveType)?.id;
+  const onAddObjective = (piId: string) => {
+    if (!objectiveTypeId) return;
+    const id = requirementsStore.addItem(objectiveTypeId);
+    requirementsStore.updateItem(id, { objectivePiId: piId });
+    setSelectedItemId(id);
+  };
+
   const selectedItem = selectedItemId
     ? requirements.items.find((it) => it.id === selectedItemId)
     : null;
@@ -333,9 +367,12 @@ export function TimelineView({
   // this board - there was no way to see them or drag them into a sprint
   // without leaving for the Requirements view first. Surfacing them here
   // as a dedicated, always-a-valid-drop-target section closes that gap.
-  const backlogItems = requirements.items.filter(
+  const unscheduledItems = requirements.items.filter(
     (item) => !item.sprintId && isItemWorkable(requirements, item),
   );
+  const backlogItems = sortByPriority
+    ? sortByWorkPriority(unscheduledItems, priorityLevels)
+    : unscheduledItems;
 
   // Every sprint's date range, across ALL program increments - needed
   // here (unlike within a single PICard, which only knows its own PI's
@@ -463,6 +500,23 @@ export function TimelineView({
           </div>
         )}
 
+        {chartMode === 'board' && (
+          <button
+            type="button"
+            className={`timeline-view__sort-priority${sortByPriority ? ' is-active' : ''}`}
+            aria-pressed={sortByPriority}
+            onClick={toggleSortByPriority}
+            title={
+              sortByPriority
+                ? 'Cards are in priority order, most urgent first'
+                : 'Put the cards in the backlog and in each sprint in priority order'
+            }
+          >
+            <Flag size={12} />
+            Sort by priority
+          </button>
+        )}
+
         {myMemberId !== null && (
           <button
             type="button"
@@ -555,6 +609,7 @@ export function TimelineView({
                   onUpdateDetails={(patch) => programIncrementsStore.updatePIDetails(pi.id, patch)}
                   onDelete={() => onDeletePI(pi.id)}
                   onAddSprint={() => onAddSprint(pi.id)}
+                  onAddObjective={objectiveTypeId ? () => onAddObjective(pi.id) : undefined}
                   onUpdateSprintName={(sprintId, name) => onUpdateSprintName(pi.id, sprintId, name)}
                   onUpdateSprintEnd={(sprintId, endDate) =>
                     onUpdateSprintEnd(pi.id, sprintId, endDate)
@@ -586,6 +641,7 @@ export function TimelineView({
           onUpdateItem={onUpdateItem}
           onConvertItemType={onConvertItemType}
           onDeleteItem={onDeleteItem}
+          comments={comments}
           onNavigateToRequirement={onNavigateToRequirement}
           onSelectItem={(id) => setSelectedItemId(id)}
           onSelectMilestone={(id) => setSelectedMilestoneId(id)}

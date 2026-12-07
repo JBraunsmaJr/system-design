@@ -43,6 +43,7 @@ export const VERSION_ORDER = [
   '0.7',
   '0.8',
   '0.9',
+  '0.10',
 ] as const;
 
 export type SchemaVersion = (typeof VERSION_ORDER)[number];
@@ -133,6 +134,15 @@ export const MIGRATIONS: Migration[] = [
     from: '0.8',
     to: '0.9',
     description: 'Added demos and demoMedia; absent means no demos.',
+    migrate: (file) => file,
+  },
+  {
+    from: '0.9',
+    to: '0.10',
+    description:
+      "Added the team's priority levels and an item's priority, the Objective fields " +
+      '(PI, commitment, business value, realized value, note), and requirements.comments; ' +
+      'absent means the default levels, no priority, no values and no comments.',
     migrate: (file) => file,
   },
 ];

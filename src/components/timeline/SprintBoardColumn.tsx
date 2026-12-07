@@ -22,6 +22,7 @@ import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import { computeSprintCapacity } from '../../domain/timeline/teamCapacity';
 import { SprintCapacityBar } from '../team/SprintCapacityBar';
 import { MemberPicker } from '../team/MemberPicker';
+import { resolveWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { SprintQuickAdd } from './SprintQuickAdd';
 
@@ -89,6 +90,7 @@ export function SprintBoardColumn({
   }, [sprint, range, milestones, requirements]);
 
   const activeSprintReservations = getSprintActiveReservations(reservations, sprint.id);
+  const priorityLevels = workPrioritiesOf(team?.settings);
 
   const capacitySummary = team
     ? computeSprintCapacity(
@@ -351,6 +353,7 @@ export function SprintBoardColumn({
               ? requirements.categories.find((c) => c.id === item.categoryId)
               : undefined;
             const isDragging = draggedItemId === item.id;
+            const priority = resolveWorkPriority(item, priorityLevels);
             const conflictInfo = conflictSeverityByItemId.get(item.id);
             const isConflicted = conflictInfo?.severity === 'blocked';
             const isAtRisk = conflictInfo?.severity === 'risk';
@@ -421,6 +424,19 @@ export function SprintBoardColumn({
                       className="pi-board-item__risk-warning"
                       aria-label={`Same sprint as its blocker ${conflictInfo?.blocker.id}${conflictInfo?.blocker.title ? ` (${conflictInfo.blocker.title})` : ''} - make sure that's done first`}
                     />
+                  )}
+                  {priority && (
+                    <span
+                      className="pi-board-item__category"
+                      style={{
+                        color: priority.color,
+                        borderColor: `${priority.color}44`,
+                        background: `${priority.color}18`,
+                      }}
+                      title={`Priority: ${priority.label}`}
+                    >
+                      {priority.label}
+                    </span>
                   )}
                   {category && (
                     <span

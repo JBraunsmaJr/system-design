@@ -1,6 +1,7 @@
 import type { RequirementItem, RequirementsDocument } from './requirementsTypes';
 import { isItemWorkable } from './requirementsRegistry';
 import { withTagAdded, withTagRemoved } from './requirementTags';
+import { hasWorkPriority } from './workPriority';
 
 /**
  * Bulk edits in the Requirements view, as the patches they make - see
@@ -13,7 +14,8 @@ export type BulkItemUpdate = { id: string; patch: Partial<RequirementItem> };
  * The patches a bulk change makes. Pure, so what each action does to a
  * mixed selection is easy to check: status, sprint and assignee only apply
  * to WORKABLE items (the same ones whose cards show those pickers); a
- * category and tags apply to everything. Items the change wouldn't alter
+ * priority applies to those and to epics; a category and tags apply to
+ * everything. Items the change wouldn't alter
  * are left out, so the edit touches only what it changes.
  */
 export const bulkPatches = {
@@ -34,6 +36,15 @@ export const bulkPatches = {
     return items
       .filter((i) => isItemWorkable(doc, i) && i.sprintId !== sprintId)
       .map((i) => ({ id: i.id, patch: { sprintId } }));
+  },
+  priority(
+    doc: RequirementsDocument,
+    items: RequirementItem[],
+    workPriorityId: string | undefined,
+  ): BulkItemUpdate[] {
+    return items
+      .filter((i) => hasWorkPriority(doc, i) && i.workPriorityId !== workPriorityId)
+      .map((i) => ({ id: i.id, patch: { workPriorityId } }));
   },
   assignee(
     doc: RequirementsDocument,

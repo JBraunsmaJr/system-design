@@ -18,7 +18,8 @@ import type { PdfMarkdownStyles, PdfStyle } from '../srdPdfMarkdown';
 export type SrdPlacement = 'body' | 'opening' | 'sidebar';
 
 /** The kinds of pill on a requirement card. */
-export type PillVariant = 'type' | 'points' | 'sprint' | 'assignee' | `status-${RequirementStatus}`;
+export type PillVariant =
+  'type' | 'priority' | 'points' | 'sprint' | 'assignee' | `status-${RequirementStatus}`;
 
 /**
  * Every style the shared section renderers use, by name. A template's look

@@ -19,6 +19,7 @@ import { ManageReservationsModal } from './ManageReservationsModal';
 import { SprintRow } from './SprintRow';
 import { SprintBoardColumn } from './SprintBoardColumn';
 import { PlanningDetailsFields } from './PlanningDetailsFields';
+import { PiObjectives } from './PiObjectives';
 
 interface ProgramIncrementCardProps {
   pi: ProgramIncrement;
@@ -47,6 +48,8 @@ interface ProgramIncrementCardProps {
   onUpdateDetails: (patch: PlanningDetailsPatch) => void;
   onDelete: () => void;
   onAddSprint: () => void;
+  /** Adds an objective to this PI - see PiObjectives. */
+  onAddObjective?: () => void;
   onUpdateSprintName: (sprintId: string, name: string) => void;
   onUpdateSprintEnd: (sprintId: string, endDate: string) => void;
   onUpdateSprintDetails: (sprintId: string, patch: PlanningDetailsPatch) => void;
@@ -89,6 +92,7 @@ export function ProgramIncrementCard({
   onUpdateDetails,
   onDelete,
   onAddSprint,
+  onAddObjective,
   onUpdateSprintName,
   onUpdateSprintEnd,
   onUpdateSprintDetails,
@@ -260,6 +264,13 @@ export function ProgramIncrementCard({
       <div className="pi-card__details">
         <PlanningDetailsFields details={pi} scope="PI" onChange={onUpdateDetails} />
       </div>
+
+      <PiObjectives
+        piId={pi.id}
+        requirements={requirements}
+        onSelectItem={onSelectItem}
+        onAddObjective={onAddObjective}
+      />
 
       <button
         type="button"

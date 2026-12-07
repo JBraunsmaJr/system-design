@@ -101,7 +101,40 @@ export function feedbackLogId(docId: string): string {
   return `${FEEDBACK_LOG_PREFIX}${docId}`;
 }
 
+/**
+ * Where the comments on a document's requirement items are kept. A log
+ * beside the document's own for the same reason as its feedback.
+ */
+export const COMMENTS_LOG_PREFIX = 'comments:';
+
+export function commentsLogId(docId: string): string {
+  return `${COMMENTS_LOG_PREFIX}${docId}`;
+}
+
+/**
+ * Where what was said to one person is kept: the times they were mentioned
+ * in a comment, and whether they have read or dismissed each. A log of its
+ * own, named for the person and reached only as that person.
+ */
+export const NOTIFICATIONS_LOG_PREFIX = 'notifications:';
+
+export function notificationsLogId(userId: string): string {
+  return `${NOTIFICATIONS_LOG_PREFIX}${userId}`;
+}
+
 export function requireDocId(docId: unknown): string {
+  if (typeof docId === 'string' && docId.startsWith(NOTIFICATIONS_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${NOTIFICATIONS_LOG_PREFIX}": those name a person's notifications. Give the document a new id.`,
+      'invalid',
+    );
+  }
+  if (typeof docId === 'string' && docId.startsWith(COMMENTS_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${COMMENTS_LOG_PREFIX}": those name a document's comments. Give the document a new id.`,
+      'invalid',
+    );
+  }
   if (typeof docId === 'string' && docId.startsWith(FEEDBACK_LOG_PREFIX)) {
     throw new CatalogError(
       `A document id cannot start with "${FEEDBACK_LOG_PREFIX}": those name a document's feedback. Give the document a new id.`,

@@ -13,6 +13,9 @@ export interface RequirementItemViewModel {
   assigneeId?: string;
   assigneeName?: string;
   points?: number;
+  /** How soon work is due (the team's level), or how much a requirement
+   * matters (must, should, could) - whichever the item has. */
+  priorityLabel?: string;
   status?: RequirementStatus;
   linkedNodeIds?: string[];
   linkedNodeLabels?: string[];
@@ -22,6 +25,27 @@ export interface RequirementItemViewModel {
     offsetY: number;
     zoom: number;
   };
+}
+
+/** One line of the document's PI objectives table: an objective, or the
+ * totals of the PI whose objectives precede it. */
+export interface SrdObjectiveRow {
+  kind: 'objective' | 'total';
+  /** Unique among the rows: the item id, or the PI's for its total. */
+  key: string;
+  /** Empty for an objective in no PI. */
+  piName: string;
+  /** "OBJ-1 Title" for an objective, "Total" for a total. */
+  label: string;
+  /** Committed or Stretch; for a total, the percentage achieved. */
+  commitment: string;
+  /** Business value from planning; for a total, the planned value. */
+  businessValue?: number;
+  /** Value realized; for a total, the sum of what has been evaluated. */
+  realizedValue?: number;
+  /** Why the realized value is what it is; for a total, how many
+   * objectives have been evaluated. */
+  note?: string;
 }
 
 export interface SrdArchitectureComponent {
@@ -141,6 +165,12 @@ export interface SrdDataContext {
       totalPoints: number;
     }>;
     epicSchedules: Array<EpicInferredSchedule & { epicTitle?: string }>;
+    /**
+     * PI objectives and their business value (objectives.ts), in plan order
+     * and committed first within a PI, each PI's objectives followed by one
+     * `total` row. Objectives in no PI come last and have no total.
+     */
+    objectives: SrdObjectiveRow[];
   };
 }
 

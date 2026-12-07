@@ -23,6 +23,12 @@ const srdSettings = (await import('./src/domain/srd/srdSettings').catch(() => nu
   expandSrdFileValue(raw: unknown): unknown;
 } | null;
 
+// Commits from before priorities, objectives and comments (schema 0.10) have
+// no workPriority module; for them none of that is written, so their
+// fixtures stay byte-for-byte what they were.
+const hasPriorities =
+  (await import('./src/domain/requirements/workPriority').catch(() => null)) !== null;
+
 const FIXED_DATE = '2026-01-01T00:00:00.000Z';
 
 const node = (
@@ -164,7 +170,23 @@ const requirements = {
       assigneeId: 'm-1',
       points: 5,
       status: 'in-progress',
+      ...(hasPriorities ? { workPriorityId: 'mission-critical' } : {}),
     },
+    ...(hasPriorities
+      ? [
+          {
+            id: 'OBJ-1',
+            typeId: 'objective',
+            title: 'Single sign-on for every internal tool',
+            body: 'Delivered by #REQ-1.',
+            objectivePiId: 'pi-1',
+            objectiveCommitment: 'stretch',
+            businessValue: 8,
+            realizedBusinessValue: 6,
+            businessValueNote: 'Two tools were left for the next PI.',
+          },
+        ]
+      : []),
   ],
   relationshipTypes: [
     {
@@ -185,6 +207,29 @@ const requirements = {
     },
   ],
   nextSequence: { 'type-req': 2, 'type-ticket': 2 },
+  ...(hasPriorities
+    ? {
+        comments: [
+          {
+            id: 'c-1',
+            itemId: 'REQ-1',
+            text: 'Does this cover service accounts?',
+            author: { name: 'Fixture Engineer' },
+            createdAt: FIXED_DATE,
+            kind: 'needs-resolution',
+            status: 'open',
+          },
+          {
+            id: 'c-2',
+            itemId: 'REQ-1',
+            parentId: 'c-1',
+            text: 'Yes, from sprint 2.',
+            author: { name: 'Fixture Reviewer' },
+            createdAt: '2026-01-01T00:05:00.000Z',
+          },
+        ],
+      }
+    : {}),
 };
 
 const programIncrements = [
@@ -244,6 +289,15 @@ const team = {
     },
   ],
   settings: {
+    ...(hasPriorities
+      ? {
+          priorities: [
+            { id: 'mission-critical', label: 'Mission critical', color: '#B4232C' },
+            { id: 'high', label: 'High', color: '#E5484D' },
+            { id: 'low', label: 'Low', color: '#3E9B6F' },
+          ],
+        }
+      : {}),
     defaultPointsPerDay: 1,
     excludeUsHolidays: true,
     extraDaysOff: [
@@ -354,6 +408,8 @@ const demos = {
       dataUrl: `data:image/png;base64,${PIXEL_PNG}`,
     },
   },
+  // Feedback kept in the document; builds from before it ignore the field.
+  feedback: [],
 };
 
 const toDiagramFile = serialization.toDiagramFile as (

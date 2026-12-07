@@ -1106,7 +1106,7 @@ async function run() {
       p.click('.toolbar button[title="Save"]'),
     ]);
     const file = JSON.parse(readFileSync((await saved.path())!, 'utf8'));
-    check(file.schemaVersion === '0.9', 'the saved file is schema 0.9');
+    check(file.schemaVersion === '0.10', 'the saved file is schema 0.10');
     check(
       file.demos?.[0]?.segments?.some((s: { title: string }) => s.title === 'What is next'),
       'and carries the edited demo',

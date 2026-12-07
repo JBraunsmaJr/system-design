@@ -78,6 +78,20 @@ Navigate to the **Settings** tab to manage organization defaults:
   - Includes standard observance rules (Saturday holidays observed on Friday, Sunday holidays observed on Monday).
   - Click **View preview** to inspect the full list of holidays calculated for the active year (e.g., _New Year's Day_, _MLK Day_, _Memorial Day_, _Juneteenth_, _Independence Day_, _Labor Day_, _Thanksgiving_, _Christmas_).
 
+### Work Priorities
+
+**Work Priorities** lists the priorities a ticket or an epic can be given, most urgent first. The order is what
+**Sort by priority** follows everywhere work is listed.
+
+- Click a name to rename a level, or its color swatch to recolor it.
+- Use the arrows to move a level up or down. Put your most urgent level at the top, whatever it is called.
+- Type a name and click **Add Priority** to add a level at the bottom, then move it into place.
+- Click the trash icon to remove a level. Items that were at it show as having no priority; nothing else about them
+  changes.
+
+In a workspace the levels belong to the workspace's team, so every document there uses the same ones. A document
+that is not in a workspace keeps its own.
+
 ### Custom Extra Days Off
 
 For company retreats, regional holidays, mental health recharge days, or year-end shutdowns:

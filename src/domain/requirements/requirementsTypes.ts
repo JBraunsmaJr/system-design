@@ -1,3 +1,5 @@
+import type { ItemComment } from './comments.ts';
+
 /** A "kind" of requirements-doc item - Requirement, Goal, Constraint, etc.,
  * or a custom one the user defines. Extensible by design: the built-in set
  * covers common cases, but nothing about the data model assumes only
@@ -105,6 +107,10 @@ export type VerificationMethod = 'test' | 'demonstration' | 'inspection' | 'anal
 /** Where that check stands. */
 export type VerificationStatus = 'not-verified' | 'passing' | 'failing';
 
+/** Whether a PI objective is one the team commits to, or one it will
+ * attempt if there is room - see objectives.ts. */
+export type ObjectiveCommitment = 'committed' | 'stretch';
+
 export type DecisionStatus = 'proposed' | 'accepted' | 'rejected' | 'deprecated' | 'superseded';
 
 export interface RequirementItem {
@@ -196,6 +202,32 @@ export interface RequirementItem {
   ownerName?: string;
   /** The milestone this is due for. */
   targetMilestoneId?: string;
+
+  /**
+   * How soon this should be worked on: the id of one of the team's priority
+   * levels (see workPriority.ts). Only meaningful on work and epics, and
+   * separate from `priority` above, which is a requirement's. Undefined, or
+   * an id no level has any more, reads as not set.
+   */
+  workPriorityId?: string;
+
+  /*
+   * A PI objective and its business value - see objectives.ts. Only
+   * meaningful on an Objective. Flat and optional for the same reasons as
+   * the decision fields above.
+   */
+  /** References a ProgramIncrement.id: the PI this is an objective of.
+   * Undefined, or a PI that no longer exists, reads as no PI. */
+  objectivePiId?: string;
+  /** Undefined reads as "committed". */
+  objectiveCommitment?: ObjectiveCommitment;
+  /** Whole number from 1 to 10, given at PI planning. */
+  businessValue?: number;
+  /** Whole number from 0 to 10, scored at the end of the PI. Undefined
+   * until then: 0 is a score, not "not evaluated". */
+  realizedBusinessValue?: number;
+  /** Why the realized value is what it is. */
+  businessValueNote?: string;
 }
 
 export interface RequirementsDocument {
@@ -209,6 +241,12 @@ export interface RequirementsDocument {
    * things - so a reference already written elsewhere never silently ends
    * up pointing at a different item later. */
   nextSequence: Record<string, number>;
+  /**
+   * What people said about the items, where it is kept in the document (a
+   * workspace document's is kept by the store) - see comments.ts. Absent,
+   * not empty, when there is none.
+   */
+  comments?: ItemComment[];
 }
 
 export interface EpicInferredSchedule {

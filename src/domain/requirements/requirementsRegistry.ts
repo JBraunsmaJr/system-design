@@ -79,6 +79,18 @@ export const BUILT_IN_ITEM_TYPES: RequirementItemType[] = [
     isWorkable: true,
   },
   {
+    // A PI objective: what a team intends to deliver in one program
+    // increment, with a business value given at planning and scored at the
+    // end. Not workable: it is delivered by epics and tickets, which are.
+    // See objectives.ts.
+    id: 'objective',
+    label: 'Objective',
+    prefix: 'OBJ',
+    color: '#E2B93B',
+    isBuiltIn: true,
+    isWorkable: false,
+  },
+  {
     // An architecture decision record. Not workable: a decision documents
     // why the system is shaped the way it is, and has its own lifecycle
     // (proposed, accepted, superseded...) rather than a to-do status. See

@@ -126,6 +126,8 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/teamRoutes.ts',
     'store/src/v2/presentationRoutes.ts',
     'store/src/v2/feedbackRoutes.ts',
+    'store/src/v2/commentRoutes.ts',
+    'store/src/v2/notificationRoutes.ts',
   ];
   const normal = (path: string) =>
     path
@@ -323,6 +325,50 @@ console.log('\n=== A running store answers as described ===');
     await run('readFeedback');
     await run('updateFeedback', { body: { status: 'resolved' } });
     await run('removeFeedback');
+    const commented = await run('addComment', {
+      body: { itemId: 'REQ-1', text: 'Which percentile?', kind: 'needs-resolution' },
+    });
+    (ids as Record<string, string>).commentId =
+      ((commented.body?.comments as Json | undefined)?.items as { id: string }[] | undefined)?.[0]
+        ?.id ?? '';
+    await run('readComments');
+    await run('mentionablePeople');
+    // The one caller here is never told about their own mention, so the
+    // notification is written where the store keeps it.
+    {
+      const me = ((await call('get', '/v2/me')).body?.user as { userId: string }).userId;
+      const logId = `notifications:${me}`;
+      await documents.create({ docId: logId });
+      await documents.append({
+        docId: logId,
+        kind: 'notifications',
+        bytes: new TextEncoder().encode(
+          JSON.stringify({
+            t: 'add',
+            notification: {
+              id: 'notification-1',
+              docId: ids.docId,
+              itemId: 'REQ-1',
+              commentId: (ids as Record<string, string>).commentId,
+              threadId: (ids as Record<string, string>).commentId,
+              from: { userId: dee.userId, name: 'Dee Okafor' },
+              excerpt: 'Which percentile?',
+              createdAt: new Date().toISOString(),
+            },
+          }),
+        ),
+      });
+      (ids as Record<string, string>).notificationId = 'notification-1';
+    }
+    await run('readNotifications');
+    await run('updateNotification', { body: { read: true } });
+    await run('readAllNotifications', { body: { read: true } });
+    await run('dismissNotification');
+    await run('dismissAllNotifications');
+    await run('updateComment', { body: { status: 'resolved' } });
+    await run('removeComment');
+    await run('moveItemComments', { query: '?itemId=REQ-1', body: { itemId: 'TICKET-1' } });
+    await run('removeItemComments', { query: '?itemId=TICKET-1' });
     await run('readTeam');
     await run('appendTeamUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readTeamUpdates', { query: '?since=1' });

@@ -1,11 +1,14 @@
+import { isObjectiveItem } from './objectives';
 import type { RequirementItem, RequirementsDocument, RequirementStatus } from './requirementsTypes';
 import { isItemWorkable } from './requirementsRegistry';
 import { hasTag } from './requirementTags';
 import { isEpicItem } from './requirementsHierarchy';
 import { isVerifiable, isVerified, parseAcceptanceCriteria } from './verification';
+import { hasWorkPriority, resolveWorkPriority, type WorkPriorityLevel } from './workPriority';
 
 /**
- * Narrowing the Requirements view by status, assignee, sprint and tag.
+ * Narrowing the Requirements view by status, priority, assignee, sprint and
+ * tag.
  *
  * Within one dimension the chosen values are alternatives (status is To do
  * OR In progress); across dimensions they all have to hold (that status
@@ -16,11 +19,13 @@ import { isVerifiable, isVerified, parseAcceptanceCriteria } from './verificatio
  * Status, assignee and sprint are only things a WORKABLE item has (see
  * RequirementItemType.isWorkable), so filtering on any of them leaves
  * descriptive items (requirements, goals) out - a goal isn't "unassigned
- * work", it just isn't work.
+ * work", it just isn't work. Priority is the same, except that epics have
+ * one too (see hasWorkPriority).
  */
 export const UNASSIGNED_FILTER_VALUE = '__unassigned__';
 export const BACKLOG_FILTER_VALUE = '__backlog__';
 export const UNTAGGED_FILTER_VALUE = '__untagged__';
+export const NO_PRIORITY_FILTER_VALUE = '__no-priority__';
 
 /**
  * Something an item is missing. Unlike the other dimensions these aren't
@@ -35,19 +40,29 @@ export const UNTAGGED_FILTER_VALUE = '__untagged__';
  *   lines, so nothing says what "done" means for it.
  * - `not-verified`: a verifiable item that isn't marked verified, whether
  *   it was never checked or is failing.
+ * - `unresolved-comments`: an item of any kind with something said about it
+ *   that is waiting to be resolved - a comment thread that needs resolution,
+ *   or open feedback from a demo (see comments.ts).
  */
 export type RequirementGap =
-  'not-on-diagram' | 'no-description' | 'no-acceptance-criteria' | 'not-verified';
+  | 'not-on-diagram'
+  | 'no-description'
+  | 'no-acceptance-criteria'
+  | 'not-verified'
+  | 'unresolved-comments';
 
 export const GAP_VALUES: readonly RequirementGap[] = [
   'not-on-diagram',
   'no-description',
   'no-acceptance-criteria',
   'not-verified',
+  'unresolved-comments',
 ];
 
 export interface RequirementsFilter {
   statuses?: RequirementStatus[];
+  /** Ids of the team's priority levels, or NO_PRIORITY_FILTER_VALUE. */
+  priorityIds?: string[];
   /** TeamMember ids, or UNASSIGNED_FILTER_VALUE. */
   assigneeIds?: string[];
   /** Sprint ids, or BACKLOG_FILTER_VALUE for items in no (existing) sprint. */
@@ -67,6 +82,7 @@ const STATUS_VALUES: readonly RequirementStatus[] = ['todo', 'in-progress', 'don
 export function isFilterActive(filter: RequirementsFilter): boolean {
   return (
     (filter.statuses?.length ?? 0) > 0 ||
+    (filter.priorityIds?.length ?? 0) > 0 ||
     (filter.assigneeIds?.length ?? 0) > 0 ||
     (filter.sprintIds?.length ?? 0) > 0 ||
     (filter.tags?.length ?? 0) > 0 ||
@@ -77,6 +93,7 @@ export function isFilterActive(filter: RequirementsFilter): boolean {
 export function activeFilterCount(filter: RequirementsFilter): number {
   return (
     (filter.statuses?.length ?? 0) +
+    (filter.priorityIds?.length ?? 0) +
     (filter.assigneeIds?.length ?? 0) +
     (filter.sprintIds?.length ?? 0) +
     (filter.tags?.length ?? 0) +
@@ -96,23 +113,32 @@ export interface FilterContext {
   /** Every item id some component on the diagram is linked to. Left out,
    * nothing counts as linked. */
   linkedItemIds?: ReadonlySet<string>;
+  /** The team's priority levels. An item at a level that is not among them
+   * counts as having no priority, as its picker shows it. Left out, every
+   * item counts as having none. */
+  priorityLevels?: readonly WorkPriorityLevel[];
+  /** Every item id with something said about it that is waiting to be
+   * resolved. Left out, no item counts as having any. */
+  openCommentItemIds?: ReadonlySet<string>;
 }
 
 /**
  * Whether `item` is something a component should be linked to. A ticket is
- * work and an epic is a container for work; neither describes the system,
- * so counting them as missing from the diagram would bury the real gaps.
+ * work, an epic is a container for work and an objective is what a PI
+ * sets out to deliver; none of them describes the system, so counting them
+ * as missing from the diagram would bury the real gaps.
  */
 export function isExpectedOnDiagram(doc: RequirementsDocument, item: RequirementItem): boolean {
-  return !isItemWorkable(doc, item) && !isEpicItem(doc, item);
+  return !isItemWorkable(doc, item) && !isEpicItem(doc, item) && !isObjectiveItem(doc, item);
 }
 
 /** Whether `item` has `gap` - see RequirementGap. */
 export function itemHasGap(
   item: RequirementItem,
   gap: RequirementGap,
-  context: Pick<FilterContext, 'doc' | 'linkedItemIds'>,
+  context: Pick<FilterContext, 'doc' | 'linkedItemIds' | 'openCommentItemIds'>,
 ): boolean {
+  if (gap === 'unresolved-comments') return context.openCommentItemIds?.has(item.id) ?? false;
   if (gap === 'no-description') return item.body.trim().length === 0;
   if (gap === 'no-acceptance-criteria') {
     return isVerifiable(context.doc, item) && parseAcceptanceCriteria(item.body).total === 0;
@@ -134,6 +160,13 @@ export function itemMatchesFilter(
 
   if (statuses.length > 0 || assignees.length > 0 || sprints.length > 0) {
     if (!isItemWorkable(context.doc, item)) return false;
+  }
+
+  const priorities = filter.priorityIds ?? [];
+  if (priorities.length > 0) {
+    if (!hasWorkPriority(context.doc, item)) return false;
+    const level = resolveWorkPriority(item, context.priorityLevels ?? []);
+    if (!priorities.includes(level ? level.id : NO_PRIORITY_FILTER_VALUE)) return false;
   }
 
   if (statuses.length > 0) {
@@ -212,6 +245,8 @@ export function normalizeFilter(value: unknown): RequirementsFilter {
     STATUS_VALUES.includes(s as RequirementStatus),
   );
   if (statuses && statuses.length > 0) filter.statuses = statuses;
+  const priorityIds = stringArray(raw.priorityIds);
+  if (priorityIds) filter.priorityIds = priorityIds;
   const assigneeIds = stringArray(raw.assigneeIds);
   if (assigneeIds) filter.assigneeIds = assigneeIds;
   const sprintIds = stringArray(raw.sprintIds);

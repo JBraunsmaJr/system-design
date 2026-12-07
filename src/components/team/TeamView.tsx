@@ -1,4 +1,5 @@
 import { useState, useMemo, useSyncExternalStore } from 'react';
+import { PrioritySettingsCard } from './PrioritySettingsCard';
 import {
   Users,
   UserPlus,
@@ -475,6 +476,8 @@ export function TeamView({
                 </div>
               </div>
             </div>
+
+            <PrioritySettingsCard team={team} teamStore={teamStore} requirements={requirements} />
 
             {/* US Holidays Configuration */}
             <div className="settings-section-card">

@@ -1,6 +1,7 @@
 import { REQUIREMENT_STATUSES } from './requirementsRegistry';
 import type { ProgramIncrement } from '../timeline/programIncrements';
 import type { TeamDocument } from '../timeline/teamTypes';
+import type { WorkPriorityLevel } from './workPriority';
 
 /** One choice in a filter menu. */
 export interface FilterMenuOption {
@@ -13,6 +14,10 @@ export interface FilterMenuOption {
 
 export function statusOptions(): FilterMenuOption[] {
   return REQUIREMENT_STATUSES.map((s) => ({ value: s.id, label: s.label, color: s.color }));
+}
+
+export function priorityOptions(levels: readonly WorkPriorityLevel[]): FilterMenuOption[] {
+  return levels.map((level) => ({ value: level.id, label: level.label, color: level.color }));
 }
 
 export function memberOptions(team: TeamDocument | undefined): FilterMenuOption[] {

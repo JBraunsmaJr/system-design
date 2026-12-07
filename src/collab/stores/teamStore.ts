@@ -6,6 +6,14 @@ import type {
   TeamSettings,
 } from '../../domain/timeline/teamTypes';
 import { EMPTY_TEAM_DOCUMENT } from '../../domain/timeline/teamTypes';
+import {
+  sameWorkPriorities,
+  type WorkPriorityLevel,
+  withWorkPrioritiesReordered,
+  withWorkPriorityRemoved,
+  withWorkPrioritySaved,
+  workPrioritiesOf,
+} from '../../domain/requirements/workPriority';
 
 /**
  * TeamStore is the seam between "how the team document is stored" and
@@ -74,6 +82,32 @@ export interface TeamStore {
   updateSettings(
     patch: Partial<Pick<TeamSettings, 'defaultPointsPerDay' | 'excludeUsHolidays'>>,
   ): void;
+
+  /*
+   * The team's priority levels for work (workPriority.ts). Named operations
+   * for the same reason as everything above: renaming one level while
+   * someone else reorders the list should keep both changes. A team that has
+   * never changed its levels has the defaults, and the first change here
+   * starts from them.
+   */
+  /** Adds `level` at the end, or changes its label and color where it is. */
+  savePriority(level: WorkPriorityLevel): void;
+  /** Removes a level. Items at it read as having no priority. */
+  deletePriority(levelId: string): void;
+  /** Puts the levels in this order, most urgent first. */
+  reorderPriorities(orderedIds: readonly string[]): void;
+  /** Replaces every level at once - for bringing a whole list across
+   * (opening a file, a document joining a workspace), not for editing. */
+  setPriorities(levels: readonly WorkPriorityLevel[]): void;
+}
+
+/** `settings` after one of the priority operations, for the stores that
+ * keep the list as one value. */
+function withPriorities(
+  settings: TeamSettings,
+  change: (levels: readonly WorkPriorityLevel[]) => WorkPriorityLevel[],
+): TeamSettings {
+  return { ...settings, priorities: change(workPrioritiesOf(settings)) };
 }
 
 export function createLocalTeamStore(initial: TeamDocument = EMPTY_TEAM_DOCUMENT): TeamStore {
@@ -154,6 +188,35 @@ export function createLocalTeamStore(initial: TeamDocument = EMPTY_TEAM_DOCUMENT
 
     updateSettings: (patch) => {
       doc = { ...doc, settings: { ...doc.settings, ...patch } };
+      notify();
+    },
+
+    savePriority: (level) => {
+      doc = {
+        ...doc,
+        settings: withPriorities(doc.settings, (l) => withWorkPrioritySaved(l, level)),
+      };
+      notify();
+    },
+
+    deletePriority: (levelId) => {
+      doc = {
+        ...doc,
+        settings: withPriorities(doc.settings, (l) => withWorkPriorityRemoved(l, levelId)),
+      };
+      notify();
+    },
+
+    reorderPriorities: (orderedIds) => {
+      doc = {
+        ...doc,
+        settings: withPriorities(doc.settings, (l) => withWorkPrioritiesReordered(l, orderedIds)),
+      };
+      notify();
+    },
+
+    setPriorities: (levels) => {
+      doc = { ...doc, settings: { ...doc.settings, priorities: [...levels] } };
       notify();
     },
   };
@@ -257,6 +320,31 @@ export function createAdapterTeamStore(
     updateSettings: (patch) => {
       setSnapshot((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
     },
+
+    savePriority: (level) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: withPriorities(prev.settings, (l) => withWorkPrioritySaved(l, level)),
+      }));
+    },
+
+    deletePriority: (levelId) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: withPriorities(prev.settings, (l) => withWorkPriorityRemoved(l, levelId)),
+      }));
+    },
+
+    reorderPriorities: (orderedIds) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: withPriorities(prev.settings, (l) => withWorkPrioritiesReordered(l, orderedIds)),
+      }));
+    },
+
+    setPriorities: (levels) => {
+      setSnapshot((prev) => ({ ...prev, settings: { ...prev.settings, priorities: [...levels] } }));
+    },
   };
 }
 
@@ -296,6 +384,11 @@ export function seedTeamStore(store: TeamStore, initial: TeamDocument): void {
     defaultPointsPerDay: initial.settings.defaultPointsPerDay,
     excludeUsHolidays: initial.settings.excludeUsHolidays,
   });
+  // Only a list the team actually changed, and only into a store that has
+  // none of its own: a store restored from persistence keeps what it has.
+  if (initial.settings.priorities && !current.settings.priorities) {
+    store.setPriorities(initial.settings.priorities);
+  }
 }
 
 /** What adoptTeam brought across. */
@@ -323,6 +416,10 @@ export interface AdoptedTeam {
  *    nobody in it, no extra days off, and still on the defaults. That is a
  *    workspace getting its first team, and the document's settings are the
  *    only ones anyone has chosen. Otherwise the workspace's stand.
+ *  - Priority levels come across on the same condition, and only when the
+ *    document changed them and the workspace has not. Where the workspace's
+ *    stand, an item at a level the workspace lacks reads as having no
+ *    priority (see workPriority.ts).
  */
 export function adoptTeam(target: TeamStore, source: TeamDocument): AdoptedTeam {
   const current = target.getSnapshot();
@@ -330,7 +427,8 @@ export function adoptTeam(target: TeamStore, source: TeamDocument): AdoptedTeam 
     current.members.length === 0 &&
     current.settings.extraDaysOff.length === 0 &&
     current.settings.defaultPointsPerDay === EMPTY_TEAM_DOCUMENT.settings.defaultPointsPerDay &&
-    current.settings.excludeUsHolidays === EMPTY_TEAM_DOCUMENT.settings.excludeUsHolidays;
+    current.settings.excludeUsHolidays === EMPTY_TEAM_DOCUMENT.settings.excludeUsHolidays &&
+    current.settings.priorities === undefined;
   const existingMembers = new Set(current.members.map((m) => m.id));
   const existingExtras = new Set(current.settings.extraDaysOff.map((e) => e.id));
   const adopted: AdoptedTeam = { members: 0, extraDaysOff: 0, settings: false };
@@ -355,6 +453,14 @@ export function adoptTeam(target: TeamStore, source: TeamDocument): AdoptedTeam 
       defaultPointsPerDay: source.settings.defaultPointsPerDay,
       excludeUsHolidays: source.settings.excludeUsHolidays,
     });
+    adopted.settings = true;
+  }
+  if (
+    untouched &&
+    source.settings.priorities &&
+    !sameWorkPriorities(source.settings.priorities, workPrioritiesOf(current.settings))
+  ) {
+    target.setPriorities(source.settings.priorities);
     adopted.settings = true;
   }
   return adopted;
@@ -386,5 +492,9 @@ export function readOnlyTeamStore(store: TeamStore, onRefused: () => void): Team
     addExtraDayOff: onRefused,
     deleteExtraDayOff: onRefused,
     updateSettings: onRefused,
+    savePriority: onRefused,
+    deletePriority: onRefused,
+    reorderPriorities: onRefused,
+    setPriorities: onRefused,
   };
 }

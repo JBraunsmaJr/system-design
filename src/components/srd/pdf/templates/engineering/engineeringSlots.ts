@@ -27,6 +27,7 @@ export function createEngineeringSlots(
     'status-done': solidTone('#047857'),
     'status-in-progress': solidTone('#b45309'),
     'status-todo': solidTone(P.ink500),
+    priority: solidTone('#b91c1c'),
     points: solidTone('#6d28d9'),
     sprint: solidTone('#be185d'),
     assignee: { backgroundColor: P.white, color: P.ink800, borderColor: P.ink400 },

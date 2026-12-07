@@ -3216,6 +3216,237 @@ mark.search-highlight--ellipsis {
   border-color: var(--accent);
 }
 
+/* ---------- Comments on an item (ItemCommentsPanel) ---------- */
+
+/* Always as wide as what holds it: the split view's panel left-aligns its
+   children, which would shrink this to the width of its longest comment. */
+.item-comments {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.item-comments__list,
+.item-comments__replies {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item-comments__thread {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--chrome-border);
+  border-left: 3px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-bg-raised);
+}
+
+.item-comments__thread.is-open {
+  border-left-color: var(--warning);
+}
+
+.item-comments__thread.is-resolved {
+  border-left-color: var(--success);
+  opacity: 0.75;
+}
+
+.item-comments__replies {
+  margin-top: 3px;
+  padding-left: 10px;
+  border-left: 1px solid var(--chrome-border);
+}
+
+.item-comments__reply {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.item-comments__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.item-comments__author {
+  color: var(--chrome-text);
+  font-size: var(--text-sm);
+}
+
+.item-comments__delete {
+  margin-left: auto;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--chrome-text-dim);
+  line-height: 0;
+  cursor: pointer;
+}
+
+.item-comments__delete:hover {
+  color: var(--danger, var(--warning));
+}
+
+.item-comments__text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.item-comments__source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  color: var(--accent-text);
+}
+
+.item-comments__quote {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--chrome-border);
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.item-comments__actions,
+.item-comments__composer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.item-comments__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--chrome-text);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.item-comments__button:hover:not(:disabled) {
+  background: var(--chrome-bg-hover);
+}
+
+.item-comments__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.item-comments__button--primary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.item-comments__kind,
+.item-comments__state,
+.item-comments__count {
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.item-comments__count {
+  margin-left: auto;
+}
+
+.item-comments__composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.item-comments__input {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-bg);
+  color: var(--chrome-text);
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.item-comments__input:focus {
+  outline: 0;
+  border-color: var(--accent);
+}
+
+/* A comment and what is above it, so one reached from a notification can
+   be marked. */
+.item-comments__message {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-radius: var(--radius-xs);
+  transition: box-shadow 0.4s ease;
+}
+
+.item-comments__message.is-focused {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.item-comments__mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* The textarea, and the people to mention listed above it. */
+.item-comments__field {
+  position: relative;
+  display: flex;
+}
+
+.item-comments__mentions {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  width: 230px;
+  max-width: 100%;
+}
+
+.item-comments__error {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--warning);
+}
+
+/* How many comments a row's item has; marked when some are unresolved. */
+.requirements-table__comments {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-size: var(--text-2xs-plus);
+  color: var(--chrome-text-dim);
+}
+
+.requirements-table__comments.is-open {
+  color: var(--warning);
+}
+
 /* ---------- An opened item: identity, title, values ---------- */
 
 .requirement-item__identity {

@@ -75,6 +75,10 @@ function createMockStore(doc: RequirementsDocument): RequirementsStore {
     setRelationshipTypeBlockerSide: () => true,
     destroy: () => {},
     unassignItemsFromSprints: () => {},
+    addComment: () => {},
+    updateComment: () => {},
+    removeComments: () => {},
+    moveComments: () => {},
   };
 }
 

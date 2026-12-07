@@ -24,6 +24,13 @@ import { DecisionSections } from './DecisionSections';
 import { VerificationPicker } from './VerificationPicker';
 import { RelationshipManager } from './RelationshipManager';
 import { MemberPicker } from '../team/MemberPicker';
+import { WorkPriorityPicker } from './WorkPriorityPicker';
+import { ObjectiveFields } from './ObjectiveFields';
+import { ItemCommentsPanel } from './comments/ItemCommentsPanel';
+import type { ItemComments } from './comments/useItemComments';
+import { commentCount } from '../../domain/requirements/comments';
+import { isObjectiveItem } from '../../domain/requirements/objectives';
+import { hasWorkPriority } from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { type AttributeOption, RequirementAttributeFields } from './RequirementAttributeFields';
 import { AddCriterion, CriteriaList, VerificationNote } from './RequirementDetailParts';
@@ -59,6 +66,8 @@ export interface ItemViewContext {
   /** Tells the session this person started or stopped editing an item, so
    * the others see it. */
   onEditingChange?: (itemId: string, isEditing: boolean) => void;
+  /** What people said about the items. Left out, items have no comments. */
+  comments?: ItemComments;
 }
 
 interface RequirementItemViewProps {
@@ -139,6 +148,7 @@ export function RequirementItemView({
   const isDecision = isDecisionItem(item);
   const verifiable = isVerifiable(doc, item);
   const workable = isItemWorkable(doc, item);
+  const prioritized = hasWorkPriority(doc, item);
   const showDiagram = isExpectedOnDiagram(doc, item) || linkedNodes.length > 0;
   const { statement, criteria } = splitAcceptanceCriteria(item.body);
   const met = criteria.filter((c) => c.met).length;
@@ -245,12 +255,26 @@ export function RequirementItemView({
           onUpdateItem={onUpdateItem}
         />
       )}
-      {(workable || isDecision) && (
+      {isObjectiveItem(doc, item) && (
+        <ObjectiveFields
+          item={item}
+          programIncrements={context.programIncrements}
+          onUpdateItem={onUpdateItem}
+        />
+      )}
+      {(workable || isDecision || prioritized) && (
         <div className="requirement-item__pickers">
           {workable && (
             <StatusPicker
               status={item.status}
               onChange={(status) => onUpdateItem(item.id, { status })}
+            />
+          )}
+          {prioritized && (
+            <WorkPriorityPicker
+              team={context.team}
+              priorityId={item.workPriorityId}
+              onChange={(workPriorityId) => onUpdateItem(item.id, { workPriorityId })}
             />
           )}
           {isDecision && (
@@ -432,6 +456,24 @@ export function RequirementItemView({
     />,
   );
 
+  const itemComments = context.comments;
+  const commentTotal = itemComments
+    ? commentCount(itemComments.threadsByItem.get(item.id) ?? []) +
+      (itemComments.feedbackByItem.get(item.id)?.length ?? 0)
+    : 0;
+  const openComments = itemComments?.openCountByItem.get(item.id) ?? 0;
+  const commentsPart =
+    itemComments &&
+    part(
+      'Comments',
+      commentTotal === 0
+        ? null
+        : openComments > 0
+          ? `${commentTotal}, ${openComments} unresolved`
+          : commentTotal,
+      <ItemCommentsPanel itemId={item.id} comments={itemComments} />,
+    );
+
   if (isPage) {
     return (
       <article
@@ -454,6 +496,7 @@ export function RequirementItemView({
           {diagramPart}
           {relationshipsPart}
         </div>
+        {commentsPart}
       </article>
     );
   }
@@ -481,6 +524,7 @@ export function RequirementItemView({
         {diagramPart}
         {verificationPart}
       </div>
+      {commentsPart && <div className="requirement-detail__wide">{commentsPart}</div>}
     </div>
   );
 }

@@ -11,8 +11,13 @@ export type RequirementsGroupBy = 'type' | 'category' | 'epic';
  * item as a full card, `split` is an outline beside one open item. */
 export type RequirementsLayout = 'table' | 'list' | 'split';
 
+/** The order of items within a group: `manual` is the document's own order,
+ * `priority` puts the most urgent work first (see workPriority.ts). */
+export type RequirementsSortBy = 'manual' | 'priority';
+
 export interface RequirementsViewPrefs {
   groupBy?: RequirementsGroupBy;
+  sortBy?: RequirementsSortBy;
   layout?: RequirementsLayout;
   /** Items whose cards are collapsed to their header. By item id, so an
    * item shown twice (under two epics) is collapsed in both places. */
@@ -35,6 +40,7 @@ export interface RequirementsViewPrefs {
 
 const KEY_PREFIX = 'system-design-editor:requirements-view:';
 const GROUP_BY_VALUES: readonly RequirementsGroupBy[] = ['type', 'category', 'epic'];
+const SORT_BY_VALUES: readonly RequirementsSortBy[] = ['manual', 'priority'];
 const LAYOUT_VALUES: readonly RequirementsLayout[] = ['table', 'list', 'split'];
 
 function keyFor(documentId: string | undefined): string {
@@ -56,6 +62,9 @@ export function loadRequirementsViewPrefs(documentId?: string): RequirementsView
     const prefs: RequirementsViewPrefs = {};
     if (GROUP_BY_VALUES.includes(parsed.groupBy as RequirementsGroupBy)) {
       prefs.groupBy = parsed.groupBy as RequirementsGroupBy;
+    }
+    if (SORT_BY_VALUES.includes(parsed.sortBy as RequirementsSortBy)) {
+      prefs.sortBy = parsed.sortBy as RequirementsSortBy;
     }
     if (LAYOUT_VALUES.includes(parsed.layout as RequirementsLayout)) {
       prefs.layout = parsed.layout as RequirementsLayout;

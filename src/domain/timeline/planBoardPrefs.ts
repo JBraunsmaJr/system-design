@@ -12,6 +12,9 @@ export interface PlanBoardPrefs {
   backlogCollapsed?: boolean;
   /** Which program increment and sprints are showing - see boardFilter.ts. */
   filter?: BoardFilter;
+  /** Cards in the backlog and in each sprint are in priority order, most
+   * urgent first (see workPriority.ts), rather than the document's. */
+  sortByPriority?: boolean;
 }
 
 const KEY_PREFIX = 'system-design-editor:plan-board:';
@@ -45,6 +48,7 @@ export function loadPlanBoardPrefs(documentId?: string): PlanBoardPrefs {
       prefs.backlogCollapsed = parsed.backlogCollapsed;
     }
     if ('filter' in parsed) prefs.filter = normalizeBoardFilter(parsed.filter);
+    if (typeof parsed.sortByPriority === 'boolean') prefs.sortByPriority = parsed.sortByPriority;
     return prefs;
   } catch {
     return {};

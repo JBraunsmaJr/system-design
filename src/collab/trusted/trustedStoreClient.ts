@@ -69,6 +69,30 @@ export interface TrustedFeedback {
   items: unknown[] | null;
 }
 
+/** Comments on a document's requirement items. `items` is null when
+ * nothing has changed since the version asked about. Items are unchecked:
+ * see parseItemComment. */
+export interface TrustedComments {
+  docId: string;
+  version: number;
+  items: unknown[] | null;
+}
+
+/** Someone a comment on a document can mention. */
+export interface TrustedMentionable {
+  userId: string;
+  displayName: string;
+  /** The caller. */
+  me: boolean;
+}
+
+/** What was said to the caller. Items are unchecked: see
+ * parseMentionNotifications. */
+export interface TrustedNotifications {
+  unread: number;
+  items: unknown[];
+}
+
 export interface TrustedMe {
   user: { userId: string; displayName: string | null };
   groups: string[];
@@ -458,6 +482,129 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
         method: 'DELETE',
       });
       return body.feedback as TrustedFeedback;
+    },
+
+    /**
+     * The comments on a document's requirement items, for anyone who may
+     * read it. With `since` and `waitSeconds` the store holds the read until
+     * there is a version after `since`, or the wait runs out.
+     */
+    async comments(
+      docId: string,
+      options: { since?: number; waitSeconds?: number; signal?: AbortSignal } = {},
+    ): Promise<TrustedComments> {
+      const query = new URLSearchParams();
+      if (options.since !== undefined) query.set('since', String(options.since));
+      if (options.since !== undefined && options.waitSeconds) {
+        query.set('wait', String(options.waitSeconds));
+      }
+      const suffix = query.size > 0 ? `?${query.toString()}` : '';
+      const { body } = await request(`/documents/${id(docId)}/comments${suffix}`, {
+        signal: options.signal,
+      });
+      return body.comments as TrustedComments;
+    },
+
+    /** Comments on an item, or replies to a thread. Anyone who may read
+     * the document may. */
+    async addComment(
+      docId: string,
+      draft:
+        | { itemId: string; text: string; kind?: string; mentions?: string[] }
+        | { parentId: string; text: string; mentions?: string[] },
+    ): Promise<TrustedComments> {
+      const { body } = await request(`/documents/${id(docId)}/comments`, {
+        method: 'POST',
+        body: draft,
+      });
+      return body.comments as TrustedComments;
+    },
+
+    /** Resolves or reopens a thread, or changes its kind: an editor, or
+     * whoever started it. */
+    async updateComment(
+      docId: string,
+      commentId: string,
+      change: { status: 'open' | 'resolved' } | { kind: 'comment' | 'needs-resolution' },
+    ): Promise<TrustedComments> {
+      const { body } = await request(`/documents/${id(docId)}/comments/${id(commentId)}`, {
+        method: 'PATCH',
+        body: change,
+      });
+      return body.comments as TrustedComments;
+    },
+
+    /** Removes a comment; a thread goes with its replies. Editors. */
+    async removeComment(docId: string, commentId: string): Promise<TrustedComments> {
+      const { body } = await request(`/documents/${id(docId)}/comments/${id(commentId)}`, {
+        method: 'DELETE',
+      });
+      return body.comments as TrustedComments;
+    },
+
+    /** Removes everything said about one item. Editors. */
+    async removeItemComments(docId: string, itemId: string): Promise<TrustedComments> {
+      const { body } = await request(
+        `/documents/${id(docId)}/comments?itemId=${encodeURIComponent(itemId)}`,
+        { method: 'DELETE' },
+      );
+      return body.comments as TrustedComments;
+    },
+
+    /** Points everything said about one item at its new id. Editors. */
+    async moveItemComments(
+      docId: string,
+      fromItemId: string,
+      toItemId: string,
+    ): Promise<TrustedComments> {
+      const { body } = await request(
+        `/documents/${id(docId)}/comments?itemId=${encodeURIComponent(fromItemId)}`,
+        { method: 'PUT', body: { itemId: toItemId } },
+      );
+      return body.comments as TrustedComments;
+    },
+
+    /** Who a comment on the document can mention: the people it is shared
+     * with, as far as the store knows them. */
+    async mentionablePeople(docId: string, signal?: AbortSignal): Promise<TrustedMentionable[]> {
+      const { body } = await request(`/documents/${id(docId)}/people`, { signal });
+      return body.people as TrustedMentionable[];
+    },
+
+    /** The comments that mention the caller, newest first. */
+    async notifications(signal?: AbortSignal): Promise<TrustedNotifications> {
+      const { body } = await request('/me/notifications', { signal });
+      return body.notifications as TrustedNotifications;
+    },
+
+    /** Marks one of the caller's notifications read or unread. */
+    async markNotification(notificationId: string, read: boolean): Promise<TrustedNotifications> {
+      const { body } = await request(`/me/notifications/${id(notificationId)}`, {
+        method: 'PATCH',
+        body: { read },
+      });
+      return body.notifications as TrustedNotifications;
+    },
+
+    async markAllNotificationsRead(): Promise<TrustedNotifications> {
+      const { body } = await request('/me/notifications', {
+        method: 'PATCH',
+        body: { read: true },
+      });
+      return body.notifications as TrustedNotifications;
+    },
+
+    /** Takes a notification off the caller's list; the comment stays. */
+    async dismissNotification(notificationId: string): Promise<TrustedNotifications> {
+      const { body } = await request(`/me/notifications/${id(notificationId)}`, {
+        method: 'DELETE',
+      });
+      return body.notifications as TrustedNotifications;
+    },
+
+    async dismissAllNotifications(): Promise<TrustedNotifications> {
+      const { body } = await request('/me/notifications', { method: 'DELETE' });
+      return body.notifications as TrustedNotifications;
     },
 
     /**

@@ -13,6 +13,8 @@ import { MenuPicker } from './MenuPicker';
 import { type BulkItemUpdate, bulkPatches } from '../../domain/requirements/requirementsBulkEdit';
 import type { ProgramIncrement } from '../../domain/timeline/programIncrements';
 import type { TeamDocument } from '../../domain/timeline/teamTypes';
+import { hasWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
+import { workPriorityIdFromOption, workPriorityMenuOptions } from './workPriorityMenu';
 
 /** A native select value meaning "none" - can't collide with an id. */
 const NONE = '__none__';
@@ -59,6 +61,13 @@ export function BulkEditBar({
   const workableCount = selectedItems.filter((i) => isItemWorkable(doc, i)).length;
   const nothing = count === 0;
   const noWork = workableCount === 0;
+  const prioritizedCount = selectedItems.filter((i) => hasWorkPriority(doc, i)).length;
+  const priorityTitle =
+    prioritizedCount === 0
+      ? 'Only work items and epics have a priority - none are selected'
+      : prioritizedCount < count
+        ? `Applies to the ${prioritizedCount} work ${prioritizedCount === 1 ? 'item or epic' : 'items and epics'} selected`
+        : undefined;
   const selectedTags = collectTags(selectedItems);
   const workTitle = noWork
     ? 'Only work items have this - none are selected'
@@ -105,6 +114,19 @@ export function BulkEditBar({
           title={workTitle}
           onChange={(id) =>
             onApply(bulkPatches.status(doc, selectedItems, id as RequirementItem['status']))
+          }
+        />
+
+        <MenuPicker
+          label="Set priority of selected items"
+          value=""
+          placeholder="Priority"
+          width={170}
+          options={workPriorityMenuOptions(workPrioritiesOf(team?.settings))}
+          disabled={nothing || prioritizedCount === 0}
+          title={priorityTitle}
+          onChange={(id) =>
+            onApply(bulkPatches.priority(doc, selectedItems, workPriorityIdFromOption(id)))
           }
         />
 

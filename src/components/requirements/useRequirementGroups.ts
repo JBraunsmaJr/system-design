@@ -15,8 +15,17 @@ import {
   type EpicTreeNode,
   filterEpicTree,
   flattenEpicTreeMatches,
+  sortEpicTree,
 } from '../../domain/requirements/requirementsHierarchy';
-import type { RequirementsGroupBy } from '../../domain/requirements/requirementsViewPrefs';
+import type {
+  RequirementsGroupBy,
+  RequirementsSortBy,
+} from '../../domain/requirements/requirementsViewPrefs';
+import {
+  DEFAULT_WORK_PRIORITIES,
+  sortByWorkPriority,
+  type WorkPriorityLevel,
+} from '../../domain/requirements/workPriority';
 import {
   EMPTY_REQUIREMENTS_FILTER,
   isFilterActive,
@@ -58,6 +67,13 @@ export interface UseRequirementGroupsOptions {
    * (memoized by the caller). */
   existingSprintIds?: ReadonlySet<string>;
   existingMemberIds?: ReadonlySet<string>;
+  /** The order within each group, and among siblings in the epic tree. */
+  sortBy?: RequirementsSortBy;
+  /** The team's priority levels, for the priority filter and sort. Must be
+   * stable (memoized by the caller). */
+  priorityLevels?: readonly WorkPriorityLevel[];
+  /** Items with something said about them that is waiting to be resolved. */
+  openCommentItemIds?: ReadonlySet<string>;
 }
 
 const NO_IDS: ReadonlySet<string> = new Set();
@@ -86,6 +102,9 @@ export function useRequirementGroups({
   filter = EMPTY_REQUIREMENTS_FILTER,
   existingSprintIds = NO_IDS,
   existingMemberIds,
+  sortBy = 'manual',
+  priorityLevels = DEFAULT_WORK_PRIORITIES,
+  openCommentItemIds,
 }: UseRequirementGroupsOptions) {
   const filterActive = isFilterActive(filter);
   /**
@@ -114,7 +133,14 @@ export function useRequirementGroups({
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q && !filterActive) return doc.items;
-    const context = { doc, existingSprintIds, existingMemberIds, linkedItemIds };
+    const context = {
+      doc,
+      existingSprintIds,
+      existingMemberIds,
+      linkedItemIds,
+      priorityLevels,
+      openCommentItemIds,
+    };
     const textMatches = (item: RequirementItem) => {
       if (item.id.toLowerCase().includes(q)) return true;
       if (item.title.toLowerCase().includes(q)) return true;
@@ -128,7 +154,27 @@ export function useRequirementGroups({
       (item) =>
         (!filterActive || itemMatchesFilter(item, filter, context)) && (!q || textMatches(item)),
     );
-  }, [doc, search, filter, filterActive, existingSprintIds, existingMemberIds, linkedItemIds]);
+  }, [
+    doc,
+    search,
+    filter,
+    filterActive,
+    existingSprintIds,
+    existingMemberIds,
+    linkedItemIds,
+    priorityLevels,
+    openCommentItemIds,
+  ]);
+
+  /** A group's items in the chosen order. Sorting by priority is stable, so
+   * items at the same level keep the document's order. */
+  const sortItems = useMemo(
+    () =>
+      sortBy === 'priority'
+        ? (items: RequirementItem[]) => sortByWorkPriority(items, priorityLevels)
+        : undefined,
+    [sortBy, priorityLevels],
+  );
 
   /**
    * Grouping is computed generically for both modes into the same shape,
@@ -147,8 +193,11 @@ export function useRequirementGroups({
       { items: docItems, itemTypes: docItemTypes, relationships: docRelationships },
       hierarchyIndex,
     );
-    if (!search.trim() && !filterActive) return tree;
-    return filterEpicTree(tree, new Set(filteredItems.map((i) => i.id)));
+    const shown =
+      !search.trim() && !filterActive
+        ? tree
+        : filterEpicTree(tree, new Set(filteredItems.map((i) => i.id)));
+    return sortItems ? sortEpicTree(shown, sortItems) : shown;
   }, [
     groupBy,
     docItems,
@@ -158,6 +207,7 @@ export function useRequirementGroups({
     filteredItems,
     search,
     filterActive,
+    sortItems,
   ]);
 
   /** A distinct DOM id for every copy of every item in the epic tree: the
@@ -181,6 +231,7 @@ export function useRequirementGroups({
 
   const groups = useMemo<ItemGroup[]>(() => {
     if (groupBy === 'epic') return [];
+    const inOrder = (items: RequirementItem[]) => (sortItems ? sortItems(items) : items);
     if (groupBy === 'type') {
       const seenTypeKeys = new Set<string>();
       return doc.itemTypes
@@ -193,7 +244,7 @@ export function useRequirementGroups({
           key: type.id,
           label: plur(type.label, 2),
           color: type.color,
-          items: filteredItems.filter((i) => i.typeId === type.id),
+          items: inOrder(filteredItems.filter((i) => i.typeId === type.id)),
         }))
         .filter((g) => g.items.length > 0);
     }
@@ -208,7 +259,7 @@ export function useRequirementGroups({
         key: cat.id,
         label: cat.label,
         color: cat.color,
-        items: filteredItems.filter((i) => i.categoryId === cat.id),
+        items: inOrder(filteredItems.filter((i) => i.categoryId === cat.id)),
       }))
       .filter((g) => g.items.length > 0);
     const uncategorized = filteredItems.filter(
@@ -219,11 +270,11 @@ export function useRequirementGroups({
         key: UNCATEGORIZED_KEY,
         label: 'Uncategorized',
         color: 'var(--chrome-text-dim)',
-        items: uncategorized,
+        items: inOrder(uncategorized),
       });
     }
     return categoryGroups;
-  }, [groupBy, doc.itemTypes, doc.categories, filteredItems]);
+  }, [groupBy, doc.itemTypes, doc.categories, filteredItems, sortItems]);
 
   const defaultChildTypeId = useMemo(() => pickDefaultChildTypeId(doc.itemTypes), [doc.itemTypes]);
 

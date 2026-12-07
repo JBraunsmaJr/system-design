@@ -1,0 +1,210 @@
+import { useState } from 'react';
+import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
+import type { TeamStore } from '../../collab/stores/teamStore';
+import { useFollowingDraft } from '../../common/hooks/useFollowingDraft';
+import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
+import type { TeamDocument } from '../../domain/timeline/teamTypes';
+import {
+  cleanWorkPriorityLabel,
+  MAX_WORK_PRIORITIES,
+  MAX_WORK_PRIORITY_LABEL,
+  newWorkPriorityId,
+  nextWorkPriorityColor,
+  type WorkPriorityLevel,
+  workPrioritiesOf,
+  workPriorityOrderAfterMove,
+} from '../../domain/requirements/workPriority';
+
+interface PrioritySettingsCardProps {
+  team: TeamDocument;
+  teamStore: TeamStore;
+  /** The open document, for how many of its items are at each level. */
+  requirements?: RequirementsDocument;
+}
+
+interface LevelRowProps {
+  level: WorkPriorityLevel;
+  position: number;
+  count: number;
+  inUse: number;
+  onSave: (level: WorkPriorityLevel) => void;
+  onMove: (direction: 'up' | 'down') => void;
+  onDelete: () => void;
+}
+
+function LevelRow({ level, position, count, inUse, onSave, onMove, onDelete }: LevelRowProps) {
+  const [draft, setDraft] = useFollowingDraft(level.label);
+  const commit = () => {
+    const label = cleanWorkPriorityLabel(draft);
+    // A level has to be called something: an emptied name goes back.
+    if (!label) return setDraft(level.label);
+    setDraft(label);
+    if (label !== level.label) onSave({ ...level, label });
+  };
+  return (
+    <div className="priority-level">
+      <span className="priority-level__rank" aria-hidden>
+        {position + 1}
+      </span>
+      <input
+        type="color"
+        className="priority-level__color"
+        value={level.color}
+        aria-label={`Color of ${level.label}`}
+        onChange={(e) => onSave({ ...level, color: e.target.value })}
+      />
+      <input
+        type="text"
+        className="priority-level__label"
+        value={draft}
+        maxLength={MAX_WORK_PRIORITY_LABEL}
+        aria-label={`Name of priority ${position + 1}`}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
+      />
+      {inUse > 0 && (
+        <span
+          className="priority-level__in-use"
+          title={`${inUse} ${inUse === 1 ? 'item' : 'items'} in this document at this priority`}
+        >
+          {inUse} in use
+        </span>
+      )}
+      <button
+        type="button"
+        className="priority-level__button"
+        onClick={() => onMove('up')}
+        disabled={position === 0}
+        title="Move up: more urgent"
+        aria-label={`Move ${level.label} up`}
+      >
+        <ChevronUp size={13} />
+      </button>
+      <button
+        type="button"
+        className="priority-level__button"
+        onClick={() => onMove('down')}
+        disabled={position === count - 1}
+        title="Move down: less urgent"
+        aria-label={`Move ${level.label} down`}
+      >
+        <ChevronDown size={13} />
+      </button>
+      <button
+        type="button"
+        className="extra-day-chip__remove"
+        onClick={onDelete}
+        title={
+          inUse > 0
+            ? `Remove this priority. The ${inUse} ${inUse === 1 ? 'item' : 'items'} at it will show as having no priority.`
+            : 'Remove this priority'
+        }
+        aria-label={`Remove ${level.label}`}
+      >
+        <Trash2 size={13} />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The team's priority levels for work, in the Team view's settings: an
+ * ordered list, most urgent first, that decides what the priority menus
+ * offer and how "sort by priority" orders items (workPriority.ts). Every
+ * change is written as it is made, like the settings beside it.
+ */
+export function PrioritySettingsCard({ team, teamStore, requirements }: PrioritySettingsCardProps) {
+  const levels = workPrioritiesOf(team.settings);
+  const [newLabel, setNewLabel] = useState('');
+  const full = levels.length >= MAX_WORK_PRIORITIES;
+
+  const inUseById = new Map<string, number>();
+  for (const item of requirements?.items ?? []) {
+    if (!item.workPriorityId) continue;
+    inUseById.set(item.workPriorityId, (inUseById.get(item.workPriorityId) ?? 0) + 1);
+  }
+
+  const add = () => {
+    const label = cleanWorkPriorityLabel(newLabel);
+    if (!label || full) return;
+    teamStore.savePriority({
+      id: newWorkPriorityId(label, levels),
+      label,
+      color: nextWorkPriorityColor(levels),
+    });
+    setNewLabel('');
+  };
+
+  return (
+    <div className="settings-section-card">
+      <div className="settings-section-card__header">
+        <div>
+          <h3>Work Priorities</h3>
+          <p>
+            The priorities a ticket or an epic can be given, most urgent first. Sorting by priority
+            follows this order, and items with no priority come last.
+          </p>
+        </div>
+      </div>
+      <div className="settings-section-card__body">
+        {levels.length === 0 ? (
+          <div className="extra-days__empty">
+            No priorities. Add one below to be able to prioritize work.
+          </div>
+        ) : (
+          <div className="extra-days__list">
+            {levels.map((level, index) => (
+              <LevelRow
+                key={level.id}
+                level={level}
+                position={index}
+                count={levels.length}
+                inUse={inUseById.get(level.id) ?? 0}
+                onSave={teamStore.savePriority}
+                onMove={(direction) =>
+                  teamStore.reorderPriorities(
+                    workPriorityOrderAfterMove(levels, level.id, direction),
+                  )
+                }
+                onDelete={() => teamStore.deletePriority(level.id)}
+              />
+            ))}
+          </div>
+        )}
+        <form
+          className="priority-level-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <input
+            type="text"
+            className="priority-level__label"
+            value={newLabel}
+            maxLength={MAX_WORK_PRIORITY_LABEL}
+            placeholder="New priority, e.g. Mission critical"
+            aria-label="Name of a new priority"
+            disabled={full}
+            onChange={(e) => setNewLabel(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="team-view__secondary-btn"
+            disabled={full || !cleanWorkPriorityLabel(newLabel)}
+            title={
+              full
+                ? `A team can have up to ${MAX_WORK_PRIORITIES} priorities`
+                : 'Add at the bottom, then move it to where it belongs'
+            }
+          >
+            <Plus size={13} /> Add Priority
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

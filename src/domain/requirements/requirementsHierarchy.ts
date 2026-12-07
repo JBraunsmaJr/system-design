@@ -159,6 +159,27 @@ export function filterEpicTree(tree: EpicTree, matchedIds: ReadonlySet<string>):
 }
 
 /**
+ * The tree with every list of siblings - the top-level epics, each node's
+ * children, and the unparented items - put through `sort`. For showing the
+ * tree in an order other than the document's (by priority, say) without
+ * moving anything between parents.
+ */
+export function sortEpicTree(
+  tree: EpicTree,
+  sort: (items: RequirementItem[]) => RequirementItem[],
+): EpicTree {
+  const sortNodes = (nodes: EpicTreeNode[]): EpicTreeNode[] => {
+    // A parent never lists the same child twice, so the item identifies the node.
+    const nodeByItem = new Map(nodes.map((node) => [node.item, node]));
+    return sort(nodes.map((node) => node.item)).map((item) => {
+      const node = nodeByItem.get(item)!;
+      return node.children.length > 0 ? { ...node, children: sortNodes(node.children) } : node;
+    });
+  };
+  return { roots: sortNodes(tree.roots), unparented: sort(tree.unparented) };
+}
+
+/**
  * The matched items in on-screen order (depth-first through the tree,
  * then the unparented list), each item ONCE even if it's shown in
  * several places - so search's "2 of 5" counts items, not cards.

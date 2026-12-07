@@ -29,10 +29,10 @@
  * stands.
  */
 import { randomUUID } from 'crypto';
-import { StoreError } from '../documentService.ts';
 import { positiveInt } from '../httpService.ts';
 import { feedbackLogId } from '../documentCatalog.ts';
 import { documentFor, fail, methodNotAllowed, type V2Context } from './context.ts';
+import { createEventLog } from './eventLog.ts';
 
 export const MAX_FEEDBACK_TEXT = 2000;
 /** Items a document may hold, resolved ones included. */
@@ -81,9 +81,6 @@ type Event =
   | { t: 'remove'; id: string }
   | { t: 'snapshot'; items: Item[] };
 
-const isMissing = (error: unknown) => error instanceof StoreError && error.reason === 'not-found';
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isId = (v: unknown): v is string =>
@@ -143,15 +140,9 @@ function requireDraft(body: Record<string, unknown>): { text: string; place: Pla
 }
 
 /** Where the log stands: its events applied in order. */
-function fold(blobs: { bytes: Uint8Array }[]): Item[] {
+function fold(events: Event[]): Item[] {
   const items = new Map<string, Item>();
-  for (const blob of blobs) {
-    let event: Event;
-    try {
-      event = JSON.parse(decoder.decode(blob.bytes)) as Event;
-    } catch {
-      continue;
-    }
+  for (const event of events) {
     if (event.t === 'snapshot') {
       items.clear();
       for (const item of event.items) items.set(item.id, item);
@@ -169,55 +160,23 @@ function fold(blobs: { bytes: Uint8Array }[]): Item[] {
   return [...items.values()];
 }
 
+const feedbackLog = createEventLog<Event, Item[]>({
+  kind: 'feedback',
+  fold,
+  snapshot: (items) => ({ t: 'snapshot', items }),
+  compactAfter: COMPACT_AFTER_EVENTS,
+});
+
 async function readLog(
   context: V2Context,
   logId: string,
-): Promise<{ version: number; items: Item[]; events: number }> {
-  try {
-    const { record, blobs } = await context.deps.documents.read(logId);
-    return { version: record.version, items: fold(blobs), events: blobs.length };
-  } catch (error) {
-    if (!isMissing(error)) throw error;
-    return { version: 0, items: [], events: 0 };
-  }
+): Promise<{ version: number; items: Item[] }> {
+  const { version, state } = await feedbackLog.read(context, logId);
+  return { version, items: state };
 }
 
-async function ensureLog(context: V2Context, logId: string): Promise<void> {
-  try {
-    await context.deps.documents.head(logId);
-    return;
-  } catch (error) {
-    if (!isMissing(error)) throw error;
-  }
-  try {
-    await context.deps.documents.create({ docId: logId });
-  } catch (error) {
-    if (!(error instanceof StoreError && error.reason === 'conflict')) throw error;
-  }
-}
-
-async function append(context: V2Context, logId: string, event: Event): Promise<void> {
-  await context.deps.documents.append({
-    docId: logId,
-    kind: 'feedback',
-    bytes: encoder.encode(JSON.stringify(event)),
-  });
-}
-
-/** Rewrites a long log as one snapshot. Only if nothing was appended since
- * it was read: otherwise the next write tries again. */
-async function tidy(context: V2Context, logId: string): Promise<void> {
-  const log = await readLog(context, logId);
-  if (log.events <= COMPACT_AFTER_EVENTS) return;
-  const snapshot: Event = { t: 'snapshot', items: log.items };
-  await context.deps.documents
-    .compact(logId, {
-      kind: 'feedback',
-      bytes: encoder.encode(JSON.stringify(snapshot)),
-      expectedVersion: log.version,
-    })
-    .catch(() => {});
-}
+const append = (context: V2Context, logId: string, event: Event) =>
+  feedbackLog.append(context, logId, event);
 
 function itemJson(context: V2Context, item: Item) {
   return {
@@ -306,10 +265,8 @@ export async function documentFeedback(context: V2Context, docId: string): Promi
         status: 'open',
         requirementId: null,
       };
-      await ensureLog(context, logId);
       await append(context, logId, { t: 'add', item });
       await audit('feedback.add', { itemId: item.id });
-      await tidy(context, logId);
       return reply(201);
     }
 
@@ -351,7 +308,6 @@ export async function documentFeedback(context: V2Context, docId: string): Promi
       itemId,
       ...(changesStatus ? { status: body.status } : { requirementId: body.requirementId }),
     });
-    await tidy(context, logId);
     return reply(200);
   }
 
@@ -368,7 +324,6 @@ export async function documentFeedback(context: V2Context, docId: string): Promi
     }
     await append(context, logId, { t: 'remove', id: itemId });
     await audit('feedback.remove', { itemId });
-    await tidy(context, logId);
     return reply(200);
   }
 

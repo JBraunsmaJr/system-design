@@ -1,5 +1,14 @@
 import { Fragment, memo, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronRight, Eye, TriangleAlert, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  MessageSquare,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
+import { describeCommentCount } from '../../domain/requirements/comments';
 import type {
   RequirementItem,
   RequirementsDocument,
@@ -20,6 +29,12 @@ import { percentOf } from '../../domain/requirements/requirementsCoverage';
 import { getLifecycleMeta, getPriorityMeta } from '../../domain/requirements/requirementAttributes';
 import { isExpectedOnDiagram } from '../../domain/requirements/requirementsFilter';
 import { getDecisionStatusMeta, isDecisionItem } from '../../domain/requirements/decisionRecords';
+import { getObjectiveCommitmentMeta, isObjectiveItem } from '../../domain/requirements/objectives';
+import {
+  hasWorkPriority,
+  resolveWorkPriority,
+  type WorkPriorityLevel,
+} from '../../domain/requirements/workPriority';
 
 /** One line of the table. An item shown twice (a ticket under two epics)
  * is two rows with the same item and different keys. */
@@ -52,6 +67,8 @@ export interface RequirementsTableSection {
 
 interface RequirementsTableProps {
   doc: RequirementsDocument;
+  /** The team's priority levels, for the Priority column of work and epics. */
+  priorityLevels: readonly WorkPriorityLevel[];
   sections: RequirementsTableSection[];
   linkedNodesByItemId: ReadonlyMap<string, LinkedNodeRef[]>;
   /** Open items, by item id: an item shown under two epics opens in both. */
@@ -67,6 +84,10 @@ interface RequirementsTableProps {
   searchQuery?: string;
   /** Items someone else in the session has their cursor in. */
   editorsByItemId?: ReadonlyMap<string, { names: string; color: string }>;
+  /** How many comments each item has, and how many things said about it
+   * are waiting to be resolved. Left out, rows show neither. */
+  commentCountByItemId?: ReadonlyMap<string, number>;
+  openCommentCountByItemId?: ReadonlyMap<string, number>;
   bulkSelectedIds: ReadonlySet<string>;
   /** Set while selecting: rows get a checkbox. */
   onToggleBulkSelected?: (itemId: string, extendRange: boolean) => void;
@@ -92,6 +113,8 @@ interface RowProps {
    * Two plain strings rather than one object so the row stays memoized. */
   editorNames?: string;
   editorColor?: string;
+  commentCount: number;
+  openCommentCount: number;
   onToggleExpanded: (itemId: string) => void;
   onToggleFolded: (itemId: string) => void;
   onNavigateToNode?: (path: DiagramPath, nodeId: string) => void;
@@ -112,6 +135,8 @@ const Row = memo(function Row({
   searchQuery,
   editorNames,
   editorColor,
+  commentCount,
+  openCommentCount,
   onToggleExpanded,
   onToggleFolded,
   onNavigateToNode,
@@ -178,6 +203,19 @@ const Row = memo(function Row({
             aria-label={`${editorNames} ${editorNames.includes(', ') ? 'are' : 'is'} editing this`}
             title={`${editorNames} ${editorNames.includes(', ') ? 'are' : 'is'} editing this`}
           />
+        )}
+        {commentCount > 0 && (
+          <span
+            className={`requirements-table__comments${openCommentCount > 0 ? ' is-open' : ''}`}
+            title={
+              openCommentCount > 0
+                ? `${describeCommentCount(commentCount)}, ${openCommentCount} unresolved`
+                : describeCommentCount(commentCount)
+            }
+          >
+            <MessageSquare size={11} aria-hidden />
+            {commentCount}
+          </span>
         )}
         {row.descendantCount > 0 && (
           <button
@@ -292,6 +330,7 @@ const Row = memo(function Row({
  */
 export function RequirementsTable({
   doc,
+  priorityLevels,
   sections,
   linkedNodesByItemId,
   expandedIds,
@@ -303,6 +342,8 @@ export function RequirementsTable({
   highlightedId,
   searchQuery,
   editorsByItemId,
+  commentCountByItemId,
+  openCommentCountByItemId,
   bulkSelectedIds,
   onToggleBulkSelected,
 }: RequirementsTableProps) {
@@ -355,7 +396,9 @@ export function RequirementsTable({
                   ? getDecisionStatusMeta(item.decisionStatus)
                   : isVerifiable(doc, item)
                     ? getLifecycleMeta(item.lifecycle)
-                    : undefined;
+                    : isObjectiveItem(doc, item)
+                      ? getObjectiveCommitmentMeta(item.objectiveCommitment)
+                      : undefined;
               const isExpanded = expandedIds.has(item.id);
               const verification = isVerifiable(doc, item) ? verificationCell(item) : undefined;
               return (
@@ -365,13 +408,22 @@ export function RequirementsTable({
                     typeLabel={type?.label ?? 'Unknown'}
                     typeColor={type?.color ?? 'var(--chrome-text-dim)'}
                     status={status}
-                    priority={isVerifiable(doc, item) ? getPriorityMeta(item.priority) : undefined}
+                    priority={
+                      // A requirement's own priority, or how soon work is due.
+                      isVerifiable(doc, item)
+                        ? getPriorityMeta(item.priority)
+                        : hasWorkPriority(doc, item)
+                          ? resolveWorkPriority(item, priorityLevels)
+                          : undefined
+                    }
                     linkedNodes={
                       isExpectedOnDiagram(doc, item)
                         ? (linkedNodesByItemId.get(item.id) ?? NONE)
                         : undefined
                     }
                     verification={verification}
+                    commentCount={commentCountByItemId?.get(item.id) ?? 0}
+                    openCommentCount={openCommentCountByItemId?.get(item.id) ?? 0}
                     isExpanded={isExpanded}
                     isHighlighted={highlightedId === item.id}
                     isBulkSelected={bulkSelectedIds.has(item.id)}

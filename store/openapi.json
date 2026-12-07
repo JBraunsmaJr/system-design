@@ -38,6 +38,14 @@
       "description": "What people watching a document's demos said about them."
     },
     {
+      "name": "Comments",
+      "description": "What people said about a document's requirement items: threads, replies, and which need resolution."
+    },
+    {
+      "name": "Notifications",
+      "description": "What was said to the caller: the comments that mention them, and whether each has been read."
+    },
+    {
       "name": "Retention"
     }
   ],
@@ -363,6 +371,204 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
+          }
+        }
+      }
+    },
+    "/v2/me/notifications": {
+      "get": {
+        "summary": "The caller's notifications",
+        "operationId": "readNotifications",
+        "tags": ["Notifications"],
+        "x-required-role": "signed in",
+        "description": "The times the caller was mentioned in a comment, newest first. Only those whose document the caller may still read are listed: one whose document is deleted, or no longer shared with them, is left out. At most 200 are kept; older ones fall away.",
+        "responses": {
+          "200": {
+            "description": "The notifications.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "notifications": {
+                      "$ref": "#/components/schemas/Notifications"
+                    }
+                  },
+                  "required": ["notifications"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Mark every notification read",
+        "operationId": "readAllNotifications",
+        "tags": ["Notifications"],
+        "x-required-role": "signed in",
+        "description": "Send `{ \"read\": true }`.",
+        "responses": {
+          "200": {
+            "description": "The notifications, all read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "notifications": {
+                      "$ref": "#/components/schemas/Notifications"
+                    }
+                  },
+                  "required": ["notifications"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "read": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["read"]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Dismiss every notification",
+        "operationId": "dismissAllNotifications",
+        "tags": ["Notifications"],
+        "x-required-role": "signed in",
+        "description": "Removes them from the caller's list. The comments are untouched.",
+        "responses": {
+          "200": {
+            "description": "The notifications: none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "notifications": {
+                      "$ref": "#/components/schemas/Notifications"
+                    }
+                  },
+                  "required": ["notifications"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          }
+        }
+      }
+    },
+    "/v2/me/notifications/{notificationId}": {
+      "parameters": [
+        {
+          "name": "notificationId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "summary": "Mark one notification read or unread",
+        "operationId": "updateNotification",
+        "tags": ["Notifications"],
+        "x-required-role": "signed in",
+        "description": "Only the caller's own: anyone else's is a 404.",
+        "responses": {
+          "200": {
+            "description": "The notifications, with the change made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "notifications": {
+                      "$ref": "#/components/schemas/Notifications"
+                    }
+                  },
+                  "required": ["notifications"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "read": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["read"]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Dismiss one notification",
+        "operationId": "dismissNotification",
+        "tags": ["Notifications"],
+        "x-required-role": "signed in",
+        "description": "Removes it from the caller's list. The comment is untouched.",
+        "responses": {
+          "200": {
+            "description": "The notifications, without it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "notifications": {
+                      "$ref": "#/components/schemas/Notifications"
+                    }
+                  },
+                  "required": ["notifications"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -2196,6 +2402,432 @@
         "description": "A viewer may remove only what they wrote themselves (403 otherwise); an editor may remove any item."
       }
     },
+    "/v2/documents/{docId}/comments": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        }
+      ],
+      "get": {
+        "summary": "Comments on the document's requirement items",
+        "operationId": "readComments",
+        "tags": ["Comments"],
+        "x-required-role": "viewer",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller holds. When it is still the current one, `items` is null instead of the whole list."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "With `since`: seconds to hold the read open until the version is no longer `since`. At most 25."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every comment, oldest first; or `items: null` when nothing has changed since `since`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Comments are kept beside the document, not in it: commenting, resolving or removing does not change the document or its version."
+      },
+      "post": {
+        "summary": "Comment on an item, or reply to a thread",
+        "operationId": "addComment",
+        "tags": ["Comments"],
+        "x-required-role": "viewer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The comments, with the new one in them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The document, this person or the thread has as many comments as allowed (2000, 500, and 100 replies). Reason `quota`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Anyone who may read the document may comment. Send `itemId` to start a thread, or `parentId` to reply to one; a reply cannot be replied to (404). The comment's id, author and time are set by the store. Refused with 403 in an archived workspace. `mentions` names people the comment mentions; someone the document is not shared with cannot be mentioned (400)."
+      },
+      "put": {
+        "summary": "Point what was said about an item at its new id",
+        "operationId": "moveItemComments",
+        "tags": ["Comments"],
+        "x-required-role": "editor",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "The id the item had."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The comments, with that item's under its new id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "What the editor calls when an item's type is converted, which renumbers it, so that its comments follow it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The id the item has now."
+                  }
+                },
+                "required": ["itemId"]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove everything said about one item",
+        "operationId": "removeItemComments",
+        "tags": ["Comments"],
+        "x-required-role": "editor",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "The requirement item whose comments are removed."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The comments, without that item's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "What the editor calls when an item is deleted, so that no comment is left about an item that is gone."
+      }
+    },
+    "/v2/documents/{docId}/comments/{commentId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        },
+        {
+          "name": "commentId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The comment's id, as the store gave it."
+        }
+      ],
+      "patch": {
+        "summary": "Resolve or reopen a thread, or change its kind",
+        "operationId": "updateComment",
+        "tags": ["Comments"],
+        "x-required-role": "viewer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": ["open", "resolved"]
+                      }
+                    },
+                    "required": ["status"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["comment", "needs-resolution"]
+                      }
+                    },
+                    "required": ["kind"]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The comments, with the change made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The thread is a plain comment, which is not resolved or reopened. Reason `conflict`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "An editor, or whoever started the thread (403 for any other viewer). Send a status or a kind, not both. Only a thread has either, not a reply (400). A thread made to need resolution starts open."
+      },
+      "delete": {
+        "summary": "Remove a comment",
+        "operationId": "removeComment",
+        "tags": ["Comments"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "The comments, without it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Editors only. Removing a thread removes its replies with it, at once."
+      }
+    },
+    "/v2/documents/{docId}/people": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        }
+      ],
+      "get": {
+        "summary": "Who can be mentioned in a comment",
+        "operationId": "mentionablePeople",
+        "tags": ["Comments"],
+        "x-required-role": "viewer",
+        "description": "The people the document is known to be shared with: those added to its workspace by name, and whoever has commented on it. Someone who has their role through an identity-provider group is listed once they have commented.",
+        "responses": {
+          "200": {
+            "description": "The people, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "userId": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "me": {
+                            "type": "boolean",
+                            "description": "Whether this is the caller."
+                          }
+                        },
+                        "required": ["userId", "displayName", "me"]
+                      }
+                    }
+                  },
+                  "required": ["people"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/v2/documents/{docId}/session": {
       "parameters": [
         {
@@ -2643,6 +3275,127 @@
         },
         "required": ["docId", "version", "items"]
       },
+      "CommentDraft": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The requirement item a new thread is about. Not needed for a reply."
+          },
+          "parentId": {
+            "type": ["string", "null"],
+            "maxLength": 200,
+            "description": "The thread replied to. Absent or null to start a thread."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Trimmed before it is kept."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["comment", "needs-resolution"],
+            "description": "Of a new thread; `comment` when absent. A reply has none."
+          },
+          "mentions": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string"
+            },
+            "description": "The store ids of the people the comment mentions, each once, from `/v2/documents/{docId}/people`. Each one other than the author gets a notification."
+          }
+        },
+        "required": ["text"]
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "description": "The requirement item it is about."
+          },
+          "parentId": {
+            "type": ["string", "null"],
+            "description": "The thread it replies to; null when it starts one."
+          },
+          "text": {
+            "type": "string"
+          },
+          "author": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "name"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["comment", "needs-resolution"],
+            "description": "Of a thread only."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["open", "resolved"],
+            "description": "Of a thread only; meaningful when it needs resolution."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether the caller wrote it."
+          },
+          "mentions": {
+            "type": "array",
+            "description": "The people it mentions, as they were named when it was written.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name"]
+            }
+          }
+        },
+        "required": ["id", "itemId", "parentId", "text", "author", "createdAt", "mine", "mentions"]
+      },
+      "Comments": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up with every change. 0 before any comment."
+          },
+          "items": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            }
+          }
+        },
+        "required": ["docId", "version", "items"]
+      },
       "PresentationPosition": {
         "type": "object",
         "properties": {
@@ -2983,6 +3736,94 @@
         },
         "required": ["workspaceId", "version", "updatedAt"],
         "description": "Where a workspace's team log stands."
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["mention"]
+          },
+          "docId": {
+            "type": "string"
+          },
+          "docTitle": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "description": "The requirement item the comment is about."
+          },
+          "commentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string",
+            "description": "The thread the comment is in; the comment itself when it started one."
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "name"]
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The first 200 characters of the comment."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "docId",
+          "docTitle",
+          "workspaceId",
+          "workspaceName",
+          "itemId",
+          "commentId",
+          "threadId",
+          "from",
+          "excerpt",
+          "createdAt",
+          "read"
+        ]
+      },
+      "Notifications": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          }
+        },
+        "required": ["unread", "items"]
       }
     }
   }

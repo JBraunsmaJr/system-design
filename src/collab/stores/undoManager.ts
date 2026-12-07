@@ -62,6 +62,8 @@ const TRACKED_MAPS = [
   'members',
   'extraDaysOff',
   'settings',
+  // The team's priority levels (yjsTeamStore.ts).
+  'priorityLevels',
   // Title and scenarios (yjsDocumentMetaStore.ts).
   'meta',
   // SRD settings and snapshot framing (yjsSrdStore.ts).
@@ -250,8 +252,18 @@ export function createUndoController(
  * It still changes the document, so it is refused when that is read-only.
  */
 const NOT_EDITS = new Set(['getSnapshot', 'subscribe', 'destroy', 'replaceAll']);
-/** Of those, the ones that write. */
-const UNDOLESS_WRITES = new Set(['replaceAll']);
+/**
+ * The writes that are not undo steps. Comments on requirement items are
+ * among them (comments.ts): one is not taken back with Ctrl+Z, and removing
+ * one is confirmed first instead.
+ */
+const UNDOLESS_WRITES = new Set([
+  'replaceAll',
+  'addComment',
+  'updateComment',
+  'removeComments',
+  'moveComments',
+]);
 
 /**
  * Returns `store` with every mutating method run under `undo.transact`.

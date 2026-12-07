@@ -8,6 +8,7 @@ import type {
 } from '../../domain/requirements/requirementsTypes';
 import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import { MemberPicker } from '../team/MemberPicker';
+import { resolveWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 
 interface BacklogPanelProps {
@@ -66,6 +67,7 @@ export function BacklogPanel({
   const dragOver = useDragOverState(draggedItemId);
   const isDragOver = dragOver.isDragOver;
   const [query, setQuery] = useState('');
+  const priorityLevels = workPrioritiesOf(team?.settings);
 
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault();
@@ -176,6 +178,7 @@ export function BacklogPanel({
               ? requirements.categories.find((c) => c.id === item.categoryId)
               : undefined;
             const isDragging = draggedItemId === item.id;
+            const priority = resolveWorkPriority(item, priorityLevels);
             const isBlocker = blockingItemIds?.has(item.id);
             const parentEpic = parentEpicByItemId?.get(item.id);
             return (
@@ -224,6 +227,19 @@ export function BacklogPanel({
                       title="Blocks the item currently being dragged"
                     >
                       Blocker
+                    </span>
+                  )}
+                  {priority && (
+                    <span
+                      className="pi-board-item__category"
+                      style={{
+                        color: priority.color,
+                        borderColor: `${priority.color}44`,
+                        background: `${priority.color}18`,
+                      }}
+                      title={`Priority: ${priority.label}`}
+                    >
+                      {priority.label}
                     </span>
                   )}
                   {category && (

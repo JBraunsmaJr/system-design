@@ -131,6 +131,7 @@ export function richData(counts = { components: 6, items: 8 }): SrdDataContext {
         },
       ],
       epicSchedules: [],
+      objectives: [],
     },
   };
 }

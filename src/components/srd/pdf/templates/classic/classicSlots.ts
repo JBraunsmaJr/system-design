@@ -228,6 +228,7 @@ export function createClassicSlots(
     'status-done': tone(P.success, 15, 70, 25),
     'status-in-progress': tone(P.warning, 20, 65, 35),
     'status-todo': { backgroundColor: P.ink100, color: P.ink600, borderColor: P.ink200 },
+    priority: tone(P.warning, 15, 70, 30),
     points: tone(P.violet, 15, 80, 25),
     sprint: tone(P.danger, 15, 75, 30),
     assignee: { backgroundColor: P.ink100, color: P.ink700, borderColor: P.ink200 },

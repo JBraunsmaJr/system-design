@@ -240,6 +240,7 @@ function RequirementCard({
           </View>
           <View style={slots.pillRow}>
             <Pill variant="type">{item.typeLabel}</Pill>
+            {item.priorityLabel && <Pill variant="priority">{item.priorityLabel}</Pill>}
             {item.status && <Pill variant={`status-${item.status}`}>{item.status}</Pill>}
             {item.points != null && <Pill variant="points">{item.points} pts</Pill>}
             {item.sprintName && <Pill variant="sprint">{item.sprintName}</Pill>}
@@ -331,6 +332,7 @@ function Requirements({ lead, data, config }: SectionProps) {
                 { header: 'ID', weight: 1, cell: (item) => <Code>{item.id}</Code> },
                 { header: 'Title', weight: 3, cell: (item) => <Strong>{item.title}</Strong> },
                 { header: 'Type', weight: 1.2, cell: (item) => item.typeLabel },
+                { header: 'Priority', weight: 1.1, cell: (item) => dash(item.priorityLabel) },
                 { header: 'Status', weight: 1.1, cell: (item) => dash(item.status) },
                 {
                   header: 'Effort',
@@ -391,7 +393,7 @@ function Traceability({ lead, data }: SectionProps) {
 }
 
 function Roadmap({ lead, data }: SectionProps) {
-  const { milestones, sprints } = data.roadmap;
+  const { milestones, sprints, objectives } = data.roadmap;
   return (
     <>
       {milestones.length > 0 && !lead.short && lead.node}
@@ -440,6 +442,34 @@ function Roadmap({ lead, data }: SectionProps) {
               weight: 1.1,
               cell: (s) => `${s.assignedItems.length} items`,
             },
+          ]}
+        />
+      )}
+
+      {objectives.length > 0 && (
+        <PdfTable
+          heading={<SubHeading>PI Objectives & Business Value</SubHeading>}
+          rows={objectives}
+          rowKey={(row) => row.key}
+          columns={[
+            { header: 'PI', cell: (row) => <Strong>{dash(row.piName)}</Strong> },
+            {
+              header: 'Objective',
+              weight: 2.6,
+              cell: (row) => (row.kind === 'total' ? <Strong>{row.label}</Strong> : row.label),
+            },
+            { header: 'Commitment', weight: 1.1, cell: (row) => row.commitment },
+            {
+              header: 'Business Value',
+              weight: 0.9,
+              cell: (row) => (row.businessValue != null ? String(row.businessValue) : '-'),
+            },
+            {
+              header: 'Realized',
+              weight: 0.8,
+              cell: (row) => (row.realizedValue != null ? String(row.realizedValue) : '-'),
+            },
+            { header: 'Notes', weight: 2, cell: (row) => dash(row.note) },
           ]}
         />
       )}

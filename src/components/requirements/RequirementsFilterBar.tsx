@@ -2,6 +2,7 @@ import { FilterX } from 'lucide-react';
 import { FilterMenu } from './FilterMenu';
 import {
   memberOptions,
+  priorityOptions,
   sprintOptions,
   statusOptions,
 } from '../../domain/requirements/requirementsFilterOptions';
@@ -9,6 +10,7 @@ import {
   BACKLOG_FILTER_VALUE,
   clearFilterKey,
   isFilterActive,
+  NO_PRIORITY_FILTER_VALUE,
   type RequirementsFilter,
   type RequirementsFilterKey,
   toggleFilterValue,
@@ -17,6 +19,7 @@ import {
 } from '../../domain/requirements/requirementsFilter';
 import type { ProgramIncrement } from '../../domain/timeline/programIncrements';
 import type { TeamDocument } from '../../domain/timeline/teamTypes';
+import { workPrioritiesOf } from '../../domain/requirements/workPriority';
 
 interface RequirementsFilterBarProps {
   filter: RequirementsFilter;
@@ -31,7 +34,7 @@ interface RequirementsFilterBarProps {
 }
 
 /**
- * The Requirements view's filter row: status, assignee, sprint and tag,
+ * The Requirements view's filter row: status, priority, assignee, sprint and tag,
  * each a checklist - see requirementsFilter.ts for how they combine.
  */
 export function RequirementsFilterBar({
@@ -55,6 +58,16 @@ export function RequirementsFilterBar({
         selected={filter.statuses ?? []}
         onToggle={toggle('statuses')}
         onClear={clear('statuses')}
+      />
+      <FilterMenu
+        label="Priority"
+        options={[
+          ...priorityOptions(workPrioritiesOf(team?.settings)),
+          { value: NO_PRIORITY_FILTER_VALUE, label: 'No priority' },
+        ]}
+        selected={filter.priorityIds ?? []}
+        onToggle={toggle('priorityIds')}
+        onClear={clear('priorityIds')}
       />
       <FilterMenu
         label="Assignee"
@@ -98,12 +111,16 @@ export function RequirementsFilterBar({
           </button>
         </>
       )}
-      {Boolean(
-        filter.statuses?.length || filter.assigneeIds?.length || filter.sprintIds?.length,
-      ) && (
+      {filter.statuses?.length || filter.assigneeIds?.length || filter.sprintIds?.length ? (
         <span className="requirements-filter-bar__note">
           Status, assignee and sprint filters show work items only.
         </span>
+      ) : (
+        (filter.priorityIds?.length ?? 0) > 0 && (
+          <span className="requirements-filter-bar__note">
+            The priority filter shows work items and epics only.
+          </span>
+        )
       )}
     </div>
   );

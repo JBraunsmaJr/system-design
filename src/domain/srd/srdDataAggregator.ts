@@ -10,6 +10,21 @@ import { computeSprintDateRanges } from '../timeline/programIncrements';
 import type { TeamDocument } from '../timeline/teamTypes';
 import { isItemWorkable } from '../requirements/requirementsRegistry';
 import { composeItemMarkdown } from '../requirements/decisionRecords';
+import { getPriorityMeta } from '../requirements/requirementAttributes';
+import {
+  businessValueOf,
+  getObjectiveCommitmentMeta,
+  isObjectiveItem,
+  objectivePiIdOf,
+  realizedBusinessValueOf,
+  summarizeObjectives,
+} from '../requirements/objectives';
+import { isVerifiable } from '../requirements/verification';
+import {
+  hasWorkPriority,
+  resolveWorkPriority,
+  workPrioritiesOf,
+} from '../requirements/workPriority';
 import { getAllEpicsWithInferredSchedule } from '../timeline/epicScheduling';
 import { buildPortIndex, parsePortId, resolvePortPeer } from '../canvas/boundaryPorts';
 import type { ArchEdgeData, ArchNodeData } from '../canvas/types';
@@ -18,6 +33,7 @@ import type {
   SrdArchitectureComponent,
   SrdArchitectureConnection,
   SrdDataContext,
+  SrdObjectiveRow,
 } from './srdTypes';
 
 export interface AggregateSrdDataParams {
@@ -227,6 +243,7 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
     }
   }
 
+  const priorityLevels = workPrioritiesOf(teamDoc?.settings);
   const memberMap = new Map<string, string>();
   if (teamDoc?.members) {
     for (const m of teamDoc.members) {
@@ -285,6 +302,12 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
     const sprint = item.sprintId ? sprintMap.get(item.sprintId) : undefined;
     const assigneeName = item.assigneeId ? memberMap.get(item.assigneeId) : undefined;
 
+    const priorityLabel = hasWorkPriority(doc, item)
+      ? resolveWorkPriority(item, priorityLevels)?.label
+      : isVerifiable(doc, item)
+        ? getPriorityMeta(item.priority)?.label
+        : undefined;
+
     const linkedNodes = reqToNodesMap.get(item.id) || [];
 
     const vm: RequirementItemViewModel = {
@@ -302,6 +325,7 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
       assigneeId: item.assigneeId,
       assigneeName,
       points: item.points,
+      priorityLabel,
       status: itemStatus,
       linkedNodeIds: linkedNodes.map((n) => n.id),
       linkedNodeLabels: linkedNodes.map((n) => n.label),
@@ -398,6 +422,44 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
     sprintCount: pi.sprints.length,
   }));
 
+  // PI objectives and business value: each PI's objectives, then its totals.
+  const objectiveRows: SrdObjectiveRow[] = [];
+  const objectiveRow = (item: RequirementItem, piName: string): SrdObjectiveRow => ({
+    kind: 'objective',
+    key: item.id,
+    piName,
+    label: `${item.id} ${item.title || '(Untitled)'}`,
+    commitment: getObjectiveCommitmentMeta(item.objectiveCommitment).label,
+    businessValue: businessValueOf(item),
+    realizedValue: realizedBusinessValueOf(item),
+    note: item.businessValueNote,
+  });
+  for (const pi of programIncrements) {
+    const summary = summarizeObjectives(doc, pi.id);
+    if (summary.objectives.length === 0) continue;
+    for (const item of summary.objectives) objectiveRows.push(objectiveRow(item, pi.name));
+    objectiveRows.push({
+      kind: 'total',
+      key: `total:${pi.id}`,
+      piName: pi.name,
+      label: 'Total',
+      commitment:
+        summary.achievedPercent === undefined ? '-' : `${summary.achievedPercent}% achieved`,
+      businessValue: summary.plannedValue,
+      realizedValue: summary.evaluatedCount > 0 ? summary.realizedValue : undefined,
+      note:
+        summary.evaluatedCount === 0
+          ? 'Not yet evaluated'
+          : `${summary.evaluatedCount} of ${summary.objectives.length} evaluated`,
+    });
+  }
+  const existingPiIds = new Set(programIncrements.map((pi) => pi.id));
+  for (const item of doc.items) {
+    if (isObjectiveItem(doc, item) && !objectivePiIdOf(item, existingPiIds)) {
+      objectiveRows.push(objectiveRow(item, ''));
+    }
+  }
+
   const sprintsList: SrdDataContext['roadmap']['sprints'] = [];
   for (const pi of programIncrements) {
     const ranges = computeSprintDateRanges(pi);
@@ -437,6 +499,7 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
     programIncrements: piList,
     sprints: sprintsList,
     epicSchedules,
+    objectives: objectiveRows,
   };
 
   return {

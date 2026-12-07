@@ -20,6 +20,31 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Priority for work.** Tickets, other work items and epics can be given a priority: _Critical_, _High_,
+  _Medium_, _Low_ or _Lowest_ to start with. A team sets its own levels under **Team → Settings → Work Priorities**:
+  rename, recolor, reorder, add or remove them, and the order is what sorting follows. In a workspace the levels
+  are shared by every document. The Requirements view gains a **Priority** filter, a **Sort by** menu and a bulk
+  **Priority** action; the Plan board gains **Sort by priority** and shows each card's priority. Priority is included
+  in the Markdown and PDF exports.
+- [MINOR] **PI objectives and business value.** A new built-in **Objective** item type belongs to a program
+  increment, is either _committed_ or a _stretch_, and carries a business value (1 to 10) given at PI planning and a
+  realized value (0 to 10) scored at the end, with a note on why. Each program increment on the Plan tab lists its
+  objectives and totals planned value, realized value and the percentage achieved; planned counts committed
+  objectives only. Objectives and their values are included in the Markdown and PDF exports.
+- [MINOR] **Comments on requirement items.** Every item has a Comments section with threads and replies. A thread
+  is a plain comment or one that _needs resolution_, which stays open until an editor or its author resolves it;
+  rows show a comment count and an **Unresolved comments** chip filters to what is waiting. Viewers of a workspace
+  document can comment (comments are kept by the store beside the document, like demo feedback); only editors can
+  delete. Deleting a thread or an item asks first and then deletes the comments under it at once; comments are not
+  restored by undo and are not part of any export. Feedback from a demo that a requirement was made from is shown
+  with that requirement's comments.
+- [MINOR] **Mentions and notifications.** In a workspace document, typing `@` in a comment lists the people the
+  document is shared with; whoever is mentioned gets a notification under the new bell in the toolbar, which counts
+  what is unread and opens the document, item and comment. Notifications can be marked read or unread and
+  dismissed; the store keeps that per person (`/v2/me/notifications`).
+- The document file format is now schema 0.10 (priority levels, objective fields and in-document comments). Older
+  files open unchanged.
+
 ## [1.3.0] - 2026-12-07
 
 - **Present a demo live.** While presenting, **Go live** lets everyone who has the document open follow

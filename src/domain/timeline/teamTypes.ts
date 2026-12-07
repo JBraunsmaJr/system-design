@@ -1,4 +1,5 @@
 import type { CapacityReservation } from './programIncrements';
+import type { WorkPriorityLevel } from '../requirements/workPriority';
 
 export type HalfDayType = 'full' | 'morning' | 'afternoon';
 
@@ -37,6 +38,12 @@ export interface TeamSettings {
   excludeUsHolidays: boolean;
   /** Custom/extra days off configured by the team (e.g. company retreats, extra holidays) */
   extraDaysOff: ExtraDayOff[];
+  /**
+   * The team's priority levels for work, most urgent first (see
+   * workPriority.ts). Left out until the team changes them, which reads as
+   * the defaults - read it through workPrioritiesOf, never directly.
+   */
+  priorities?: WorkPriorityLevel[];
 }
 
 export interface TeamDocument {

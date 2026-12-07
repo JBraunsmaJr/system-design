@@ -1,3 +1,6 @@
+import { ItemCommentsPanel } from './comments/ItemCommentsPanel';
+import type { ItemComments } from './comments/useItemComments';
+import { commentCount } from '../../domain/requirements/comments';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, ListChecks, ListPlus, Maximize2, Trash2 } from 'lucide-react';
 import type { ItemMarkdownField } from '../../domain/requirements/requirementsRegistry';
@@ -22,6 +25,8 @@ import { ChildQuickAdd } from './ChildQuickAdd';
 import { TagEditor } from './TagEditor';
 import { isEpicItem } from '../../domain/requirements/requirementsHierarchy';
 import { MemberPicker } from '../team/MemberPicker';
+import { WorkPriorityPicker } from './WorkPriorityPicker';
+import { hasWorkPriority } from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { HighlightedText, HighlightedTitle } from '../../common/components/highlight/HighlightText';
 import type {
@@ -111,6 +116,8 @@ interface RequirementCardProps {
   /** Every tag in the document, suggested by this card's tag editor. Must
    * keep its identity while the set of tags is unchanged. */
   tagSuggestions?: string[];
+  /** What people said about the items. Left out, the card has no comments. */
+  comments?: ItemComments;
   /** Selecting items for a bulk edit: when onToggleBulkSelected is given,
    * the card shows a checkbox. The second argument is true for a
    * shift-click, which extends the selection from the last one toggled. */
@@ -155,6 +162,7 @@ function RequirementCardImpl({
   onVerbUsed,
   onOpenItem,
   tagSuggestions = NO_TAG_SUGGESTIONS,
+  comments,
   isBulkSelected = false,
   onToggleBulkSelected,
 }: RequirementCardProps) {
@@ -205,6 +213,11 @@ function RequirementCardImpl({
   // An expanded epic always offers the quick-add; a collapsed one only
   // while it's selected, so collapsing still gets you the compact row.
   const showQuickAdd = canAddChildren && (!collapsed || isSelected);
+
+  const commentTotal = comments
+    ? commentCount(comments.threadsByItem.get(item.id) ?? []) +
+      (comments.feedbackByItem.get(item.id)?.length ?? 0)
+    : 0;
 
   return (
     <div
@@ -307,6 +320,13 @@ function RequirementCardImpl({
             <StatusPicker
               status={item.status}
               onChange={(status) => onUpdateItem(item.id, { status })}
+            />
+          )}
+          {hasWorkPriority(doc, item) && (
+            <WorkPriorityPicker
+              team={team}
+              priorityId={item.workPriorityId}
+              onChange={(workPriorityId) => onUpdateItem(item.id, { workPriorityId })}
             />
           )}
           {isDecision && (
@@ -511,6 +531,17 @@ function RequirementCardImpl({
           onCreateLinkedNode={onCreateLinkedNode}
         />
       )}
+      {!collapsed && comments && (
+        <div className="requirement-card__diagrams requirement-card__comments">
+          <div className="requirement-card__diagrams-header">
+            <span>
+              Comments
+              {commentTotal > 0 && ` · ${commentTotal}`}
+            </span>
+          </div>
+          <ItemCommentsPanel itemId={item.id} comments={comments} />
+        </div>
+      )}
     </div>
   );
 }
@@ -579,6 +610,7 @@ function propsAreEqual(prev: RequirementCardProps, next: RequirementCardProps): 
     prev.onVerbUsed === next.onVerbUsed &&
     prev.onOpenItem === next.onOpenItem &&
     prev.tagSuggestions === next.tagSuggestions &&
+    prev.comments === next.comments &&
     prev.isBulkSelected === next.isBulkSelected &&
     prev.onToggleBulkSelected === next.onToggleBulkSelected &&
     // Not identity: peersHere is rebuilt by a filter on every parent

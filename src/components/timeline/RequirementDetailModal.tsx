@@ -40,6 +40,12 @@ import { TypePicker } from '../requirements/TypePicker';
 import { SprintPicker } from '../requirements/SprintPicker';
 import { RelationshipManager } from '../requirements/RelationshipManager';
 import { MemberPicker } from '../team/MemberPicker';
+import { WorkPriorityPicker } from '../requirements/WorkPriorityPicker';
+import { ObjectiveFields } from '../requirements/ObjectiveFields';
+import { ItemCommentsPanel } from '../requirements/comments/ItemCommentsPanel';
+import type { ItemComments } from '../requirements/comments/useItemComments';
+import { isObjectiveItem } from '../../domain/requirements/objectives';
+import { hasWorkPriority } from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import type { TeamDocument } from '../../domain/timeline/teamTypes';
@@ -64,6 +70,8 @@ interface RequirementDetailModalProps {
   onDeleteCategory?: (categoryId: string) => void;
   onAddRelationship?: (typeId: string, fromItemId: string, toItemId: string) => string | null;
   onDeleteRelationship?: (relationshipId: string) => void;
+  /** What people said about the items. Left out, none are shown. */
+  comments?: ItemComments;
 }
 
 export function RequirementDetailModal({
@@ -86,6 +94,7 @@ export function RequirementDetailModal({
   onDeleteCategory,
   onAddRelationship,
   onDeleteRelationship,
+  comments,
 }: RequirementDetailModalProps) {
   const [isEditing, setIsEditing] = useState(false);
 
@@ -210,6 +219,13 @@ export function RequirementDetailModal({
             <StatusPicker
               status={item.status}
               onChange={(status) => onUpdateItem(item.id, { status })}
+            />
+          )}
+          {onUpdateItem && hasWorkPriority(doc, item) && (
+            <WorkPriorityPicker
+              team={team}
+              priorityId={item.workPriorityId}
+              onChange={(workPriorityId) => onUpdateItem(item.id, { workPriorityId })}
             />
           )}
 
@@ -374,6 +390,14 @@ export function RequirementDetailModal({
           </h2>
         )}
 
+        {onUpdateItem && isObjectiveItem(doc, item) && (
+          <ObjectiveFields
+            item={item}
+            programIncrements={programIncrements}
+            onUpdateItem={onUpdateItem}
+          />
+        )}
+
         <div className="requirement-detail-modal__desc-header">
           <span className="requirement-detail-modal__desc-label">Description</span>
           {onUpdateItem && (
@@ -474,6 +498,13 @@ export function RequirementDetailModal({
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {comments && (
+          <div className="requirement-detail-modal__section" style={{ marginTop: '16px' }}>
+            <span className="requirement-detail-modal__desc-label">Comments</span>
+            <ItemCommentsPanel itemId={item.id} comments={comments} />
           </div>
         )}
       </div>

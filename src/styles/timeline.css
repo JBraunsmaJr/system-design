@@ -415,6 +415,67 @@
   flex-direction: column;
 }
 
+/* A PI's objectives and their business value (PiObjectives) */
+
+.pi-objectives {
+  display: flex;
+  flex-direction: column;
+}
+
+.pi-objectives__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 110px 80px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 12px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--chrome-border);
+  color: var(--chrome-text);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+button.pi-objectives__row {
+  cursor: pointer;
+}
+
+button.pi-objectives__row:hover {
+  background: var(--chrome-bg);
+}
+
+.pi-objectives__row--head {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--chrome-text-dim);
+}
+
+.pi-objectives__row--total {
+  border-bottom: none;
+  font-weight: 600;
+}
+
+.pi-objectives__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi-objectives__id {
+  margin-right: 8px;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.pi-objectives__none,
+.pi-objectives__total-note {
+  font-weight: 400;
+  color: var(--chrome-text-dim);
+}
+
 .pi-card__add-sprint {
   display: inline-flex;
   align-items: center;
@@ -1343,7 +1404,9 @@
   outline: none;
 }
 
-.timeline-view__my-work {
+/* "Sort by priority" is the same kind of toggle and looks the same. */
+.timeline-view__my-work,
+.timeline-view__sort-priority {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1358,11 +1421,13 @@
   cursor: pointer;
 }
 
-.timeline-view__my-work:hover {
+.timeline-view__my-work:hover,
+.timeline-view__sort-priority:hover {
   border-color: var(--accent);
 }
 
-.timeline-view__my-work.is-active {
+.timeline-view__my-work.is-active,
+.timeline-view__sort-priority.is-active {
   background: var(--accent-fill);
   border-color: var(--accent-fill);
   color: var(--accent-text);

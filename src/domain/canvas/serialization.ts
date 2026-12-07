@@ -11,6 +11,7 @@ import { DEFAULT_SPRINT_DURATION_DAYS } from '../timeline/programIncrements.ts';
 import type { TeamDocument } from '../timeline/teamTypes.ts';
 import { DEFAULT_TEAM_SETTINGS, EMPTY_TEAM_DOCUMENT } from '../timeline/teamTypes.ts';
 import type { Milestone } from '../timeline/milestones.ts';
+import { parseWorkPriorities } from '../requirements/workPriority.ts';
 import { sanitizeRelatedItemIds, validateMilestone } from '../timeline/milestones.ts';
 import { globalShapeRegistry, type ShapeDefinition } from './shapeRegistry.ts';
 import { globalIconRegistry, type IconDefinition } from './iconRegistry.ts';
@@ -28,8 +29,9 @@ import {
   referencedMediaIds,
 } from '../demos/demoTypes.ts';
 import type { FeedbackItem } from '../demos/feedback.ts';
+import { parseItemComments } from '../requirements/comments.ts';
 
-export const SCHEMA_VERSION = '0.9';
+export const SCHEMA_VERSION = '0.10';
 
 export interface DiagramFile {
   schemaVersion: string;
@@ -189,6 +191,8 @@ function parseRequirementsDocument(raw: unknown): RequirementsDocument {
           false,
       }))
     : [];
+  // Absent, not empty, on a document with none - see comments.ts.
+  const comments = parseItemComments(r.comments);
   return {
     itemTypes,
     categories: Array.isArray(r.categories) ? r.categories : [],
@@ -196,6 +200,7 @@ function parseRequirementsDocument(raw: unknown): RequirementsDocument {
     relationshipTypes,
     relationships: Array.isArray(r.relationships) ? r.relationships : [],
     nextSequence: r.nextSequence && typeof r.nextSequence === 'object' ? r.nextSequence : {},
+    ...(comments.length > 0 ? { comments } : {}),
   };
 }
 
@@ -306,6 +311,9 @@ function parseTeamDocument(raw: unknown): TeamDocument {
         )
       : [],
   };
+  // Left out unless the file has a list: no list means the defaults.
+  const priorities = parseWorkPriorities(t.settings?.priorities);
+  if (priorities) settings.priorities = priorities;
 
   const members: TeamDocument['members'] = Array.isArray(t.members)
     ? (t.members as unknown[])

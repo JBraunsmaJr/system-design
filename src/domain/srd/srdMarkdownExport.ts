@@ -185,11 +185,11 @@ export function generateSrdMarkdown(
 
           if (!isListLayout) {
             // High-density Table format
-            lines.push('| ID | Title | Type | Status | Points | Sprint | Assignee |');
-            lines.push('| -- | ----- | ---- | ------ | ------ | ------ | -------- |');
+            lines.push('| ID | Title | Type | Priority | Status | Points | Sprint | Assignee |');
+            lines.push('| -- | ----- | ---- | -------- | ------ | ------ | ------ | -------- |');
             for (const item of items) {
               lines.push(
-                `| \`${escapeTableCol(item.id)}\` | **${escapeTableCol(item.title)}** | ${escapeTableCol(item.typeLabel)} | ${escapeTableCol(item.status)} | ${item.points != null ? `${item.points} pts` : '-'} | ${escapeTableCol(item.sprintName)} | ${escapeTableCol(item.assigneeName)} |`,
+                `| \`${escapeTableCol(item.id)}\` | **${escapeTableCol(item.title)}** | ${escapeTableCol(item.typeLabel)} | ${escapeTableCol(item.priorityLabel)} | ${escapeTableCol(item.status)} | ${item.points != null ? `${item.points} pts` : '-'} | ${escapeTableCol(item.sprintName)} | ${escapeTableCol(item.assigneeName)} |`,
               );
             }
             lines.push('');
@@ -199,6 +199,7 @@ export function generateSrdMarkdown(
               lines.push(`#### ${item.id}: ${item.title || '(Untitled)'}`, '');
               const metaParts: string[] = [];
               metaParts.push(`**Type:** ${item.typeLabel}`);
+              if (item.priorityLabel) metaParts.push(`**Priority:** ${item.priorityLabel}`);
               if (item.status) metaParts.push(`**Status:** ${item.status}`);
               if (item.points != null) metaParts.push(`**Points:** ${item.points}`);
               if (item.sprintName) metaParts.push(`**Sprint:** ${item.sprintName}`);
@@ -310,6 +311,27 @@ export function generateSrdMarkdown(
             );
           }
           lines.push('');
+        }
+
+        if (data.roadmap.objectives.length > 0) {
+          lines.push('### PI Objectives & Business Value', '');
+          lines.push(
+            '| Program Increment | Objective | Commitment | Business Value | Realized | Notes |',
+          );
+          lines.push(
+            '| ----------------- | --------- | ---------- | -------------- | -------- | ----- |',
+          );
+          for (const row of data.roadmap.objectives) {
+            const bold = (text: string) => (row.kind === 'total' ? `**${text}**` : text);
+            lines.push(
+              `| ${bold(escapeTableCol(row.piName))} | ${bold(escapeTableCol(row.label))} | ${escapeTableCol(row.commitment)} | ${row.businessValue ?? '-'} | ${row.realizedValue ?? '-'} | ${escapeTableCol(row.note)} |`,
+            );
+          }
+          lines.push(
+            '',
+            '*Planned value counts committed objectives; realized value counts every objective, stretch included.*',
+            '',
+          );
         }
 
         if (data.roadmap.epicSchedules.length > 0) {

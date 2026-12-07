@@ -7,6 +7,17 @@ import type {
 } from '../../domain/timeline/teamTypes';
 import { DEFAULT_TEAM_SETTINGS } from '../../domain/timeline/teamTypes';
 import type { TeamStore } from './teamStore';
+import {
+  cleanWorkPriorityLabel,
+  DEFAULT_WORK_PRIORITIES,
+  type WorkPriorityLevel,
+  withWorkPrioritiesReordered,
+} from '../../domain/requirements/workPriority';
+
+/** The Y.Map of the team's priority levels - see the schema below. */
+export const PRIORITY_LEVELS_MAP = 'priorityLevels';
+/** The key in "settings" that says the team has levels of its own. */
+export const PRIORITIES_CUSTOMIZED_KEY = 'prioritiesCustomized';
 
 /**
  * Yjs-backed TeamStore. See teamStore.ts for why the operations are
@@ -43,6 +54,17 @@ import type { TeamStore } from './teamStore';
  *  - "settings": Y.Map - the two scalar settings fields directly as
  *    keys. extraDaysOff is deliberately NOT part of this map (see
  *    TeamStore.updateSettings's doc comment).
+ *  - "priorityLevels": Y.Map<string, Y.Map> - keyed by level id, each a
+ *    nested Y.Map of label, color and rank, so renaming one level while
+ *    someone else reorders the list keeps both changes. The order is each
+ *    level's own `rank` (ties broken by id) rather than a separate array:
+ *    a reorder rewrites ranks, and two concurrent reorders settle rank by
+ *    rank instead of leaving duplicate entries behind. Empty until the team
+ *    first changes its levels - "settings" then gets `prioritiesCustomized`
+ *    and every level is written, defaults included. Until then nothing is
+ *    stored and the snapshot leaves `priorities` out, for the reason
+ *    writeDefaults below gives: defaults written by every browser that opens
+ *    the team would be concurrent with a real change.
  *
  * ptoSpans themselves are a Y.Array of plain objects (not further nested
  * per-span Y.Maps) because, like extraDaysOff, no operation ever patches
@@ -68,6 +90,53 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
   const members = doc.getMap<Y.Map<unknown>>('members');
   const extraDaysOff = doc.getMap<ExtraDayOff>('extraDaysOff');
   const settings = doc.getMap<unknown>('settings');
+  const priorityLevels = doc.getMap<Y.Map<unknown>>(PRIORITY_LEVELS_MAP);
+
+  /** The team's own levels in rank order, or undefined when it has never
+   * changed them. */
+  function readPriorities(): WorkPriorityLevel[] | undefined {
+    if (settings.get(PRIORITIES_CUSTOMIZED_KEY) !== true && priorityLevels.size === 0) {
+      return undefined;
+    }
+    const ranked: { level: WorkPriorityLevel; rank: number }[] = [];
+    for (const [id, m] of priorityLevels.entries()) {
+      const label = m.get('label');
+      if (typeof label !== 'string' || cleanWorkPriorityLabel(label) === '') continue;
+      const color = m.get('color');
+      const rank = m.get('rank');
+      ranked.push({
+        level: {
+          id,
+          label: cleanWorkPriorityLabel(label),
+          color: typeof color === 'string' && color !== '' ? color : '#8b90a0',
+        },
+        rank: typeof rank === 'number' && Number.isFinite(rank) ? rank : Number.MAX_SAFE_INTEGER,
+      });
+    }
+    ranked.sort((a, b) => a.rank - b.rank || a.level.id.localeCompare(b.level.id));
+    return ranked.map((entry) => entry.level);
+  }
+
+  function writeLevel(level: WorkPriorityLevel, rank: number): void {
+    let m = priorityLevels.get(level.id);
+    if (!m) {
+      m = new Y.Map<unknown>();
+      priorityLevels.set(level.id, m);
+    }
+    if (m.get('label') !== level.label) m.set('label', level.label);
+    if (m.get('color') !== level.color) m.set('color', level.color);
+    if (m.get('rank') !== rank) m.set('rank', rank);
+  }
+
+  /** Inside a transaction: makes the levels the team's own, writing out the
+   * defaults if it had none, and returns them. */
+  function ownPriorities(): WorkPriorityLevel[] {
+    const existing = readPriorities();
+    if (existing) return existing;
+    settings.set(PRIORITIES_CUSTOMIZED_KEY, true);
+    DEFAULT_WORK_PRIORITIES.forEach((level, index) => writeLevel(level, index));
+    return [...DEFAULT_WORK_PRIORITIES];
+  }
 
   // One-time defaults, matching DEFAULT_TEAM_SETTINGS, if this is a
   // brand-new doc with nothing in it yet. Guarded by a key check so
@@ -97,6 +166,7 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
     // workspace, say) both push it. The member itself is one map entry, so
     // it is listed once, where it first appears.
     const listed = new Set<string>();
+    const priorities = readPriorities();
     return {
       members: memberOrder
         .toArray()
@@ -115,6 +185,7 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
           (settings.get('excludeUsHolidays') as boolean | undefined) ??
           DEFAULT_TEAM_SETTINGS.excludeUsHolidays,
         extraDaysOff: Array.from(extraDaysOff.values()),
+        ...(priorities ? { priorities } : {}),
       },
     };
   }
@@ -138,7 +209,7 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
   // not only ones made through this store's own methods.
   /** Kept so destroy() can detach exactly what was attached - listing them
    * again by hand would drift the moment a collection is added. */
-  const observed = [memberOrder, members, extraDaysOff, settings];
+  const observed = [memberOrder, members, extraDaysOff, settings, priorityLevels];
   for (const target of observed) target.observeDeep(recomputeAndNotify);
   let destroyed = false;
 
@@ -221,6 +292,40 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
         for (const [key, value] of Object.entries(patch)) {
           settings.set(key, value);
         }
+      });
+    },
+
+    savePriority: (level) => {
+      doc.transact(() => {
+        const levels = ownPriorities();
+        const index = levels.findIndex((l) => l.id === level.id);
+        writeLevel(level, index === -1 ? levels.length : index);
+      });
+    },
+
+    deletePriority: (levelId) => {
+      doc.transact(() => {
+        ownPriorities();
+        priorityLevels.delete(levelId);
+      });
+    },
+
+    reorderPriorities: (orderedIds) => {
+      doc.transact(() => {
+        withWorkPrioritiesReordered(ownPriorities(), orderedIds).forEach((level, index) =>
+          writeLevel(level, index),
+        );
+      });
+    },
+
+    setPriorities: (levels) => {
+      doc.transact(() => {
+        settings.set(PRIORITIES_CUSTOMIZED_KEY, true);
+        const keep = new Set(levels.map((l) => l.id));
+        for (const id of [...priorityLevels.keys()]) {
+          if (!keep.has(id)) priorityLevels.delete(id);
+        }
+        levels.forEach((level, index) => writeLevel(level, index));
       });
     },
   };

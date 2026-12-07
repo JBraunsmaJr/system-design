@@ -228,7 +228,7 @@ console.log('=== 2c. A short table starts with its heading and first row ===');
       );
       const page = heading === -1 ? '' : squash(pages[heading]);
       if (
-        !page.includes('IDTitleTypeStatusEffortAssignee') ||
+        !page.includes('IDTitleTypePriorityStatusEffortAssignee') ||
         !page.includes(squash(first.title))
       ) {
         separated++;

@@ -1,3 +1,4 @@
+import type { ItemComments } from '../requirements/comments/useItemComments';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, CheckCircle2, CircleDot, Lock, Unlock } from 'lucide-react';
 import { computeDependencyGraph, type DependencyNode } from '../../domain/timeline/dependencyGraph';
@@ -18,6 +19,8 @@ interface DependenciesViewProps {
   onNavigateToNode?: (path: DiagramPath, nodeId: string) => void;
   onCreateLinkedNode?: (itemId: string, label: string) => void;
   onNavigateToRequirement?: (itemId: string) => void;
+  /** What people said about the items (useItemComments). */
+  comments?: ItemComments;
 }
 
 const RANK_WIDTH = 260;
@@ -82,6 +85,7 @@ export function DependenciesView({
   onNavigateToNode,
   onCreateLinkedNode,
   onNavigateToRequirement,
+  comments,
 }: DependenciesViewProps) {
   const requirements = useSyncExternalStore(
     requirementsStore.subscribe,
@@ -251,6 +255,7 @@ export function DependenciesView({
           onUpdateItem={onUpdateItem}
           onConvertItemType={onConvertItemType}
           onDeleteItem={onDeleteItem}
+          comments={comments}
           onNavigateToRequirement={onNavigateToRequirement}
           onSelectItem={(id) => setSelectedItemId(id)}
           onCreateAndAssignCategory={onCreateAndAssignCategory}
