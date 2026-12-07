@@ -20,6 +20,7 @@ import {
   Image as ImageIcon,
   Play,
   Plus,
+  MessageSquare,
   Presentation,
   Trash2,
   TriangleAlert,
@@ -61,6 +62,9 @@ import {
   type SlideLayout,
 } from '../../domain/demos/demoTypes';
 import { DemoPlayer } from './DemoPlayer';
+import { FeedbackPanel } from './feedback/FeedbackPanel';
+import type { DemoFeedback, FeedbackEntry } from './feedback/useDemoFeedback';
+import { beatOfFeedback, openCount, placeOfBeat } from '../../domain/demos/feedback';
 import type { LivePresentation } from './live/useLivePresentation';
 import { positionOfBeat } from '../../domain/demos/livePresentation';
 import { SegmentEditor } from './SegmentEditor';
@@ -82,6 +86,11 @@ export interface DemosViewProps {
   /** How a presentation reaches other people; null when there is nobody
    * to present to (a document open on its own). */
   live: LivePresentation | null;
+  /** What people said about the demos, and where to keep more of it. */
+  feedback: DemoFeedback;
+  /** Makes a requirement from a piece of feedback and returns its id.
+   * Absent for someone who may not change the document. */
+  onPromoteFeedback?: (entry: FeedbackEntry) => string | null;
   showToast: (message: string, type?: ToastType, description?: string) => void;
 }
 
@@ -99,8 +108,15 @@ export default function DemosView({
   documentTitle,
   readOnly,
   live,
+  feedback,
+  onPromoteFeedback,
   showToast,
 }: DemosViewProps) {
+  const [showFeedback, setShowFeedback] = useState(false);
+  const openFeedback = openCount(feedback.items);
+  // Other people's feedback is looked for while the Demos view is open.
+  const { watch: watchFeedback } = feedback;
+  useEffect(() => watchFeedback(), [watchFeedback]);
   const outlineSize = useResizableSidebar({
     name: 'outline-width',
     label: 'Resize the outline',
@@ -330,6 +346,17 @@ export default function DemosView({
           >
             Export
           </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<MessageSquare size={13} />}
+            onClick={() => setShowFeedback((shown) => !shown)}
+            aria-pressed={showFeedback}
+            className="demos-outline__feedback"
+            title="What people said about the demos"
+          >
+            Feedback{openFeedback > 0 ? ` ${openFeedback}` : ''}
+          </Button>
         </div>
         {missing > 0 && (
           <p className="demos-outline__warning">
@@ -441,8 +468,26 @@ export default function DemosView({
       </main>
 
       <div {...inspectorSize.handleProps} />
-      <aside className="demos-inspector" aria-label="Segment">
-        {segment ? (
+      <aside className="demos-inspector" aria-label={showFeedback ? 'Feedback' : 'Segment'}>
+        {showFeedback ? (
+          <FeedbackPanel
+            feedback={feedback}
+            currentPlace={beat ? placeOfBeat(demo, beat) : null}
+            canGoTo={(entry) =>
+              entry.place.demoId === demo.id
+                ? beatOfFeedback(beats, entry) !== -1
+                : demos.demos.some((d) => d.id === entry.place.demoId)
+            }
+            onGoTo={(entry) => {
+              // In another demo: open it. The beat is a click away then.
+              if (entry.place.demoId !== demo.id) return setActiveDemoId(entry.place.demoId);
+              const at = beatOfFeedback(beats, entry);
+              if (at !== -1) goTo(at);
+            }}
+            onPromote={readOnly ? undefined : onPromoteFeedback}
+            onClose={() => setShowFeedback(false)}
+          />
+        ) : segment ? (
           <>
             <div className="demos-inspector__header">
               <span className="demos-inspector__kind">{SEGMENT_KIND_LABELS[segment.kind]}</span>
@@ -541,6 +586,13 @@ export default function DemosView({
             setIsPresenting(false);
             setSharing('off');
             goTo(last);
+          }}
+          feedback={{
+            error: feedback.error,
+            onLeave: (at, text) =>
+              beats[at]
+                ? feedback.leave({ text, place: placeOfBeat(demo, beats[at]) })
+                : Promise.resolve(false),
           }}
           share={
             live?.canPresent

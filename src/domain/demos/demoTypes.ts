@@ -6,6 +6,7 @@
  * (a scenario, an image) by id rather than copying it, so the demo follows
  * the document as it changes.
  */
+import { type FeedbackItem, parseFeedbackItems } from './feedback.ts';
 
 /** One state of a code segment: what the snippet looks like at one beat. */
 export interface CodeState {
@@ -98,9 +99,16 @@ export interface DemoMedia {
 export interface DemosDocument {
   demos: Demo[];
   media: Record<string, DemoMedia>;
+  /**
+   * Feedback kept in the document: what people said about the demos where
+   * there is no store to keep it (feedback.ts). A workspace document's is
+   * kept by the store instead, so that people who may only read the
+   * document can leave some.
+   */
+  feedback: FeedbackItem[];
 }
 
-export const EMPTY_DEMOS_DOCUMENT: DemosDocument = { demos: [], media: {} };
+export const EMPTY_DEMOS_DOCUMENT: DemosDocument = { demos: [], media: {}, feedback: [] };
 
 export const SEGMENT_KIND_LABELS: Record<DemoSegmentKind, string> = {
   scenario: 'Scenario',
@@ -208,7 +216,11 @@ export function parseDemoMedia(raw: unknown): DemoMedia | null {
  * dropped rather than failing the whole file - one bad entry should not take
  * everything else in the document with it.
  */
-export function parseDemosDocument(rawDemos: unknown, rawMedia: unknown): DemosDocument {
+export function parseDemosDocument(
+  rawDemos: unknown,
+  rawMedia: unknown,
+  rawFeedback?: unknown,
+): DemosDocument {
   const demos = Array.isArray(rawDemos)
     ? rawDemos.map(parseDemo).filter((d): d is Demo => d !== null)
     : [];
@@ -220,7 +232,7 @@ export function parseDemosDocument(rawDemos: unknown, rawMedia: unknown): DemosD
       if (parsed && parsed.id === id) media[id] = parsed;
     }
   }
-  return { demos, media };
+  return { demos, media, feedback: parseFeedbackItems(rawFeedback) };
 }
 
 /** Listed oldest first; the id settles two made in the same millisecond. */

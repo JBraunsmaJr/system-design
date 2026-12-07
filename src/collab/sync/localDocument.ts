@@ -53,6 +53,7 @@ import {
 } from '../stores/yjsSrdStore.ts';
 import {
   createYjsDemosStore,
+  DEMO_FEEDBACK_MAP,
   DEMO_MEDIA_MAP,
   DEMOS_MAP,
   type DemosStore,
@@ -304,7 +305,7 @@ export function seedDocument(
   // as the defaults, so there is nothing to seed for them.
   if (file.srd !== undefined) seedYjsSrd(doc, expandSrdFileValue(file.srd));
   // Files from before demos have neither field; both read as empty.
-  seedYjsDemos(doc, parseDemosDocument(file.demos, file.demoMedia));
+  seedYjsDemos(doc, parseDemosDocument(file.demos, file.demoMedia, file.demoFeedback));
 }
 
 /**
@@ -371,6 +372,7 @@ export function replaceDocumentContents(doc: Y.Doc, file: DiagramFile): void {
       SRD_FRAMING_MAP,
       DEMOS_MAP,
       DEMO_MEDIA_MAP,
+      DEMO_FEEDBACK_MAP,
     ]) {
       doc.getMap(name).clear();
     }

@@ -79,7 +79,10 @@ export function diagramFileToSnapshot(file: ReturnType<typeof parseDiagramFile>)
     team: file.team ?? EMPTY_TEAM_DOCUMENT,
     milestones: file.milestones ?? [],
     srd: file.srd === undefined ? undefined : expandSrdFileValue(file.srd),
-    demos: file.demos === undefined ? undefined : parseDemosDocument(file.demos, file.demoMedia),
+    demos:
+      file.demos === undefined
+        ? undefined
+        : parseDemosDocument(file.demos, file.demoMedia, file.demoFeedback),
   };
 }
 

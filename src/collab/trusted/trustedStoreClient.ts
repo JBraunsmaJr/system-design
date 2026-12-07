@@ -60,6 +60,15 @@ export interface TrustedPresentation {
   updatedAt: string | null;
 }
 
+/** Feedback left on a document's demos. `items` is null when nothing has
+ * changed since the version asked about. Items are unchecked: see
+ * parseFeedbackItem. */
+export interface TrustedFeedback {
+  docId: string;
+  version: number;
+  items: unknown[] | null;
+}
+
 export interface TrustedMe {
   user: { userId: string; displayName: string | null };
   groups: string[];
@@ -409,6 +418,46 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
         keepalive: options.keepalive,
       });
       return body.presentation as TrustedPresentation;
+    },
+
+    /** The feedback on a document's demos, for anyone who may read it. */
+    async feedback(docId: string, options: { since?: number } = {}): Promise<TrustedFeedback> {
+      const query = options.since !== undefined ? `?since=${options.since}` : '';
+      const { body } = await request(`/documents/${id(docId)}/feedback${query}`);
+      return body.feedback as TrustedFeedback;
+    },
+
+    /** Leaves feedback. Anyone who may read the document may. */
+    async leaveFeedback(
+      docId: string,
+      draft: { text: string; place: unknown },
+    ): Promise<TrustedFeedback> {
+      const { body } = await request(`/documents/${id(docId)}/feedback`, {
+        method: 'POST',
+        body: draft,
+      });
+      return body.feedback as TrustedFeedback;
+    },
+
+    /** Resolves or reopens an item, or records its requirement. Editors. */
+    async updateFeedback(
+      docId: string,
+      itemId: string,
+      change: { status: 'open' | 'resolved' } | { requirementId: string | null },
+    ): Promise<TrustedFeedback> {
+      const { body } = await request(`/documents/${id(docId)}/feedback/${id(itemId)}`, {
+        method: 'PATCH',
+        body: change,
+      });
+      return body.feedback as TrustedFeedback;
+    },
+
+    /** Removes an item: its author, or an editor. */
+    async removeFeedback(docId: string, itemId: string): Promise<TrustedFeedback> {
+      const { body } = await request(`/documents/${id(docId)}/feedback/${id(itemId)}`, {
+        method: 'DELETE',
+      });
+      return body.feedback as TrustedFeedback;
     },
 
     /**

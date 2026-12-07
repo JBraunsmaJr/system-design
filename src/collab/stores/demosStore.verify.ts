@@ -8,6 +8,7 @@ import * as Y from 'yjs';
 import { createYjsDemosStore, DEMO_MEDIA_MAP, DEMOS_MAP, seedYjsDemos } from './yjsDemosStore.ts';
 import { createUndoController, undoableStore } from './undoManager.ts';
 import type { Demo, DemoMedia } from '../../domain/demos/demoTypes.ts';
+import type { FeedbackItem } from '../../domain/demos/feedback.ts';
 import { parseDiagramFile, toDiagramFile } from '../../domain/canvas/serialization.ts';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes.ts';
 import { EMPTY_TEAM_DOCUMENT } from '../../domain/timeline/teamTypes.ts';
@@ -257,6 +258,7 @@ console.log('=== 6. Seeding ===');
   seedYjsDemos(doc, {
     demos: [demo('a', 'm1'), demo('b', 'm2')],
     media: { m1: media('m1'), m2: media('m2') },
+    feedback: [],
   });
   const snap = store.getSnapshot();
   assert(
@@ -281,13 +283,14 @@ console.log('=== 7. Files ===');
     'a document with no demos writes neither field',
   );
   assert(
-    !('demos' in fileWith({ demos: [], media: { m1: media('m1') } })),
+    !('demos' in fileWith({ demos: [], media: { m1: media('m1') }, feedback: [] })),
     'nor does one with images but no demos',
   );
 
   const file = fileWith({
     demos: [demo('a', 'm1'), demo('b')],
     media: { m1: media('m1'), stray: media('stray') },
+    feedback: [],
   });
   assert(file.demos?.length === 2, 'demos are written');
   assert(
@@ -314,7 +317,7 @@ console.log('=== 7. Files ===');
 
   replaceDocumentContents(
     doc,
-    parseDiagramFile(JSON.stringify(fileWith({ demos: [demo('c')], media: {} }))),
+    parseDiagramFile(JSON.stringify(fileWith({ demos: [demo('c')], media: {}, feedback: [] }))),
   );
   const replaced = readDocumentContents(doc).demos;
   assert(
@@ -342,6 +345,112 @@ console.log('=== 8. A copy of the document keeps its demos ===');
     'a rebased document has the same demos and images',
   );
   store.destroy();
+}
+
+console.log('=== 9. Feedback kept in the document ===');
+{
+  const said = (id: string, at: string, text = 'Too fast'): FeedbackItem => ({
+    id,
+    text,
+    author: { name: 'Vic' },
+    createdAt: at,
+    place: {
+      demoId: 'a',
+      beatKey: 's1',
+      beatIndex: 0,
+      demoTitle: 'A',
+      segmentTitle: 'Intro',
+      beatTitle: 'Intro',
+      subject: { kind: 'slide', segmentId: 's1' },
+    },
+    status: 'open',
+  });
+  const doc = new Y.Doc();
+  const store = createYjsDemosStore(doc);
+  let told = 0;
+  store.subscribe(() => told++);
+  store.addFeedback(said('f2', '2026-01-02T00:00:00.000Z'));
+  store.addFeedback(said('f1', '2026-01-01T00:00:00.000Z'));
+  assert(
+    store
+      .getSnapshot()
+      .feedback.map((item) => item.id)
+      .join() === 'f1,f2' && told === 2,
+    'feedback is kept, oldest first, and listeners are told',
+  );
+  store.addFeedback(said('f1', '2026-01-01T00:00:00.000Z', 'Replaced'));
+  assert(
+    store.getSnapshot().feedback[0].text === 'Too fast',
+    'an item already there is not replaced by another with its id',
+  );
+  store.updateFeedback('f1', { status: 'resolved' });
+  store.updateFeedback('f1', { requirementId: 'REQ-3' });
+  const [first] = store.getSnapshot().feedback;
+  assert(
+    first.status === 'resolved' && first.requirementId === 'REQ-3',
+    'an item is resolved and linked to a requirement, each without undoing the other',
+  );
+  store.updateFeedback('f1', { requirementId: null });
+  assert(
+    !('requirementId' in store.getSnapshot().feedback[0]),
+    'and the link can be taken away again',
+  );
+  store.updateFeedback('nope', { status: 'resolved' });
+  store.removeFeedback('f2');
+  assert(store.getSnapshot().feedback.length === 1, 'an item is removed; one not there is ignored');
+
+  // Two people at once: each keeps theirs.
+  const other = new Y.Doc();
+  Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+  const theirs = createYjsDemosStore(other);
+  store.addFeedback(said('mine', '2026-02-01T00:00:00.000Z'));
+  theirs.addFeedback(said('theirs', '2026-02-02T00:00:00.000Z'));
+  Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+  Y.applyUpdate(doc, Y.encodeStateAsUpdate(other));
+  assert(
+    store.getSnapshot().feedback.length === 3 && theirs.getSnapshot().feedback.length === 3,
+    'two people leaving feedback at the same moment both keep theirs',
+  );
+
+  // What another build or person wrote is read defensively.
+  doc.getMap('demoFeedback').set('bad', { id: 'bad', text: '', place: null });
+  doc.getMap('demoFeedback').set('misfiled', said('elsewhere', '2026-03-01T00:00:00.000Z'));
+  assert(
+    store.getSnapshot().feedback.length === 3,
+    'a malformed item, or one filed under another id, is not shown',
+  );
+
+  // Files.
+  store.setDemo(demo('a'));
+  const file = fileWith(store.getSnapshot());
+  assert(file.demoFeedback?.length === 3, 'feedback is saved in the file with the demos');
+  const reread = parseDiagramFile(JSON.stringify(file));
+  assert(
+    JSON.stringify(reread.demoFeedback) === JSON.stringify(file.demoFeedback),
+    'and reads back as it was written',
+  );
+  const reopened = new Y.Doc();
+  seedDocument(reopened, reread);
+  assert(
+    createYjsDemosStore(reopened).getSnapshot().feedback.length === 3,
+    'opening the file brings the feedback back',
+  );
+  seedDocument(reopened, reread);
+  assert(
+    createYjsDemosStore(reopened).getSnapshot().feedback.length === 3,
+    'and doing so twice does not double it',
+  );
+  assert(
+    !('demoFeedback' in fileWith({ demos: [demo('a')], media: {}, feedback: [] })),
+    'a document with no feedback gains no key in its file',
+  );
+  const { doc: copy } = rebaseDocument(doc);
+  assert(
+    readDocumentContents(copy).demos.feedback.length === 3,
+    'a copy of the document keeps its feedback',
+  );
+  store.destroy();
+  theirs.destroy();
 }
 
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);

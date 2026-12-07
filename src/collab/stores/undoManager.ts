@@ -70,6 +70,7 @@ const TRACKED_MAPS = [
   // Demos and their images (yjsDemosStore.ts).
   'demos',
   'demoMedia',
+  'demoFeedback',
 ] as const;
 
 export interface UndoController {

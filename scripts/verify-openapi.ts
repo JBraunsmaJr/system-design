@@ -125,6 +125,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/documentRoutes.ts',
     'store/src/v2/teamRoutes.ts',
     'store/src/v2/presentationRoutes.ts',
+    'store/src/v2/feedbackRoutes.ts',
   ];
   const normal = (path: string) =>
     path
@@ -312,6 +313,16 @@ console.log('\n=== A running store answers as described ===');
     await run('present', { body: { demoId: 'demo-1', beatKey: 'segment-1:0', beatIndex: 0 } });
     await run('readPresentation', { query: '?since=0&wait=1' });
     await run('endPresentation');
+    const leftFeedback = await run('leaveFeedback', {
+      body: { text: 'Too fast', place: { demoId: 'demo-1', beatKey: 'segment-1:0', beatIndex: 0 } },
+    });
+    (ids as Record<string, string>).itemId =
+      (
+        (leftFeedback.body?.feedback as Json | undefined)?.items as { id: string }[] | undefined
+      )?.[0]?.id ?? '';
+    await run('readFeedback');
+    await run('updateFeedback', { body: { status: 'resolved' } });
+    await run('removeFeedback');
     await run('readTeam');
     await run('appendTeamUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readTeamUpdates', { query: '?since=1' });

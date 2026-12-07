@@ -440,6 +440,179 @@ async function run() {
       'none of it changed the document: presenting is not an edit',
     );
 
+    // --- Feedback ------------------------------------------------------------------
+    console.log('\n=== A viewer leaves feedback ===');
+    const feedbackAt = `/documents/${docId}/feedback`;
+    const kept = async (page: Page) =>
+      (
+        JSON.parse((await ask(page, 'GET', feedbackAt)).text) as {
+          feedback: {
+            items: {
+              id: string;
+              text: string;
+              status: string;
+              requirementId: string | null;
+              author: { name: string };
+              place: { beatIndex: number; demoTitle: string };
+            }[];
+          };
+        }
+      ).feedback.items;
+    const composer = (page: Page) => page.locator('.demo-player__feedback');
+    await vic.click('.demo-player__feedback-toggle');
+    await composer(vic).locator('textarea').fill('The token step went by too fast.');
+    await vic.keyboard.press('ArrowRight');
+    await vic.keyboard.press('End');
+    check(
+      (await progress(vic)) === `2 / ${total}`,
+      'while typing feedback, the keys are the text’s and the demo stays where it is',
+    );
+    await composer(vic).locator('.demo-feedback-composer__send').click();
+    check(
+      await eventually(async () =>
+        /Sent/.test(
+          (await composer(vic).locator('.demo-feedback-composer__status').textContent()) ?? '',
+        ),
+      ),
+      'someone who may only view the document leaves feedback from the presentation',
+    );
+    const [said] = await kept(vic);
+    check(
+      said?.text === 'The token step went by too fast.' &&
+        said.author.name === 'Vic' &&
+        said.place.beatIndex === 1 &&
+        said.place.demoTitle === 'Sign-in review' &&
+        said.status === 'open',
+      'the store has it, with who said it and the beat it was said on',
+    );
+    await composer(vic).locator('textarea').focus();
+    await vic.keyboard.press('Escape');
+    check(
+      (await composer(vic).count()) === 0 && (await vic.locator('.demo-player').count()) === 1,
+      'Escape puts the feedback away, not the presentation',
+    );
+    await shot(vic, '03-feedback-sent');
+    await vic.keyboard.press('Escape');
+    await vic.waitForSelector('.demo-player', { state: 'detached' });
+
+    console.log('\n=== An editor reviews it ===');
+    await ada.keyboard.press('Escape');
+    await ada.waitForSelector('.demo-player', { state: 'detached' });
+    const feedbackButton = ada.locator('.demos-outline__feedback');
+    check(
+      await eventually(async () => /Feedback 1/.test((await feedbackButton.textContent()) ?? '')),
+      'the Demos view shows that there is feedback to read',
+    );
+    await feedbackButton.click();
+    const items = (page: Page) => page.locator('.demo-feedback__item');
+    check(
+      (await eventually(async () => (await items(ada).count()) === 1)) &&
+        /Vic/.test((await items(ada).first().textContent()) ?? '') &&
+        /too fast/.test((await items(ada).first().textContent()) ?? ''),
+      'the panel lists it with its author',
+    );
+    await ada.click('.demos-segment >> nth=0');
+    await items(ada).first().locator('.demo-feedback__place').click();
+    check(
+      await eventually(
+        async () =>
+          ((await ada.textContent('.demos-preview__count')) ?? '').replace(/\s/g, '') ===
+          `2/${total}`,
+      ),
+      'and its place goes to the beat it was said on',
+    );
+    await shot(ada, '04-feedback-panel');
+    await items(ada).first().locator('button:has-text("Resolve")').click();
+    check(
+      (await eventually(async () => (await kept(ada))[0]?.status === 'resolved')) &&
+        (await eventually(async () => (await items(ada).count()) === 0)),
+      'an editor resolves it, and it leaves the open list',
+    );
+    check(
+      (await version()) === versionBefore,
+      'none of this changed the document: feedback is kept beside it',
+    );
+    await ada.click('.demo-feedback__filter:has-text("Resolved")');
+    await items(ada).first().locator('button:has-text("Reopen")').click();
+    check(await eventually(async () => (await kept(ada))[0]?.status === 'open'), 'and reopens it');
+    await ada.click('.demo-feedback__filter:has-text("All")');
+    await items(ada).first().locator('button:has-text("Make a requirement")').click();
+    check(
+      await eventually(async () => /^REQ-/.test((await kept(ada))[0]?.requirementId ?? '')),
+      'an editor makes a requirement of it, and the feedback records which',
+    );
+    const requirementId = (await kept(ada))[0].requirementId!;
+    check(
+      await eventually(async () =>
+        ((await items(ada).first().locator('.demo-feedback__linked').textContent()) ?? '').includes(
+          requirementId,
+        ),
+      ),
+      'which the panel shows',
+    );
+    check(
+      (await items(ada).first().locator('button:has-text("Make a requirement")').count()) === 0,
+      'and does not offer to make twice',
+    );
+    await ada.click('button[title^="Requirements"]');
+    check(
+      await eventually(async () =>
+        /The token step went by too fast\./.test((await ada.textContent('body')) ?? ''),
+      ),
+      'the requirement is in the Requirements view, titled with what was said',
+    );
+
+    console.log('\n=== What a viewer may do with feedback ===');
+    await vic.click('button[title^="Demos"]');
+    await vic.waitForSelector('.demos-segments');
+    await vic.click('.demos-outline__feedback');
+    await vic.click('.demo-feedback__filter:has-text("All")');
+    check(
+      (await eventually(async () => (await items(vic).count()) === 1)) &&
+        (await items(vic)
+          .locator('button:has-text("Resolve"), button:has-text("Reopen")')
+          .count()) === 0 &&
+        (await items(vic).locator('button:has-text("Make a requirement")').count()) === 0,
+      'a viewer reads the feedback and is not offered resolving it or making requirements',
+    );
+    const refused = await ask(vic, 'PATCH', `${feedbackAt}/${said.id}`, { status: 'resolved' });
+    check(refused.status === 403, 'and the store refuses a viewer who tries anyway');
+    await vic.click('.demos-segment >> nth=0');
+    await vic
+      .locator('.demo-feedback .demo-feedback-composer__text')
+      .fill('And one from the panel.');
+    await vic.click('.demo-feedback .demo-feedback-composer__send');
+    check(
+      await eventually(async () => (await items(vic).count()) === 2),
+      'a viewer leaves feedback from the panel too',
+    );
+    await ben.click('button[title^="Demos"]');
+    await ben.waitForSelector('.demos-segments');
+    check(
+      await eventually(
+        async () => /Feedback 2/.test((await ben.textContent('.demos-outline__feedback')) ?? ''),
+        15000,
+      ),
+      'which other people see without doing anything',
+    );
+    await items(vic).nth(1).locator('.demo-feedback__remove').click();
+    check(
+      (await eventually(async () => (await items(vic).count()) === 1)) &&
+        (await kept(vic)).length === 1,
+      'and removes their own',
+    );
+    const outsideFeedback = await ask(oz, 'GET', feedbackAt);
+    const outsideLeft = await ask(oz, 'POST', feedbackAt, {
+      text: 'Hello',
+      place: { demoId: 'x', beatKey: 'y', beatIndex: 0 },
+    });
+    check(
+      outsideFeedback.status === 404 &&
+        outsideLeft.status === 404 &&
+        !/too fast|Vic/.test(outsideFeedback.text),
+      'someone outside the workspace can neither read the feedback nor leave any',
+    );
+
     // --- Without a store: a session started by link --------------------------------
     console.log('\n=== In a session started by link, with no store ===');
     const peer = async (): Promise<Page> => {
@@ -525,6 +698,42 @@ async function run() {
     check(
       await eventually(async () => (await bannerText(host)) === ''),
       'which ends when they leave the presentation',
+    );
+
+    console.log('\n=== Feedback where there is no store ===');
+    await present(guest);
+    await guest.keyboard.press('ArrowRight');
+    await guest.click('.demo-player__feedback-toggle');
+    await guest.locator('.demo-player__feedback textarea').fill('Could this slide come first?');
+    await guest.keyboard.press('Control+Enter');
+    check(
+      await eventually(async () =>
+        /Sent/.test((await guest.textContent('.demo-feedback-composer__status')) ?? ''),
+      ),
+      'in a session by link, feedback is left the same way',
+    );
+    await host.keyboard.press('Escape');
+    await host.waitForSelector('.demo-player', { state: 'detached' });
+    check(
+      await eventually(async () =>
+        /Feedback 1/.test((await host.textContent('.demos-outline__feedback')) ?? ''),
+      ),
+      'and reaches the other person as part of the document',
+    );
+    await host.click('.demos-outline__feedback');
+    check(
+      /Could this slide come first\?/.test((await host.textContent('.demo-feedback__item')) ?? ''),
+      'who reads it in the panel',
+    );
+    await host.click('.demo-feedback__item button:has-text("Resolve")');
+    await guest.keyboard.press('Escape');
+    await guest.keyboard.press('Escape');
+    await guest.waitForSelector('.demo-player', { state: 'detached' });
+    check(
+      await eventually(async () =>
+        /^Feedback$/.test(((await guest.textContent('.demos-outline__feedback')) ?? '').trim()),
+      ),
+      'and resolves it, for both of them',
     );
   } finally {
     for (const context of contexts) await context.close().catch(() => {});

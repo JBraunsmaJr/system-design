@@ -90,7 +90,24 @@ export function presentationLogId(docId: string): string {
   return `${PRESENTATION_LOG_PREFIX}${docId}`;
 }
 
+/**
+ * Where the feedback left on a document's demos is kept. A log beside the
+ * document's own, because people who may only read the document may add to
+ * it; reached only through the document.
+ */
+export const FEEDBACK_LOG_PREFIX = 'feedback:';
+
+export function feedbackLogId(docId: string): string {
+  return `${FEEDBACK_LOG_PREFIX}${docId}`;
+}
+
 export function requireDocId(docId: unknown): string {
+  if (typeof docId === 'string' && docId.startsWith(FEEDBACK_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${FEEDBACK_LOG_PREFIX}": those name a document's feedback. Give the document a new id.`,
+      'invalid',
+    );
+  }
   if (typeof docId === 'string' && docId.startsWith(PRESENTATION_LOG_PREFIX)) {
     throw new CatalogError(
       `A document id cannot start with "${PRESENTATION_LOG_PREFIX}": those name a document's live presentation. Give the document a new id.`,

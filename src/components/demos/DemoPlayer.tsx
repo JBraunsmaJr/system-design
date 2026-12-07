@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize2, Radio, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize2, MessageSquarePlus, Radio, X } from 'lucide-react';
 import type { DemoBeat } from '../../domain/demos/demoBeats';
 import { DemoStage } from './stage/DemoStage';
 import type { StageDiagram } from './stage/ScenarioStage';
+import { FeedbackComposer } from './feedback/FeedbackComposer';
 import { useDemoPlayback } from './useDemoPlayback';
 
 export interface DemoPlayerProps {
@@ -15,6 +16,14 @@ export interface DemoPlayerProps {
   share?: PlayerShare;
   /** Follows someone else's presentation instead of being driven here. */
   follow?: PlayerFollow;
+  /** Lets whoever is watching say something about the beat on screen. */
+  feedback?: PlayerFeedback;
+}
+
+export interface PlayerFeedback {
+  /** Keeps feedback on the beat at `index`; false when it could not be. */
+  onLeave: (index: number, text: string) => Promise<boolean>;
+  error: string | null;
 }
 
 export interface PlayerShare {
@@ -55,7 +64,9 @@ export function DemoPlayer({
   onExit,
   share,
   follow,
+  feedback,
 }: DemoPlayerProps) {
+  const [composing, setComposing] = useState(false);
   // A follower who moves by themselves is left where they go until they
   // rejoin: the presenter's next move does not pull them away.
   const [detached, setDetached] = useState(false);
@@ -92,6 +103,18 @@ export function DemoPlayer({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const a = actions.current;
+      // Typing feedback: the keys are the text's, except Escape, which puts
+      // the feedback away rather than leaving the presentation.
+      const typing = (event.target as HTMLElement | null)?.closest?.('.demo-player__feedback');
+      if (typing) {
+        if (event.key === 'Escape') {
+          setComposing(false);
+          rootRef.current?.focus();
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
       switch (event.key) {
         case 'ArrowRight':
         case 'ArrowDown':
@@ -179,6 +202,18 @@ export function DemoPlayer({
             )}
           </span>
         )}
+        {feedback && beat && (
+          <button
+            type="button"
+            className={`demo-player__button demo-player__feedback-toggle${composing ? ' is-open' : ''}`}
+            onClick={() => setComposing((open) => !open)}
+            aria-expanded={composing}
+            title="Say something about this beat"
+          >
+            <MessageSquarePlus size={14} />
+            Feedback
+          </button>
+        )}
         {share && (
           <button
             type="button"
@@ -220,6 +255,21 @@ export function DemoPlayer({
           Exit (Esc)
         </button>
       </header>
+
+      {feedback && beat && composing && (
+        <div className="demo-player__feedback">
+          <FeedbackComposer
+            // A new beat is a new thing to talk about.
+            key={beat.key}
+            about={
+              beat.segmentTitle === beat.title ? beat.title : `${beat.segmentTitle} › ${beat.title}`
+            }
+            onSend={(text) => feedback.onLeave(index, text)}
+            error={feedback.error}
+            autoFocus
+          />
+        </div>
+      )}
 
       <div className="demo-player__stage-area">
         <DemoStage

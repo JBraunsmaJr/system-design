@@ -137,6 +137,29 @@ Only one person presents at a time. If you go live while someone else is present
 audience follows you. Following shows the demo from each person's own copy of the document, so nobody sees
 anything they could not already open; the only thing sent is which beat you are on.
 
+## Feedback
+
+Anyone watching a demo can say something about the beat on screen. In the presentation, whether you are
+presenting, rehearsing or following, choose **Feedback** in the top bar, type, and send it (Ctrl+Enter also
+sends). The demo stays where it is while you type; Escape puts the box away.
+
+**Feedback** in the Demos view opens everything that has been said: who said it, when, and the beat it was about.
+Choosing the beat's name goes to it. From there you can also leave feedback on the beat that is open.
+
+| You can                             | In a workspace                         | In a session shared by link, or alone |
+| ----------------------------------- | -------------------------------------- | ------------------------------------- |
+| Read feedback and leave your own    | Everyone who can open the document     | Everyone                              |
+| Remove feedback                     | Your own; editors and owners, anyone's | Everyone                              |
+| Resolve, reopen, make a requirement | Editors and owners                     | Everyone                              |
+
+**Make a requirement** adds a requirement whose title is the first line of the feedback and whose description is
+all of it, with who said it and where. The feedback then shows the requirement's id.
+
+In a workspace, feedback is kept by the store beside the document, which is how someone who can only view a
+document can still leave some; it is not part of the saved file. Each person can leave up to 200 items on a
+document. Without a workspace it is part of the document and saved in its file, and the author is whatever name
+the person has given themselves.
+
 ## Exporting
 
 Choose **Export** to save the demo as an MP4 video, an animated GIF, PDF slides or a PNG image for each beat. The

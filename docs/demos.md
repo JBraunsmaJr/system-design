@@ -142,6 +142,9 @@ Later: segments that reference requirements and the timeline, builds, animated v
 | Live: following and presenting         | `src/collab/trusted/presentationChannel.ts`      |
 | Live: choosing store or session, UI    | `src/components/demos/live/`                     |
 | Live: browser checks                   | `scripts/verify-demos-live-browser.ts`           |
+| Feedback (model, checks)               | `src/domain/demos/feedback.ts`                   |
+| Feedback: the store's routes           | `store/src/v2/feedbackRoutes.ts`                 |
+| Feedback: store or document, UI        | `src/components/demos/feedback/`                 |
 
 Step 1 as built: the exported video is stills with crossfades. The code morph is drawn from
 `codeFrameAt(before, after, progress)`, so a frame-by-frame export can call it with its own progress later.
@@ -168,11 +171,38 @@ Step 2 as built:
 Not built: a count of who is following, and following for people who are not signed in (deliberately - the store
 answers them 401).
 
+Step 3 as built:
+
+- **An item** is text (2000 characters at most), its author and time, open or resolved, the requirement made from
+  it if any, and a place: the demo and beat by id, what they were called at the time, and what the beat showed (a
+  scenario step and its highlighted nodes, a code state, a slide or an image). A beat is found again by its key; if
+  it has been removed the item says so and is not guessed at from its position.
+- **Through the store** (workspace documents): `GET` and `POST /v2/documents/:doc/feedback` for anyone who may read
+  the document, `PATCH .../feedback/:item` (resolve, reopen, record a requirement) for anyone who may change it,
+  `DELETE` for the author or an editor. The id, author, time and state are the store's; a draft carries only text
+  and place, and the place is filtered field by field. It is a hidden event log beside the document
+  (`feedback:<doc id>`), folded on read and replaced by a snapshot now and then; it is not part of the document
+  and does not change its version. Because viewers can write it, it is capped: 1000 items a document, 200 a
+  person. The audit trail records who left, changed or removed feedback, not what it said.
+- **Without a store** items are a third map in the document (`demoFeedback`, one value per item), saved in the
+  file as `demoFeedback`, and everyone in the session can leave, resolve and remove them, as with anything else
+  in a document shared by link. The author is the name the person goes by, which nothing verifies.
+- **In the editor** the two are one interface (`useDemoFeedback`). Feedback is left from the presenter's top bar,
+  rehearsing, live or following, and from the panel in the Demos view, which lists it and goes to the beat. The
+  store is asked when the document opens and every few seconds while the Demos view is open, with the version held
+  so an unchanged list is not resent. It is not held open: one held read per document is enough for a browser.
+- **A requirement** made from an item takes its first line as title and the whole text, with who said it and
+  where, as its description. The item records the requirement's id. Making one is an edit to the document, so it
+  is offered to editors only.
+
+Not built: linking an item to a requirement that already exists, replies to an item, and a notice when feedback
+arrives while the Demos view is closed.
+
 ## Status
 
 | Step | State       |
 | ---- | ----------- |
 | 1    | Done        |
 | 2    | Done        |
-| 3    | Not started |
+| 3    | Done        |
 | 4    | Not started |

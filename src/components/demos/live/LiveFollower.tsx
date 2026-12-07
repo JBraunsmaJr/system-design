@@ -4,7 +4,9 @@ import type { Scenario } from '../../../domain/canvas/types';
 import { planDemoBeats } from '../../../domain/demos/demoBeats';
 import { beatIndexOf, type LiveState } from '../../../domain/demos/livePresentation';
 import type { DemosDocument } from '../../../domain/demos/demoTypes';
+import { placeOfBeat } from '../../../domain/demos/feedback';
 import { DemoPlayer } from '../DemoPlayer';
+import type { DemoFeedback } from '../feedback/useDemoFeedback';
 import type { StageDiagram } from '../stage/ScenarioStage';
 
 export interface LiveFollowerProps {
@@ -13,6 +15,8 @@ export interface LiveFollowerProps {
   demos: DemosDocument;
   scenarios: Scenario[];
   diagram: StageDiagram;
+  /** Where feedback goes; following is when most of it is left. */
+  feedback: DemoFeedback;
   onClose: () => void;
 }
 
@@ -25,6 +29,7 @@ export default function LiveFollower({
   demos,
   scenarios,
   diagram,
+  feedback,
   onClose,
 }: LiveFollowerProps) {
   // Kept after the presentation ends, so the last beat stays on screen with
@@ -68,6 +73,13 @@ export default function LiveFollower({
       diagram={diagram}
       onExit={onClose}
       follow={{ index, presenterName: shown.presenterName, ended: state === null }}
+      feedback={{
+        error: feedback.error,
+        onLeave: (at, text) =>
+          beats[at]
+            ? feedback.leave({ text, place: placeOfBeat(demo, beats[at]) })
+            : Promise.resolve(false),
+      }}
     />
   );
 }

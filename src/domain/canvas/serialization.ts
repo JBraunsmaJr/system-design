@@ -27,6 +27,7 @@ import {
   parseDemosDocument,
   referencedMediaIds,
 } from '../demos/demoTypes.ts';
+import type { FeedbackItem } from '../demos/feedback.ts';
 
 export const SCHEMA_VERSION = '0.9';
 
@@ -59,6 +60,12 @@ export interface DiagramFile {
    * at are written.
    */
   demoMedia?: Record<string, DemoMedia>;
+  /**
+   * Feedback left on the demos, where it is kept in the document (a
+   * workspace document's is kept by the store). Written only alongside
+   * demos.
+   */
+  demoFeedback?: FeedbackItem[];
   shapeFallbacks?: Record<string, ShapeDefinition>;
   iconFallbacks?: Record<string, IconDefinition>;
   metadata: {
@@ -136,7 +143,9 @@ export function toDiagramFile(
 
 /** The file's demo fields: nothing at all for a document with no demos, and
  * only the images a demo still shows. */
-function demosFileFields(demos?: DemosDocument): Pick<DiagramFile, 'demos' | 'demoMedia'> {
+function demosFileFields(
+  demos?: DemosDocument,
+): Pick<DiagramFile, 'demos' | 'demoMedia' | 'demoFeedback'> {
   if (!demos || demos.demos.length === 0) return {};
   const used = referencedMediaIds(demos.demos);
   const media: Record<string, DemoMedia> = {};
@@ -146,6 +155,7 @@ function demosFileFields(demos?: DemosDocument): Pick<DiagramFile, 'demos' | 'de
   return {
     demos: demos.demos,
     ...(Object.keys(media).length > 0 ? { demoMedia: media } : {}),
+    ...(demos.feedback.length > 0 ? { demoFeedback: demos.feedback } : {}),
   };
 }
 
@@ -367,11 +377,18 @@ function parseMilestones(raw: unknown): Milestone[] {
 function parsedDemoFields(
   rawDemos: unknown,
   rawMedia: unknown,
-): { demos: Demo[] | undefined; demoMedia: Record<string, DemoMedia> | undefined } {
-  const parsed = parseDemosDocument(rawDemos, rawMedia);
+  rawFeedback: unknown,
+): {
+  demos: Demo[] | undefined;
+  demoMedia: Record<string, DemoMedia> | undefined;
+  demoFeedback: FeedbackItem[] | undefined;
+} {
+  const parsed = parseDemosDocument(rawDemos, rawMedia, rawFeedback);
+  const hasDemos = parsed.demos.length > 0;
   return {
-    demos: parsed.demos.length > 0 ? parsed.demos : undefined,
+    demos: hasDemos ? parsed.demos : undefined,
     demoMedia: Object.keys(parsed.media).length > 0 ? parsed.media : undefined,
+    demoFeedback: hasDemos && parsed.feedback.length > 0 ? parsed.feedback : undefined,
   };
 }
 
@@ -435,7 +452,7 @@ export function parseDiagramFile(raw: string): DiagramFile {
     // Normalized through the document reader and compacted again, so a file
     // carries the same minimal, sanitized value whichever build wrote it.
     srd: upgraded.srd === undefined ? undefined : compactSrdState(expandSrdFileValue(upgraded.srd)),
-    ...parsedDemoFields(upgraded.demos, upgraded.demoMedia),
+    ...parsedDemoFields(upgraded.demos, upgraded.demoMedia, upgraded.demoFeedback),
     shapeFallbacks: upgraded.shapeFallbacks,
     iconFallbacks: upgraded.iconFallbacks,
     metadata: upgraded.metadata ?? { updatedAt: new Date().toISOString() },

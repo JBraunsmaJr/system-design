@@ -38,6 +38,8 @@ import { StoreAdministrationHost } from './components/workspace/StoreAdministrat
 import { useTrustedWorkspaceSync } from './collab/trusted/useTrustedWorkspaceSync';
 import { useLivePresentation } from './components/demos/live/useLivePresentation';
 import { LiveBanner } from './components/demos/live/LiveBanner';
+import { useDemoFeedback } from './components/demos/feedback/useDemoFeedback';
+import { type FeedbackItem, requirementFromFeedback } from './domain/demos/feedback';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { getStoreMode } from './collab/trusted/storeMode';
 import { StoreConnection } from './components/workspace/StoreConnection';
@@ -242,6 +244,30 @@ function App() {
     peers: presencePeers,
     broadcastPresence,
   });
+  // What people said about the demos: kept by the store for a workspace
+  // document, so that viewers can leave some, and in the document otherwise.
+  const demoFeedback = useDemoFeedback({
+    storeUrl: trustedStoreUrl,
+    docId: openDocId,
+    inWorkspace: workspaceSync.active && workspaceSync.workspace !== null,
+    readOnly: workspaceSync.readOnly,
+    demosStore,
+    documentFeedback: demosSnapshot.feedback,
+    authorName: presenceName,
+  });
+  /** A requirement made from a piece of feedback; its id. */
+  const promoteFeedback = useCallback(
+    (item: FeedbackItem): string | null => {
+      const types = requirementsStore.getSnapshot().itemTypes;
+      const type = types.find((t) => t.id === 'requirement') ?? types[0];
+      if (!type) return null;
+      const id = requirementsStore.addItem(type.id);
+      requirementsStore.updateItem(id, requirementFromFeedback(item));
+      showToast(`Requirement ${id} added`, 'success', 'It is in the Requirements tab.');
+      return id;
+    },
+    [requirementsStore, showToast],
+  );
   const liveOther = live?.state && !live.state.mine ? live.state : null;
   const [followingLive, setFollowingLive] = useState(false);
   const [dismissedLive, setDismissedLive] = useState<string | null>(null);
@@ -1036,6 +1062,8 @@ ${liveOther.position.demoId}`
                 documentTitle={title}
                 readOnly={viewOnlyIn !== null}
                 live={live}
+                feedback={demoFeedback}
+                onPromoteFeedback={promoteFeedback}
                 showToast={showToast}
               />
             </Suspense>
@@ -1132,6 +1160,7 @@ ${liveOther.position.demoId}`
               demos={demosSnapshot}
               scenarios={scenarios}
               diagram={diagramSnapshot}
+              feedback={demoFeedback}
               onClose={() => setFollowingLive(false)}
             />
           </Suspense>

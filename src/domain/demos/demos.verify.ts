@@ -476,7 +476,7 @@ console.log('=== Reading a file ===');
     'a demo survives a round trip unchanged',
   );
   assert(
-    same(parseDemosDocument(undefined, undefined), { demos: [], media: {} }),
+    same(parseDemosDocument(undefined, undefined), { demos: [], media: {}, feedback: [] }),
     'absent fields read as no demos',
   );
 
