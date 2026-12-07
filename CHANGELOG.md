@@ -26,7 +26,8 @@ American English.
   own and rejoin. Deployments: the store gains `GET`, `PUT` and `DELETE /v2/documents/{docId}/presentation`, with no
   change to the database.
 - [MINOR] **Feedback on demos.** Anyone watching a demo can leave feedback on the beat on screen, from the
-  presentation or the Demos view. In a workspace that includes people who can only view the document. Editors
+  presentation or the Demos view, and select text on it to say exactly what they mean. Everyone watching sees
+  what has been said. In a workspace that includes people who can only view the document. Editors
   review it in the Demos view, go to the beat it is about, resolve it, or turn it into a requirement. Deployments:
   the store gains `GET` and `POST /v2/documents/{docId}/feedback` and `PATCH` and `DELETE
 /v2/documents/{docId}/feedback/{itemId}`, with no change to the database.

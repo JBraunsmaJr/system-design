@@ -143,6 +143,12 @@ Anyone watching a demo can say something about the beat on screen. In the presen
 presenting, rehearsing or following, choose **Feedback** in the top bar, type, and send it (Ctrl+Enter also
 sends). The demo stays where it is while you type; Escape puts the box away.
 
+To say exactly what you mean - a typo, a line of code - select the text on the beat first. It is quoted with your
+feedback. This works on code and its output, slides and captions.
+
+Feedback appears for everyone within a few seconds. The **Feedback** button shows how many open items there are
+on the beat on screen, and its box lists them, so you can see what has already been said before adding to it.
+
 **Feedback** in the Demos view opens everything that has been said: who said it, when, and the beat it was about.
 Choosing the beat's name goes to it. From there you can also leave feedback on the beat that is open.
 

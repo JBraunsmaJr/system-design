@@ -154,6 +154,19 @@ console.log('Where it was raised...');
     'a code beat is pinned to its state',
   );
 
+  assert(
+    placeOfBeat(demo, code, '  recieve  ').quote === 'recieve' &&
+      !('quote' in placeOfBeat(demo, code, '   ')) &&
+      placeOfBeat(demo, code, 'q'.repeat(900)).quote?.length === 500,
+    'selected text is kept as what the feedback is about, trimmed and cut to size',
+  );
+  assert(
+    parseFeedbackItem({ ...item, place: { ...place, quote: 'recieve' } })?.place.quote ===
+      'recieve' &&
+      !('quote' in parseFeedbackItem({ ...item, place: { ...place, quote: 7 } })!.place),
+    'and read back with the item; one that is not text is dropped',
+  );
+
   const kept = parseFeedbackItem(item) as FeedbackItem;
   assert(beatOfFeedback([slide, step], kept) === 1, 'the beat is found again by its key');
   assert(
@@ -174,6 +187,13 @@ console.log('Making a requirement of it...');
     made.body.includes('People asked twice') &&
       made.body.endsWith('From feedback by Vic on Sign-in review › Login flow › Validate.'),
     'the body is everything that was said, with who said it and where',
+  );
+  assert(
+    requirementFromFeedback({
+      ...kept,
+      place: { ...kept.place, quote: 'recieve' },
+    }).body.startsWith('About “recieve”:'),
+    'starting with the text it was about, when there is some',
   );
   const long = requirementFromFeedback({ ...kept, text: 'z'.repeat(300) });
   assert(long.title.length === 100 && long.title.endsWith('…'), 'a long first line is cut short');

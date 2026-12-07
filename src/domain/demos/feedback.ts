@@ -13,6 +13,7 @@
 import type { DemoBeat } from './demoBeats.ts';
 
 export const MAX_FEEDBACK_TEXT = 2000;
+export const MAX_FEEDBACK_QUOTE = 500;
 const MAX_ID = 200;
 const MAX_LABEL = 200;
 const MAX_NODES = 50;
@@ -36,6 +37,9 @@ export interface FeedbackPlace {
   segmentTitle: string;
   beatTitle: string;
   subject: FeedbackSubject | null;
+  /** The text on the beat that the feedback is about, when its author
+   * selected some: a typo, a line of code. */
+  quote?: string;
 }
 
 export interface FeedbackItem {
@@ -89,6 +93,7 @@ export function parseFeedbackPlace(raw: unknown): FeedbackPlace | null {
   ) {
     return null;
   }
+  const quote = cleanFeedbackQuote(raw.quote);
   return {
     demoId: raw.demoId,
     beatKey: raw.beatKey,
@@ -97,7 +102,13 @@ export function parseFeedbackPlace(raw: unknown): FeedbackPlace | null {
     segmentTitle: label(raw.segmentTitle),
     beatTitle: label(raw.beatTitle),
     subject: parseSubject(raw.subject),
+    ...(quote ? { quote } : {}),
   };
+}
+
+/** Selected text as it is kept with feedback: trimmed and cut to size. */
+export function cleanFeedbackQuote(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim().slice(0, MAX_FEEDBACK_QUOTE).trimEnd() : '';
 }
 
 /** The text someone typed, as it is kept; null when there is nothing in it. */
@@ -147,8 +158,14 @@ export function sortFeedback(items: readonly FeedbackItem[]): FeedbackItem[] {
   );
 }
 
-/** Where a beat is, as feedback on it records. */
-export function placeOfBeat(demo: { id: string; title: string }, beat: DemoBeat): FeedbackPlace {
+/** Where a beat is, as feedback on it records; `quote` is the text on it
+ * that the feedback is about, if some was selected. */
+export function placeOfBeat(
+  demo: { id: string; title: string },
+  beat: DemoBeat,
+  quote = '',
+): FeedbackPlace {
+  const quoted = cleanFeedbackQuote(quote);
   let subject: FeedbackSubject | null = null;
   if (beat.kind === 'scenario') {
     subject = {
@@ -170,6 +187,7 @@ export function placeOfBeat(demo: { id: string; title: string }, beat: DemoBeat)
     segmentTitle: label(beat.segmentTitle),
     beatTitle: label(beat.title),
     subject,
+    ...(quoted ? { quote: quoted } : {}),
   };
 }
 
@@ -195,6 +213,7 @@ export const openCount = (items: readonly FeedbackItem[]): number =>
 export function requirementFromFeedback(item: FeedbackItem): { title: string; body: string } {
   const firstLine = item.text.split('\n')[0].trim();
   const title = firstLine.length > 100 ? `${firstLine.slice(0, 99).trimEnd()}…` : firstLine;
-  const body = `${item.text}\n\nFrom feedback by ${item.author.name} on ${describePlace(item.place)}.`;
+  const about = item.place.quote ? `About “${item.place.quote}”:\n\n` : '';
+  const body = `${about}${item.text}\n\nFrom feedback by ${item.author.name} on ${describePlace(item.place)}.`;
   return { title, body };
 }

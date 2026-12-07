@@ -63,6 +63,7 @@ import {
 } from '../../domain/demos/demoTypes';
 import { DemoPlayer } from './DemoPlayer';
 import { FeedbackPanel } from './feedback/FeedbackPanel';
+import { QUOTABLE, useQuoteSelection } from './feedback/useQuoteSelection';
 import type { DemoFeedback, FeedbackEntry } from './feedback/useDemoFeedback';
 import { beatOfFeedback, openCount, placeOfBeat } from '../../domain/demos/feedback';
 import type { LivePresentation } from './live/useLivePresentation';
@@ -160,6 +161,7 @@ export default function DemosView({
     [demo, scenarios, demos.media],
   );
   const { index, beat, codeBefore, progress, goTo, next, prev } = useDemoPlayback(beats);
+  const [quote, clearQuote] = useQuoteSelection(beat?.key ?? null);
   const segment = demo?.segments.find((s) => s.id === beat?.segmentId) ?? null;
   const missing = countMissingReferences(beats);
 
@@ -421,7 +423,7 @@ export default function DemosView({
       <div {...outlineSize.handleProps} />
 
       <main className="demos-preview">
-        <div className="demos-preview__frame">
+        <div className="demos-preview__frame" {...QUOTABLE}>
           <DemoStage
             beat={beat}
             codeBefore={codeBefore}
@@ -472,7 +474,8 @@ export default function DemosView({
         {showFeedback ? (
           <FeedbackPanel
             feedback={feedback}
-            currentPlace={beat ? placeOfBeat(demo, beat) : null}
+            currentPlace={beat ? placeOfBeat(demo, beat, quote) : null}
+            onClearQuote={clearQuote}
             canGoTo={(entry) =>
               entry.place.demoId === demo.id
                 ? beatOfFeedback(beats, entry) !== -1
@@ -589,9 +592,10 @@ export default function DemosView({
           }}
           feedback={{
             error: feedback.error,
-            onLeave: (at, text) =>
+            items: feedback.items.filter((item) => item.place.demoId === demo.id),
+            onLeave: (at, text, quote) =>
               beats[at]
-                ? feedback.leave({ text, place: placeOfBeat(demo, beats[at]) })
+                ? feedback.leave({ text, place: placeOfBeat(demo, beats[at], quote) })
                 : Promise.resolve(false),
           }}
           share={

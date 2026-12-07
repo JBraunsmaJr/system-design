@@ -1321,6 +1321,18 @@ async function run(label: string, backend: Backend) {
         (second.place.beatTitle as string).length === 200 && second.place.subject === null,
         'a long name is cut short and an unknown subject dropped, rather than stored',
       );
+      const quoted = await call(vic, 'POST', at, {
+        text: 'Typo',
+        place: { ...place, quote: `  recieve ${'q'.repeat(900)}` },
+      });
+      const third = (quoted.body.feedback as Feedback).items!.find((i) => i.text === 'Typo')!;
+      check(
+        (third.place.quote as string).startsWith('recieve q') &&
+          (third.place.quote as string).length === 500 &&
+          !('quote' in second.place),
+        'feedback can quote what it is about, cut to size; without a quote there is none',
+      );
+      await call(vic, 'DELETE', `${at}/${third.id}`);
 
       // Asking again with the version held.
       const current = await seen(vic);

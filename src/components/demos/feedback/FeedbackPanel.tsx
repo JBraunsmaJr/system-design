@@ -11,8 +11,10 @@ import type { DemoFeedback, FeedbackEntry } from './useDemoFeedback';
 
 export interface FeedbackPanelProps {
   feedback: DemoFeedback;
-  /** The beat that is open, which new feedback is pinned to. */
+  /** The beat that is open, which new feedback is pinned to, with the text
+   * selected on it if any. */
   currentPlace: FeedbackPlace | null;
+  onClearQuote: () => void;
   /** Whether an item's beat still exists, to offer going to it. */
   canGoTo: (entry: FeedbackEntry) => boolean;
   onGoTo: (entry: FeedbackEntry) => void;
@@ -34,6 +36,7 @@ const when = (iso: string) =>
 export function FeedbackPanel({
   feedback,
   currentPlace,
+  onClearQuote,
   canGoTo,
   onGoTo,
   onPromote,
@@ -49,7 +52,10 @@ export function FeedbackPanel({
   const leave = (text: string) => {
     if (!currentPlace) return Promise.resolve(false);
     const draft: FeedbackDraft = { text, place: currentPlace };
-    return feedback.leave(draft);
+    return feedback.leave(draft).then((kept) => {
+      if (kept) onClearQuote();
+      return kept;
+    });
   };
 
   return (
@@ -120,6 +126,9 @@ export function FeedbackPanel({
                 {describePlace(item.place)}
                 {!reachable && ' (no longer in the demo)'}
               </button>
+              {item.place.quote && (
+                <blockquote className="demo-feedback__quote">{item.place.quote}</blockquote>
+              )}
               <p className="demo-feedback__text">{item.text}</p>
               {item.requirementId && (
                 <p className="demo-feedback__linked">
@@ -183,6 +192,8 @@ export function FeedbackPanel({
       )}
       <FeedbackComposer
         about={currentPlace ? describePlace(currentPlace) : null}
+        quote={currentPlace?.quote}
+        onClearQuote={onClearQuote}
         onSend={leave}
         error={feedback.error}
       />

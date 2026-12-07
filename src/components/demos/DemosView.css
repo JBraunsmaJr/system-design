@@ -1508,6 +1508,113 @@
   cursor: default;
 }
 
+.demo-feedback__quote {
+  margin: 0;
+  padding: 2px 8px;
+  border-left: 2px solid var(--chrome-border);
+  color: var(--chrome-text-dim);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 6em;
+  overflow-y: auto;
+}
+
+.demo-feedback-composer__hint {
+  font-style: italic;
+}
+
+.demo-feedback-composer__quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 6px 4px 8px;
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-xs);
+  background: var(--chrome-bg-active);
+  color: var(--chrome-text);
+  font-family: var(--mono);
+  line-height: 1.45;
+}
+
+.demo-feedback-composer__quote q {
+  flex: 1;
+  min-width: 0;
+  max-height: 4.5em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.demo-feedback-composer__quote button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--chrome-text-dim);
+  cursor: pointer;
+}
+
+.demo-feedback-composer__quote button:hover {
+  background: var(--chrome-bg-hover);
+  color: var(--chrome-text);
+}
+
+/* The Demos view's Feedback button, while its panel is open. */
+.demos-outline__feedback[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--chrome-bg-active);
+  color: var(--accent-text);
+}
+
+/* What has already been said about the beat on screen. */
+.demo-player__said {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(40vh, 320px);
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--chrome-border);
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.demo-player__said li.is-resolved {
+  opacity: 0.6;
+}
+
+.demo-player__said em {
+  color: var(--chrome-text-dim);
+  font-size: var(--text-xs);
+}
+
+.demo-player__said p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.demo-player__feedback-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--white);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
 /* In the presenter: a card under the top bar, over the stage. */
 .demo-player__feedback {
   position: absolute;

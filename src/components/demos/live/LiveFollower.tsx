@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Scenario } from '../../../domain/canvas/types';
 import { planDemoBeats } from '../../../domain/demos/demoBeats';
@@ -34,6 +34,10 @@ export default function LiveFollower({
 }: LiveFollowerProps) {
   // Kept after the presentation ends, so the last beat stays on screen with
   // a note that it is over rather than vanishing.
+  // Feedback is read as it is left, so everyone following sees what has
+  // already been said.
+  const { watch } = feedback;
+  useEffect(() => watch(), [watch]);
   const [last, setLast] = useState(state);
   if (state && state !== last) setLast(state);
   const shown = state ?? last;
@@ -75,9 +79,10 @@ export default function LiveFollower({
       follow={{ index, presenterName: shown.presenterName, ended: state === null }}
       feedback={{
         error: feedback.error,
-        onLeave: (at, text) =>
+        items: feedback.items.filter((item) => item.place.demoId === demo.id),
+        onLeave: (at, text, quote) =>
           beats[at]
-            ? feedback.leave({ text, place: placeOfBeat(demo, beats[at]) })
+            ? feedback.leave({ text, place: placeOfBeat(demo, beats[at], quote) })
             : Promise.resolve(false),
       }}
     />

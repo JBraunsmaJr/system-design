@@ -64,7 +64,7 @@ export interface DemoFeedbackOptions {
 }
 
 /** How often other people's feedback is looked for while it is on screen. */
-const REFRESH_MS = 8000;
+const REFRESH_MS = 4000;
 
 function words(error: unknown): string {
   if (error instanceof StoreClientError) {

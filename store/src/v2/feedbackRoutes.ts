@@ -43,6 +43,7 @@ export const MAX_FEEDBACK_ITEMS_EACH = 200;
 const COMPACT_AFTER_EVENTS = 400;
 const MAX_ID = 200;
 const MAX_LABEL = 200;
+const MAX_QUOTE = 500;
 const MAX_NODES = 50;
 const MAX_BEAT_INDEX = 100_000;
 
@@ -59,6 +60,8 @@ interface Place {
   segmentTitle: string;
   beatTitle: string;
   subject: Subject | null;
+  /** The text on the beat that the feedback is about, if any was selected. */
+  quote?: string;
 }
 
 interface Item {
@@ -122,6 +125,8 @@ function requireDraft(body: Record<string, unknown>): { text: string; place: Pla
   ) {
     fail(400, 'bad-request', 'place.beatIndex is a whole number, counted from 0.');
   }
+  const quote =
+    typeof place.quote === 'string' ? place.quote.trim().slice(0, MAX_QUOTE).trimEnd() : '';
   return {
     text,
     place: {
@@ -132,6 +137,7 @@ function requireDraft(body: Record<string, unknown>): { text: string; place: Pla
       segmentTitle: label(place.segmentTitle),
       beatTitle: label(place.beatTitle),
       subject: subjectOf(place.subject),
+      ...(quote ? { quote } : {}),
     },
   };
 }
@@ -227,8 +233,9 @@ function itemJson(context: V2Context, item: Item) {
   };
 }
 
-const byTime = (a: Item, b: Item) =>
-  a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+/** Oldest first. Items of the same millisecond stay in the order they were
+ * written (the sort is stable, and the log is in that order). */
+const byTime = (a: Item, b: Item) => a.createdAt.localeCompare(b.createdAt);
 
 /** Everything under /v2/documents/:docId/feedback. */
 export async function documentFeedback(context: V2Context, docId: string): Promise<void> {

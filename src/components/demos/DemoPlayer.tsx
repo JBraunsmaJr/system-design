@@ -3,7 +3,9 @@ import { ChevronLeft, ChevronRight, Maximize2, MessageSquarePlus, Radio, X } fro
 import type { DemoBeat } from '../../domain/demos/demoBeats';
 import { DemoStage } from './stage/DemoStage';
 import type { StageDiagram } from './stage/ScenarioStage';
+import type { FeedbackItem } from '../../domain/demos/feedback';
 import { FeedbackComposer } from './feedback/FeedbackComposer';
+import { QUOTABLE, useQuoteSelection } from './feedback/useQuoteSelection';
 import { useDemoPlayback } from './useDemoPlayback';
 
 export interface DemoPlayerProps {
@@ -21,8 +23,11 @@ export interface DemoPlayerProps {
 }
 
 export interface PlayerFeedback {
-  /** Keeps feedback on the beat at `index`; false when it could not be. */
-  onLeave: (index: number, text: string) => Promise<boolean>;
+  /** What has been said about this demo, by everyone. */
+  items: readonly FeedbackItem[];
+  /** Keeps feedback on the beat at `index`, about `quote` if text on the
+   * beat was selected; false when it could not be. */
+  onLeave: (index: number, text: string, quote: string) => Promise<boolean>;
   error: string | null;
 }
 
@@ -73,6 +78,10 @@ export function DemoPlayer({
   const following = !!follow && !follow.ended && !detached;
   const playback = useDemoPlayback(beats, startIndex, following ? follow.index : null);
   const { index, beat, codeBefore, progress } = playback;
+  const [quote, clearQuote] = useQuoteSelection(beat?.key ?? null);
+  // What has been said about the beat on screen, by anyone.
+  const said = feedback && beat ? feedback.items.filter((i) => i.place.beatKey === beat.key) : [];
+  const saidOpen = said.filter((item) => item.status === 'open').length;
   const own = <A extends unknown[]>(move: (...args: A) => void) =>
     follow
       ? (...args: A) => {
@@ -208,10 +217,15 @@ export function DemoPlayer({
             className={`demo-player__button demo-player__feedback-toggle${composing ? ' is-open' : ''}`}
             onClick={() => setComposing((open) => !open)}
             aria-expanded={composing}
-            title="Say something about this beat"
+            title={
+              said.length > 0
+                ? `${said.length} on this beat. Read it, or say something yourself.`
+                : 'Say something about this beat'
+            }
           >
             <MessageSquarePlus size={14} />
             Feedback
+            {saidOpen > 0 && <span className="demo-player__feedback-count">{saidOpen}</span>}
           </button>
         )}
         {share && (
@@ -258,20 +272,40 @@ export function DemoPlayer({
 
       {feedback && beat && composing && (
         <div className="demo-player__feedback">
+          {said.length > 0 && (
+            <ol className="demo-player__said" aria-label="Feedback on this beat">
+              {said.map((item) => (
+                <li key={item.id} className={item.status === 'resolved' ? 'is-resolved' : ''}>
+                  <strong>{item.author.name}</strong>
+                  {item.status === 'resolved' && <em> · resolved</em>}
+                  {item.place.quote && (
+                    <blockquote className="demo-feedback__quote">{item.place.quote}</blockquote>
+                  )}
+                  <p>{item.text}</p>
+                </li>
+              ))}
+            </ol>
+          )}
           <FeedbackComposer
             // A new beat is a new thing to talk about.
             key={beat.key}
             about={
               beat.segmentTitle === beat.title ? beat.title : `${beat.segmentTitle} › ${beat.title}`
             }
-            onSend={(text) => feedback.onLeave(index, text)}
+            quote={quote}
+            onClearQuote={clearQuote}
+            onSend={async (text) => {
+              const kept = await feedback.onLeave(index, text, quote);
+              if (kept) clearQuote();
+              return kept;
+            }}
             error={feedback.error}
             autoFocus
           />
         </div>
       )}
 
-      <div className="demo-player__stage-area">
+      <div className="demo-player__stage-area" {...QUOTABLE}>
         <DemoStage
           beat={beat}
           codeBefore={codeBefore}
@@ -291,7 +325,7 @@ export function DemoPlayer({
         >
           <ChevronLeft size={18} />
         </button>
-        <div className="demo-player__caption" aria-live="polite">
+        <div className="demo-player__caption" aria-live="polite" {...QUOTABLE}>
           {beat && (
             <>
               {/* A slide shows its own title: the caption does not repeat it. */}

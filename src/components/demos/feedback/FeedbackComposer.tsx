@@ -1,10 +1,13 @@
 import { useRef, useState } from 'react';
-import { Send } from 'lucide-react';
+import { Send, X } from 'lucide-react';
 import { MAX_FEEDBACK_TEXT } from '../../../domain/demos/feedback';
 
 export interface FeedbackComposerProps {
   /** What the feedback will be pinned to: "Login flow › Validate". */
   about: string | null;
+  /** Text selected on the beat, which the feedback will be about. */
+  quote?: string;
+  onClearQuote?: () => void;
   /** Keeps the feedback; false when it could not be kept. */
   onSend: (text: string) => Promise<boolean>;
   /** Why the last one could not be kept. */
@@ -13,7 +16,14 @@ export interface FeedbackComposerProps {
 }
 
 /** Where feedback is typed. Ctrl or Cmd with Enter sends it. */
-export function FeedbackComposer({ about, onSend, error, autoFocus }: FeedbackComposerProps) {
+export function FeedbackComposer({
+  about,
+  quote,
+  onClearQuote,
+  onSend,
+  error,
+  autoFocus,
+}: FeedbackComposerProps) {
   const [text, setText] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const field = useRef<HTMLTextAreaElement>(null);
@@ -44,6 +54,24 @@ export function FeedbackComposer({ about, onSend, error, autoFocus }: FeedbackCo
         ) : (
           'Open a beat to leave feedback on it'
         )}
+        {about &&
+          (quote ? (
+            <span className="demo-feedback-composer__quote">
+              <q>{quote}</q>
+              <button
+                type="button"
+                onClick={onClearQuote}
+                aria-label="Do not quote this"
+                title="Do not quote this"
+              >
+                <X size={11} />
+              </button>
+            </span>
+          ) : (
+            <span className="demo-feedback-composer__hint">
+              Select text on the beat to say exactly what you mean.
+            </span>
+          ))}
         <textarea
           ref={field}
           className="demo-feedback-composer__text"

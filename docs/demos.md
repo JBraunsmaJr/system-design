@@ -177,6 +177,8 @@ Step 3 as built:
   it if any, and a place: the demo and beat by id, what they were called at the time, and what the beat showed (a
   scenario step and its highlighted nodes, a code state, a slide or an image). A beat is found again by its key; if
   it has been removed the item says so and is not guessed at from its position.
+- **A quote**: text selected on the beat (code, output, a slide, the caption) when the feedback is written is
+  kept with the place, 500 characters at most, and shown with the item. It is the text only, not a position in it.
 - **Through the store** (workspace documents): `GET` and `POST /v2/documents/:doc/feedback` for anyone who may read
   the document, `PATCH .../feedback/:item` (resolve, reopen, record a requirement) for anyone who may change it,
   `DELETE` for the author or an editor. The id, author, time and state are the store's; a draft carries only text
@@ -188,14 +190,16 @@ Step 3 as built:
   file as `demoFeedback`, and everyone in the session can leave, resolve and remove them, as with anything else
   in a document shared by link. The author is the name the person goes by, which nothing verifies.
 - **In the editor** the two are one interface (`useDemoFeedback`). Feedback is left from the presenter's top bar,
-  rehearsing, live or following, and from the panel in the Demos view, which lists it and goes to the beat. The
-  store is asked when the document opens and every few seconds while the Demos view is open, with the version held
-  so an unchanged list is not resent. It is not held open: one held read per document is enough for a browser.
+  rehearsing, live or following, and from the panel in the Demos view, which lists it and goes to the beat. In
+  the presentation the Feedback button counts the open items on the beat on screen and its box lists them, so
+  everyone sees what has been said already. The store is asked when the document opens and every 4 seconds while
+  the Demos view or a followed presentation is open, with the version held so an unchanged list is not resent. It is not held open: one held read per document is enough for a browser.
 - **A requirement** made from an item takes its first line as title and the whole text, with who said it and
   where, as its description. The item records the requirement's id. Making one is an edit to the document, so it
   is offered to editors only.
 
-Not built: linking an item to a requirement that already exists, replies to an item, and a notice when feedback
+Not built: selecting a node of a scenario's diagram or part of an image to give feedback on (a scenario beat
+already records the nodes its step highlights), linking an item to a requirement that already exists, replies to an item, and a notice when feedback
 arrives while the Demos view is closed.
 
 ## Status

@@ -453,13 +453,31 @@ async function run() {
               status: string;
               requirementId: string | null;
               author: { name: string };
-              place: { beatIndex: number; demoTitle: string };
+              place: { beatIndex: number; demoTitle: string; quote?: string };
             }[];
           };
         }
       ).feedback.items;
     const composer = (page: Page) => page.locator('.demo-player__feedback');
+    // Selecting text on the beat says what the feedback is about.
+    await vic.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.demo-player__caption-title')!);
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
     await vic.click('.demo-player__feedback-toggle');
+    check(
+      await eventually(
+        async () =>
+          ((await composer(vic).locator('.demo-feedback-composer__quote q').count())
+            ? await composer(vic).locator('.demo-feedback-composer__quote q').textContent()
+            : '') === 'Request arrives',
+        5000,
+      ),
+      'text selected on the beat is offered as what the feedback is about',
+    );
     await composer(vic).locator('textarea').fill('The token step went by too fast.');
     await vic.keyboard.press('ArrowRight');
     await vic.keyboard.press('End');
@@ -482,9 +500,38 @@ async function run() {
         said.author.name === 'Vic' &&
         said.place.beatIndex === 1 &&
         said.place.demoTitle === 'Sign-in review' &&
+        said.place.quote === 'Request arrives' &&
         said.status === 'open',
-      'the store has it, with who said it and the beat it was said on',
+      'the store has it, with who said it, the beat it was said on and the text it is about',
     );
+    check(
+      (await composer(vic).locator('.demo-feedback-composer__quote').count()) === 0 &&
+        /too fast/.test((await composer(vic).locator('.demo-player__said').textContent()) ?? ''),
+      'once sent, it is listed with what has been said about the beat, and the quote is let go',
+    );
+
+    // The presenter, still presenting, sees it arrive.
+    await ada.keyboard.press('Home');
+    await ada.keyboard.press('ArrowRight');
+    check(
+      await eventually(
+        async () =>
+          ((await ada.locator('.demo-player__feedback-count').count())
+            ? await ada.textContent('.demo-player__feedback-count')
+            : '') === '1',
+        12000,
+      ),
+      'someone else in the presentation sees, on that beat, that feedback has been left',
+    );
+    await ada.click('.demo-player__feedback-toggle');
+    check(
+      /Vic/.test((await ada.textContent('.demo-player__said')) ?? '') &&
+        /Request arrives/.test((await ada.textContent('.demo-player__said')) ?? '') &&
+        /too fast/.test((await ada.textContent('.demo-player__said')) ?? ''),
+      'and reads it there, with what it quotes, without leaving the presentation',
+    );
+    await shot(ada, '05-feedback-live');
+    await ada.click('.demo-player__feedback-toggle');
     await composer(vic).locator('textarea').focus();
     await vic.keyboard.press('Escape');
     check(
@@ -504,12 +551,21 @@ async function run() {
       'the Demos view shows that there is feedback to read',
     );
     await feedbackButton.click();
+    check(
+      (await feedbackButton.getAttribute('aria-pressed')) === 'true',
+      'the Feedback button shows that its panel is open',
+    );
     const items = (page: Page) => page.locator('.demo-feedback__item');
     check(
       (await eventually(async () => (await items(ada).count()) === 1)) &&
         /Vic/.test((await items(ada).first().textContent()) ?? '') &&
         /too fast/.test((await items(ada).first().textContent()) ?? ''),
       'the panel lists it with its author',
+    );
+    check(
+      (await items(ada).first().locator('.demo-feedback__quote').textContent()) ===
+        'Request arrives',
+      'and the text it is about',
     );
     await ada.click('.demos-segment >> nth=0');
     await items(ada).first().locator('.demo-feedback__place').click();
@@ -535,6 +591,38 @@ async function run() {
     await ada.click('.demo-feedback__filter:has-text("Resolved")');
     await items(ada).first().locator('button:has-text("Reopen")').click();
     check(await eventually(async () => (await kept(ada))[0]?.status === 'open'), 'and reopens it');
+
+    // Selecting with the mouse, on the kinds of beat that have text.
+    const panelQuote = async () =>
+      (await ada.locator('.demo-feedback .demo-feedback-composer__quote q').count())
+        ? ((await ada.textContent('.demo-feedback .demo-feedback-composer__quote q')) ?? '')
+        : '';
+    await ada.click('.demos-segment >> nth=2');
+    await ada.dblclick('.demos-preview__frame .demo-code__text >> nth=0');
+    const codeQuote = await eventually(async () => (await panelQuote()) !== '', 5000);
+    check(
+      codeQuote,
+      `a word of code can be selected to give feedback on ("${await panelQuote()}")`,
+    );
+    await ada.click('.demos-segment >> nth=0');
+    check(
+      await eventually(async () => (await panelQuote()) === '', 5000),
+      'a selection belongs to its beat: another beat starts without one',
+    );
+    // On the text itself: the heading is wider than its words.
+    const inText = await ada.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.demos-preview__frame .demo-slide__title')!);
+      const box = range.getClientRects()[0];
+      return { x: box.left + 12, y: box.top + box.height / 2 };
+    });
+    await ada.mouse.dblclick(inText.x, inText.y);
+    check(
+      await eventually(async () => (await panelQuote()) !== '', 5000),
+      `and so can a word of a slide ("${await panelQuote()}")`,
+    );
+    await ada.click('.demo-feedback .demo-feedback-composer__quote button');
+    check((await panelQuote()) === '', 'which can be let go of');
     await ada.click('.demo-feedback__filter:has-text("All")');
     await items(ada).first().locator('button:has-text("Make a requirement")').click();
     check(

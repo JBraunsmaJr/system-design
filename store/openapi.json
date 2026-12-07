@@ -2551,6 +2551,10 @@
           "subject": {
             "type": ["object", "null"],
             "description": "What the beat was showing: a scenario step, a code state, a slide or an image, by id. An unrecognized one is stored as null."
+          },
+          "quote": {
+            "type": "string",
+            "description": "The text on the beat that the feedback is about, when its author selected some. Cut to 500 characters; absent when there is none."
           }
         },
         "required": ["demoId", "beatKey", "beatIndex"]
