@@ -10,7 +10,6 @@ import { computeSprintDateRanges } from '../timeline/programIncrements';
 import type { TeamDocument } from '../timeline/teamTypes';
 import { isItemWorkable } from '../requirements/requirementsRegistry';
 import { composeItemMarkdown } from '../requirements/decisionRecords';
-import { getPriorityMeta } from '../requirements/requirementAttributes';
 import {
   businessValueOf,
   getObjectiveCommitmentMeta,
@@ -19,7 +18,6 @@ import {
   realizedBusinessValueOf,
   summarizeObjectives,
 } from '../requirements/objectives';
-import { isVerifiable } from '../requirements/verification';
 import {
   hasWorkPriority,
   resolveWorkPriority,
@@ -304,9 +302,7 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
 
     const priorityLabel = hasWorkPriority(doc, item)
       ? resolveWorkPriority(item, priorityLevels)?.label
-      : isVerifiable(doc, item)
-        ? getPriorityMeta(item.priority)?.label
-        : undefined;
+      : undefined;
 
     const linkedNodes = reqToNodesMap.get(item.id) || [];
 

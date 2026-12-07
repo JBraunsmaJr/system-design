@@ -1,5 +1,6 @@
 /**
- * Checks for the priority of work: the team's levels, how items sort and
+ * Checks for priority: the team's levels, which requirements, work and
+ * epics share, how items sort and
  * filter by them, and how the levels are stored and merged. Run with:
  *
  *   npx tsx src/domain/requirements/workPriority.verify.ts
@@ -10,6 +11,8 @@ import {
   hasWorkPriority,
   newWorkPriorityId,
   parseWorkPriorities,
+  priorityIdOf,
+  priorityPatch,
   resolveWorkPriority,
   sortByWorkPriority,
   type WorkPriorityLevel,
@@ -106,7 +109,49 @@ assert(
 console.log('\n=== What has a priority ===');
 assert(hasWorkPriority(doc, byId('TICKET-1')), 'work has one');
 assert(hasWorkPriority(doc, byId('EPIC-1')), 'an epic has one');
-assert(!hasWorkPriority(doc, byId('REQ-1')), 'a requirement does not: it has its own');
+assert(hasWorkPriority(doc, byId('REQ-1')), 'and so does a requirement, on the same levels');
+assert(
+  !hasWorkPriority(doc, item('GOAL-1', 'goal')) && !hasWorkPriority(doc, item('RISK-1', 'risk')),
+  'a goal or a risk has none',
+);
+
+console.log('\n=== A requirement from before the levels were shared ===');
+assert(
+  resolveWorkPriority({ priority: 'must' }, levels)?.id === 'high' &&
+    resolveWorkPriority({ priority: 'should' }, levels)?.id === 'medium' &&
+    resolveWorkPriority({ priority: 'could' }, levels)?.id === 'low',
+  'must, should and could read as High, Medium and Low',
+);
+assert(
+  priorityIdOf({ priority: 'must', workPriorityId: 'critical' }) === 'critical',
+  'a level set since then is the one that counts',
+);
+assert(
+  workPriorityRank({ priority: 'must' }, levels) === 1 &&
+    ids(
+      sortByWorkPriority(
+        [
+          { id: 'c', priority: 'could' as const },
+          { id: 't', workPriorityId: 'critical' },
+          { id: 'm', priority: 'must' as const },
+        ],
+        levels,
+      ),
+    ) === 't,m,c',
+  'it ranks and sorts among everything else',
+);
+assert(
+  resolveWorkPriority({ priority: 'must' }, [{ id: 'p1', label: 'P1', color: '#fff' }]) ===
+    undefined,
+  'with levels of the team own that have no such level, it is not set',
+);
+{
+  const patch = priorityPatch(undefined);
+  assert(
+    'priority' in patch && patch.priority === undefined && patch.workPriorityId === undefined,
+    'setting a priority, or none, clears the old field so it is not read back',
+  );
+}
 
 console.log('\n=== Sorting ===');
 const tickets = doc.items.filter((i) => i.typeId === 'ticket');
@@ -158,10 +203,13 @@ const context = { doc, existingSprintIds: new Set<string>(), priorityLevels: lev
 const matching = (priorityIds: string[]) =>
   ids(doc.items.filter((i) => itemMatchesFilter(i, { priorityIds }, context)));
 assert(matching(['critical']) === 'TICKET-3,TICKET-5', 'one level');
-assert(matching(['critical', 'high']) === 'TICKET-3,TICKET-5,EPIC-1', 'levels are alternatives');
+assert(
+  matching(['critical', 'high']) === 'TICKET-3,TICKET-5,EPIC-1,REQ-1',
+  'levels are alternatives, and a requirement at one is found with the work',
+);
 assert(
   matching([NO_PRIORITY_FILTER_VALUE]) === 'TICKET-2,TICKET-4',
-  'no priority: unset, and a level that no longer exists; never a requirement',
+  'no priority: unset, and a level that no longer exists',
 );
 assert(
   normalizeFilter({ priorityIds: ['high', 3] }).priorityIds?.join() === 'high',
@@ -171,8 +219,8 @@ assert(
 console.log('\n=== Bulk edit ===');
 const patches = bulkPatches.priority(doc, doc.items, 'critical');
 assert(
-  ids(patches) === 'TICKET-1,TICKET-2,TICKET-4,EPIC-1',
-  'applies to work and epics not already there, and to nothing else',
+  ids(patches) === 'TICKET-1,TICKET-2,TICKET-4,EPIC-1,REQ-1',
+  'applies to everything with a priority that is not already there',
 );
 
 console.log('\n=== Editing the levels ===');
@@ -182,12 +230,18 @@ assert(
 );
 assert(newWorkPriorityId('High', levels) === 'high-2', 'made distinct from one that exists');
 assert(
-  workPriorityOrderAfterMove(levels, 'high', 'up').join() === 'high,critical,medium,low,lowest',
-  'moving up swaps with the one above',
+  workPriorityOrderAfterMove(levels, 1, 0).join() === 'high,critical,medium,low,lowest',
+  'a level dragged up one place swaps with the one above',
 );
 assert(
-  workPriorityOrderAfterMove(levels, 'critical', 'up').join() === levels.map((l) => l.id).join(),
-  'the top one stays',
+  workPriorityOrderAfterMove(levels, 4, 0).join() === 'lowest,critical,high,medium,low' &&
+    workPriorityOrderAfterMove(levels, 0, 3).join() === 'high,medium,low,critical,lowest',
+  'dragged further, the ones it passes move over',
+);
+assert(
+  workPriorityOrderAfterMove(levels, 0, 0).join() === levels.map((l) => l.id).join() &&
+    workPriorityOrderAfterMove(levels, 0, 9).join() === levels.map((l) => l.id).join(),
+  'dropped where it was, or nowhere, the order stays',
 );
 assert(parseWorkPriorities(undefined) === undefined, 'no list in a file means the defaults');
 assert(

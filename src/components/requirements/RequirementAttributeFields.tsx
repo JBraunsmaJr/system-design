@@ -6,9 +6,11 @@ import {
   LIFECYCLES,
   ownerMemberPatch,
   ownerNamePatch,
-  PRIORITIES,
 } from '../../domain/requirements/requirementAttributes';
+import { priorityIdOf, priorityPatch } from '../../domain/requirements/workPriority';
+import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import { MenuPicker, type MenuOption } from './MenuPicker';
+import { WorkPriorityPicker } from './WorkPriorityPicker';
 
 export interface AttributeOption {
   id: string;
@@ -17,6 +19,8 @@ export interface AttributeOption {
 
 interface RequirementAttributeFieldsProps {
   item: RequirementItem;
+  /** Whose priority levels to offer. Without a team, the defaults. */
+  team?: TeamDocument;
   members: readonly AttributeOption[];
   milestones: readonly AttributeOption[];
   onUpdateItem: (id: string, patch: Partial<RequirementItem>) => void;
@@ -25,20 +29,17 @@ interface RequirementAttributeFieldsProps {
 const NONE = '__none__';
 const OTHER_OWNER = '__other__';
 
-const PRIORITY_OPTIONS: MenuOption[] = [
-  ...PRIORITIES,
-  { id: NONE, label: 'Not set', description: 'No priority' },
-];
-
 /**
  * The four values set on a requirement - status, priority, owner, target -
- * as a row of labeled menus, each written the moment it changes.
+ * as a row of labeled menus, each written the moment it changes. Priority
+ * is one of the team's levels, the same ones work and epics use.
  *
  * Owner is a team member or, for a stakeholder outside the team, a typed
  * name: "Someone else..." puts a text box beside the menu.
  */
 export function RequirementAttributeFields({
   item,
+  team,
   members,
   milestones,
   onUpdateItem,
@@ -83,17 +84,11 @@ export function RequirementAttributeFields({
 
       <div className="requirement-attributes__field">
         <span>Priority</span>
-        <MenuPicker
-          label="Priority"
-          value={item.priority ?? ''}
-          options={PRIORITY_OPTIONS}
+        <WorkPriorityPicker
+          team={team}
+          priorityId={priorityIdOf(item)}
           placeholder="Not set"
-          width={150}
-          onChange={(id) =>
-            onUpdateItem(item.id, {
-              priority: id === NONE ? undefined : (id as RequirementItem['priority']),
-            })
-          }
+          onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
         />
       </div>
 

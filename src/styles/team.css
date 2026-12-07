@@ -1426,6 +1426,70 @@
   padding: 6px 12px;
 }
 
+/* The levels are dragged into order, as a demo's segments are
+   (useDragReorder.ts): the one being moved fades, and a line shows the gap
+   it will land in. */
+.priority-levels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.priority-levels__row {
+  position: relative;
+}
+
+.priority-levels__row.is-dragging {
+  opacity: 0.4;
+}
+
+.priority-levels__row.is-drop-before::before,
+.priority-levels__row.is-drop-after::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+}
+
+.priority-levels__row.is-drop-before::before {
+  top: -4px;
+}
+
+.priority-levels__row.is-drop-after::after {
+  bottom: -4px;
+}
+
+.priority-levels.is-reordering,
+.priority-levels.is-reordering .priority-level__grip {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* The drag handle: faint until the row is pointed at or it is focused. */
+.priority-level__grip {
+  flex-shrink: 0;
+  display: inline-flex;
+  margin: 0 -4px 0 -6px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--chrome-text-dim);
+  opacity: 0.45;
+  cursor: grab;
+  /* A finger dragging the handle reorders rather than scrolling the page. */
+  touch-action: none;
+}
+
+.priority-level:hover .priority-level__grip,
+.priority-level__grip:focus-visible {
+  color: var(--chrome-text);
+  opacity: 1;
+}
+
 .priority-level__rank {
   flex-shrink: 0;
   width: 18px;
@@ -1466,24 +1530,6 @@
   flex-shrink: 0;
   font-size: var(--text-xs);
   color: var(--chrome-text-dim);
-}
-
-.priority-level__button {
-  display: inline-flex;
-  background: transparent;
-  border: none;
-  color: var(--chrome-text-dim);
-  cursor: pointer;
-  padding: 4px;
-}
-
-.priority-level__button:hover:not(:disabled) {
-  color: var(--chrome-text);
-}
-
-.priority-level__button:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 
 .priority-level-add {

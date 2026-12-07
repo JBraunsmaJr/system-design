@@ -365,9 +365,9 @@ async function run() {
       await titleBox.fill(original);
 
       await p.click('.requirements-table__detail .status-picker__trigger[aria-label^="Priority"]');
-      await p.click('.status-picker__dropdown .status-picker__option:has-text("Must")');
+      await p.click('.status-picker__dropdown .status-picker__option:has-text("High")');
       await p.waitForSelector(
-        '.requirements-table__detail .status-picker__trigger[aria-label="Priority: Must"]',
+        '.requirements-table__detail .status-picker__trigger[aria-label="Priority: High"]',
       );
       check(true, "priority is set from the app's own menu");
 

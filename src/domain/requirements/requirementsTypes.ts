@@ -204,10 +204,11 @@ export interface RequirementItem {
   targetMilestoneId?: string;
 
   /**
-   * How soon this should be worked on: the id of one of the team's priority
-   * levels (see workPriority.ts). Only meaningful on work and epics, and
-   * separate from `priority` above, which is a requirement's. Undefined, or
-   * an id no level has any more, reads as not set.
+   * The item's priority: the id of one of the team's priority levels (see
+   * workPriority.ts), on requirements, work and epics alike. It replaces
+   * `priority` above, which is only read on an item that has not had its
+   * priority set since. Undefined, or an id no level has any more, reads as
+   * not set.
    */
   workPriorityId?: string;
 

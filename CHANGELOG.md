@@ -20,12 +20,12 @@ American English.
 
 ## [Unreleased]
 
-- [MINOR] **Priority for work.** Tickets, other work items and epics can be given a priority: _Critical_, _High_,
-  _Medium_, _Low_ or _Lowest_ to start with. A team sets its own levels under **Team → Settings → Work Priorities**:
+- [MINOR] **One set of priorities.** Requirements, tickets, other work items and epics can be given a priority: _Critical_, _High_,
+  _Medium_, _Low_ or _Lowest_ to start with. A team sets its own levels under **Team → Settings → Priorities**:
   rename, recolor, reorder, add or remove them, and the order is what sorting follows. In a workspace the levels
   are shared by every document. The Requirements view gains a **Priority** filter, a **Sort by** menu and a bulk
   **Priority** action; the Plan board gains **Sort by priority** and shows each card's priority. Priority is included
-  in the Markdown and PDF exports.
+  in the Markdown and PDF exports. A requirement's earlier _Must / Should / Could_ reads as _High / Medium / Low_.
 - [MINOR] **PI objectives and business value.** A new built-in **Objective** item type belongs to a program
   increment, is either _committed_ or a _stretch_, and carries a business value (1 to 10) given at PI planning and a
   realized value (0 to 10) scored at the end, with a note on why. Each program increment on the Plan tab lists its

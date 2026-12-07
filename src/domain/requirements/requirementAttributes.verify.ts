@@ -7,7 +7,6 @@ import * as Y from 'yjs';
 import {
   describeAttributes,
   getLifecycleMeta,
-  getPriorityMeta,
   ownerMemberPatch,
   ownerNamePatch,
   resolveOwnerName,
@@ -36,8 +35,6 @@ const milestones = new Map([['ms-1', 'Release 2.4']]);
 
 console.log('=== Defaults ===');
 assert(getLifecycleMeta(undefined).id === 'draft', 'no status reads as draft');
-assert(getPriorityMeta(undefined) === undefined, 'no priority is no priority, not a default');
-assert(getPriorityMeta('must')?.label === 'Must', 'a priority has a label');
 
 console.log('\n=== Owner ===');
 assert(resolveOwnerName({ ownerId: 'm-1' }, members) === 'Ana Ruiz', 'a team member by id');
@@ -91,7 +88,7 @@ const lookups = { memberNameById: members, milestoneNameById: milestones };
 
 console.log('\n=== In one line ===');
 assert(
-  describeAttributes(full, lookups) === 'Must · Approved · Owner: Ana Ruiz · Target: Release 2.4',
+  describeAttributes(full, lookups) === 'Approved · Owner: Ana Ruiz · Target: Release 2.4',
   'everything that is set',
 );
 assert(describeAttributes(bare, lookups) === 'Draft', 'and only the status when nothing is');
@@ -100,8 +97,9 @@ console.log('\n=== Export ===');
 {
   const md = toMarkdownDocument('T', doc, lookups);
   assert(
-    md.includes('*Must · Approved · Owner: Ana Ruiz · Target: Release 2.4*'),
-    'a requirement carries its attributes',
+    md.includes('*Approved · Owner: Ana Ruiz · Target: Release 2.4*') &&
+      md.includes('*Priority: High*'),
+    'a requirement carries its attributes, and its old "must" as the level it now reads as',
   );
   assert(
     md.includes('*Verification: Test - Failing (failed at 640 orders per second)*'),
@@ -110,7 +108,7 @@ console.log('\n=== Export ===');
   assert(!/TICKET-1[^#]*Draft/.test(md), 'a ticket carries neither');
   const noNames = toMarkdownDocument('T', doc);
   assert(
-    noNames.includes('*Must · Approved*'),
+    noNames.includes('*Approved*'),
     'without the names, an owner and target by id are left out',
   );
 }

@@ -45,7 +45,11 @@ import { ObjectiveFields } from '../requirements/ObjectiveFields';
 import { ItemCommentsPanel } from '../requirements/comments/ItemCommentsPanel';
 import type { ItemComments } from '../requirements/comments/useItemComments';
 import { isObjectiveItem } from '../../domain/requirements/objectives';
-import { hasWorkPriority } from '../../domain/requirements/workPriority';
+import {
+  hasWorkPriority,
+  priorityIdOf,
+  priorityPatch,
+} from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import type { TeamDocument } from '../../domain/timeline/teamTypes';
@@ -224,8 +228,8 @@ export function RequirementDetailModal({
           {onUpdateItem && hasWorkPriority(doc, item) && (
             <WorkPriorityPicker
               team={team}
-              priorityId={item.workPriorityId}
-              onChange={(workPriorityId) => onUpdateItem(item.id, { workPriorityId })}
+              priorityId={priorityIdOf(item)}
+              onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
             />
           )}
 

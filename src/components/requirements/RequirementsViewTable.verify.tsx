@@ -225,7 +225,7 @@ console.log('\n=== Coverage ===');
     'a verified requirement shows how it is verified and its criteria',
   );
   assert(
-    req1.includes('Must') && req1.includes('Approved'),
+    req1.includes('High') && req1.includes('Approved'),
     'a requirement shows its priority and its own status',
   );
   const req2 = rowOf(html, 'REQ-2');
@@ -340,7 +340,7 @@ for (const variant of ['row', 'page'] as const) {
   );
   assert(html.includes('value="checkout-e2e"'), `${variant}: with its note`);
   assert(chosen(html, 'Status') === 'Approved', `${variant}: status`);
-  assert(chosen(html, 'Priority') === 'Must', `${variant}: priority`);
+  assert(chosen(html, 'Priority') === 'High', `${variant}: priority`);
   assert(chosen(html, 'Owner') === 'Ana Ruiz', `${variant}: owner, a team member`);
   assert(chosen(html, 'Target') === 'Release 2.4', `${variant}: target milestone`);
   assert(!html.includes('<select'), `${variant}: the menus are the app's own, not the browser's`);

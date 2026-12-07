@@ -136,24 +136,26 @@ the menus under an open item's title:
 
 - **Status**: _Draft_, _In review_, _Approved_ or _Implemented_. This is the requirement's own status. A ticket's
   _To Do / In Progress / Done_ is separate.
-- **Priority**: _Must_, _Should_ or _Could_.
+- **Priority**: one of the team's priority levels, the same ones tickets and epics use (see [Priority](#priority)).
 - **Owner**: the stakeholder accountable for the requirement, who says whether it is right and whether it has been
   met. Choose a team member, or **Someone else...** to type the name of a person or team outside it. Who does the work
   is the assignee on a ticket.
 - **Target**: the milestone the requirement is due for. Milestones are created on the Plan tab.
 
-### Priority of Work
+### Priority
 
-Tickets, other work items and epics have a priority of their own, separate from a requirement's _Must / Should /
-Could_: it says how soon the work should be picked up. Set it from the **Priority** menu beside the item's status.
+Requirements, tickets, other work items and epics share one set of priority levels, so a requirement and the work
+that delivers it are ranked on the same scale. Set it from the **Priority** menu on the item.
 
 - The levels start as _Critical_, _High_, _Medium_, _Low_ and _Lowest_. A team can rename, recolor, reorder, add and
-  remove them under **Team → Settings → Work Priorities**; in a workspace every document shares the same levels.
+  remove them under **Team → Settings → Priorities**; in a workspace every document shares the same levels.
 - A priority is optional. An item with none, or one whose level has since been removed, shows as having no priority.
 - **Sort by → Priority** in the toolbar puts the most urgent items first within each group, and among the items under
   each epic. Items at the same priority keep their usual order, and items with no priority come last. The sort is
   remembered for each document in this browser.
-- The table's **Priority** column shows a requirement's priority or a work item's, whichever the item has.
+- A requirement that was given _Must_, _Should_ or _Could_ before the levels were shared shows as _High_, _Medium_
+  or _Low_. Nothing is rewritten until you set its priority again; if your team has replaced those levels, it shows
+  as not set.
 
 ### Objectives and Business Value
 
@@ -237,7 +239,7 @@ checklist:
 - **Unassigned**, **Backlog** (no sprint) and **Untagged** find what hasn't been planned yet. An item assigned to a
   removed team member, or planned into a deleted sprint, counts as unassigned or backlog.
 - Status, assignee and sprint only apply to work items, so filtering on any of them hides requirements and goals.
-- **Priority** filters by the priority of work, so it shows work items and epics only. **No priority** finds the ones
+- **Priority** shows the requirements, work items and epics at the chosen levels. **No priority** finds the ones
   nobody has prioritized yet.
 
 Filters combine with the search box and with every grouping and layout. The filter row stays visible while a filter is
@@ -251,7 +253,7 @@ a second one to select everything in between, or use **Select all**. Then, in th
 
 - **Status…**, **Sprint…** (including _Backlog_) and **Assignee…** set work items; requirements and goals in the
   selection are left alone.
-- **Priority…** sets the priority of the work items and epics selected.
+- **Priority…** sets the priority of the requirements, work items and epics selected.
 - **Category…** sets the category of every selected item.
 - **Add tag** and **Remove tag…** change tags on every selected item.
 

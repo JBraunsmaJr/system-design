@@ -2,7 +2,8 @@
  * What is set on a requirement rather than written in it: how much it
  * matters, where it stands, who answers for it, and what it is due for.
  *
- *  - Priority: must, should or could.
+ *  - Priority: one of the team's priority levels, the same ones work and
+ *    epics use (workPriority.ts).
  *  - Status: draft, in review, approved, implemented. This is the
  *    requirement's own lifecycle and is separate from a work item's status
  *    (to do, in progress, done): a requirement is agreed and then built, a
@@ -19,35 +20,7 @@
  *
  * Pure: no React, no store.
  */
-import type {
-  RequirementItem,
-  RequirementLifecycle,
-  RequirementPriority,
-} from './requirementsTypes';
-
-export interface PriorityMeta {
-  id: RequirementPriority;
-  label: string;
-  color: string;
-  description: string;
-}
-
-export const PRIORITIES: PriorityMeta[] = [
-  { id: 'must', label: 'Must', color: '#F0578C', description: 'The system fails without it.' },
-  {
-    id: 'should',
-    label: 'Should',
-    color: '#F2994A',
-    description: 'Important, but there is a way to live without it for now.',
-  },
-  { id: 'could', label: 'Could', color: '#8b90a0', description: 'Wanted if there is room.' },
-];
-
-export function getPriorityMeta(
-  priority: RequirementPriority | undefined,
-): PriorityMeta | undefined {
-  return PRIORITIES.find((p) => p.id === priority);
-}
+import type { RequirementItem, RequirementLifecycle } from './requirementsTypes';
 
 export interface LifecycleMeta {
   id: RequirementLifecycle;
@@ -109,7 +82,7 @@ export function ownerNamePatch(name: string): Partial<RequirementItem> {
   return { ownerId: undefined, ownerName: name.trim() || undefined };
 }
 
-/** "Must · Approved · Ana Ruiz · Release 2.4" - the set values in one line,
+/** "Approved · Owner: Ana Ruiz · Target: Release 2.4" - the set values in one line,
  * for the export. Parts that aren't set are left out. */
 export function describeAttributes(
   item: RequirementItem,
@@ -123,7 +96,6 @@ export function describeAttributes(
     ? lookups.milestoneNameById.get(item.targetMilestoneId)
     : undefined;
   return [
-    getPriorityMeta(item.priority)?.label,
     getLifecycleMeta(item.lifecycle).label,
     owner && `Owner: ${owner}`,
     target && `Target: ${target}`,

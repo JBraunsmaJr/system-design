@@ -115,13 +115,7 @@ export function RequirementsFilterBar({
         <span className="requirements-filter-bar__note">
           Status, assignee and sprint filters show work items only.
         </span>
-      ) : (
-        (filter.priorityIds?.length ?? 0) > 0 && (
-          <span className="requirements-filter-bar__note">
-            The priority filter shows work items and epics only.
-          </span>
-        )
-      )}
+      ) : null}
     </div>
   );
 }

@@ -30,7 +30,11 @@ import { ItemCommentsPanel } from './comments/ItemCommentsPanel';
 import type { ItemComments } from './comments/useItemComments';
 import { commentCount } from '../../domain/requirements/comments';
 import { isObjectiveItem } from '../../domain/requirements/objectives';
-import { hasWorkPriority } from '../../domain/requirements/workPriority';
+import {
+  hasWorkPriority,
+  priorityIdOf,
+  priorityPatch,
+} from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { type AttributeOption, RequirementAttributeFields } from './RequirementAttributeFields';
 import { AddCriterion, CriteriaList, VerificationNote } from './RequirementDetailParts';
@@ -148,7 +152,9 @@ export function RequirementItemView({
   const isDecision = isDecisionItem(item);
   const verifiable = isVerifiable(doc, item);
   const workable = isItemWorkable(doc, item);
-  const prioritized = hasWorkPriority(doc, item);
+  // A requirement's priority sits with its status, owner and target, in the
+  // row of labeled values; everything else has it among its pickers.
+  const prioritized = hasWorkPriority(doc, item) && !verifiable;
   const showDiagram = isExpectedOnDiagram(doc, item) || linkedNodes.length > 0;
   const { statement, criteria } = splitAcceptanceCriteria(item.body);
   const met = criteria.filter((c) => c.met).length;
@@ -250,6 +256,7 @@ export function RequirementItemView({
       {verifiable && (
         <RequirementAttributeFields
           item={item}
+          team={context.team}
           members={context.members}
           milestones={context.milestones}
           onUpdateItem={onUpdateItem}
@@ -273,8 +280,8 @@ export function RequirementItemView({
           {prioritized && (
             <WorkPriorityPicker
               team={context.team}
-              priorityId={item.workPriorityId}
-              onChange={(workPriorityId) => onUpdateItem(item.id, { workPriorityId })}
+              priorityId={priorityIdOf(item)}
+              onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
             />
           )}
           {isDecision && (

@@ -64,9 +64,9 @@ export function BulkEditBar({
   const prioritizedCount = selectedItems.filter((i) => hasWorkPriority(doc, i)).length;
   const priorityTitle =
     prioritizedCount === 0
-      ? 'Only work items and epics have a priority - none are selected'
+      ? 'Only requirements, work items and epics have a priority - none are selected'
       : prioritizedCount < count
-        ? `Applies to the ${prioritizedCount} work ${prioritizedCount === 1 ? 'item or epic' : 'items and epics'} selected`
+        ? `Applies to the ${prioritizedCount} selected ${prioritizedCount === 1 ? 'item that has' : 'items that have'} a priority`
         : undefined;
   const selectedTags = collectTags(selectedItems);
   const workTitle = noWork

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
+import { GripVertical, Plus, Trash2 } from 'lucide-react';
+import { useDragReorder } from '../demos/useDragReorder';
 import type { TeamStore } from '../../collab/stores/teamStore';
 import { useFollowingDraft } from '../../common/hooks/useFollowingDraft';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
@@ -10,6 +11,7 @@ import {
   MAX_WORK_PRIORITY_LABEL,
   newWorkPriorityId,
   nextWorkPriorityColor,
+  priorityIdOf,
   type WorkPriorityLevel,
   workPrioritiesOf,
   workPriorityOrderAfterMove,
@@ -25,14 +27,14 @@ interface PrioritySettingsCardProps {
 interface LevelRowProps {
   level: WorkPriorityLevel;
   position: number;
-  count: number;
   inUse: number;
   onSave: (level: WorkPriorityLevel) => void;
-  onMove: (direction: 'up' | 'down') => void;
+  /** What makes the handle drag the row; absent when there is one level. */
+  handleProps?: ReturnType<ReturnType<typeof useDragReorder>['itemProps']>;
   onDelete: () => void;
 }
 
-function LevelRow({ level, position, count, inUse, onSave, onMove, onDelete }: LevelRowProps) {
+function LevelRow({ level, position, inUse, onSave, handleProps, onDelete }: LevelRowProps) {
   const [draft, setDraft] = useFollowingDraft(level.label);
   const commit = () => {
     const label = cleanWorkPriorityLabel(draft);
@@ -43,6 +45,19 @@ function LevelRow({ level, position, count, inUse, onSave, onMove, onDelete }: L
   };
   return (
     <div className="priority-level">
+      {/* The handle, as on a demo's segments: drag it, or Alt+Up / Alt+Down. */}
+      {handleProps && (
+        <button
+          type="button"
+          className="priority-level__grip"
+          aria-label={`Reorder ${level.label}`}
+          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+          title="Drag to reorder, or press Alt+Up / Alt+Down"
+          {...handleProps}
+        >
+          <GripVertical size={14} aria-hidden="true" />
+        </button>
+      )}
       <span className="priority-level__rank" aria-hidden>
         {position + 1}
       </span>
@@ -75,26 +90,6 @@ function LevelRow({ level, position, count, inUse, onSave, onMove, onDelete }: L
       )}
       <button
         type="button"
-        className="priority-level__button"
-        onClick={() => onMove('up')}
-        disabled={position === 0}
-        title="Move up: more urgent"
-        aria-label={`Move ${level.label} up`}
-      >
-        <ChevronUp size={13} />
-      </button>
-      <button
-        type="button"
-        className="priority-level__button"
-        onClick={() => onMove('down')}
-        disabled={position === count - 1}
-        title="Move down: less urgent"
-        aria-label={`Move ${level.label} down`}
-      >
-        <ChevronDown size={13} />
-      </button>
-      <button
-        type="button"
         className="extra-day-chip__remove"
         onClick={onDelete}
         title={
@@ -121,10 +116,16 @@ export function PrioritySettingsCard({ team, teamStore, requirements }: Priority
   const [newLabel, setNewLabel] = useState('');
   const full = levels.length >= MAX_WORK_PRIORITIES;
 
+  // Dragged into order the way a demo's segments are (useDragReorder).
+  const { listRef, itemProps, rowState, dragging } = useDragReorder({
+    count: levels.length,
+    onMove: (from, to) => teamStore.reorderPriorities(workPriorityOrderAfterMove(levels, from, to)),
+  });
+
   const inUseById = new Map<string, number>();
   for (const item of requirements?.items ?? []) {
-    if (!item.workPriorityId) continue;
-    inUseById.set(item.workPriorityId, (inUseById.get(item.workPriorityId) ?? 0) + 1);
+    const levelId = priorityIdOf(item);
+    if (levelId) inUseById.set(levelId, (inUseById.get(levelId) ?? 0) + 1);
   }
 
   const add = () => {
@@ -142,10 +143,10 @@ export function PrioritySettingsCard({ team, teamStore, requirements }: Priority
     <div className="settings-section-card">
       <div className="settings-section-card__header">
         <div>
-          <h3>Work Priorities</h3>
+          <h3>Priorities</h3>
           <p>
-            The priorities a ticket or an epic can be given, most urgent first. Sorting by priority
-            follows this order, and items with no priority come last.
+            The priorities a requirement, a ticket or an epic can be given, most urgent first.
+            Sorting by priority follows this order, and items with no priority come last.
           </p>
         </div>
       </div>
@@ -155,24 +156,23 @@ export function PrioritySettingsCard({ team, teamStore, requirements }: Priority
             No priorities. Add one below to be able to prioritize work.
           </div>
         ) : (
-          <div className="extra-days__list">
+          <ol
+            ref={listRef}
+            className={`extra-days__list priority-levels${dragging ? ' is-reordering' : ''}`}
+          >
             {levels.map((level, index) => (
-              <LevelRow
-                key={level.id}
-                level={level}
-                position={index}
-                count={levels.length}
-                inUse={inUseById.get(level.id) ?? 0}
-                onSave={teamStore.savePriority}
-                onMove={(direction) =>
-                  teamStore.reorderPriorities(
-                    workPriorityOrderAfterMove(levels, level.id, direction),
-                  )
-                }
-                onDelete={() => teamStore.deletePriority(level.id)}
-              />
+              <li key={level.id} className={`priority-levels__row${rowState(index)}`}>
+                <LevelRow
+                  level={level}
+                  position={index}
+                  inUse={inUseById.get(level.id) ?? 0}
+                  onSave={teamStore.savePriority}
+                  handleProps={levels.length > 1 ? itemProps(index) : undefined}
+                  onDelete={() => teamStore.deletePriority(level.id)}
+                />
+              </li>
             ))}
-          </div>
+          </ol>
         )}
         <form
           className="priority-level-add"

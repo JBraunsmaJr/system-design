@@ -26,7 +26,7 @@ import {
   type VerificationSummary,
 } from '../../domain/requirements/verification';
 import { percentOf } from '../../domain/requirements/requirementsCoverage';
-import { getLifecycleMeta, getPriorityMeta } from '../../domain/requirements/requirementAttributes';
+import { getLifecycleMeta } from '../../domain/requirements/requirementAttributes';
 import { isExpectedOnDiagram } from '../../domain/requirements/requirementsFilter';
 import { getDecisionStatusMeta, isDecisionItem } from '../../domain/requirements/decisionRecords';
 import { getObjectiveCommitmentMeta, isObjectiveItem } from '../../domain/requirements/objectives';
@@ -67,7 +67,7 @@ export interface RequirementsTableSection {
 
 interface RequirementsTableProps {
   doc: RequirementsDocument;
-  /** The team's priority levels, for the Priority column of work and epics. */
+  /** The team's priority levels, for the Priority column. */
   priorityLevels: readonly WorkPriorityLevel[];
   sections: RequirementsTableSection[];
   linkedNodesByItemId: ReadonlyMap<string, LinkedNodeRef[]>;
@@ -409,12 +409,9 @@ export function RequirementsTable({
                     typeColor={type?.color ?? 'var(--chrome-text-dim)'}
                     status={status}
                     priority={
-                      // A requirement's own priority, or how soon work is due.
-                      isVerifiable(doc, item)
-                        ? getPriorityMeta(item.priority)
-                        : hasWorkPriority(doc, item)
-                          ? resolveWorkPriority(item, priorityLevels)
-                          : undefined
+                      hasWorkPriority(doc, item)
+                        ? resolveWorkPriority(item, priorityLevels)
+                        : undefined
                     }
                     linkedNodes={
                       isExpectedOnDiagram(doc, item)

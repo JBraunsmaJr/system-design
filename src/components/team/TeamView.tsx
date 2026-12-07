@@ -302,7 +302,7 @@ export function TeamView({
           onClick={() => setActiveTab('settings')}
         >
           <Settings size={14} />
-          <span>Holidays and points</span>
+          <span>Settings</span>
         </button>
       </div>
 

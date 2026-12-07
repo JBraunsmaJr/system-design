@@ -26,7 +26,11 @@ import { TagEditor } from './TagEditor';
 import { isEpicItem } from '../../domain/requirements/requirementsHierarchy';
 import { MemberPicker } from '../team/MemberPicker';
 import { WorkPriorityPicker } from './WorkPriorityPicker';
-import { hasWorkPriority } from '../../domain/requirements/workPriority';
+import {
+  hasWorkPriority,
+  priorityIdOf,
+  priorityPatch,
+} from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { HighlightedText, HighlightedTitle } from '../../common/components/highlight/HighlightText';
 import type {
@@ -325,8 +329,8 @@ function RequirementCardImpl({
           {hasWorkPriority(doc, item) && (
             <WorkPriorityPicker
               team={team}
-              priorityId={item.workPriorityId}
-              onChange={(workPriorityId) => onUpdateItem(item.id, { workPriorityId })}
+              priorityId={priorityIdOf(item)}
+              onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
             />
           )}
           {isDecision && (

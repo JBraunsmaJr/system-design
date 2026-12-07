@@ -1,10 +1,15 @@
 /**
- * Priority of work: how soon a ticket (or an epic) should be picked up.
+ * Priority: how much an item matters, and so what is picked up first.
  *
- * Separate from a requirement's own priority (must, should, could - see
- * requirementAttributes.ts), which says how much a requirement matters to
- * the system rather than what to work on next. An item keeps both fields if
- * it is converted between types, so the two never share one.
+ * One set of levels for everything that has a priority - requirements and
+ * the other things that are verified, work, and epics - so that a
+ * requirement and the tickets that deliver it are ranked on the same scale.
+ *
+ * Requirements used to have a scale of their own (must, should, could, in
+ * the `priority` field). An item that still has only that reads as the level
+ * it corresponds to (LEGACY_PRIORITY_LEVEL_ID); the first time its priority
+ * is set, the old field is cleared, so nothing has to be migrated and a
+ * document someone else still has open is read the same way.
  *
  * The levels are a team setting (TeamSettings.priorities): an ordered list,
  * most urgent first, that the team can rename, recolor, reorder, add to and
@@ -19,9 +24,37 @@
  *
  * Pure: no React, no store.
  */
-import type { RequirementItem, RequirementsDocument } from './requirementsTypes.ts';
+import type {
+  RequirementItem,
+  RequirementPriority,
+  RequirementsDocument,
+} from './requirementsTypes.ts';
 import { isItemWorkable } from './requirementsRegistry.ts';
 import { isEpicItem } from './requirementsHierarchy.ts';
+import { isVerifiable } from './verification.ts';
+
+/** What carries an item's priority: the level's id, and the field
+ * requirements used before they shared the team's levels. */
+export type Prioritized = Pick<RequirementItem, 'workPriorityId' | 'priority'>;
+
+/** The default level each of a requirement's old priorities reads as. */
+export const LEGACY_PRIORITY_LEVEL_ID: Readonly<Record<RequirementPriority, string>> = {
+  must: 'high',
+  should: 'medium',
+  could: 'low',
+};
+
+/** The id of the level an item is at, whichever field says so. */
+export function priorityIdOf(item: Prioritized): string | undefined {
+  if (item.workPriorityId) return item.workPriorityId;
+  return item.priority ? LEGACY_PRIORITY_LEVEL_ID[item.priority] : undefined;
+}
+
+/** The change that puts an item at a level, or at none. The old field goes,
+ * so that "not set" is not read back as what it used to say. */
+export function priorityPatch(levelId: string | undefined): Partial<RequirementItem> {
+  return { workPriorityId: levelId, priority: undefined };
+}
 
 export interface WorkPriorityLevel {
   id: string;
@@ -63,28 +96,27 @@ export function workPrioritiesOf(
   return settings?.priorities ?? DEFAULT_WORK_PRIORITIES;
 }
 
-/** Whether a priority means anything on `item`: work, and epics. */
+/** Whether a priority means anything on `item`: work, epics, and
+ * requirements and the other things that are verified. */
 export function hasWorkPriority(doc: RequirementsDocument, item: RequirementItem): boolean {
-  return isItemWorkable(doc, item) || isEpicItem(doc, item);
+  return isItemWorkable(doc, item) || isEpicItem(doc, item) || isVerifiable(doc, item);
 }
 
 /** The level an item is at, or undefined when it has none that exists. */
 export function resolveWorkPriority(
-  item: Pick<RequirementItem, 'workPriorityId'>,
+  item: Prioritized,
   levels: readonly WorkPriorityLevel[],
 ): WorkPriorityLevel | undefined {
-  if (!item.workPriorityId) return undefined;
-  return levels.find((level) => level.id === item.workPriorityId);
+  const id = priorityIdOf(item);
+  return id ? levels.find((level) => level.id === id) : undefined;
 }
 
 /** Where an item sorts: its level's position, or after every level when it
  * has none. */
-export function workPriorityRank(
-  item: Pick<RequirementItem, 'workPriorityId'>,
-  levels: readonly WorkPriorityLevel[],
-): number {
-  if (!item.workPriorityId) return levels.length;
-  const index = levels.findIndex((level) => level.id === item.workPriorityId);
+export function workPriorityRank(item: Prioritized, levels: readonly WorkPriorityLevel[]): number {
+  const id = priorityIdOf(item);
+  if (!id) return levels.length;
+  const index = levels.findIndex((level) => level.id === id);
   return index === -1 ? levels.length : index;
 }
 
@@ -93,13 +125,15 @@ export function workPriorityRank(
  * with none, keep the order they came in (the sort is stable), so sorting
  * by priority refines the existing order rather than replacing it.
  */
-export function sortByWorkPriority<T extends Pick<RequirementItem, 'workPriorityId'>>(
+export function sortByWorkPriority<T extends Prioritized>(
   items: readonly T[],
   levels: readonly WorkPriorityLevel[],
 ): T[] {
   const rankById = new Map(levels.map((level, index) => [level.id, index]));
-  const rank = (item: T) =>
-    (item.workPriorityId ? rankById.get(item.workPriorityId) : undefined) ?? levels.length;
+  const rank = (item: T) => {
+    const id = priorityIdOf(item);
+    return (id ? rankById.get(id) : undefined) ?? levels.length;
+  };
   return [...items].sort((a, b) => rank(a) - rank(b));
 }
 
@@ -174,17 +208,17 @@ export function withWorkPrioritiesReordered(
   return out;
 }
 
-/** `levels` with the one at `levelId` moved one place up or down. */
+/** The ids of `levels` with the one at index `from` moved so that it ends up
+ * at index `to`: what dragging a level to a new place leaves. */
 export function workPriorityOrderAfterMove(
   levels: readonly WorkPriorityLevel[],
-  levelId: string,
-  direction: 'up' | 'down',
+  from: number,
+  to: number,
 ): string[] {
   const ids = levels.map((l) => l.id);
-  const from = ids.indexOf(levelId);
-  const to = direction === 'up' ? from - 1 : from + 1;
-  if (from === -1 || to < 0 || to >= ids.length) return ids;
-  [ids[from], ids[to]] = [ids[to], ids[from]];
+  if (from < 0 || from >= ids.length || to < 0 || to >= ids.length || from === to) return ids;
+  const [moved] = ids.splice(from, 1);
+  ids.splice(to, 0, moved);
   return ids;
 }
 
