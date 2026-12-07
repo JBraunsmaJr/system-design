@@ -375,11 +375,7 @@ export function RequirementItemView({
       'Acceptance criteria',
       criteria.length > 0 ? `${met} of ${criteria.length} met` : null,
       <>
-        {criteria.length === 0 ? (
-          <p className="requirement-detail__empty requirement-detail__empty--gap">
-            None yet. Say what must hold for this to be done.
-          </p>
-        ) : (
+        {criteria.length > 0 && (
           <CriteriaList item={item} criteria={criteria} onUpdateItem={onUpdateItem} />
         )}
         <AddCriterion item={item} onUpdateItem={onUpdateItem} />
