@@ -381,11 +381,6 @@ export function ItemCommentsPanel({ itemId, comments }: ItemCommentsPanelProps) 
 
   return (
     <div className="item-comments" ref={rootRef}>
-      {threads.length === 0 && feedback.length === 0 && (
-        <p className="requirement-detail__empty requirement-detail__empty--gap">
-          No comments yet. Ask a question or leave a note for the team.
-        </p>
-      )}
       {(threads.length > 0 || feedback.length > 0) && (
         <ol className="item-comments__list">
           {feedback.map((entry) => (
