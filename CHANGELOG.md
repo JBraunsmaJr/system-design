@@ -18,32 +18,32 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
-## [Unreleased]
+## [1.4.0] - 2026-12-08
 
-- [MINOR] **The plan in a demo.** A new **Plan** segment shows part of the Plan tab on stage, always as the plan
+- **The plan in a demo.** A new **Plan** segment shows part of the Plan tab on stage, always as the plan
   stands at that moment: a Gantt chart of the whole plan, one PI or one epic, drawn to fit the stage and optionally
   stepped through a sprint or an epic at a time; a PI summary with its goal, objectives, capacity and markers; or a
   sprint summary of what is done and what is not.
-- [PATCH] A marker dated at the very start or end of the Gantt chart no longer sits half under the item column.
-- [MINOR] **One set of priorities.** Requirements, tickets, other work items and epics can be given a priority: _Critical_, _High_,
+- A marker dated at the very start or end of the Gantt chart no longer sits half under the item column.
+- **One set of priorities.** Requirements, tickets, other work items and epics can be given a priority: _Critical_, _High_,
   _Medium_, _Low_ or _Lowest_ to start with. A team sets its own levels under **Team → Settings → Priorities**:
   rename, recolor, reorder, add or remove them, and the order is what sorting follows. In a workspace the levels
   are shared by every document. The Requirements view gains a **Priority** filter, a **Sort by** menu and a bulk
   **Priority** action; the Plan board gains **Sort by priority** and shows each card's priority. Priority is included
   in the Markdown and PDF exports. A requirement's earlier _Must / Should / Could_ reads as _High / Medium / Low_.
-- [MINOR] **PI objectives and business value.** A new built-in **Objective** item type belongs to a program
+- **PI objectives and business value.** A new built-in **Objective** item type belongs to a program
   increment, is either _committed_ or a _stretch_, and carries a business value (1 to 10) given at PI planning and a
   realized value (0 to 10) scored at the end, with a note on why. Each program increment on the Plan tab lists its
   objectives and totals planned value, realized value and the percentage achieved; planned counts committed
   objectives only. Objectives and their values are included in the Markdown and PDF exports.
-- [MINOR] **Comments on requirement items.** Every item has a Comments section with threads and replies. A thread
+- **Comments on requirement items.** Every item has a Comments section with threads and replies. A thread
   is a plain comment or one that _needs resolution_, which stays open until an editor or its author resolves it;
   rows show a comment count and an **Unresolved comments** chip filters to what is waiting. Viewers of a workspace
   document can comment (comments are kept by the store beside the document, like demo feedback); only editors can
   delete. Deleting a thread or an item asks first and then deletes the comments under it at once; comments are not
   restored by undo and are not part of any export. Feedback from a demo that a requirement was made from is shown
   with that requirement's comments.
-- [MINOR] **Mentions and notifications.** In a workspace document, typing `@` in a comment lists the people the
+- **Mentions and notifications.** In a workspace document, typing `@` in a comment lists the people the
   document is shared with; whoever is mentioned gets a notification under the new bell in the toolbar, which counts
   what is unread and opens the document, item and comment. Notifications can be marked read or unread and
   dismissed; the store keeps that per person (`/v2/me/notifications`).
