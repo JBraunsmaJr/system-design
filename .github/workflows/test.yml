@@ -71,6 +71,20 @@ jobs:
 
       - name: Run tests
         run: npm run tests
+        env:
+          SRD_PDF_FAILURES_DIR: ${{ runner.temp }}/srd-pdf-failures
+
+      # The SRD's PDF is compared with reference images made on Linux, which
+      # only a Linux machine can draw. When a page no longer matches, this
+      # keeps it as drawn here: after an intended change, copy the linux/
+      # pages over fixtures/srd-pdf-baselines/linux/ and commit them.
+      - name: Keep the SRD PDF pages that did not match
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: srd-pdf-failures
+          path: ${{ runner.temp }}/srd-pdf-failures
+          if-no-files-found: ignore
 
   file-saving-firefox:
     name: File saving suite (Firefox)

@@ -12,6 +12,12 @@
  *
  *   SRD_PDF_UPDATE_BASELINES=1 npx tsx scripts/verify-srd-pdf-visual.ts
  *
+ * That updates the references of the platform it runs on only. For the
+ * others, every page that does not match is saved as drawn, under the name
+ * of its reference, in SRD_PDF_FAILURES_DIR (the system's temporary folder
+ * when unset). CI uploads that folder when the tests fail: after an intended
+ * change, copy its linux/ pages over fixtures/srd-pdf-baselines/linux/.
+ *
  * Run with: npx tsx scripts/verify-srd-pdf-visual.ts
  * CHROMIUM_PATH may point at a Chromium build other than Playwright's own.
  */
@@ -23,6 +29,9 @@ import { type DevServers, startDevServers } from './lib/devServers';
 
 const BASELINES = resolve('fixtures/srd-pdf-baselines', process.platform);
 const UPDATE = process.env.SRD_PDF_UPDATE_BASELINES === '1';
+/** Where pages that do not match are saved: as drawn, and with what differs
+ * marked. */
+const FAILURES = resolve(process.env.SRD_PDF_FAILURES_DIR || join(tmpdir(), 'srd-pdf-failures'));
 /** Rendering scale: enough to see layout, small enough to keep references light. */
 const SCALE = 0.75;
 /**
@@ -72,9 +81,19 @@ const toDataUrl = (file: string) =>
   `data:image/png;base64,${readFileSync(file).toString('base64')}`;
 const fromDataUrl = (url: string) => Buffer.from(url.split(',')[1], 'base64');
 
+/** Saves a page that did not match, named as its reference is. */
+function saveFailure(folder: string, name: string, page: number, url: string) {
+  const out = join(FAILURES, folder, `${name}-p${page}.png`);
+  mkdirSync(join(FAILURES, folder), { recursive: true });
+  writeFileSync(out, fromDataUrl(url));
+  return out;
+}
+
 async function run() {
   let servers: DevServers | undefined;
   let browser: Browser | undefined;
+  // What an earlier run left is not this run's.
+  rmSync(FAILURES, { recursive: true, force: true });
   try {
     // Ports no other suite uses.
     servers = await startDevServers({ vitePort: 5198, signalingPort: 14467, quiet: true });
@@ -139,6 +158,11 @@ async function run() {
         `page count matches the reference (${pages.length} vs ${existing.length})`,
       );
 
+      // Pages the reference does not have at all.
+      for (let i = existing.length; i < pages.length; i++) {
+        saveFailure(process.platform, testCase.name, i + 1, pages[i]);
+      }
+
       for (let i = 0; i < Math.min(pages.length, existing.length); i++) {
         // Compared in the page, which decodes PNGs natively: no image
         // libraries needed here.
@@ -168,15 +192,19 @@ async function run() {
         })()`)) as { ratio?: number; diff?: string; sizeMismatch?: number[] };
 
         if (result.sizeMismatch) {
+          saveFailure(process.platform, testCase.name, i + 1, pages[i]);
           check(false, `page ${i + 1} has the reference's size (${result.sizeMismatch.join(' ')})`);
           continue;
         }
         const ratio = result.ratio ?? 1;
         const ok = ratio <= PAGE_TOLERANCE;
-        if (!ok && result.diff) {
-          const out = join(tmpdir(), `srd-pdf-diff-${testCase.name}-p${i + 1}.png`);
-          writeFileSync(out, fromDataUrl(result.diff));
-          console.error(`    diff image: ${out}`);
+        if (!ok) {
+          const drawn = saveFailure(process.platform, testCase.name, i + 1, pages[i]);
+          console.error(`    as drawn: ${drawn}`);
+          if (result.diff) {
+            const diff = saveFailure('diff', testCase.name, i + 1, result.diff);
+            console.error(`    what differs: ${diff}`);
+          }
         }
         check(ok, `page ${i + 1} matches (${(ratio * 100).toFixed(3)}% of pixels differ)`);
       }
