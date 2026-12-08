@@ -207,6 +207,25 @@ export const openCount = (items: readonly FeedbackItem[]): number =>
   items.filter((item) => item.status === 'open').length;
 
 /**
+ * The item type a requirement made from feedback gets: the built-in
+ * Requirement type, else the document's own type with its prefix (a document
+ * made elsewhere may name it differently), else the first there is.
+ *
+ * Never simply the first: the order of a document's types is the order they
+ * were added in, and a Goal or a Risk can come before its requirement type.
+ */
+export function requirementTypeForFeedback<T extends { id: string; prefix: string }>(
+  types: readonly T[],
+): T | null {
+  return (
+    types.find((type) => type.id === 'requirement') ??
+    types.find((type) => type.prefix.toUpperCase() === 'REQ') ??
+    types[0] ??
+    null
+  );
+}
+
+/**
  * A requirement's title and body from an item: the first line as the title,
  * and the whole of what was said, with who said it and where.
  */

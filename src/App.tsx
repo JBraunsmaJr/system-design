@@ -49,7 +49,11 @@ import {
   withCommentTarget,
 } from './domain/requirements/mentions';
 import { withDocumentParam } from './domain/storage/currentDocument';
-import { type FeedbackItem, requirementFromFeedback } from './domain/demos/feedback';
+import {
+  type FeedbackItem,
+  requirementFromFeedback,
+  requirementTypeForFeedback,
+} from './domain/demos/feedback';
 import { type PlanSources, planToday } from './domain/demos/planViews';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { getStoreMode } from './collab/trusted/storeMode';
@@ -301,8 +305,7 @@ function App() {
   /** A requirement made from a piece of feedback; its id. */
   const promoteFeedback = useCallback(
     (item: FeedbackItem): string | null => {
-      const types = requirementsStore.getSnapshot().itemTypes;
-      const type = types.find((t) => t.id === 'requirement') ?? types[0];
+      const type = requirementTypeForFeedback(requirementsStore.getSnapshot().itemTypes);
       if (!type) return null;
       const id = requirementsStore.addItem(type.id);
       requirementsStore.updateItem(id, requirementFromFeedback(item));

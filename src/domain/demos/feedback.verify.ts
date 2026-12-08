@@ -16,6 +16,7 @@ import {
   parseFeedbackItems,
   placeOfBeat,
   requirementFromFeedback,
+  requirementTypeForFeedback,
 } from './feedback';
 
 let failures = 0;
@@ -197,6 +198,22 @@ console.log('Making a requirement of it...');
   );
   const long = requirementFromFeedback({ ...kept, text: 'z'.repeat(300) });
   assert(long.title.length === 100 && long.title.endsWith('…'), 'a long first line is cut short');
+
+  const goal = { id: 'goal', prefix: 'GOAL' };
+  const builtIn = { id: 'requirement', prefix: 'REQ' };
+  const own = { id: 'type-req', prefix: 'req' };
+  assert(
+    requirementTypeForFeedback([goal, builtIn]) === builtIn,
+    'the requirement it makes is a Requirement, whatever type the document lists first',
+  );
+  assert(
+    requirementTypeForFeedback([goal, own]) === own,
+    "or the document's own requirement type, known by its prefix",
+  );
+  assert(
+    requirementTypeForFeedback([goal]) === goal && requirementTypeForFeedback([]) === null,
+    'and only without either is it the first type there is, or none',
+  );
 }
 
 console.log(failures === 0 ? 'ALL PASSED' : `${failures} check(s) failed`);
