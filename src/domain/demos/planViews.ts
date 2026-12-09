@@ -70,15 +70,13 @@ export const MAX_GANTT_ROWS = 10;
 export const MAX_GANTT_ITEM_ROWS = 16;
 /** Lines a summary lists in one column; the rest are counted. */
 export const MAX_SUMMARY_LINES = 7;
-/** Features listed at once, each with a line saying why. One with flagged
- * work shown beneath it takes the room of two. More than this go on to
- * further pages, a beat each: none are left out. */
+/** Features listed at once, each with a line saying why. More than this
+ * go on to further pages, a beat each: none are left out. Where flagged
+ * features open in place, one with work to show is given the room of two. */
 export const MAX_FEATURE_ROWS = 6;
 /** Flagged work shown beneath a feature that is open, or shown alone; more
  * goes on to a further beat. */
 export const MAX_FLAGGED_ITEMS = 4;
-/** Flagged work shown beneath a feature while it is listed with the rest. */
-export const MAX_FLAGGED_PREVIEW = 2;
 /** Marker lanes above the chart; later markers share the last one. */
 const MAX_MARKER_LANES = 3;
 
@@ -283,6 +281,9 @@ export interface PlanFeatures {
   /** Which page this is, from 1, and how many there are (featurePages). */
   page: number;
   pages: number;
+  /** Flagged features open where they are listed (stepping 'flagged'), so
+   * the pages leave them the room to. */
+  opens: boolean;
   /** All of them, on every page. */
   everyRow: PlanFeatureRow[];
 }
@@ -786,16 +787,17 @@ export function flaggedParts(row: PlanFeatureRow): number {
 
 /**
  * Features shared out over as few pages as show them all, in order. A page
- * has room for MAX_FEATURE_ROWS, a feature with flagged work beneath it
- * taking the room of two. They are shared out evenly, so eight plain ones
- * are four and four rather than six and two.
+ * has room for MAX_FEATURE_ROWS; where flagged features open in place
+ * (`opens`), one with flagged work is given the room of two, so there is
+ * space for it to open. They are shared out evenly, so eight are four and
+ * four rather than six and two.
  */
-function pageFeatureRows(rows: readonly PlanFeatureRow[]): PlanFeatureRow[][] {
+function pageFeatureRows(rows: readonly PlanFeatureRow[], opens: boolean): PlanFeatureRow[][] {
   const fill = (room: number) => {
     const pages: PlanFeatureRow[][] = [];
     let left = 0;
     for (const row of rows) {
-      const takes = row.flagged.length > 0 ? 2 : 1;
+      const takes = opens && row.flagged.length > 0 ? 2 : 1;
       if (pages.length === 0 || takes > left) {
         pages.push([]);
         left = room;
@@ -817,7 +819,11 @@ function pageFeatureRows(rows: readonly PlanFeatureRow[]): PlanFeatureRow[][] {
 /** A list of features as the pages it takes to show them all: a page is
  * one beat. */
 export function featurePages(plan: PlanFeatures): PlanFeatures[] {
-  return pageFeatureRows(plan.everyRow).map((rows, i) => ({ ...plan, page: i + 1, rows }));
+  return pageFeatureRows(plan.everyRow, plan.opens).map((rows, i) => ({
+    ...plan,
+    page: i + 1,
+    rows,
+  }));
 }
 
 const FEATURE_COUNT_ORDER: FeatureStatus[] = ['off-track', 'at-risk', 'on-track', 'done'];
@@ -842,7 +848,8 @@ export function resolveFeatureGroups(
   const list = (features: FeatureHealth[], heading: string, group: string): PlanFeatures => {
     const counts = countFeatureStatuses(features);
     const everyRow = features.map((f) => featureRowOf(f, sources.team, itemById, sprintNames));
-    const paged = pageFeatureRows(everyRow);
+    const opens = segment.stepping === 'flagged';
+    const paged = pageFeatureRows(everyRow, opens);
     return {
       view: 'features',
       heading,
@@ -856,6 +863,7 @@ export function resolveFeatureGroups(
       rows: paged[0] ?? [],
       page: 1,
       pages: Math.max(1, paged.length),
+      opens,
       everyRow,
     };
   };

@@ -54,18 +54,19 @@ nothing to refresh before a review, and nothing on the stage can change the plan
   do. Once the sprint has ended, what is left is headed **Carried over**.
 - **Feature status**: every [feature](./timeline#_7-features-champions) with its status, its champions, how far
   along it is and a line saying why: its champion's note when a status was stated, otherwise how much work the
-  plan flags and what for. The first two pieces of flagged work are nested beneath the feature, a card each, with
-  the work's title, why it is flagged ("Left over from Sprint 2", "Blocked by TICKET-7: Payment API"), its status,
-  who it is assigned to, its points and its sprint, so nobody has to look an id up to follow along. No feature is
-  left out: a list too long to read at once continues on the next beat, shared out evenly (eight features are four
-  and four; one with cards beneath it takes the room of two), and each beat says which page it is.
+  plan flags and what for. The list shows the features alone. No feature is left out: a list too long to read at
+  once continues on the next beat, shared out evenly (eight features are four and four), and each beat says which
+  page it is.
   - **Championed by**: choose a person to show only their features, or **Each champion in turn** for a list per
     champion, in the team's order, followed by the features nobody champions. A feature with two champions is in
     both of their lists.
   - **Step through**: **Features at risk or off track** follows each page with a beat for every flagged feature on
-    it. The feature opens where it is listed to show more of the work flagged beneath it, while the others step
-    back; the next beat closes it and opens the next. Four cards show at once, and more continue on the next beat.
-    **Each feature** instead gives every feature a beat of its own, alone on the stage with its first four cards.
+    it. The feature opens where it is listed to show the work flagged beneath it, nested as cards, while the others
+    step back; the next beat closes it and opens the next. A card has the work's title, why it is flagged ("Left
+    over from Sprint 2", "Blocked by TICKET-7: Payment API"), its status, who it is assigned to, its points and its
+    sprint, so nobody has to look an id up to follow along. Four cards show at once, and more continue on the next
+    beat; so that there is room to open, a page then holds fewer features. **Each feature** instead gives every
+    feature a beat of its own, alone on the stage with its first four cards.
 
 A Gantt chart is one beat. Under **Step through**, choose **Each sprint** or **Each epic** to follow it with a beat
 for every sprint or row. A sprint's beat picks the sprint out, shows only the rows that have work in it, and has

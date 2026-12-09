@@ -32,9 +32,9 @@ American English.
 - [MINOR] **Features elsewhere.** Requirements has a **Champion** filter that shows a person's epics and everything
   beneath them, and a demo's Plan segment can show **Feature status** on stage: for every feature, one
   champion's, or each champion in turn. A list too long to read at once continues on the next beat, so no feature
-  is left out. The work that puts a feature at risk or off track is nested beneath it as cards, each with the work's
-  title, why it is flagged, its status, assignee, points and sprint. Stepping can give each feature a beat of its
-  own, or open each at-risk and off-track feature where it is listed to show more of the work flagged beneath it.
+  is left out. Stepping can give each feature a beat of its own, or open each at-risk and off-track feature where
+  it is listed to show the work flagged beneath it: nested cards, each with the work's title, why it is flagged,
+  its status, assignee, points and sprint.
 
 ## [1.4.0] - 2026-12-08
 

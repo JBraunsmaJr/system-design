@@ -667,7 +667,7 @@ function PlanEditor({
           </Field>
           <Field
             label="Step through"
-            hint="A list too long to read at once continues on the next beat. The first work flagged beneath a feature is always shown with it. Flagged features open where they are listed, one at a time, to show the rest of it; each feature instead gets a beat of its own."
+            hint="A list too long to read at once continues on the next beat. Flagged features open where they are listed, one at a time, to show the work that is flagged beneath them, a card each; each feature instead gets a beat of its own."
           >
             <select
               value={

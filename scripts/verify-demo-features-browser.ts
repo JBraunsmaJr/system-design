@@ -35,8 +35,7 @@ function day(offset: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// Twelve features: three pages, as the two with flagged work nested beneath
-// them take the room of two each. EPIC-1 has ten tickets left over from a
+// Twelve features: two full pages. EPIC-1 has ten tickets left over from a
 // sprint that ended (more than open beneath it at once), EPIC-2 one, and
 // EPIC-3 is at risk because its champion says so.
 function buildDocument() {
@@ -175,22 +174,17 @@ try {
   await page.waitForSelector('.demo-stage .demo-plan--features');
 
   console.log('\n=== A list longer than a page ===');
-  check(/\/ 3$/.test(await count(page)), `twelve features are three beats (${await count(page)})`);
+  check(/\/ 2$/.test(await count(page)), `twelve features are two beats (${await count(page)})`);
   check(
-    (await rows(page).allTextContents()).join() === 'EPIC-1,EPIC-2,EPIC-3' &&
-      /Page 1 of 3/.test(await stage(page)),
-    `the first shows the first three, and says it is page 1 of 3 (${(await rows(page).allTextContents()).join()})`,
+    (await rows(page).allTextContents()).join() === 'EPIC-1,EPIC-2,EPIC-3,EPIC-4,EPIC-5,EPIC-6' &&
+      /Page 1 of 2/.test(await stage(page)),
+    `the first shows the first six, and says it is page 1 of 2 (${(await rows(page).allTextContents()).join()})`,
   );
   check(!/more feature/.test(await stage(page)), 'and counts nothing as left out');
   const cards = page.locator('.demo-stage .demo-plan__flagged-item');
   check(
-    (await cards.count()) === 3 &&
-      /TICKET-1A piece of work, number 1, that somebody has to do/.test(
-        (await cards.first().textContent()) ?? '',
-      ) &&
-      /Left over from Sprint 1/.test((await cards.first().textContent()) ?? '') &&
-      /To Do · Unassigned · Sprint 1/.test((await cards.first().textContent()) ?? ''),
-    `flagged work is nested beneath its feature, a card each, saying what it is (${await cards.first().textContent()})`,
+    (await cards.count()) === 0,
+    'the list shows the features alone, with nothing nested beneath them',
   );
   check(
     !/TICKET-\d/.test(
@@ -198,14 +192,14 @@ try {
     ),
     'and the line saying why names no work by its id alone',
   );
-  check(await inside(page), 'they fit the stage');
+  check(await inside(page), 'six fit the stage');
   await shot(page, '01-page-1');
   await next(page);
   await page.waitForFunction(() =>
-    /Page 2 of 3/.test(document.querySelector('.demo-stage')?.textContent ?? ''),
+    /Page 2 of 2/.test(document.querySelector('.demo-stage')?.textContent ?? ''),
   );
   check(
-    (await rows(page).allTextContents()).join() === 'EPIC-4,EPIC-5,EPIC-6,EPIC-7,EPIC-8',
+    (await rows(page).allTextContents()).join() === 'EPIC-7,EPIC-8,EPIC-9,EPIC-10,EPIC-11,EPIC-12',
     `the next beat shows the rest (${(await rows(page).allTextContents()).join()})`,
   );
   check(
@@ -255,8 +249,12 @@ try {
     (await open.count()) === 1 &&
       (await open.locator('.demo-plan__flagged-item').count()) === 4 &&
       /Left over from Sprint 1/.test((await open.textContent()) ?? '') &&
-      /Flagged work, 1 of 3/.test((await open.textContent()) ?? ''),
-    'the off-track feature shows the work flagged beneath it, and why',
+      /Flagged work, 1 of 3/.test((await open.textContent()) ?? '') &&
+      /TICKET-1A piece of work, number 1, that somebody has to do/.test(
+        (await cards.first().textContent()) ?? '',
+      ) &&
+      /To Do · Unassigned · Sprint 1/.test((await cards.first().textContent()) ?? ''),
+    'the off-track feature shows the work flagged beneath it, a card each, saying what it is and why',
   );
   check(
     (await rows(page).count()) === 3 &&
@@ -322,7 +320,7 @@ try {
   }
   check(
     seen.join(' | ') ===
-      'Features championed by Ada p1 of 2: 3 | Features championed by Ada p2 of 2: 4 | Features championed by Ben: 2 | Features without a champion: 4',
+      'Features championed by Ada p1 of 2: 4 | Features championed by Ada p2 of 2: 3 | Features championed by Ben: 2 | Features without a champion: 4',
     `each champion has a list of their own, on as many beats as it takes (${seen.join(' | ')})`,
   );
 } finally {

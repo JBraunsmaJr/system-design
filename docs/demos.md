@@ -73,13 +73,13 @@ is given. There is deliberately no snapshot: a demo is of the current plan.
   sprint with no rows has no beat. A row's beat picks the row out while the rest step back.
 - **Feature status never cuts its list short.** `resolveFeatureGroups` gives the lists (one, or one per champion and
   one for the features nobody champions) and `featurePages` breaks each into pages with room for `MAX_FEATURE_ROWS`,
-  shared out evenly, a feature with flagged work counting as two rows; a page is a beat. Flagged work
-  (`PlanFeatureRow.flagged`, built from each reason's `itemIds` and `label`) is drawn as cards that say what the
-  work is (`title`, `label`, `facts`) rather than as ids: the first `MAX_FLAGGED_PREVIEW` are nested beneath the
-  feature whenever it is listed. With `stepping: 'row'` each page is followed by a beat per feature on it,
+  shared out evenly; a page is a beat, and lists the features with nothing beneath them. Flagged work
+  (`PlanFeatureRow.flagged`, built from each reason's `itemIds` and `label`) is drawn only on a beat that focuses
+  the feature, as cards that say what the work is (`title`, `label`, `facts`) rather than as ids. With `stepping: 'row'` each page is followed by a beat per feature on it,
   shown alone. With `stepping: 'flagged'` it is followed by a beat per at-risk or off-track feature
   (`PlanFocus.type === 'flagged'`), which opens in place over its flagged work, `MAX_FLAGGED_ITEMS` cards at a time
-  (`focus.part`).
+  (`focus.part`). The pages then count a feature with flagged work as two rows (`PlanFeatures.opens`), so there is
+  room for it to open.
 - **Opening and closing are drawn from `progress`**, like code morphs. `planBeatBefore` says when a move is between
   two beats of the same page, `useDemoPlayback` runs the clock for it, and `FeaturesStage` sets each fold's height
   and each row's opacity from that number. There is no CSS transition, so an export or a capture at progress 1 is

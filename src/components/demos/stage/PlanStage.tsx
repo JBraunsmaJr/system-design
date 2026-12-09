@@ -4,7 +4,6 @@ import {
   formatPlanDate,
   formatPlanDateRange,
   MAX_FLAGGED_ITEMS,
-  MAX_FLAGGED_PREVIEW,
   type PlanFeatureRow,
   type PlanFlaggedItem,
   type PlanFeatures,
@@ -427,10 +426,10 @@ const mix = (from: number, to: number, t: number) => from + (to - from) * t;
 /**
  * Where the features stand: each with its status, its champions, how far
  * along it is and a line saying why - a page of them, when there are more
- * than can be read at once. A feature the plan flags work beneath has the
- * first of that work nested under it, a card each. A beat on one feature
- * shows that feature alone; a beat on a flagged one opens it where it is
- * listed, with more of the work flagged beneath it, and quiets the others.
+ * than can be read at once, and nothing beneath them. A beat on one
+ * feature shows that feature alone; a beat on a flagged one opens it where
+ * it is listed, with the work flagged beneath it nested under it, a card
+ * each, and quiets the others.
  *
  * Opening and closing are drawn from `progress`, not by a CSS transition:
  * a frame at any progress is what was on screen there.
@@ -486,10 +485,10 @@ function FeaturesStage({
                 Number(!!open && open.id !== row.id),
                 t,
               );
-              // Which run of its flagged work: the one that is open - or,
-              // while it steps back for another feature, the one that was.
+              // Which run of its flagged work. Closing shows what was open;
+              // otherwise what is.
               const part =
-                (open?.id === row.id ? open : open && was?.id === row.id ? was : null)?.part ?? 0;
+                (open?.id === row.id ? open : was?.id === row.id ? was : null)?.part ?? 0;
               const run = row.flagged.slice(
                 part * MAX_FLAGGED_ITEMS,
                 (part + 1) * MAX_FLAGGED_ITEMS,
@@ -550,31 +549,14 @@ function FeaturesStage({
                       <span>{progressOf(row)}</span>
                     </span>
                   </div>
-                  {/* The first of its flagged work, whenever it is listed. */}
-                  {run.length > 0 && quiet < 1 && (
-                    <div
-                      className="demo-plan__fold"
-                      style={
-                        quiet > 0
-                          ? { gridTemplateRows: `${1 - quiet}fr`, opacity: 1 - quiet }
-                          : undefined
-                      }
-                    >
-                      <div className="demo-plan__flagged">
-                        <FlaggedCards items={run.slice(0, MAX_FLAGGED_PREVIEW)} />
-                      </div>
-                    </div>
-                  )}
-                  {/* The rest of this run, while it is open. */}
+                  {/* Its flagged work, only while it is open. */}
                   {opened > 0 && (
                     <div
                       className="demo-plan__fold demo-plan__fold--open"
                       style={{ gridTemplateRows: `${opened}fr`, opacity: opened }}
                     >
                       <div className="demo-plan__flagged">
-                        {run.length > MAX_FLAGGED_PREVIEW && (
-                          <FlaggedCards items={run.slice(MAX_FLAGGED_PREVIEW)} />
-                        )}
+                        {run.length > 0 && <FlaggedCards items={run} />}
                         {note && <p className="demo-plan__flagged-note">{note}</p>}
                       </div>
                     </div>
