@@ -1314,7 +1314,7 @@ export function RequirementsView({
               className={isFilterBarOpen || filterActive ? 'active' : undefined}
               aria-pressed={isFilterBarOpen || filterActive}
               onClick={() => setIsFilterBarOpen((open) => !open)}
-              title="Filter by status, priority, assignee, sprint or tag"
+              title="Filter by status, priority, assignee, sprint, tag or champion"
             >
               <Filter size={12} />
               <span>Filter</span>

@@ -3,6 +3,11 @@ import type { PlanFocus } from '../../../domain/demos/demoBeats';
 import {
   formatPlanDate,
   formatPlanDateRange,
+  MAX_FLAGGED_ITEMS,
+  MAX_FLAGGED_PREVIEW,
+  type PlanFeatureRow,
+  type PlanFlaggedItem,
+  type PlanFeatures,
   type PlanGantt,
   type PlanLoad,
   type PlanPiSummary,
@@ -16,6 +21,11 @@ export interface PlanStageProps {
   /** The heading: the segment's own title, or what the plan calls itself. */
   title: string;
   focus: PlanFocus | null;
+  /** What the beat before this one drew attention to, when the move from
+   * it is animated; null when this beat is shown as it is. */
+  before?: { focus: PlanFocus | null } | null;
+  /** 0 to 1 through that move. */
+  progress?: number;
 }
 
 /** Past this many sprints there is no room for their names in full. */
@@ -345,8 +355,247 @@ function SprintStage({ plan, title }: { plan: PlanSprintSummary; title: string }
   );
 }
 
+const progressOf = (row: PlanFeatureRow) =>
+  row.total > 0 ? `${row.done} of ${plural(row.total, 'item')} done` : 'No work yet';
+
+function FeatureStatus({ row }: { row: PlanFeatureRow }) {
+  return (
+    <span className={`demo-plan__status demo-plan__status--${row.status}`}>{row.statusLabel}</span>
+  );
+}
+
+/**
+ * Flagged work, a card each: what it is called, why it is flagged, and
+ * where it stands - enough to follow without looking the id up elsewhere.
+ */
+function FlaggedCards({ items, large }: { items: PlanFlaggedItem[]; large?: boolean }) {
+  return (
+    <ul className={`demo-plan__flagged-items${large ? ' demo-plan__flagged-items--large' : ''}`}>
+      {items.map((item) => (
+        <li key={item.id} className={`demo-plan__flagged-item demo-plan__status--${item.severity}`}>
+          <span className="demo-plan__flagged-head">
+            <span className="demo-plan__id">{item.id}</span>
+            <span className="demo-plan__name">{item.title}</span>
+          </span>
+          <span className="demo-plan__flagged-label">{item.label}</span>
+          <span className="demo-plan__flagged-facts">{item.facts.join(' · ')}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One feature, with everything known about where it stands. */
+function FeatureDetail({ row }: { row: PlanFeatureRow }) {
+  const facts = [
+    row.champions.length > 0 && `Championed by ${row.champions.join(', ')}`,
+    progressOf(row),
+    row.marker && `Due for ${row.marker}`,
+  ].filter(Boolean);
+  const hidden = row.flagged.length - MAX_FLAGGED_ITEMS;
+  return (
+    <div className={`demo-plan__feature demo-plan__status--${row.status}`}>
+      <div className="demo-plan__feature-head">
+        <FeatureStatus row={row} />
+        <span className="demo-plan__id">{row.id}</span>
+        <span className="demo-plan__feature-title">{row.title}</span>
+      </div>
+      <p className="demo-plan__feature-facts">{facts.join(' · ')}</p>
+      {row.total > 0 && (
+        <span className="demo-plan__feature-bar">
+          <span style={{ width: percent(row.done / row.total) }} />
+        </span>
+      )}
+      {row.note && <p className="demo-plan__feature-note">{row.note}</p>}
+      {(row.calculated || row.flagged.length > 0) && (
+        <section className="demo-plan__section">
+          <h2 className="demo-plan__section-title">
+            {row.calculated || (row.stated ? 'From the plan' : 'Why')}
+          </h2>
+          <FlaggedCards items={row.flagged.slice(0, MAX_FLAGGED_ITEMS)} large />
+          {hidden > 0 && <p className="demo-plan__more">and {hidden} more</p>}
+        </section>
+      )}
+    </div>
+  );
+}
+
+const flaggedFocus = (focus: PlanFocus | null | undefined) =>
+  focus?.type === 'flagged' ? focus : null;
+const mix = (from: number, to: number, t: number) => from + (to - from) * t;
+
+/**
+ * Where the features stand: each with its status, its champions, how far
+ * along it is and a line saying why - a page of them, when there are more
+ * than can be read at once. A feature the plan flags work beneath has the
+ * first of that work nested under it, a card each. A beat on one feature
+ * shows that feature alone; a beat on a flagged one opens it where it is
+ * listed, with more of the work flagged beneath it, and quiets the others.
+ *
+ * Opening and closing are drawn from `progress`, not by a CSS transition:
+ * a frame at any progress is what was on screen there.
+ */
+function FeaturesStage({
+  plan,
+  title,
+  focus,
+  before,
+  progress,
+}: {
+  plan: PlanFeatures;
+  title: string;
+  focus: PlanFocus | null;
+  before: { focus: PlanFocus | null } | null;
+  progress: number;
+}) {
+  const one = focus?.type === 'row' ? plan.everyRow.find((r) => r.id === focus.id) : undefined;
+  const open = flaggedFocus(focus);
+  // Arriving without a move to animate, the beat is drawn finished.
+  const was = before ? flaggedFocus(before.focus) : open;
+  const t = before ? Math.min(1, Math.max(0, progress)) : 1;
+  const detail = [
+    // A segment with a title of its own still says whose features these are.
+    plan.group && title !== plan.heading && plan.heading,
+    plan.detail,
+    plan.pages > 1 && !one && `Page ${plan.page} of ${plan.pages}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div className="demo-plan demo-plan--summary demo-plan--features">
+      <Header title={title} detail={detail} />
+      {one ? (
+        <FeatureDetail row={one} />
+      ) : (
+        <>
+          <div className="demo-plan__stats">
+            {plan.counts.map((c) => (
+              <span key={c.status} className={`demo-plan__stat demo-plan__status--${c.status}`}>
+                <strong>{c.count}</strong>
+                {c.label}
+              </span>
+            ))}
+          </div>
+          <ul className="demo-plan__features">
+            {plan.rows.map((row) => {
+              // How far open the feature is, and how far quieted because
+              // another one is: each from where the last beat left it.
+              const opened = mix(Number(was?.id === row.id), Number(open?.id === row.id), t);
+              const quiet = mix(
+                Number(!!was && was.id !== row.id),
+                Number(!!open && open.id !== row.id),
+                t,
+              );
+              // Which run of its flagged work: the one that is open - or,
+              // while it steps back for another feature, the one that was.
+              const part =
+                (open?.id === row.id ? open : open && was?.id === row.id ? was : null)?.part ?? 0;
+              const run = row.flagged.slice(
+                part * MAX_FLAGGED_ITEMS,
+                (part + 1) * MAX_FLAGGED_ITEMS,
+              );
+              const parts = Math.ceil(row.flagged.length / MAX_FLAGGED_ITEMS);
+              // Said beneath an open feature: what the plan makes of a
+              // stated status, and which run of the work this is.
+              const note =
+                [row.calculated, parts > 1 && `Flagged work, ${part + 1} of ${parts}`]
+                  .filter(Boolean)
+                  .join(' · ') ||
+                (row.flagged.length === 0 ? 'The plan flags no work beneath it' : '');
+              return (
+                <li
+                  key={row.id}
+                  className={`demo-plan__feature-row demo-plan__status--${row.status}${
+                    open?.id === row.id ? ' is-open' : ''
+                  }`}
+                  style={
+                    quiet > 0
+                      ? { opacity: 1 - 0.55 * quiet, paddingBlock: `${mix(1.2, 0.7, quiet)}cqh` }
+                      : undefined
+                  }
+                >
+                  <div className="demo-plan__feature-line">
+                    <FeatureStatus row={row} />
+                    <span className="demo-plan__feature-main">
+                      <span className="demo-plan__feature-name">
+                        <span className="demo-plan__id">{row.id}</span>
+                        <span className="demo-plan__name">{row.title}</span>
+                      </span>
+                      {row.why && quiet < 1 && (
+                        <span
+                          className="demo-plan__fold"
+                          style={
+                            quiet > 0
+                              ? { gridTemplateRows: `${1 - quiet}fr`, opacity: 1 - quiet }
+                              : undefined
+                          }
+                        >
+                          <span className="demo-plan__feature-why">{row.why}</span>
+                        </span>
+                      )}
+                    </span>
+                    <span className="demo-plan__feature-side">
+                      {row.champions.length > 0 && quiet < 1 && (
+                        <span
+                          className="demo-plan__fold"
+                          style={
+                            quiet > 0
+                              ? { gridTemplateRows: `${1 - quiet}fr`, opacity: 1 - quiet }
+                              : undefined
+                          }
+                        >
+                          <span className="demo-plan__feature-who">{row.champions.join(', ')}</span>
+                        </span>
+                      )}
+                      <span>{progressOf(row)}</span>
+                    </span>
+                  </div>
+                  {/* The first of its flagged work, whenever it is listed. */}
+                  {run.length > 0 && quiet < 1 && (
+                    <div
+                      className="demo-plan__fold"
+                      style={
+                        quiet > 0
+                          ? { gridTemplateRows: `${1 - quiet}fr`, opacity: 1 - quiet }
+                          : undefined
+                      }
+                    >
+                      <div className="demo-plan__flagged">
+                        <FlaggedCards items={run.slice(0, MAX_FLAGGED_PREVIEW)} />
+                      </div>
+                    </div>
+                  )}
+                  {/* The rest of this run, while it is open. */}
+                  {opened > 0 && (
+                    <div
+                      className="demo-plan__fold demo-plan__fold--open"
+                      style={{ gridTemplateRows: `${opened}fr`, opacity: opened }}
+                    >
+                      <div className="demo-plan__flagged">
+                        {run.length > MAX_FLAGGED_PREVIEW && (
+                          <FlaggedCards items={run.slice(MAX_FLAGGED_PREVIEW)} />
+                        )}
+                        {note && <p className="demo-plan__flagged-note">{note}</p>}
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Part of the plan, as it stands, drawn for an audience. */
-export function PlanStage({ plan, title, focus }: PlanStageProps) {
+export function PlanStage({ plan, title, focus, before = null, progress = 1 }: PlanStageProps) {
+  if (plan.view === 'features') {
+    return (
+      <FeaturesStage plan={plan} title={title} focus={focus} before={before} progress={progress} />
+    );
+  }
   if (plan.view === 'pi') return <PiStage plan={plan} title={title} />;
   if (plan.view === 'sprint') return <SprintStage plan={plan} title={title} />;
   return <GanttStage plan={plan} title={title} focus={focus} />;

@@ -40,6 +40,8 @@ import { TypePicker } from '../requirements/TypePicker';
 import { SprintPicker } from '../requirements/SprintPicker';
 import { RelationshipManager } from '../requirements/RelationshipManager';
 import { MemberPicker } from '../team/MemberPicker';
+import { ChampionPicker, InheritedChampions } from '../team/ChampionPicker';
+import { canHaveChampions, resolveChampions } from '../../domain/requirements/champions';
 import { WorkPriorityPicker } from '../requirements/WorkPriorityPicker';
 import { ObjectiveFields } from '../requirements/ObjectiveFields';
 import { ItemCommentsPanel } from '../requirements/comments/ItemCommentsPanel';
@@ -124,6 +126,11 @@ export function RequirementDetailModal({
     : undefined;
 
   const isEpic = item.typeId === 'epic' || item.typeId.toLowerCase().includes('epic');
+  // Anything beneath a championed epic shows whose feature it is.
+  const inheritedChampions = useMemo(() => {
+    const found = resolveChampions(doc).get(item.id);
+    return found?.inherited ? found : null;
+  }, [doc, item.id]);
   const epicSchedule = useMemo(() => {
     return computeEpicInferredSchedule(item.id, doc, programIncrements, milestones);
   }, [item.id, doc, programIncrements, milestones]);
@@ -279,6 +286,21 @@ export function RequirementDetailModal({
             <PointsPicker
               points={item.points}
               onChange={(points) => onUpdateItem(item.id, { points })}
+            />
+          )}
+
+          {team && onUpdateItem && canHaveChampions(doc, item) && (
+            <ChampionPicker
+              team={team}
+              championIds={item.championIds}
+              onChange={(championIds) => onUpdateItem(item.id, { championIds })}
+            />
+          )}
+          {team && inheritedChampions && (
+            <InheritedChampions
+              team={team}
+              championIds={inheritedChampions.championIds}
+              fromEpicIds={inheritedChampions.fromEpicIds}
             />
           )}
         </div>

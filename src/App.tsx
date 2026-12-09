@@ -30,6 +30,7 @@ import { TeamView } from './components/team/TeamView';
 import { PlanNav } from './components/plan/PlanNav';
 import { planSectionFor } from './app/planNavigation';
 import { DependenciesView } from './components/dependencies/DependenciesView';
+import { FeaturesView } from './components/plan/FeaturesView';
 import { DocumentManager } from './components/workspace/DocumentManager';
 import { DurabilityIndicator } from './components/workspace/DurabilityIndicator';
 import { LeaveGuardDialog } from './components/workspace/LeaveGuardDialog';
@@ -1130,6 +1131,18 @@ ${liveOther.position.demoId}`
                   programIncrementsStore={programIncrementsStore}
                   requirements={requirementsSnapshot}
                   scope={teamScope}
+                />
+              )}
+              {viewMode === 'features' && (
+                <FeaturesView
+                  requirements={requirementsSnapshot}
+                  programIncrements={programIncrementsSnapshot}
+                  milestones={milestonesSnapshot}
+                  team={teamSnapshot}
+                  onUpdateItem={
+                    viewOnlyIn === null ? guardedRequirementsStore.updateItem : undefined
+                  }
+                  onOpenItem={onNavigateToRequirement}
                 />
               )}
               {viewMode === 'dependencies' && (

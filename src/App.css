@@ -24,6 +24,7 @@
 @import './styles/capacity.css'; /* Sprint capacity bar, reservations & buffer allocation */
 @import './styles/dependencies.css'; /* Dependencies */
 @import './styles/plan.css'; /* Plan tab: section links, board filter, backlog column */
+@import './styles/features.css'; /* Plan > Features */
 @import './styles/collab.css'; /* Collaborative session panel */
 @import './styles/milestones.css'; /* Milestones board and modals */
 @import './styles/documentation.css'; /* Diagram hover documentation */

@@ -563,6 +563,9 @@ function CodeEditor({
 const isEpic = (typeId: string) => typeId === 'epic' || typeId.toLowerCase().includes('epic');
 
 /** What a Gantt chart charts, as one value for its menu. */
+/** The "Championed by" choice that is not a team member: all of them, in turn. */
+const EACH_CHAMPION = ':each';
+
 const ganttScope = (segment: PlanSegment) =>
   segment.epicId ? `epic:${segment.epicId}` : segment.piId ? `pi:${segment.piId}` : 'all';
 
@@ -588,8 +591,20 @@ function PlanEditor({
    * cannot use is let go, and a summary starts on the first PI or sprint. */
   const setView = (next: PlanSegmentView) =>
     onChange((s) => {
-      const { epicId: _epic, sprintId: _sprint, stepping: _stepping, rows: _rows, ...rest } = s;
+      const {
+        epicId: _epic,
+        sprintId: _sprint,
+        stepping: _stepping,
+        rows: _rows,
+        championId: _champion,
+        champions: _champions,
+        ...rest
+      } = s;
       if (next === 'gantt') return { ...rest, view: next };
+      if (next === 'features') {
+        const { piId: _pi, ...bare } = rest;
+        return { ...bare, view: next };
+      }
       if (next === 'pi') return { ...rest, view: next, piId: s.piId ?? pis[0]?.id };
       const { piId: _pi, ...bare } = rest;
       const first = (pis.find((p) => p.id === s.piId) ?? pis[0])?.sprints[0]?.id;
@@ -619,8 +634,63 @@ function PlanEditor({
           <option value="gantt">Gantt chart</option>
           <option value="pi">PI summary - objectives and capacity</option>
           <option value="sprint">Sprint summary - done and still to do</option>
+          <option value="features">Feature status - where each epic stands, and why</option>
         </select>
       </Field>
+
+      {segment.view === 'features' && (
+        <>
+          <Field label="Championed by">
+            <select
+              value={segment.championId ?? (segment.champions === 'each' ? EACH_CHAMPION : '')}
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => {
+                  const { championId: _champion, champions: _champions, ...rest } = s;
+                  if (e.target.value === EACH_CHAMPION) return { ...rest, champions: 'each' };
+                  return e.target.value ? { ...rest, championId: e.target.value } : rest;
+                })
+              }
+            >
+              <option value="">Anyone - every feature in one list</option>
+              <option value={EACH_CHAMPION}>Each champion in turn - a list for each</option>
+              {segment.championId &&
+                !plan.team.members.some((m) => m.id === segment.championId) && (
+                  <option value={segment.championId}>Someone no longer on the team</option>
+                )}
+              {plan.team.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Step through"
+            hint="A list too long to read at once continues on the next beat. The first work flagged beneath a feature is always shown with it. Flagged features open where they are listed, one at a time, to show the rest of it; each feature instead gets a beat of its own."
+          >
+            <select
+              value={
+                segment.stepping === 'row' || segment.stepping === 'flagged'
+                  ? segment.stepping
+                  : 'none'
+              }
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => {
+                  const { stepping: _stepping, ...rest } = s;
+                  const next = e.target.value;
+                  return next === 'row' || next === 'flagged' ? { ...rest, stepping: next } : rest;
+                })
+              }
+            >
+              <option value="none">Nothing - only the list</option>
+              <option value="flagged">Features at risk or off track</option>
+              <option value="row">Each feature</option>
+            </select>
+          </Field>
+        </>
+      )}
 
       {segment.view === 'gantt' && (
         <>

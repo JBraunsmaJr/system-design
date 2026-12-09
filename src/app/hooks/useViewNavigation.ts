@@ -16,7 +16,7 @@ import type { ArchEdgeData, ArchNodeData } from '../../domain/canvas/types';
 import { type PlanChartMode, type PlanSection, planTargetFor } from '../planNavigation';
 
 export type ViewMode =
-  'diagram' | 'requirements' | 'timeline' | 'team' | 'dependencies' | 'srd' | 'demos';
+  'diagram' | 'requirements' | 'timeline' | 'team' | 'dependencies' | 'features' | 'srd' | 'demos';
 
 export interface UseViewNavigationOptions {
   activeSession: object | null;

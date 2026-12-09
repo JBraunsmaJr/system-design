@@ -1,6 +1,11 @@
 import { useState, useMemo, useSyncExternalStore } from 'react';
 import { PrioritySettingsCard } from './PrioritySettingsCard';
 import {
+  DEFAULT_MAX_CHAMPIONS,
+  MAX_CHAMPIONS_LIMIT,
+  maxChampionsOf,
+} from '../../domain/requirements/champions';
+import {
   Users,
   UserPlus,
   Plus,
@@ -478,6 +483,44 @@ export function TeamView({
             </div>
 
             <PrioritySettingsCard team={team} teamStore={teamStore} requirements={requirements} />
+
+            {/* How many champions a feature may have */}
+            <div className="settings-section-card">
+              <div className="settings-section-card__header">
+                <div>
+                  <h3>Feature Champions</h3>
+                  <p>
+                    A champion is the team&apos;s go-to person for an epic and everything beneath
+                    it. Champions are chosen on the epic.
+                  </p>
+                </div>
+              </div>
+              <div className="settings-section-card__body">
+                <div className="settings-row">
+                  <label htmlFor="team-max-champions">Champions Per Feature</label>
+                  <div className="settings-row__input-wrap">
+                    <input
+                      id="team-max-champions"
+                      type="number"
+                      step="1"
+                      min="1"
+                      max={MAX_CHAMPIONS_LIMIT}
+                      value={maxChampionsOf(team.settings)}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        if (!isNaN(val) && val >= 1 && val <= MAX_CHAMPIONS_LIMIT) {
+                          teamStore.updateSettings({ maxChampions: val });
+                        }
+                      }}
+                    />
+                    <span>
+                      at most (standard: {DEFAULT_MAX_CHAMPIONS}). Lowering it removes nobody who
+                      already is one.
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
 
             {/* US Holidays Configuration */}
             <div className="settings-section-card">

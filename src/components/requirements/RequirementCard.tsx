@@ -25,6 +25,8 @@ import { ChildQuickAdd } from './ChildQuickAdd';
 import { TagEditor } from './TagEditor';
 import { isEpicItem } from '../../domain/requirements/requirementsHierarchy';
 import { MemberPicker } from '../team/MemberPicker';
+import { ChampionPicker } from '../team/ChampionPicker';
+import { canHaveChampions } from '../../domain/requirements/champions';
 import { WorkPriorityPicker } from './WorkPriorityPicker';
 import {
   hasWorkPriority,
@@ -388,6 +390,13 @@ function RequirementCardImpl({
             <PointsPicker
               points={item.points}
               onChange={(points) => onUpdateItem(item.id, { points })}
+            />
+          )}
+          {team && canHaveChampions(doc, item) && (
+            <ChampionPicker
+              team={team}
+              championIds={item.championIds}
+              onChange={(championIds) => onUpdateItem(item.id, { championIds })}
             />
           )}
           {onOpenItem && (

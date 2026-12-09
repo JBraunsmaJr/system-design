@@ -1,3 +1,4 @@
+import type { ItemChampions } from './champions';
 import { isObjectiveItem } from './objectives';
 import type { RequirementItem, RequirementsDocument, RequirementStatus } from './requirementsTypes';
 import { isItemWorkable } from './requirementsRegistry';
@@ -21,6 +22,10 @@ import { hasWorkPriority, resolveWorkPriority, type WorkPriorityLevel } from './
  * descriptive items (requirements, goals) out - a goal isn't "unassigned
  * work", it just isn't work. Priority is the same, except that epics have
  * one too (see hasWorkPriority).
+ *
+ * Champion is different again: it keeps a feature whole. An item matches
+ * when the chosen person champions it - the epic they are set on, and
+ * everything beneath it of any kind (see champions.ts).
  */
 export const UNASSIGNED_FILTER_VALUE = '__unassigned__';
 export const BACKLOG_FILTER_VALUE = '__backlog__';
@@ -69,6 +74,8 @@ export interface RequirementsFilter {
   sprintIds?: string[];
   /** Tags (matched ignoring case), or UNTAGGED_FILTER_VALUE. */
   tags?: string[];
+  /** TeamMember ids: items in a feature one of them champions. */
+  championIds?: string[];
   /** Show only items with one of these gaps. */
   gaps?: RequirementGap[];
 }
@@ -86,6 +93,7 @@ export function isFilterActive(filter: RequirementsFilter): boolean {
     (filter.assigneeIds?.length ?? 0) > 0 ||
     (filter.sprintIds?.length ?? 0) > 0 ||
     (filter.tags?.length ?? 0) > 0 ||
+    (filter.championIds?.length ?? 0) > 0 ||
     (filter.gaps?.length ?? 0) > 0
   );
 }
@@ -97,6 +105,7 @@ export function activeFilterCount(filter: RequirementsFilter): number {
     (filter.assigneeIds?.length ?? 0) +
     (filter.sprintIds?.length ?? 0) +
     (filter.tags?.length ?? 0) +
+    (filter.championIds?.length ?? 0) +
     (filter.gaps?.length ?? 0)
   );
 }
@@ -120,6 +129,9 @@ export interface FilterContext {
   /** Every item id with something said about it that is waiting to be
    * resolved. Left out, no item counts as having any. */
   openCommentItemIds?: ReadonlySet<string>;
+  /** Who champions each item that has a champion (resolveChampions). Left
+   * out, nobody champions anything. */
+  championsByItemId?: ReadonlyMap<string, ItemChampions>;
 }
 
 /**
@@ -200,6 +212,12 @@ export function itemMatchesFilter(
     if (!ok) return false;
   }
 
+  const champions = filter.championIds ?? [];
+  if (champions.length > 0) {
+    const mine = context.championsByItemId?.get(item.id)?.championIds ?? [];
+    if (!champions.some((id) => mine.includes(id))) return false;
+  }
+
   const gaps = filter.gaps ?? [];
   if (gaps.length > 0 && !gaps.some((gap) => itemHasGap(item, gap, context))) return false;
 
@@ -253,6 +271,8 @@ export function normalizeFilter(value: unknown): RequirementsFilter {
   if (sprintIds) filter.sprintIds = sprintIds;
   const tags = stringArray(raw.tags);
   if (tags) filter.tags = tags;
+  const championIds = stringArray(raw.championIds);
+  if (championIds) filter.championIds = championIds;
   const gaps = stringArray(raw.gaps)?.filter((g): g is RequirementGap =>
     GAP_VALUES.includes(g as RequirementGap),
   );

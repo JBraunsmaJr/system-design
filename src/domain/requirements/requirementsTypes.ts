@@ -212,6 +212,24 @@ export interface RequirementItem {
    */
   workPriorityId?: string;
 
+  /**
+   * The team members who champion this feature - see champions.ts. Only
+   * meaningful on an epic; everything beneath it is covered through the
+   * hierarchy rather than by a list of its own. The first is the primary.
+   * Written as one value, like `tags`. Undefined and [] both mean nobody.
+   */
+  championIds?: string[];
+
+  /**
+   * Where a champion says this feature stands, when that is not what the
+   * plan works out to - see featureHealth.ts. Only meaningful on an epic.
+   * Unset means the worked-out status stands. The note says why, and the
+   * date (ISO, a day) when it was said, so a stale one can be told.
+   */
+  featureStatus?: 'on-track' | 'at-risk' | 'off-track';
+  featureStatusNote?: string;
+  featureStatusSetAt?: string;
+
   /*
    * A PI objective and its business value - see objectives.ts. Only
    * meaningful on an Objective. Flat and optional for the same reasons as

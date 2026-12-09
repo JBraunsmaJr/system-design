@@ -20,6 +20,22 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Feature champions.** An epic can be given champions: the team's go-to people for that feature, as
+  distinct from whoever is assigned the work. Everything beneath the epic is covered by them through the hierarchy.
+  A feature has up to three champions unless the team changes the limit in **Team > Settings**.
+- [MINOR] **Plan > Features.** A new section of the Plan tab lists every epic with its champions, its progress and
+  whether it is on track, at risk or off track, with the reasons: work left over from a sprint that ended, a marker
+  date passed or about to be missed, blocked work, and unstarted work that no longer fits in the days its assignee
+  has left in the sprint, after the capacity the sprint reserves. It can be narrowed to one champion's features.
+  A champion who knows better than the plan can state the status with a note; what the plan works out to stays
+  beside it.
+- [MINOR] **Features elsewhere.** Requirements has a **Champion** filter that shows a person's epics and everything
+  beneath them, and a demo's Plan segment can show **Feature status** on stage: for every feature, one
+  champion's, or each champion in turn. A list too long to read at once continues on the next beat, so no feature
+  is left out. The work that puts a feature at risk or off track is nested beneath it as cards, each with the work's
+  title, why it is flagged, its status, assignee, points and sprint. Stepping can give each feature a beat of its
+  own, or open each at-risk and off-track feature where it is listed to show more of the work flagged beneath it.
+
 ## [1.4.0] - 2026-12-08
 
 - **The plan in a demo.** A new **Plan** segment shows part of the Plan tab on stage, always as the plan

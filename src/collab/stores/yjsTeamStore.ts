@@ -167,6 +167,9 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
     // it is listed once, where it first appears.
     const listed = new Set<string>();
     const priorities = readPriorities();
+    // Only when the team has set it, so a team that has not keeps exactly
+    // the keys it always had.
+    const maxChampions = settings.get('maxChampions');
     return {
       members: memberOrder
         .toArray()
@@ -186,6 +189,7 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
           DEFAULT_TEAM_SETTINGS.excludeUsHolidays,
         extraDaysOff: Array.from(extraDaysOff.values()),
         ...(priorities ? { priorities } : {}),
+        ...(typeof maxChampions === 'number' ? { maxChampions } : {}),
       },
     };
   }

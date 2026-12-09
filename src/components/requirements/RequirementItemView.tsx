@@ -1,4 +1,4 @@
-import { type FocusEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FocusEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2, Workflow } from 'lucide-react';
 import type {
   RequirementItem,
@@ -24,6 +24,8 @@ import { DecisionSections } from './DecisionSections';
 import { VerificationPicker } from './VerificationPicker';
 import { RelationshipManager } from './RelationshipManager';
 import { MemberPicker } from '../team/MemberPicker';
+import { ChampionPicker, InheritedChampions } from '../team/ChampionPicker';
+import { canHaveChampions, resolveChampions } from '../../domain/requirements/champions';
 import { WorkPriorityPicker } from './WorkPriorityPicker';
 import { ObjectiveFields } from './ObjectiveFields';
 import { ItemCommentsPanel } from './comments/ItemCommentsPanel';
@@ -155,6 +157,14 @@ export function RequirementItemView({
   // A requirement's priority sits with its status, owner and target, in the
   // row of labeled values; everything else has it among its pickers.
   const prioritized = hasWorkPriority(doc, item) && !verifiable;
+  // An epic chooses its champions; anything beneath a championed epic shows
+  // whose it is.
+  const championed = !!context.team && canHaveChampions(doc, item);
+  const inheritedChampions = useMemo(() => {
+    if (!context.team) return null;
+    const found = resolveChampions(doc).get(item.id);
+    return found?.inherited ? found : null;
+  }, [doc, item.id, context.team]);
   const showDiagram = isExpectedOnDiagram(doc, item) || linkedNodes.length > 0;
   const { statement, criteria } = splitAcceptanceCriteria(item.body);
   const met = criteria.filter((c) => c.met).length;
@@ -269,7 +279,7 @@ export function RequirementItemView({
           onUpdateItem={onUpdateItem}
         />
       )}
-      {(workable || isDecision || prioritized) && (
+      {(workable || isDecision || prioritized || championed || inheritedChampions) && (
         <div className="requirement-item__pickers">
           {workable && (
             <StatusPicker
@@ -310,6 +320,20 @@ export function RequirementItemView({
             <PointsPicker
               points={item.points}
               onChange={(points) => onUpdateItem(item.id, { points })}
+            />
+          )}
+          {championed && context.team && (
+            <ChampionPicker
+              team={context.team}
+              championIds={item.championIds}
+              onChange={(championIds) => onUpdateItem(item.id, { championIds })}
+            />
+          )}
+          {inheritedChampions && context.team && (
+            <InheritedChampions
+              team={context.team}
+              championIds={inheritedChampions.championIds}
+              fromEpicIds={inheritedChampions.fromEpicIds}
             />
           )}
         </div>

@@ -7,6 +7,7 @@ import type {
 import type { SubDiagram } from '../../domain/canvas/types';
 import { findAllLinkedNodes, type LinkedNodeRef } from '../../domain/canvas/subDiagramTree';
 import plur from 'plur';
+import { resolveChampions } from '../../domain/requirements/champions';
 import { itemTextMatches } from '../../domain/requirements/decisionRecords';
 import {
   buildEpicTree,
@@ -130,11 +131,25 @@ export function useRequirementGroups({
     [docItems, docRelationships],
   );
 
+  // Only worked out while someone is filtering by champion.
+  const filtersByChampion = (filter.championIds?.length ?? 0) > 0;
+  const championsByItemId = useMemo(
+    () =>
+      filtersByChampion
+        ? resolveChampions(
+            { items: docItems, itemTypes: docItemTypes, relationships: docRelationships },
+            hierarchyIndex,
+          )
+        : undefined,
+    [filtersByChampion, docItems, docItemTypes, docRelationships, hierarchyIndex],
+  );
+
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q && !filterActive) return doc.items;
     const context = {
       doc,
+      championsByItemId,
       existingSprintIds,
       existingMemberIds,
       linkedItemIds,
@@ -164,6 +179,7 @@ export function useRequirementGroups({
     linkedItemIds,
     priorityLevels,
     openCommentItemIds,
+    championsByItemId,
   ]);
 
   /** A group's items in the chosen order. Sorting by priority is stable, so

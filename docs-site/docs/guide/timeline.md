@@ -4,14 +4,15 @@ The **Timeline** module provides a collaborative Program Increment (PI) planning
 
 ![Timeline Overview](../images/timeline/overview.png)
 
-Planning lives under the **Plan** tab, which has four sections:
+Planning lives under the **Plan** tab, which has five sections:
 
-| Section          | What it is for                                                                         |
-| ---------------- | -------------------------------------------------------------------------------------- |
-| **Board**        | Program increments, sprint columns and the backlog. This page.                         |
-| **Gantt**        | The same work laid out across sprints. See [Board and Gantt](#_5-board-and-gantt).     |
-| **Dependencies** | Which items are done, ready or blocked. See [Dependencies](#_6-dependencies-blockers). |
-| **Team**         | People, time off and capacity. See [Team & Capacity](/guide/team).                     |
+| Section          | What it is for                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| **Board**        | Program increments, sprint columns and the backlog. This page.                                    |
+| **Gantt**        | The same work laid out across sprints. See [Board and Gantt](#_5-board-and-gantt).                |
+| **Features**     | Where each epic stands, and who champions it. See [Features & Champions](#_7-features-champions). |
+| **Dependencies** | Which items are done, ready or blocked. See [Dependencies](#_6-dependencies-blockers).            |
+| **Team**         | People, time off and capacity. See [Team & Capacity](/guide/team).                                |
 
 The Plan tab reopens on whichever section you last used.
 
@@ -193,7 +194,75 @@ to start, or still waiting on something else, so it answers "what can we pick up
 
 ---
 
-## 7. Collaborative PI Planning
+## 7. Features & Champions
+
+A **feature** is an epic together with everything beneath it: sub-epics, tickets and their children. The **Features**
+section of the Plan tab lists every feature with where it stands and why, so it can be walked through at a stand-up
+or shown at a stakeholder meeting.
+
+### Champions
+
+A **champion** is the team's go-to person for a feature. A champion does not have to be doing the work (that is the
+assignee); they oversee it and can say where it stands.
+
+- Choose champions on the epic itself: in Requirements, in the item's detail in the Plan tab, or directly in the
+  Features list. The first one chosen is the primary.
+- Everything beneath a championed epic is covered by its champions through the parent/child hierarchy. A ticket is
+  never given a champion of its own; its detail shows whose feature it belongs to.
+- A sub-epic can have its own champions. For the work beneath it, the nearest championed epic is the one that counts.
+- A feature can have up to three champions. The team can change that limit in **Team > Settings > Feature
+  Champions**; lowering it removes nobody who already is one.
+- Champions are optional. Features without one are listed under **Without a champion**, and nothing is flagged for
+  lacking one.
+
+### Status
+
+Each feature's status is worked out from the plan as it is at that moment, so it never needs updating by hand.
+
+| Status        | When                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| **Off track** | Work is unfinished in a sprint that has ended, or a marker's date has passed with work unfinished.     |
+| **At risk**   | Unstarted work no longer fits in its sprint, work is blocked, or work is planned past a marker's date. |
+| **On track**  | None of the above.                                                                                     |
+| **Done**      | Every work item beneath the epic is done.                                                              |
+
+The reasons are listed under each feature, naming the items involved. In detail, a feature is **at risk** when:
+
+- **Unstarted work no longer fits.** For the sprint under way, each person's _To Do_ points in that sprint are added
+  up, across all features, and compared with the points their remaining working days allow (their pace, less
+  weekends, holidays, team days off and their own time off). Capacity the sprint
+  [reserves](#_4-capacity-planning-reservations) is not room for planned work, so it is taken off: the share of a
+  person's sprint capacity that is reserved, as the capacity matrix shows it, is taken from their remaining days too.
+  If the work does not fit, their unstarted items are at risk.
+  Unassigned work is judged one item at a time at the team's default pace. Work already in progress is not judged,
+  because how much of it remains is not known.
+- **Work is blocked** by an item that is not scheduled to finish first, or is not in a sprint at all.
+- **Work is planned past a marker.** A marker linked to the epic, or to an item beneath it, covers that item and
+  everything under it. Work in a sprint that ends after the marker's date, or in no sprint, is at risk.
+
+Use **Championed by** to show one person's features, which is the view for a champion at a stand-up. The counts at
+the top follow the filter.
+
+### Stating a status
+
+A champion sometimes knows what the plan does not: the blocker is being lifted today, or the work is in worse shape
+than its tickets suggest. Click a feature's status to state it instead: **On track**, **At risk** or **Off track**,
+with a one-line note saying why.
+
+- The stated status is the one shown and counted. The row says it was set by hand and when, and shows the note.
+- What the plan works out to stays beside it with its reasons, so nobody mistakes one for the other.
+- Choose **Calculated** to go back to what the plan works out to.
+- Once every item beneath the epic is done the feature is done, whatever was stated before.
+
+### Elsewhere
+
+- **Requirements**: the **Champion** filter shows a person's epics and everything beneath them.
+- **Demos**: a Plan segment can show **Feature status** on stage, for every feature or one champion's, optionally
+  stepping through a feature at a time. See [Demos](./demos).
+
+---
+
+## 8. Collaborative PI Planning
 
 During team-wide PI planning sessions, multiple engineers, architects, and product managers can work on the timeline simultaneously:
 

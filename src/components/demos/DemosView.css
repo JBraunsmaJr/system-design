@@ -827,6 +827,285 @@
   min-width: 0;
 }
 
+/* --- Feature status: where each epic stands, and why --- */
+
+.demo-plan__status--off-track {
+  --status: var(--danger);
+}
+
+.demo-plan__status--at-risk {
+  --status: var(--warning);
+}
+
+.demo-plan__status--on-track {
+  --status: var(--success);
+}
+
+.demo-plan__status--done {
+  --status: var(--accent);
+}
+
+.demo-plan__status--no-work {
+  --status: var(--chrome-text-dim);
+}
+
+.demo-plan__status {
+  flex: none;
+  min-width: 7.5cqw;
+  padding: 0.4cqh 0.9cqw;
+  border: 0.12cqw solid color-mix(in srgb, var(--status) 40%, transparent);
+  border-radius: 0.5cqw;
+  background: color-mix(in srgb, var(--status) 14%, transparent);
+  color: var(--status);
+  font-size: 1.2cqw;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.demo-plan--features .demo-plan__stat strong {
+  color: var(--status);
+}
+
+.demo-plan__features {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.2cqh;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-plan__feature-row {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.2cqh 1.4cqw;
+  border: 0.12cqw solid var(--chrome-border);
+  border-left: 0.4cqw solid var(--status);
+  border-radius: 0.5cqw;
+  background: var(--chrome-bg-raised);
+}
+
+.demo-plan__feature-row.is-open {
+  border-color: color-mix(in srgb, var(--status) 55%, var(--chrome-border));
+  border-left-color: var(--status);
+}
+
+.demo-plan__feature-line {
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+  min-width: 0;
+}
+
+/* Something that opens and closes. Its height is the share of its
+   contents' that the inline grid-template-rows says, set from the beat's
+   progress: there is no transition here to run on a clock of its own. */
+.demo-plan__fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-width: 0;
+}
+
+.demo-plan__fold > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The work flagged beneath a feature: a card each, nested under it. */
+.demo-plan__flagged {
+  display: flex;
+  flex-direction: column;
+  margin-left: 8.9cqw;
+}
+
+/* A margin, not padding on the fold: closed, it has to come to nothing. */
+.demo-plan__flagged > * {
+  margin-top: 0.9cqh;
+}
+
+.demo-plan__flagged-items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9cqh 1cqw;
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 1.3cqw;
+}
+
+.demo-plan__flagged-items--large {
+  margin: 0;
+  font-size: 1.55cqw;
+}
+
+.demo-plan__flagged-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3cqh;
+  min-width: 0;
+  padding: 0.9cqh 1cqw;
+  border: 0.12cqw solid var(--chrome-border);
+  border-left: 0.3cqw solid var(--status);
+  border-radius: 0.5cqw;
+  background: var(--chrome-bg);
+  line-height: 1.25;
+}
+
+/* One on a line of its own has the line to itself, and its title the room. */
+.demo-plan__flagged-item:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+/* Alone on the stage there is room for a long title to take a second line. */
+.demo-plan__flagged-items--large .demo-plan__name {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.demo-plan__flagged-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7cqw;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.demo-plan__flagged-label,
+.demo-plan__flagged-facts {
+  overflow: hidden;
+  font-size: 0.9em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-plan__flagged-label {
+  font-weight: 600;
+  color: var(--status);
+}
+
+.demo-plan__flagged-facts {
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__flagged-note {
+  margin-bottom: 0;
+  font-size: 1.2cqw;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__feature-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.3cqh;
+  min-width: 0;
+}
+
+.demo-plan__feature-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8cqw;
+  min-width: 0;
+  font-size: 1.8cqw;
+  font-weight: 600;
+}
+
+.demo-plan__feature-why {
+  overflow: hidden;
+  font-size: 1.25cqw;
+  color: var(--chrome-text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-plan__feature-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3cqh;
+  max-width: 24cqw;
+  font-size: 1.2cqw;
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.demo-plan__feature-side > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.demo-plan__feature-who {
+  text-overflow: ellipsis;
+}
+
+.demo-plan__feature {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2cqh;
+  min-height: 0;
+  padding: 3cqh 2.4cqw;
+  border: 0.12cqw solid var(--chrome-border);
+  border-left: 0.5cqw solid var(--status);
+  border-radius: 0.6cqw;
+  background: var(--chrome-bg-raised);
+}
+
+.demo-plan__feature-head {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+  min-width: 0;
+  font-size: 2.6cqw;
+}
+
+.demo-plan__feature-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-plan__feature-facts {
+  margin: 0;
+  font-size: 1.5cqw;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__feature-bar {
+  display: block;
+  flex: none;
+  height: 1cqh;
+  overflow: hidden;
+  border-radius: 0.5cqw;
+  background: var(--chrome-border);
+}
+
+.demo-plan__feature-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--success);
+}
+
+.demo-plan__feature-note {
+  margin: 0;
+  padding-left: 1.2cqw;
+  border-left: 0.25cqw solid var(--status);
+  font-size: 1.9cqw;
+  line-height: 1.35;
+}
+
 .demo-plan__load {
   display: grid;
   flex: 1;

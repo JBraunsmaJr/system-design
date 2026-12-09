@@ -18,10 +18,13 @@ import type {
   SlideSegment,
 } from './demoTypes.ts';
 import {
+  featurePages,
+  flaggedParts,
   ganttInSprint,
   type PlanSources,
   type PlanView,
   planSegmentTitle,
+  resolveFeatureGroups,
   resolvePlanView,
 } from './planViews.ts';
 
@@ -64,10 +67,17 @@ export interface ImageBeat extends BeatBase {
   media: DemoMedia;
 }
 
-/** What a plan beat draws attention to: one sprint or one row of a chart. */
+/**
+ * What a plan beat draws attention to: one sprint or one row of a chart, a
+ * feature alone ('row'), or a feature opened where it is listed to show the
+ * work flagged beneath it ('flagged').
+ */
 export interface PlanFocus {
-  type: 'sprint' | 'row';
+  type: 'sprint' | 'row' | 'flagged';
   id: string;
+  /** 'flagged' only: which run of the flagged work, from 0, when there is
+   * more than fits at once. */
+  part?: number;
 }
 
 export interface PlanBeat extends BeatBase {
@@ -235,6 +245,62 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
         title,
         narration,
       };
+      // A list of features is as many beats as it takes to show them all,
+      // a page each; with every champion in turn, one list after another.
+      // Stepping follows each page with the features on it: each alone
+      // with all that is known of it, or the flagged ones opened where
+      // they are listed. A feature's beat says why it stands where it
+      // does, in a champion's words when there are some.
+      if (plan.view === 'features') {
+        const groups = resolveFeatureGroups(segment, sources.plan!);
+        if (!Array.isArray(groups)) return [whole];
+        const several = groups.length > 1;
+        return groups.flatMap((group, groupIndex) => {
+          // A feature under two champions has a beat in each of their lists.
+          const base = several ? `${segment.id}:${group.group}` : segment.id;
+          const heading = several ? group.heading : title;
+          return featurePages(group).flatMap((page): Unplaced<PlanBeat>[] => {
+            const shown: Unplaced<PlanBeat> = {
+              ...whole,
+              plan: page,
+              key: page.page === 1 ? base : `${base}:page:${page.page}`,
+              title: page.pages > 1 ? `${heading} (${page.page} of ${page.pages})` : heading,
+              narration: groupIndex === 0 && page.page === 1 ? narration : '',
+            };
+            const said = (row: (typeof page.rows)[number]) =>
+              row.note || `${row.statusLabel}. ${row.done} of ${row.total} done`;
+            if (segment.stepping === 'row') {
+              return [
+                shown,
+                ...page.rows.map((row) => ({
+                  ...shown,
+                  key: `${base}:row:${row.id}`,
+                  focus: { type: 'row' as const, id: row.id },
+                  title: `${row.id} ${row.title}`,
+                  narration: said(row),
+                })),
+              ];
+            }
+            if (segment.stepping !== 'flagged') return [shown];
+            return [
+              shown,
+              ...page.rows
+                .filter((row) => row.isFlagged)
+                .flatMap((row) => {
+                  const parts = flaggedParts(row);
+                  return Array.from({ length: parts }, (_, part) => ({
+                    ...shown,
+                    key: `${base}:flagged:${row.id}${part > 0 ? `:${part}` : ''}`,
+                    focus: { type: 'flagged' as const, id: row.id, part },
+                    title:
+                      `${row.id} ${row.title}` + (parts > 1 ? ` (${part + 1} of ${parts})` : ''),
+                    narration: part === 0 ? said(row) : '',
+                  }));
+                }),
+            ];
+          });
+        });
+      }
       if (plan.view !== 'gantt' || !segment.stepping || segment.stepping === 'none') return [whole];
       // The whole chart first, then each sprint or row in turn. A sprint's
       // beat shows only what is in that sprint and says the sprint's goal -
@@ -305,6 +371,26 @@ export function beatOfCodeState(beats: readonly DemoBeat[], stateId: string): nu
 /** How many segments point at something that no longer exists. */
 export function countMissingReferences(beats: readonly DemoBeat[]): number {
   return beats.filter((b) => b.kind === 'placeholder' && b.missing).length;
+}
+
+/**
+ * The beat a list of features animates from: the previous one, when it is
+ * the same page of the same list and a feature opens or closes between the
+ * two. Arriving any other way shows the beat as it is.
+ */
+export function planBeatBefore(
+  beats: readonly DemoBeat[],
+  fromIndex: number | null,
+  toIndex: number,
+): PlanBeat | null {
+  const to = beats[toIndex];
+  const from = fromIndex === null ? undefined : beats[fromIndex];
+  if (!to || to.kind !== 'plan' || !from || from.kind !== 'plan') return null;
+  if (from.segmentId !== to.segmentId) return null;
+  if (from.plan.view !== 'features' || to.plan.view !== 'features') return null;
+  if (from.plan.group !== to.plan.group || from.plan.page !== to.plan.page) return null;
+  if (from.focus?.type === 'row' || to.focus?.type === 'row') return null;
+  return from.focus || to.focus ? from : null;
 }
 
 /**

@@ -314,6 +314,10 @@ function parseTeamDocument(raw: unknown): TeamDocument {
   // Left out unless the file has a list: no list means the defaults.
   const priorities = parseWorkPriorities(t.settings?.priorities);
   if (priorities) settings.priorities = priorities;
+  // Left out unless the file sets it: no value means the default.
+  if (typeof t.settings?.maxChampions === 'number' && !isNaN(t.settings.maxChampions)) {
+    settings.maxChampions = t.settings.maxChampions;
+  }
 
   const members: TeamDocument['members'] = Array.isArray(t.members)
     ? (t.members as unknown[])

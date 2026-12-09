@@ -2,7 +2,7 @@ import { ImageOff } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
-import type { DemoBeat } from '../../../domain/demos/demoBeats';
+import type { DemoBeat, PlanBeat } from '../../../domain/demos/demoBeats';
 import type { CodeState, SlideSegment } from '../../../domain/demos/demoTypes';
 import { CodeStage } from './CodeStage';
 import { PlanStage } from './PlanStage';
@@ -12,6 +12,8 @@ export interface DemoStageProps {
   beat: DemoBeat | null;
   /** The code state the beat is arriving from, when that move is animated. */
   codeBefore?: CodeState | null;
+  /** The plan beat this one is arriving from, when that move is animated. */
+  planBefore?: PlanBeat | null;
   /** 0 to 1 through the beat's transition. */
   progress?: number;
   diagram: StageDiagram;
@@ -63,6 +65,7 @@ function SlideStage({ segment, title }: { segment: SlideSegment; title: string }
 export function DemoStage({
   beat,
   codeBefore = null,
+  planBefore = null,
   progress = 1,
   diagram,
   emptyMessage = 'Nothing to show yet',
@@ -109,6 +112,8 @@ export function DemoStage({
             // The segment's own title, or what the plan calls what is shown.
             title={beat.segment.title.trim() || beat.plan.heading}
             focus={beat.focus}
+            before={planBefore ? { focus: planBefore.focus } : null}
+            progress={progress}
           />
         );
         break;

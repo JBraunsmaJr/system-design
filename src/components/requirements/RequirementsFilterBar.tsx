@@ -34,8 +34,8 @@ interface RequirementsFilterBarProps {
 }
 
 /**
- * The Requirements view's filter row: status, priority, assignee, sprint and tag,
- * each a checklist - see requirementsFilter.ts for how they combine.
+ * The Requirements view's filter row: status, priority, assignee, sprint, tag
+ * and champion, each a checklist - see requirementsFilter.ts for how they combine.
  */
 export function RequirementsFilterBar({
   filter,
@@ -96,6 +96,13 @@ export function RequirementsFilterBar({
         onToggle={toggle('tags')}
         onClear={clear('tags')}
       />
+      <FilterMenu
+        label="Champion"
+        options={memberOptions(team)}
+        selected={filter.championIds ?? []}
+        onToggle={toggle('championIds')}
+        onClear={clear('championIds')}
+      />
       {isFilterActive(filter) && (
         <>
           <span className="requirements-filter-bar__count" aria-live="polite">
@@ -114,6 +121,11 @@ export function RequirementsFilterBar({
       {filter.statuses?.length || filter.assigneeIds?.length || filter.sprintIds?.length ? (
         <span className="requirements-filter-bar__note">
           Status, assignee and sprint filters show work items only.
+        </span>
+      ) : null}
+      {filter.championIds?.length ? (
+        <span className="requirements-filter-bar__note">
+          Champion shows their epics and everything beneath them.
         </span>
       ) : null}
     </div>

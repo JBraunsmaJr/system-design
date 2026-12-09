@@ -44,6 +44,12 @@ export interface TeamSettings {
    * the defaults - read it through workPrioritiesOf, never directly.
    */
   priorities?: WorkPriorityLevel[];
+  /**
+   * How many champions a feature may have (see champions.ts). Left out
+   * until the team changes it, which reads as the default - read it through
+   * maxChampionsOf, never directly.
+   */
+  maxChampions?: number;
 }
 
 export interface TeamDocument {

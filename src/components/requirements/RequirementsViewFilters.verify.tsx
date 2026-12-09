@@ -42,6 +42,7 @@ import {
   UNASSIGNED_FILTER_VALUE,
   UNTAGGED_FILTER_VALUE,
 } from '../../domain/requirements/requirementsFilter';
+import { resolveChampions } from '../../domain/requirements/champions';
 import { bulkPatches } from '../../domain/requirements/requirementsBulkEdit';
 import { toMarkdownDocument } from '../../domain/requirements/requirementsExport';
 import {
@@ -180,6 +181,66 @@ console.log('=== Tags ===');
   assert(
     markdown.includes('*Tags: Security, frontend*') && !/TICKET-2[^#]*\*Tags:/.test(markdown),
     'the Markdown export lists an item’s tags, and only when it has some',
+  );
+}
+
+console.log('=== Filtering by champion ===');
+{
+  const featureDoc: RequirementsDocument = {
+    ...doc,
+    items: [
+      { id: 'EPIC-1', typeId: 'epic', title: 'Checkout', body: '', championIds: ['m-ana'] },
+      { id: 'EPIC-2', typeId: 'epic', title: 'Refunds', body: '', championIds: ['m-bo', 'm-ana'] },
+      { id: 'EPIC-3', typeId: 'epic', title: 'Receipts', body: '' },
+      { id: 'TICKET-1', typeId: 'ticket', title: 'Card form', body: '', status: 'done' },
+      { id: 'TICKET-2', typeId: 'ticket', title: 'Refund job', body: '' },
+      { id: 'TICKET-3', typeId: 'ticket', title: 'Receipt email', body: '' },
+      { id: 'REQ-1', typeId: 'requirement', title: 'PCI', body: '' },
+    ],
+    relationships: [
+      ['EPIC-1', 'TICKET-1'],
+      ['EPIC-1', 'REQ-1'],
+      ['EPIC-2', 'TICKET-2'],
+      ['EPIC-3', 'TICKET-3'],
+    ].map(([fromItemId, toItemId]) => ({
+      id: `${fromItemId}>${toItemId}`,
+      typeId: 'parent-of',
+      fromItemId,
+      toItemId,
+    })),
+  };
+  const championed = (filter: RequirementsFilter) =>
+    featureDoc.items
+      .filter((i) =>
+        itemMatchesFilter(i, filter, {
+          doc: featureDoc,
+          existingSprintIds: new Set(),
+          championsByItemId: resolveChampions(featureDoc),
+        }),
+      )
+      .map((i) => i.id)
+      .join(',');
+  assert(
+    championed({ championIds: ['m-bo'] }) === 'EPIC-2,TICKET-2',
+    "a champion's epics and everything beneath them",
+  );
+  assert(
+    championed({ championIds: ['m-ana'] }) === 'EPIC-1,EPIC-2,TICKET-1,TICKET-2,REQ-1',
+    'of any kind, whichever of its champions they are',
+  );
+  assert(
+    championed({ championIds: ['m-ana'], statuses: ['todo'] }) === 'TICKET-2',
+    'combined with the other filters as they combine with each other',
+  );
+  assert(
+    isFilterActive({ championIds: ['m-ana'] }) &&
+      JSON.stringify(normalizeFilter({ championIds: ['m-ana', 3] })) ===
+        JSON.stringify({ championIds: ['m-ana'] }),
+    'it counts as a filter, and is read back from storage like the rest',
+  );
+  assert(
+    ids({ championIds: ['m-ana'] }) === '',
+    'with nobody championing anything, it matches nothing',
   );
 }
 

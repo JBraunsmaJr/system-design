@@ -165,7 +165,8 @@ export default function DemosView({
     () => (demo ? planDemoBeats(demo, { scenarios, media: demos.media, plan }) : []),
     [demo, scenarios, demos.media, plan],
   );
-  const { index, beat, codeBefore, progress, goTo, next, prev } = useDemoPlayback(beats);
+  const { index, beat, codeBefore, planBefore, progress, goTo, next, prev } =
+    useDemoPlayback(beats);
   const [quote, clearQuote] = useQuoteSelection(beat?.key ?? null);
   const segment = demo?.segments.find((s) => s.id === beat?.segmentId) ?? null;
   const missing = countMissingReferences(beats);
@@ -441,6 +442,7 @@ export default function DemosView({
           <DemoStage
             beat={beat}
             codeBefore={codeBefore}
+            planBefore={planBefore}
             progress={progress}
             diagram={diagramSnapshot}
             emptyMessage="This demo has no segments yet"

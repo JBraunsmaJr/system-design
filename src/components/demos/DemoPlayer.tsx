@@ -77,7 +77,7 @@ export function DemoPlayer({
   const [detached, setDetached] = useState(false);
   const following = !!follow && !follow.ended && !detached;
   const playback = useDemoPlayback(beats, startIndex, following ? follow.index : null);
-  const { index, beat, codeBefore, progress } = playback;
+  const { index, beat, codeBefore, planBefore, progress } = playback;
   const [quote, clearQuote] = useQuoteSelection(beat?.key ?? null);
   // What has been said about the beat on screen, by anyone.
   const said = feedback && beat ? feedback.items.filter((i) => i.place.beatKey === beat.key) : [];
@@ -309,6 +309,7 @@ export function DemoPlayer({
         <DemoStage
           beat={beat}
           codeBefore={codeBefore}
+          planBefore={planBefore}
           progress={progress}
           diagram={diagram}
           emptyMessage="This demo has no segments yet"

@@ -80,7 +80,9 @@ export interface TeamStore {
    * that could both touch the same array is a footgun, especially once
    * a Yjs-backed implementation is involved. */
   updateSettings(
-    patch: Partial<Pick<TeamSettings, 'defaultPointsPerDay' | 'excludeUsHolidays'>>,
+    patch: Partial<
+      Pick<TeamSettings, 'defaultPointsPerDay' | 'excludeUsHolidays' | 'maxChampions'>
+    >,
   ): void;
 
   /*
@@ -383,6 +385,10 @@ export function seedTeamStore(store: TeamStore, initial: TeamDocument): void {
   store.updateSettings({
     defaultPointsPerDay: initial.settings.defaultPointsPerDay,
     excludeUsHolidays: initial.settings.excludeUsHolidays,
+    // Only a limit the team actually set.
+    ...(initial.settings.maxChampions !== undefined
+      ? { maxChampions: initial.settings.maxChampions }
+      : {}),
   });
   // Only a list the team actually changed, and only into a store that has
   // none of its own: a store restored from persistence keeps what it has.
@@ -447,11 +453,16 @@ export function adoptTeam(target: TeamStore, source: TeamDocument): AdoptedTeam 
   }
   const differs =
     source.settings.defaultPointsPerDay !== current.settings.defaultPointsPerDay ||
-    source.settings.excludeUsHolidays !== current.settings.excludeUsHolidays;
+    source.settings.excludeUsHolidays !== current.settings.excludeUsHolidays ||
+    (source.settings.maxChampions !== undefined &&
+      source.settings.maxChampions !== current.settings.maxChampions);
   if (untouched && differs) {
     target.updateSettings({
       defaultPointsPerDay: source.settings.defaultPointsPerDay,
       excludeUsHolidays: source.settings.excludeUsHolidays,
+      ...(source.settings.maxChampions !== undefined
+        ? { maxChampions: source.settings.maxChampions }
+        : {}),
     });
     adopted.settings = true;
   }

@@ -7,12 +7,13 @@
  * maps its four sections onto the view modes the rest of the app already
  * uses. `ViewMode` itself is unchanged apart from that grouping: presence
  * still broadcasts 'timeline', 'team' or 'dependencies', so peers on an older
- * build keep seeing who is on the same page.
+ * build keep seeing who is on the same page. Features came later and has a
+ * view mode of its own.
  */
 import type { ViewMode } from './hooks/useViewNavigation';
 
 export type PlanChartMode = 'board' | 'gantt';
-export type PlanSection = 'board' | 'gantt' | 'dependencies' | 'team';
+export type PlanSection = 'board' | 'gantt' | 'features' | 'dependencies' | 'team';
 
 export interface PlanSectionInfo {
   id: PlanSection;
@@ -26,6 +27,11 @@ export const PLAN_SECTIONS: readonly PlanSectionInfo[] = [
   { id: 'board', label: 'Board', hint: 'Sprints and the backlog' },
   { id: 'gantt', label: 'Gantt', hint: 'Work laid out across sprints' },
   {
+    id: 'features',
+    label: 'Features',
+    hint: 'Where each epic stands, and who champions it',
+  },
+  {
     id: 'dependencies',
     label: 'Dependencies',
     hint: 'What is ready to work on, and what blocks what',
@@ -34,7 +40,12 @@ export const PLAN_SECTIONS: readonly PlanSectionInfo[] = [
 ];
 
 export function isPlanView(viewMode: ViewMode): boolean {
-  return viewMode === 'timeline' || viewMode === 'team' || viewMode === 'dependencies';
+  return (
+    viewMode === 'timeline' ||
+    viewMode === 'team' ||
+    viewMode === 'dependencies' ||
+    viewMode === 'features'
+  );
 }
 
 /** Which section is showing, or null outside the Plan tab. */
@@ -42,6 +53,7 @@ export function planSectionFor(viewMode: ViewMode, chartMode: PlanChartMode): Pl
   if (viewMode === 'timeline') return chartMode;
   if (viewMode === 'team') return 'team';
   if (viewMode === 'dependencies') return 'dependencies';
+  if (viewMode === 'features') return 'features';
   return null;
 }
 
@@ -61,6 +73,8 @@ export function planTargetFor(section: PlanSection): {
       return { viewMode: 'timeline', chartMode: 'gantt' };
     case 'dependencies':
       return { viewMode: 'dependencies' };
+    case 'features':
+      return { viewMode: 'features' };
     case 'team':
       return { viewMode: 'team' };
   }

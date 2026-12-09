@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { codeStateBefore, type DemoBeat } from '../../domain/demos/demoBeats';
+import { codeStateBefore, type DemoBeat, planBeatBefore } from '../../domain/demos/demoBeats';
 import { useTransitionProgress } from './stage/useTransitionProgress';
 
 interface Position {
@@ -58,11 +58,13 @@ export function useDemoPlayback(
   );
   const codeBefore =
     index === -1 ? null : codeStateBefore(beats, fromIndex === -1 ? null : fromIndex, index);
+  const planBefore =
+    index === -1 ? null : planBeatBefore(beats, fromIndex === -1 ? null : fromIndex, index);
   // Keyed on both ends of the move: going forward and coming back to the
   // same state are different transitions.
   const progress = useTransitionProgress(
     `${position.fromKey ?? ''}>${beat?.key ?? ''}`,
-    codeBefore !== null,
+    codeBefore !== null || planBefore !== null,
   );
 
   const goTo = useCallback(
@@ -72,5 +74,5 @@ export function useDemoPlayback(
   const next = useCallback(() => goTo(index + 1), [goTo, index]);
   const prev = useCallback(() => goTo(index - 1), [goTo, index]);
 
-  return { index, beat, codeBefore, progress, goTo, next, prev };
+  return { index, beat, codeBefore, planBefore, progress, goTo, next, prev };
 }

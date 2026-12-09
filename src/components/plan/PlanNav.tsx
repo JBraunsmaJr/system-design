@@ -6,7 +6,7 @@ interface PlanNavProps {
 }
 
 /**
- * The Plan tab's sections: Board, Gantt, Dependencies, Team.
+ * The Plan tab's sections: Board, Gantt, Features, Dependencies, Team.
  *
  * Links in a nav, not an ARIA tablist: each section is a separate view with
  * its own toolbar below, and `aria-current` says which one is showing

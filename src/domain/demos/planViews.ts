@@ -42,6 +42,13 @@ import {
   type Sprint,
 } from '../timeline/programIncrements.ts';
 import { computeSprintCapacity } from '../timeline/teamCapacity.ts';
+import {
+  computeFeatureHealth,
+  countFeatureStatuses,
+  FEATURE_STATUS_LABELS,
+  type FeatureHealth,
+  type FeatureStatus,
+} from '../timeline/featureHealth.ts';
 import type { TeamDocument } from '../timeline/teamTypes.ts';
 import type { PlanSegment } from './demoTypes.ts';
 
@@ -63,6 +70,15 @@ export const MAX_GANTT_ROWS = 10;
 export const MAX_GANTT_ITEM_ROWS = 16;
 /** Lines a summary lists in one column; the rest are counted. */
 export const MAX_SUMMARY_LINES = 7;
+/** Features listed at once, each with a line saying why. One with flagged
+ * work shown beneath it takes the room of two. More than this go on to
+ * further pages, a beat each: none are left out. */
+export const MAX_FEATURE_ROWS = 6;
+/** Flagged work shown beneath a feature that is open, or shown alone; more
+ * goes on to a further beat. */
+export const MAX_FLAGGED_ITEMS = 4;
+/** Flagged work shown beneath a feature while it is listed with the rest. */
+export const MAX_FLAGGED_PREVIEW = 2;
 /** Marker lanes above the chart; later markers share the last one. */
 const MAX_MARKER_LANES = 3;
 
@@ -210,7 +226,68 @@ export interface PlanSprintSummary {
   over: boolean;
 }
 
-export type PlanView = PlanGantt | PlanPiSummary | PlanSprintSummary;
+/** A work item that puts a feature at risk or off track, with enough said
+ * of it to be understood without looking it up. */
+export interface PlanFlaggedItem {
+  id: string;
+  title: string;
+  severity: 'off-track' | 'at-risk';
+  /** Why, in a few words: "Left over from Sprint 1". Anything else it
+   * names is named by title as well as id. */
+  label: string;
+  /** Where it stands: its status, who has it, its points, its sprint. */
+  facts: string[];
+}
+
+/** One feature: an epic, where it stands and why. */
+export interface PlanFeatureRow {
+  id: string;
+  title: string;
+  status: FeatureStatus;
+  statusLabel: string;
+  /** Somebody stated the status; it is not what the plan works out to. */
+  stated: boolean;
+  /** Why they did, in their words. */
+  note: string;
+  /** "The plan works out to at risk", when that differs from what was
+   * stated. */
+  calculated: string;
+  /** Who champions it, by name, the primary first. */
+  champions: string[];
+  done: number;
+  total: number;
+  /** The next marker it is due for: "Pilot · Jan 7". */
+  marker: string;
+  /** One line for a list: the note, else how much work is flagged and
+   * what for. */
+  why: string;
+  /** At risk or off track: what stepping through the flagged ones stops at. */
+  isFlagged: boolean;
+  /** The work the plan flags beneath it, the worst first; all of it. */
+  flagged: PlanFlaggedItem[];
+}
+
+/** Where the features stand: all of them, or one champion's. */
+export interface PlanFeatures {
+  view: 'features';
+  heading: string;
+  /** "As of Dec 8". */
+  detail: string;
+  /** Whose these are: a team member's id, 'none' for the features nobody
+   * on the team champions, or '' when they are everybody's. */
+  group: string;
+  /** How many are at each status, worst first; none left out. */
+  counts: { status: FeatureStatus; label: string; count: number }[];
+  /** The ones on this page, worst first. */
+  rows: PlanFeatureRow[];
+  /** Which page this is, from 1, and how many there are (featurePages). */
+  page: number;
+  pages: number;
+  /** All of them, on every page. */
+  everyRow: PlanFeatureRow[];
+}
+
+export type PlanView = PlanGantt | PlanPiSummary | PlanSprintSummary | PlanFeatures;
 
 /** Why there is nothing to show. `missing` when what the segment points at
  * no longer exists, as opposed to not being there yet. */
@@ -627,11 +704,200 @@ export function ganttInSprint(chart: PlanGantt, sprintId: string): PlanGantt | n
   return { ...chart, rows: mine.slice(0, max), hiddenRows: Math.max(0, mine.length - max) };
 }
 
-/** What a plan segment shows now, or why it shows nothing. */
+function featureRowOf(
+  feature: FeatureHealth,
+  team: TeamDocument,
+  itemById: ReadonlyMap<string, RequirementItem>,
+  sprintNames: ReadonlyMap<string, string>,
+): PlanFeatureRow {
+  // One card for each piece of work, with every reason it is flagged for.
+  const flagged = new Map<string, PlanFlaggedItem>();
+  const labels: string[] = [];
+  for (const reason of feature.reasons) {
+    // What blocks an item is named in its label, not flagged itself - by
+    // title too: an id alone says nothing to someone who has not seen it.
+    const blocker = reason.kind === 'blocked' ? itemById.get(reason.itemIds[1]) : undefined;
+    const label = blocker ? `${reason.label}: ${itemTitle(blocker)}` : reason.label;
+    const ids = reason.kind === 'blocked' ? reason.itemIds.slice(0, 1) : reason.itemIds;
+    for (const id of ids) {
+      const item = itemById.get(id);
+      if (!item) continue;
+      if (!labels.includes(label)) labels.push(label);
+      const known = flagged.get(id);
+      if (!known) {
+        const assignee = team.members.find((m) => m.id === item.assigneeId)?.name;
+        const points = pointsOf(item);
+        const sprint = item.sprintId ? sprintNames.get(item.sprintId) : undefined;
+        flagged.set(id, {
+          id,
+          title: itemTitle(item),
+          severity: reason.severity,
+          label,
+          facts: [
+            getStatusMeta(item.status).label,
+            assignee ?? 'Unassigned',
+            ...(points > 0 ? [`${points} ${points === 1 ? 'pt' : 'pts'}`] : []),
+            sprint ?? 'Not in a sprint',
+          ],
+        });
+      } else if (!known.label.split(' · ').includes(label)) {
+        known.label = `${known.label} · ${label}`;
+      }
+    }
+  }
+  const note = feature.stated?.note ?? '';
+  const summary =
+    flagged.size > 0
+      ? `${flagged.size} ${flagged.size === 1 ? 'item' : 'items'}: ${labels.slice(0, 2).join(' · ')}` +
+        (labels.length > 2 ? ` (and ${labels.length - 2} more)` : '')
+      : '';
+  return {
+    id: feature.epic.id,
+    title: itemTitle(feature.epic),
+    status: feature.status,
+    statusLabel: FEATURE_STATUS_LABELS[feature.status],
+    stated: feature.stated !== null,
+    note,
+    calculated:
+      feature.stated && feature.calculated !== feature.status
+        ? `The plan works out to ${FEATURE_STATUS_LABELS[feature.calculated].toLowerCase()}`
+        : '',
+    champions: (feature.champions?.championIds ?? [])
+      .map((id) => team.members.find((m) => m.id === id)?.name)
+      .filter((name): name is string => !!name),
+    done: feature.done,
+    total: feature.total,
+    marker: feature.nextMarker
+      ? `${feature.nextMarker.name} · ${formatPlanDate(feature.nextMarker.date)}`
+      : '',
+    why: note || summary,
+    isFlagged: feature.status === 'off-track' || feature.status === 'at-risk',
+    flagged: [...flagged.values()].sort(
+      (a, b) => Number(b.severity === 'off-track') - Number(a.severity === 'off-track'),
+    ),
+  };
+}
+
+/** How many beats a feature's flagged work takes to show: at least one,
+ * so a feature somebody stated to be at risk is still stopped at. */
+export function flaggedParts(row: PlanFeatureRow): number {
+  return Math.max(1, Math.ceil(row.flagged.length / MAX_FLAGGED_ITEMS));
+}
+
+/**
+ * Features shared out over as few pages as show them all, in order. A page
+ * has room for MAX_FEATURE_ROWS, a feature with flagged work beneath it
+ * taking the room of two. They are shared out evenly, so eight plain ones
+ * are four and four rather than six and two.
+ */
+function pageFeatureRows(rows: readonly PlanFeatureRow[]): PlanFeatureRow[][] {
+  const fill = (room: number) => {
+    const pages: PlanFeatureRow[][] = [];
+    let left = 0;
+    for (const row of rows) {
+      const takes = row.flagged.length > 0 ? 2 : 1;
+      if (pages.length === 0 || takes > left) {
+        pages.push([]);
+        left = room;
+      }
+      pages[pages.length - 1].push(row);
+      left -= takes;
+    }
+    return pages;
+  };
+  const full = fill(MAX_FEATURE_ROWS);
+  // The least room a page can be given without needing another page.
+  for (let room = 2; room < MAX_FEATURE_ROWS; room++) {
+    const pages = fill(room);
+    if (pages.length === full.length) return pages;
+  }
+  return full;
+}
+
+/** A list of features as the pages it takes to show them all: a page is
+ * one beat. */
+export function featurePages(plan: PlanFeatures): PlanFeatures[] {
+  return pageFeatureRows(plan.everyRow).map((rows, i) => ({ ...plan, page: i + 1, rows }));
+}
+
+const FEATURE_COUNT_ORDER: FeatureStatus[] = ['off-track', 'at-risk', 'on-track', 'done'];
+
+/**
+ * The lists of features a segment shows, each on its first page: one list,
+ * or with `champions: 'each'` a list for every team member who champions
+ * something, in the team's order, then one for the features nobody on the
+ * team champions. A feature with two champions is in both of their lists.
+ */
+export function resolveFeatureGroups(
+  segment: PlanSegment,
+  sources: PlanSources,
+): PlanFeatures[] | PlanUnavailable {
+  const today = sources.today ?? planToday();
+  const all = computeFeatureHealth({ ...sources, today });
+  if (all.length === 0) return unavailable('No epics yet');
+  const itemById = new Map(sources.requirements.items.map((i) => [i.id, i]));
+  const sprintNames = new Map(
+    sources.programIncrements.flatMap((pi) => pi.sprints.map((s) => [s.id, s.name] as const)),
+  );
+  const list = (features: FeatureHealth[], heading: string, group: string): PlanFeatures => {
+    const counts = countFeatureStatuses(features);
+    const everyRow = features.map((f) => featureRowOf(f, sources.team, itemById, sprintNames));
+    const paged = pageFeatureRows(everyRow);
+    return {
+      view: 'features',
+      heading,
+      detail: `As of ${formatPlanDate(today)}`,
+      group,
+      counts: FEATURE_COUNT_ORDER.map((status) => ({
+        status,
+        label: FEATURE_STATUS_LABELS[status].toLowerCase(),
+        count: counts[status],
+      })),
+      rows: paged[0] ?? [],
+      page: 1,
+      pages: Math.max(1, paged.length),
+      everyRow,
+    };
+  };
+  const championedBy = (memberId: string) =>
+    all.filter((f) => f.champions?.championIds.includes(memberId));
+
+  if (segment.championId) {
+    const member = sources.team.members.find((m) => m.id === segment.championId);
+    if (!member) return unavailable('This team member is no longer on the team', true);
+    const features = championedBy(member.id);
+    if (features.length === 0) return unavailable(`${member.name} champions no feature yet`);
+    return [list(features, `Features championed by ${member.name}`, member.id)];
+  }
+  if (segment.champions !== 'each') return [list(all, 'Feature status', '')];
+
+  const groups: PlanFeatures[] = [];
+  for (const member of sources.team.members) {
+    const features = championedBy(member.id);
+    if (features.length > 0) {
+      groups.push(list(features, `Features championed by ${member.name}`, member.id));
+    }
+  }
+  const memberIds = new Set(sources.team.members.map((m) => m.id));
+  const rest = all.filter((f) => !f.champions?.championIds.some((id) => memberIds.has(id)));
+  if (rest.length > 0) {
+    groups.push(
+      list(rest, groups.length > 0 ? 'Features without a champion' : 'Feature status', 'none'),
+    );
+  }
+  return groups;
+}
+
+function featuresOf(segment: PlanSegment, sources: PlanSources): PlanFeatures | PlanUnavailable {
+  const groups = resolveFeatureGroups(segment, sources);
+  return Array.isArray(groups) ? groups[0] : groups;
+}
+
 export function resolvePlanView(
   segment: PlanSegment,
   sources: PlanSources,
 ): PlanView | PlanUnavailable {
+  if (segment.view === 'features') return featuresOf(segment, sources);
   if (segment.view === 'pi') return piSummaryOf(segment, sources);
   if (segment.view === 'sprint') return sprintSummaryOf(segment, sources);
   return ganttOf(segment, sources);
@@ -639,6 +905,11 @@ export function resolvePlanView(
 
 /** What a plan segment is called when it has no title of its own. */
 export function planSegmentTitle(segment: PlanSegment, sources: PlanSources | undefined): string {
+  if (segment.view === 'features') {
+    const member = sources?.team.members.find((m) => m.id === segment.championId);
+    if (member) return `Features championed by ${member.name}`;
+    return segment.champions === 'each' ? 'Feature status by champion' : 'Feature status';
+  }
   const pi = sources?.programIncrements.find((p) => p.id === segment.piId);
   if (segment.view === 'pi') return pi ? `${pi.name} summary` : 'PI summary';
   if (segment.view === 'sprint') {

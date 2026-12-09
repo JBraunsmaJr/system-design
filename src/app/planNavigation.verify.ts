@@ -23,9 +23,9 @@ function assert(condition: boolean, message: string) {
 
 // === Which views belong to the Plan tab ===
 {
-  const plan: ViewMode[] = ['timeline', 'team', 'dependencies'];
+  const plan: ViewMode[] = ['timeline', 'team', 'dependencies', 'features'];
   const other: ViewMode[] = ['diagram', 'requirements', 'srd'];
-  assert(plan.every(isPlanView), 'timeline, team and dependencies are Plan views');
+  assert(plan.every(isPlanView), 'timeline, team, dependencies and features are Plan views');
   assert(!other.some(isPlanView), 'diagram, requirements and srd are not');
 }
 
@@ -67,8 +67,8 @@ function assert(condition: boolean, message: string) {
   );
   assert(
     new Set(PLAN_SECTIONS.map((s) => s.id)).size === PLAN_SECTIONS.length &&
-      PLAN_SECTIONS.length === 4,
-    'four distinct sections',
+      PLAN_SECTIONS.length === 5,
+    'five distinct sections',
   );
 }
 

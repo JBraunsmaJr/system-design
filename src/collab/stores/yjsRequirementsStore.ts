@@ -29,6 +29,7 @@ import {
 } from '../../domain/requirements/requirementsRegistry';
 import { mergedPatches, type RequirementsStore } from './requirementsStore';
 import { normalizeTags } from '../../domain/requirements/requirementTags';
+import { normalizeChampionIds, statedFeatureStatus } from '../../domain/requirements/champions';
 
 /** Item storage keys are purely internal - never displayed, never
  * referenced by anything outside this file (see this file's top doc
@@ -61,6 +62,9 @@ const OPTIONAL_ITEM_FIELDS = [
   'businessValue',
   'realizedBusinessValue',
   'businessValueNote',
+  'featureStatus',
+  'featureStatusNote',
+  'featureStatusSetAt',
 ] as const satisfies readonly (keyof RequirementItem)[];
 
 /**
@@ -156,6 +160,10 @@ export function seedYjsRequirementsDoc(doc: Y.Doc, initial: RequirementsDocument
       }
       // Same: only when the item has tags.
       if (item.tags && item.tags.length > 0) m.set('tags', [...item.tags]);
+      // And only when the item has champions.
+      if (item.championIds && item.championIds.length > 0) {
+        m.set('championIds', [...item.championIds]);
+      }
       itemsMap.set(storageKey, m);
       itemOrder.push([storageKey]);
       seenItemIds.add(item.id);
@@ -398,6 +406,18 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
     // arrive from peers and files like everything else.
     const tags = normalizeTags(m.get('tags'));
     if (tags) item.tags = tags;
+    // A stated feature status, only when one is set (see featureHealth.ts).
+    const featureStatus = statedFeatureStatus(m.get('featureStatus'));
+    if (featureStatus) {
+      item.featureStatus = featureStatus;
+      const note = m.get('featureStatusNote');
+      if (typeof note === 'string' && note !== '') item.featureStatusNote = note;
+      const setAt = m.get('featureStatusSetAt');
+      if (typeof setAt === 'string' && setAt !== '') item.featureStatusSetAt = setAt;
+    }
+    // The same for champions: present only on an item that has some.
+    const championIds = normalizeChampionIds(m.get('championIds'));
+    if (championIds) item.championIds = championIds;
     return item;
   }
 

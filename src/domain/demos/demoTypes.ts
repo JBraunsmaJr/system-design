@@ -70,14 +70,14 @@ export interface ImageSegment extends DemoSegmentBase {
   narration?: string;
 }
 
-export type PlanSegmentView = 'gantt' | 'pi' | 'sprint';
-/** What Next steps through on a Gantt chart: nothing (it is one beat), its
- * sprints, or its rows. */
-export type PlanStepping = 'none' | 'sprint' | 'row';
+export type PlanSegmentView = 'gantt' | 'pi' | 'sprint' | 'features';
+/** What Next steps through: nothing, a Gantt chart's sprints, its rows (or
+ * a feature at a time), or the features that are at risk or off track. */
+export type PlanStepping = 'none' | 'sprint' | 'row' | 'flagged';
 
 /**
- * Part of the plan (planViews.ts): a Gantt chart, or a summary of one PI or
- * one sprint. Like a scenario segment it says what to show and holds none
+ * Part of the plan (planViews.ts): a Gantt chart, a summary of one PI or
+ * one sprint, or where the features stand. Like a scenario segment it says what to show and holds none
  * of it, so the stage shows the plan as it is when the demo is given.
  */
 export interface PlanSegment extends DemoSegmentBase {
@@ -90,10 +90,18 @@ export interface PlanSegment extends DemoSegmentBase {
   epicId?: string;
   /** The sprint summarized. */
   sprintId?: string;
+  /** Feature status only: the team member whose features are shown.
+   * Absent shows every feature. */
+  championId?: string;
+  /** Feature status only: every champion in turn, each with their own
+   * features, rather than one list. Not with `championId`. */
+  champions?: 'each';
   /** Gantt of the whole plan or a PI only: a row for every work item
    * rather than for every epic. */
   rows?: 'items';
-  /** Gantt only. Absent means 'none'. */
+  /** Gantt ('sprint', 'row') and feature status ('row': a feature at a
+   * time; 'flagged': the ones at risk or off track, opened where they are
+   * listed). Absent means 'none'. */
   stepping?: PlanStepping;
   narration?: string;
 }
@@ -210,13 +218,23 @@ function parseSegment(raw: unknown): DemoSegment | null {
         ...(narration ? { narration } : {}),
       };
     case 'plan': {
-      const view = raw.view === 'pi' || raw.view === 'sprint' ? raw.view : 'gantt';
+      const view =
+        raw.view === 'pi' || raw.view === 'sprint' || raw.view === 'features' ? raw.view : 'gantt';
       const id = (v: unknown) => optionalText(v);
       return {
         ...base,
         kind: 'plan',
         view,
-        ...(id(raw.piId) ? { piId: raw.piId as string } : {}),
+        ...(view !== 'features' && id(raw.piId) ? { piId: raw.piId as string } : {}),
+        ...(view === 'features' && id(raw.championId)
+          ? { championId: raw.championId as string }
+          : {}),
+        ...(view === 'features' && !id(raw.championId) && raw.champions === 'each'
+          ? { champions: 'each' as const }
+          : {}),
+        ...(view === 'features' && (raw.stepping === 'row' || raw.stepping === 'flagged')
+          ? { stepping: raw.stepping }
+          : {}),
         ...(view === 'gantt' && id(raw.epicId) ? { epicId: raw.epicId as string } : {}),
         ...(view === 'sprint' && id(raw.sprintId) ? { sprintId: raw.sprintId as string } : {}),
         ...(view === 'gantt' && raw.rows === 'items' && !id(raw.epicId) ? { rows: 'items' } : {}),

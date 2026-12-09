@@ -39,13 +39,13 @@ The inspiration is [Motion Canvas](https://motioncanvas.io/), with one differenc
 
 A demo is an ordered list of **segments**. A segment is one of:
 
-| Kind       | What it shows                                                 |
-| ---------- | ------------------------------------------------------------- |
-| `scenario` | An existing scenario, by id. Each of its steps is a beat.     |
-| `slide`    | A templated slide: a title and a markdown body.               |
-| `code`     | A code snippet as a sequence of states. Each state is a beat. |
-| `image`    | One image with a caption.                                     |
-| `plan`     | Part of the plan: a Gantt chart, or a PI or sprint summary.   |
+| Kind       | What it shows                                                               |
+| ---------- | --------------------------------------------------------------------------- |
+| `scenario` | An existing scenario, by id. Each of its steps is a beat.                   |
+| `slide`    | A templated slide: a title and a markdown body.                             |
+| `code`     | A code snippet as a sequence of states. Each state is a beat.               |
+| `image`    | One image with a caption.                                                   |
+| `plan`     | Part of the plan: a Gantt chart, a PI or sprint summary, or feature status. |
 
 A **beat** is one stop of the presentation: what Next advances to. A slide or an image is one beat; a scenario
 segment has one beat per step; a code segment has one beat per state.
@@ -54,8 +54,9 @@ segment has one beat per step; a code segment has one beat per state.
 
 A plan segment (`planViews.ts`) shows part of the Plan tab: a Gantt chart of the whole plan, one PI or one epic; a
 summary of one PI (goal, objectives and business value, each sprint's planned points against capacity, markers);
-or a summary of one sprint (goal, what is done, what is not). Like a scenario segment it holds a reference
-(`view`, and `piId`, `epicId` or `sprintId`) and none of the plan, so it shows the plan as it stands when the demo
+a summary of one sprint (goal, what is done, what is not); or where the features stand (`featureHealth.ts`), for
+every feature, one champion's (`championId`) or each champion's in turn (`champions: 'each'`). Like a scenario segment it holds a reference
+(`view`, and `piId`, `epicId`, `sprintId` or `championId`) and none of the plan, so it shows the plan as it stands when the demo
 is given. There is deliberately no snapshot: a demo is of the current plan.
 
 - **It is drawn for the stage, not reused from the Plan tab.** The working Gantt chart scrolls, is as wide as its
@@ -70,6 +71,19 @@ is given. There is deliberately no snapshot: a demo is of the current plan.
   sprint or row. A sprint's beat draws only the rows with work in that sprint (`ganttInSprint`, chosen from every
   row rather than the ones the whole chart had room for) on the same time axis, and says the sprint's goal; a
   sprint with no rows has no beat. A row's beat picks the row out while the rest step back.
+- **Feature status never cuts its list short.** `resolveFeatureGroups` gives the lists (one, or one per champion and
+  one for the features nobody champions) and `featurePages` breaks each into pages with room for `MAX_FEATURE_ROWS`,
+  shared out evenly, a feature with flagged work counting as two rows; a page is a beat. Flagged work
+  (`PlanFeatureRow.flagged`, built from each reason's `itemIds` and `label`) is drawn as cards that say what the
+  work is (`title`, `label`, `facts`) rather than as ids: the first `MAX_FLAGGED_PREVIEW` are nested beneath the
+  feature whenever it is listed. With `stepping: 'row'` each page is followed by a beat per feature on it,
+  shown alone. With `stepping: 'flagged'` it is followed by a beat per at-risk or off-track feature
+  (`PlanFocus.type === 'flagged'`), which opens in place over its flagged work, `MAX_FLAGGED_ITEMS` cards at a time
+  (`focus.part`).
+- **Opening and closing are drawn from `progress`**, like code morphs. `planBeatBefore` says when a move is between
+  two beats of the same page, `useDemoPlayback` runs the clock for it, and `FeaturesStage` sets each fold's height
+  and each row's opacity from that number. There is no CSS transition, so an export or a capture at progress 1 is
+  the finished beat.
 - **Missing references** (a deleted PI, epic or sprint) become a placeholder beat, as for a scenario. A plan that
   simply has nothing to show yet (no sprints, nothing scheduled) is a placeholder that is not counted as broken.
 - **Following a live presentation**, the plan is each follower's own copy of the document, like the diagram.

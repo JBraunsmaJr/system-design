@@ -12,12 +12,16 @@ import type { RequirementItem, RequirementsDocument } from '../requirements/requ
 import type { Milestone } from '../timeline/milestones';
 import type { ProgramIncrement } from '../timeline/programIncrements';
 import { EMPTY_TEAM_DOCUMENT } from '../timeline/teamTypes';
-import { planDemoBeats } from './demoBeats';
+import { type DemoBeat, planBeatBefore, planDemoBeats } from './demoBeats';
 import { newSegment } from './demoEditing';
 import { type Demo, parseDemo, type PlanSegment } from './demoTypes';
 import {
+  featurePages,
+  MAX_FEATURE_ROWS,
+  MAX_FLAGGED_ITEMS,
   MAX_GANTT_ITEM_ROWS,
   MAX_GANTT_ROWS,
+  type PlanFeatures,
   type PlanGantt,
   type PlanPiSummary,
   type PlanSources,
@@ -577,6 +581,327 @@ console.log('\n=== The segment ===');
   assert(
     planSegmentTitle(plan({ view: 'pi', piId: 'gone' }), sources) === 'PI summary',
     'and one whose PI is gone',
+  );
+}
+
+console.log('\n=== Feature status ===');
+{
+  // On 2026-01-20 Sprint 1 has ended and Sprint 2 is under way.
+  const team = {
+    ...EMPTY_TEAM_DOCUMENT,
+    members: [
+      { id: 'ada', name: 'Ada', ptoSpans: [] },
+      { id: 'ben', name: 'Ben', ptoSpans: [] },
+      { id: 'cy', name: 'Cy', ptoSpans: [] },
+    ],
+  };
+  const from: PlanSources = {
+    ...sources,
+    team,
+    requirements: {
+      ...requirements,
+      items: [
+        // Its ticket was left over from Sprint 1.
+        item('EPIC-1', 'epic', { championIds: ['ada', 'ben'] }),
+        // On track by the plan; its champion says otherwise.
+        item('EPIC-2', 'epic', {
+          championIds: ['ben'],
+          featureStatus: 'at-risk',
+          featureStatusNote: 'Waiting on the vendor',
+        }),
+        item('EPIC-3', 'epic'),
+        item('TICKET-1', 'ticket', { sprintId: 's1' }),
+        item('TICKET-2', 'ticket', { sprintId: 's1', status: 'done' }),
+        item('TICKET-3', 'ticket', { sprintId: 's3' }),
+        item('TICKET-4', 'ticket', { sprintId: 's3', status: 'done' }),
+      ],
+      relationships: [
+        parent('EPIC-1', 'TICKET-1'),
+        parent('EPIC-1', 'TICKET-2'),
+        parent('EPIC-2', 'TICKET-3'),
+        parent('EPIC-3', 'TICKET-4'),
+      ],
+    },
+  };
+  const features = (extra: Partial<PlanSegment> = {}, of = from) =>
+    resolvePlanView(plan({ view: 'features', ...extra }), of) as PlanFeatures;
+
+  const all = features();
+  assert(
+    all.view === 'features' && all.rows.map((r) => r.id).join() === 'EPIC-1,EPIC-2,EPIC-3',
+    'every feature is listed, the worst first',
+  );
+  assert(all.heading === 'Feature status' && all.detail === 'As of Jan 20', 'as of the day');
+  assert(
+    all.counts.map((c) => `${c.count} ${c.label}`).join(', ') ===
+      '1 off track, 1 at risk, 0 on track, 1 done',
+    `with how many are at each status (${all.counts.map((c) => `${c.count} ${c.label}`).join(', ')})`,
+  );
+  const [one, two, three] = all.rows;
+  assert(
+    one.statusLabel === 'Off track' &&
+      one.champions.join() === 'Ada,Ben' &&
+      one.done === 1 &&
+      one.total === 2 &&
+      one.why === '1 item: Left over from Sprint 1' &&
+      one.marker === 'Later · Mar 29',
+    `a feature has its status, champions, progress, the marker it is due for and a line saying why (${one.why})`,
+  );
+  assert(
+    two.status === 'at-risk' &&
+      two.stated &&
+      two.why === 'Waiting on the vendor' &&
+      two.calculated === 'The plan works out to on track',
+    "a stated status is shown with its champion's note, and what the plan works out to",
+  );
+  assert(three.champions.length === 0 && three.status === 'done', 'champions are optional');
+  assert(
+    one.isFlagged &&
+      one.flagged.map((f) => `${f.id}: ${f.label} (${f.severity})`).join() ===
+        'TICKET-1: Left over from Sprint 1 (off-track)' &&
+      one.flagged[0].title === 'Title of TICKET-1' &&
+      one.flagged[0].facts.join() === 'To Do,Unassigned,Sprint 1' &&
+      two.isFlagged &&
+      two.flagged.length === 0 &&
+      !three.isFlagged,
+    `a feature at risk or off track is flagged, with the work the plan flags beneath it (${one.flagged.map((f) => f.label).join()})`,
+  );
+
+  const bens = features({ championId: 'ben' });
+  assert(
+    bens.rows.map((r) => r.id).join() === 'EPIC-1,EPIC-2' &&
+      bens.heading === 'Features championed by Ben' &&
+      bens.counts.find((c) => c.status === 'done')?.count === 0,
+    "one champion's features, counted alone",
+  );
+  const none = resolvePlanView(plan({ view: 'features', championId: 'cy' }), from);
+  assert(
+    none.view === null && !none.missing && none.message === 'Cy champions no feature yet',
+    'someone who champions nothing has nothing to show yet',
+  );
+  const gone = resolvePlanView(plan({ view: 'features', championId: 'dee' }), from);
+  assert(gone.view === null && gone.missing, 'and someone no longer on the team is a broken link');
+  const empty = resolvePlanView(plan({ view: 'features' }), {
+    ...from,
+    requirements: { ...from.requirements, items: [], relationships: [] },
+  });
+  assert(empty.view === null && !empty.missing, 'a plan without epics has no features');
+
+  const crowded: PlanSources = {
+    ...from,
+    requirements: {
+      ...from.requirements,
+      items: Array.from({ length: MAX_FEATURE_ROWS + 2 }, (_, i) => item(`EPIC-${i + 1}`, 'epic')),
+      relationships: [],
+    },
+  };
+  const many = features({}, crowded);
+  const pages = featurePages(many);
+  assert(
+    many.pages === 2 && many.page === 1 && many.everyRow.length === MAX_FEATURE_ROWS + 2,
+    'more features than can be read at once take a second page',
+  );
+  assert(
+    pages.map((p) => `${p.page}/${p.pages}:${p.rows.length}`).join() === '1/2:4,2/2:4' &&
+      pages.flatMap((p) => p.rows.map((r) => r.id)).join() ===
+        many.everyRow.map((r) => r.id).join() &&
+      many.rows.map((r) => r.id).join() === pages[0].rows.map((r) => r.id).join(),
+    'the pages share them out evenly, in order, and leave none out',
+  );
+  assert(
+    featurePages(all).length === 1 && featurePages(all)[0].rows.length === 3,
+    'a list that fits is one page',
+  );
+
+  const demo = (segment: PlanSegment): Demo => ({
+    id: 'd',
+    title: 'Demo',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    segments: [segment],
+  });
+  const beats = (extra: Partial<PlanSegment>, of = from) =>
+    planDemoBeats(demo(plan({ view: 'features', ...extra })), {
+      scenarios: [],
+      media: {},
+      plan: of,
+    });
+  const shows = (b: DemoBeat) =>
+    b.kind === 'plan' && b.plan.view === 'features' ? b.plan.rows.map((r) => r.id).join('+') : '';
+  const focusOf = (b: DemoBeat) => (b.kind === 'plan' && b.focus ? b.focus.id : '');
+  assert(beats({}).length === 1 && beats({})[0].kind === 'plan', 'the list is one beat');
+  const spilled = beats({ narration: 'Where we stand' }, crowded);
+  assert(
+    spilled.length === 2 &&
+      shows(spilled[0]) === 'EPIC-1+EPIC-2+EPIC-3+EPIC-4' &&
+      shows(spilled[1]) === 'EPIC-5+EPIC-6+EPIC-7+EPIC-8',
+    `a list that runs over continues on the next beat (${spilled.map(shows).join(' | ')})`,
+  );
+  assert(
+    spilled[0].title === 'Feature status (1 of 2)' &&
+      spilled[1].title === 'Feature status (2 of 2)' &&
+      spilled[0].narration === 'Where we stand' &&
+      spilled[1].narration === '' &&
+      spilled[0].key !== spilled[1].key,
+    'each page says which it is, and the narration is said once',
+  );
+  const spilledRows = beats({ stepping: 'row' }, crowded);
+  assert(
+    spilledRows.length === 10 &&
+      spilledRows.map(focusOf).join() ===
+        ',EPIC-1,EPIC-2,EPIC-3,EPIC-4,,EPIC-5,EPIC-6,EPIC-7,EPIC-8',
+    'stepping follows each page with the features on it',
+  );
+
+  const flagged = beats({ stepping: 'flagged' });
+  assert(
+    flagged.length === 3 &&
+      flagged.map(focusOf).join() === ',EPIC-1,EPIC-2' &&
+      flagged.slice(1).every((b) => b.kind === 'plan' && b.focus?.type === 'flagged') &&
+      flagged.every((b) => shows(b) === 'EPIC-1+EPIC-2+EPIC-3'),
+    'stepping through the flagged features opens each where it is listed, and passes the rest',
+  );
+  assert(
+    flagged[1].narration === 'Off track. 1 of 2 done' &&
+      flagged[2].narration === 'Waiting on the vendor' &&
+      new Set(flagged.map((b) => b.key)).size === 3,
+    'a flagged feature says where it stands, as a feature of its own does',
+  );
+  assert(
+    planBeatBefore(flagged, 0, 1) === flagged[0] &&
+      planBeatBefore(flagged, 1, 2) === flagged[1] &&
+      planBeatBefore(flagged, 2, 1) === flagged[2] &&
+      planBeatBefore(flagged, null, 1) === null,
+    'opening, closing and moving between flagged features are animated from the beat before',
+  );
+  {
+    // Ten tickets left over beneath one epic: more than opens at once.
+    const tickets = Array.from({ length: MAX_FLAGGED_ITEMS + 2 }, (_, i) => `TICKET-${i + 1}`);
+    const heavy: PlanSources = {
+      ...from,
+      requirements: {
+        ...from.requirements,
+        items: [
+          item('EPIC-1', 'epic'),
+          ...tickets.map((id) => item(id, 'ticket', { sprintId: 's1' })),
+        ],
+        relationships: tickets.map((id) => parent('EPIC-1', id)),
+      },
+    };
+    const parts = beats({ stepping: 'flagged' }, heavy);
+    assert(
+      parts.length === 3 &&
+        parts
+          .slice(1)
+          .map((b) => (b.kind === 'plan' ? `${b.focus?.id}:${b.focus?.part}` : ''))
+          .join() === 'EPIC-1:0,EPIC-1:1' &&
+        parts[2].title === 'EPIC-1 Title of EPIC-1 (2 of 2)' &&
+        new Set(parts.map((b) => b.key)).size === 3,
+      'flagged work that does not fit beneath a feature continues on the next beat too',
+    );
+  }
+
+  const each = beats({ champions: 'each' });
+  assert(
+    each.map((b) => `${b.title}: ${shows(b)}`).join(' | ') ===
+      'Features championed by Ada: EPIC-1 | Features championed by Ben: EPIC-1+EPIC-2 | Features without a champion: EPIC-3',
+    `every champion in turn has a list of their own, then the features nobody champions (${each.map((b) => `${b.title}: ${shows(b)}`).join(' | ')})`,
+  );
+  assert(
+    each.every(
+      (b, i) =>
+        b.kind === 'plan' &&
+        b.plan.view === 'features' &&
+        b.plan.heading === b.title &&
+        b.plan.group === ['ada', 'ben', 'none'][i],
+    ) &&
+      each[1].kind === 'plan' &&
+      each[1].plan.view === 'features' &&
+      each[1].plan.counts.map((c) => c.count).join() === '1,1,0,0',
+    "each list is headed and counted as that champion's",
+  );
+  const eachStepped = beats({ champions: 'each', stepping: 'flagged' });
+  assert(
+    eachStepped.map(focusOf).join() === ',EPIC-1,,EPIC-1,EPIC-2,' &&
+      new Set(eachStepped.map((b) => b.key)).size === 6,
+    'a feature with two champions is stepped through in both lists, each beat with its own key',
+  );
+  assert(
+    planBeatBefore(eachStepped, 1, 2) === null && planBeatBefore(eachStepped, 2, 3) !== null,
+    'moving on to the next champion is not animated; opening a feature of theirs is',
+  );
+  assert(
+    planSegmentTitle(plan({ view: 'features', champions: 'each' }), from) ===
+      'Feature status by champion',
+    'and the segment is named for it',
+  );
+
+  const stepped = beats({ stepping: 'row' });
+  assert(
+    stepped.length === 4 &&
+      stepped
+        .slice(1)
+        .map((b) => (b.kind === 'plan' ? b.focus?.id : ''))
+        .join() === 'EPIC-1,EPIC-2,EPIC-3' &&
+      planBeatBefore(stepped, 0, 1) === null,
+    'stepping gives each feature a beat of its own after it',
+  );
+  assert(
+    stepped[1].title === 'EPIC-1 Title of EPIC-1' &&
+      stepped[1].narration === 'Off track. 1 of 2 done' &&
+      stepped[2].narration === 'Waiting on the vendor',
+    "a feature's beat says where it stands, in its champion's words when there are some",
+  );
+  assert(new Set(stepped.map((b) => b.key)).size === 4, 'each beat has its own key');
+  assert(
+    planSegmentTitle(plan({ view: 'features' }), from) === 'Feature status' &&
+      planSegmentTitle(plan({ view: 'features', championId: 'ada' }), from) ===
+        'Features championed by Ada',
+    'the segment is named for what it shows',
+  );
+
+  const read = (segment: Record<string, unknown>) =>
+    parseDemo({ id: 'd', segments: [{ id: 's', kind: 'plan', ...segment }] })?.segments[0];
+  assert(
+    JSON.stringify(
+      read({
+        view: 'features',
+        championId: 'ada',
+        stepping: 'row',
+        piId: 'pi-1',
+        epicId: 'EPIC-1',
+        rows: 'items',
+      }),
+    ) ===
+      JSON.stringify({
+        id: 's',
+        title: '',
+        kind: 'plan',
+        view: 'features',
+        championId: 'ada',
+        stepping: 'row',
+      }),
+    'a feature status segment is read back with its champion and stepping, and nothing it cannot use',
+  );
+  assert(
+    JSON.stringify(read({ view: 'features', stepping: 'sprint' })) ===
+      JSON.stringify({ id: 's', title: '', kind: 'plan', view: 'features' }) &&
+      !('championId' in (read({ view: 'gantt', championId: 'ada' }) ?? {})),
+    'features do not step by sprint, and no other view has a champion',
+  );
+  assert(
+    JSON.stringify(read({ view: 'features', champions: 'each', stepping: 'flagged' })) ===
+      JSON.stringify({
+        id: 's',
+        title: '',
+        kind: 'plan',
+        view: 'features',
+        champions: 'each',
+        stepping: 'flagged',
+      }) &&
+      !('champions' in (read({ view: 'features', championId: 'ada', champions: 'each' }) ?? {})) &&
+      !('champions' in (read({ view: 'gantt', champions: 'each' }) ?? {})) &&
+      !('stepping' in (read({ view: 'gantt', stepping: 'flagged' }) ?? {})),
+    'every champion in turn and the flagged features are read back, for feature status only',
   );
 }
 

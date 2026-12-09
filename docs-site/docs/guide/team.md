@@ -93,6 +93,12 @@ Navigate to the **Settings** tab to manage organization defaults:
 In a workspace the levels belong to the workspace's team, so every document there uses the same ones. A document
 that is not in a workspace keeps its own.
 
+### Feature Champions
+
+**Champions Per Feature** sets how many champions an epic may have: three unless changed, and at most ten. Lowering
+it removes nobody who already is a champion; it only stops more being added. See
+[Features & Champions](./timeline.md#_7-features-champions).
+
 ### Custom Extra Days Off
 
 For company retreats, regional holidays, mental health recharge days, or year-end shutdowns:
