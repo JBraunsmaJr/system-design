@@ -18,6 +18,8 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
+## [Unreleased]
+
 ## [1.5.0] - 2026-12-10
 
 - **Feature champions.** An epic can be given champions: the team's go-to people for that feature, as
