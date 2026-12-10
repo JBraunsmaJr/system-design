@@ -381,9 +381,9 @@ try {
     'a plan segment can show where every feature stands',
   );
   check(
-    /TICKET-1 was not finished in Sprint 1/.test(await stage()) &&
+    /\d+ items?: Left over from Sprint 1/.test(await stage()) &&
       /Vendor contract not signed/.test(await stage()),
-    "each with a line saying why: the plan's reason, or its champion's note",
+    "each with a line saying why: what the plan flags, or its champion's note",
   );
   const inside = () =>
     page.evaluate(() => {
@@ -404,8 +404,11 @@ try {
   await page.waitForSelector('.demo-stage .demo-plan__feature');
   check(
     /\/ 5$/.test((await page.textContent('.demos-preview__count')) ?? '') &&
-      /Championed by/.test(await stage()),
-    'stepping gives each feature a beat of its own, with its champions and every reason',
+      /Championed by/.test(await stage()) &&
+      /Left over from Sprint 1/.test(
+        (await page.locator('.demo-stage .demo-plan__flagged-item').first().textContent()) ?? '',
+      ),
+    'stepping gives each feature a beat of its own, with its champions and the work flagged beneath it',
   );
   check(await inside(), 'which fits the stage too');
   await shot(page, '06-demo-feature');
