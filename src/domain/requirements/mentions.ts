@@ -150,7 +150,11 @@ export function mentionsIn(text: string, chosen: readonly CommentMention[]): Com
 /** Being told that a comment mentions you. */
 export interface MentionNotification {
   id: string;
+  /** The document it leads to; empty when it leads to a workspace's plan. */
   docId: string;
+  /** The workspace whose plan it leads to: a comment on an official work
+   * item that has no document. Null when it leads to a document. */
+  planWorkspaceId: string | null;
   docTitle: string;
   workspaceName: string;
   /** The requirement item the comment is about. */
@@ -172,8 +176,11 @@ export function parseMentionNotifications(raw: unknown): MentionNotification[] {
   const seen = new Set<string>();
   for (const entry of raw) {
     if (!isRecord(entry) || entry.kind !== 'mention') continue;
-    const { id, docId, itemId, commentId, createdAt } = entry;
-    if (!isText(id) || !isText(docId) || !isText(itemId) || !isText(commentId)) continue;
+    const { id, itemId, commentId, createdAt } = entry;
+    const onPlan = entry.place === 'plan';
+    const docId = onPlan ? '' : entry.docId;
+    if (onPlan ? !isText(entry.workspaceId) : !isText(docId)) continue;
+    if (!isText(id) || !isText(itemId) || !isText(commentId)) continue;
     if (typeof createdAt !== 'string' || Number.isNaN(Date.parse(createdAt))) continue;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -181,8 +188,9 @@ export function parseMentionNotifications(raw: unknown): MentionNotification[] {
       (typeof value === 'string' ? value.trim() : '') || otherwise;
     list.push({
       id,
-      docId,
-      docTitle: text(entry.docTitle, 'Untitled'),
+      docId: docId as string,
+      planWorkspaceId: onPlan ? (entry.workspaceId as string) : null,
+      docTitle: text(entry.docTitle, onPlan ? 'Workspace plan' : 'Untitled'),
       workspaceName: text(entry.workspaceName, ''),
       itemId,
       commentId,

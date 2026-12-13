@@ -37,7 +37,14 @@ import { createDocumentStores, seedDocument } from '../collab/sync/localDocument
 import { mirrorWorkspacePlan } from '../collab/trusted/documentItems';
 import { createOfficialItemSource } from '../collab/trusted/officialItemSource';
 import { OfficialItemContext } from '../components/plan/officialItemContext';
-import { DOCUMENT_URL_PARAM } from '../domain/storage/currentDocument';
+import { DOCUMENT_URL_PARAM, withDocumentParam } from '../domain/storage/currentDocument';
+import {
+  takeCommentTarget,
+  withCommentTarget,
+  type CommentTarget,
+  type MentionNotification,
+} from '../domain/requirements/mentions';
+import { NotificationsMenu } from '../components/notifications/NotificationsMenu';
 import { routeOfficialItems } from '../collab/trusted/officialItemsStore';
 import { getStoreMode } from '../collab/trusted/storeMode';
 import {
@@ -67,7 +74,7 @@ import { PlanNav } from '../components/plan/PlanNav';
 import { TeamView } from '../components/team/TeamView';
 import { TimelineView } from '../components/timeline/TimelineView';
 import { AccountMenu } from '../components/workspace/AccountMenu';
-import { workspaceFromLocation } from './planPage';
+import { workspaceFromLocation, workspacePlanUrl } from './planPage';
 
 type ShowToast = (message: string, type?: ToastType, description?: string) => void;
 
@@ -153,6 +160,7 @@ export function PlanApp() {
         <WorkspacePlan
           key={workspace.workspaceId}
           client={client}
+          storeUrl={trustedStoreUrl!}
           workspace={workspace}
           signedInName={signedInName ?? ''}
           showToast={showToast}
@@ -211,13 +219,18 @@ const neverChanges = () => () => {};
 const no = () => false;
 const MIRROR_AFTER_MS = 150;
 
+/** The comment this page was opened to show, read once. */
+const BOOT_COMMENT_TARGET = takeCommentTarget(globalThis.location?.href ?? '');
+
 function WorkspacePlan({
   client,
+  storeUrl,
   workspace,
   signedInName,
   showToast,
 }: {
   client: TrustedStoreClient;
+  storeUrl: string;
   workspace: TrustedWorkspace;
   signedInName: string;
   showToast: ShowToast;
@@ -401,7 +414,43 @@ function WorkspacePlan({
     () => workspaceCommentsApi(client, workspaceId),
     [client, workspaceId],
   );
+  // Where a notification leads: an item, opened on the board, and a comment
+  // on it. Taken from the address when the page was opened for one.
+  const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(
+    BOOT_COMMENT_TARGET.target,
+  );
+  const [focusCommentId, setFocusCommentId] = useState<string | null>(null);
+  const clearCommentFocus = useCallback(() => setFocusCommentId(null), []);
+  useEffect(() => {
+    if (!BOOT_COMMENT_TARGET.target) return;
+    const { href } = takeCommentTarget(window.location.href);
+    window.history.replaceState(window.history.state, '', href);
+  }, []);
+  const commentTargetShown = useCallback(() => {
+    if (commentTarget) setFocusCommentId(commentTarget.commentId);
+    setCommentTarget(null);
+  }, [commentTarget]);
+  const openNotification = useCallback(
+    (notification: MentionNotification) => {
+      const target = { itemId: notification.itemId, commentId: notification.commentId };
+      if (notification.planWorkspaceId === workspaceId) {
+        setSection('board');
+        setCommentTarget(target);
+        return;
+      }
+      const base = new URL(import.meta.env.BASE_URL, window.location.href).toString();
+      const href =
+        notification.planWorkspaceId !== null
+          ? new URL(workspacePlanUrl(notification.planWorkspaceId), window.location.href).toString()
+          : withDocumentParam(base, notification.docId);
+      window.location.assign(withCommentTarget(href, target));
+    },
+    [workspaceId],
+  );
+
   const { comments } = useItemComments({
+    focusCommentId,
+    onFocusHandled: clearCommentFocus,
     api: commentsApi,
     storeUrl: null,
     docId: `workspace:${workspaceId}`,
@@ -467,6 +516,7 @@ function WorkspacePlan({
         <div className="plan-view">
           <div className="workspace-plan__bar">
             <PlanNav section={section} onSelect={setSection} />
+            <NotificationsMenu storeUrl={storeUrl} onOpen={openNotification} />
             <span className="workspace-plan__status" role="status">
               {!synced
                 ? count > 0
@@ -510,6 +560,8 @@ function WorkspacePlan({
               chartMode={section}
               documentId={`workspace-plan:${workspaceId}`}
               comments={comments}
+              openItemId={commentTarget?.itemId ?? null}
+              onItemOpened={commentTargetShown}
             />
           )}
           {section === 'team' && (

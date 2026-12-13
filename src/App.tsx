@@ -54,6 +54,7 @@ import {
   withCommentTarget,
 } from './domain/requirements/mentions';
 import { withDocumentParam } from './domain/storage/currentDocument';
+import { workspacePlanUrl } from './plan/planPage';
 import {
   type FeedbackItem,
   requirementFromFeedback,
@@ -944,6 +945,12 @@ ${liveOther.position.demoId}`
   const openNotification = useCallback(
     (notification: MentionNotification) => {
       const target = { itemId: notification.itemId, commentId: notification.commentId };
+      // About an official item with no document: its workspace's plan.
+      if (notification.planWorkspaceId !== null) {
+        const plan = new URL(workspacePlanUrl(notification.planWorkspaceId), window.location.href);
+        window.location.assign(withCommentTarget(plan.toString(), target));
+        return;
+      }
       if (notification.docId === openDocId) {
         setCommentTarget(target);
         return;

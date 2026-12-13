@@ -69,6 +69,10 @@ interface TimelineViewProps {
   documentId?: string;
   /** What people said about the items (useItemComments). */
   comments?: ItemComments;
+  /** An item to open, once it is here: where a notification leads on a page
+   * with no Requirements tab. `onItemOpened` is called when it has been. */
+  openItemId?: string | null;
+  onItemOpened?: () => void;
 }
 
 export function TimelineView({
@@ -85,6 +89,8 @@ export function TimelineView({
   chartMode = 'board',
   documentId,
   comments,
+  openItemId = null,
+  onItemOpened,
 }: TimelineViewProps) {
   const fallbackMilestonesStore = useMemo(() => createLocalMilestonesStore([]), []);
   const activeMilestonesStore = milestonesStore ?? fallbackMilestonesStore;
@@ -198,6 +204,17 @@ export function TimelineView({
         .map((i) => i.id),
     );
   }, [filterEpicId, requirements, showOnlyMine, myMemberId]);
+
+  const itemToOpenIsHere =
+    openItemId !== null && requirements.items.some((item) => item.id === openItemId);
+  useEffect(() => {
+    if (!itemToOpenIsHere || openItemId === null) return;
+    const frame = requestAnimationFrame(() => {
+      setSelectedItemId(openItemId);
+      onItemOpened?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [itemToOpenIsHere, openItemId, onItemOpened]);
 
   // Rebroadcasts this peer's own selection so others' "someone else has
   // this item open" indicator (see ItemCard's peersHere prop) stays

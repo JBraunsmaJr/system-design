@@ -255,7 +255,8 @@ with no document behind it. Drafts are not shown: they belong to their
 documents until promoted.
 
 Open an item to see its comments, its history, and a link to the document it
-came from. **Item types** is where editors add, rename and recolor the types
+came from. Mentioning someone in a comment notifies them; for an item with no
+document, the notification opens the item here. **Item types** is where editors add, rename and recolor the types
 an official item can have; a type can be removed once no item has it. A
 document's own types are matched to these by name when its plan is promoted.
 

@@ -151,6 +151,21 @@ console.log('\n=== Being told ===');
     list[0].fromName === 'Dee Okafor' && list[0].docTitle === 'Checkout' && !list[0].read,
     'one says who, where and whether it was read',
   );
+  const onPlan = parseMentionNotifications([
+    { ...sent, id: 'p1', place: 'plan', docId: null, docTitle: 'Workspace plan', itemId: 'ENG-4' },
+    { ...sent, id: 'p2', place: 'plan', docId: null, workspaceId: '' },
+    { ...sent, id: 'p3', place: 'document' },
+  ]);
+  assert(
+    onPlan.map((n) => n.id).join() === 'p1,p3' &&
+      onPlan[0].planWorkspaceId === 'w1' &&
+      onPlan[0].docId === '' &&
+      onPlan[0].docTitle === 'Workspace plan' &&
+      onPlan[1].planWorkspaceId === null &&
+      onPlan[1].docId === 'd1' &&
+      list[0].planWorkspaceId === null,
+    "one about an item with no document leads to its workspace's plan",
+  );
   assert(list[1].fromName === 'Someone' && list[1].read, 'someone with no name is "Someone"');
   assert(parseMentionNotifications(null).length === 0, 'nothing is no notifications');
 }

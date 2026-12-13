@@ -42,7 +42,8 @@ American English.
   workspace's item types, and has My work for people already in the workspace's team.
 - [MINOR] **Comments and history for official work items.** What is said about an official item is kept by the
   workspace, so the document it came from and the workspace plan show the same discussion; comments made before a
-  plan was promoted move with their items. Each official item has a **History** of every change, with who made it,
+  plan was promoted move with their items. Mentioning someone notifies them, and for an item with no document the
+  notification opens it on the workspace plan, which now has the notifications bell. Each official item has a **History** of every change, with who made it,
   and on the workspace plan a link to its document. Drafts are called out under a sprint's capacity and on a
   feature's row, and **Canceled** can be set from bulk edit and used as a filter.
 
