@@ -1,3 +1,4 @@
+import { DraftMarker } from '../plan/DraftMarker';
 import { useState } from 'react';
 import { useDragOverState } from './useDragOverState';
 import { ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
@@ -213,6 +214,7 @@ export function BacklogPanel({
                   >
                     {item.id}
                   </span>
+                  <DraftMarker item={item} doc={requirements} compact />
                   {parentEpic && (
                     <span
                       className="pi-board-item__epic-badge"

@@ -17,6 +17,17 @@ export default defineConfig({
   // ES-module workers, so the SRD's PDF worker shares code-split chunks
   // (react-pdf, the templates) with the page instead of failing to build.
   worker: { format: 'es' },
+  // Two pages: the editor, and the workspace plan (docs/workspace-plan.md).
+  // A second entry rather than a route: nothing here routes on the client,
+  // and the server has no fallback to index.html.
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        plan: fileURLToPath(new URL('./plan.html', import.meta.url)),
+      },
+    },
+  },
   // The scenario exporter's encoders are the same: found only on first
   // export (gifenc and Mediabunny inside its worker), which would reload the
   // page mid-export.
@@ -127,7 +138,12 @@ export default defineConfig({
       },
 
       workbox: {
-        navigateFallbackDenylist: [/\/docs(\/|$)/],
+        // plan.html is a page of its own: without this the service worker
+        // would answer it with the editor's, as it does any other navigation.
+        navigateFallbackDenylist: [/\/docs(\/|$)/, /\/plan\.html/],
+        // And it is opened as plan.html?workspace=<id>, which has to match
+        // the one precached copy for the page to open offline.
+        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^workspace$/],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // mjs: the PDF preview's worker. Left out, it is fetched from the
         // network every time, so the preview fails offline and for a tab

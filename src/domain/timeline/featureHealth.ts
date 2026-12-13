@@ -123,6 +123,9 @@ export interface FeatureHealth {
   donePoints: number;
   /** Unfinished work that is in no sprint. Not a risk by itself. */
   unscheduled: number;
+  /** In a document whose plan was promoted: how much of the unfinished
+   * work is drafts, not yet official in the workspace. 0 anywhere else. */
+  drafts: number;
   /** The next marker it is due for, today or later. */
   nextMarker: FeatureMarker | null;
 }
@@ -309,6 +312,8 @@ const shortDate = (iso: string) => SHORT_DATE.format(new Date(`${iso}T00:00:00Z`
  * rather than one itself. Worst first, then in document order.
  */
 export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHealth[] {
+  // Drafts exist only where something has been promoted.
+  const promoted = sources.requirements.items.some((item) => item.officialNumber !== undefined);
   const { requirements, milestones, today } = sources;
   const index = buildHierarchyIndex(requirements);
   const champions = resolveChampions(requirements, index);
@@ -327,7 +332,12 @@ export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHeal
     requirements.relationshipTypes,
     requirements.itemTypes,
     ranges,
-  ).filter((c) => c.severity === 'blocked' && statusOf(c.blocker) !== 'done');
+  ).filter(
+    (c) =>
+      c.severity === 'blocked' &&
+      statusOf(c.blocker) !== 'done' &&
+      statusOf(c.blocker) !== 'canceled',
+  );
 
   const isEpic = (item: RequirementItem) => isEpicItem(requirements, item);
   const features = requirements.items.filter((item) => {
@@ -351,7 +361,12 @@ export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHeal
     const scopeIds = new Set([epic.id, ...descendantIdsOf(epic.id, index)]);
     const work = [...scopeIds]
       .map((id) => itemById.get(id))
-      .filter((i): i is RequirementItem => !!i && !isEpic(i) && isItemWorkable(requirements, i));
+      // Canceled work is out of the plan: no part of the feature's size,
+      // its progress, or what it still has to get through.
+      .filter(
+        (i): i is RequirementItem =>
+          !!i && !isEpic(i) && isItemWorkable(requirements, i) && i.status !== 'canceled',
+      );
     const open = work.filter((i) => statusOf(i) !== 'done');
     const reasons: FeatureReason[] = [];
 
@@ -493,6 +508,7 @@ export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHeal
       points: work.reduce((sum, i) => sum + pointsOf(i), 0),
       donePoints: work.filter((i) => statusOf(i) === 'done').reduce((s, i) => s + pointsOf(i), 0),
       unscheduled: open.filter((i) => !i.sprintId || !sprints.has(i.sprintId)).length,
+      drafts: promoted ? open.filter((i) => i.officialNumber === undefined).length : 0,
       nextMarker,
     };
   });

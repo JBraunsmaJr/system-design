@@ -65,6 +65,7 @@ const OPTIONAL_ITEM_FIELDS = [
   'featureStatus',
   'featureStatusNote',
   'featureStatusSetAt',
+  'officialNumber',
 ] as const satisfies readonly (keyof RequirementItem)[];
 
 /**
@@ -418,6 +419,9 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
     // The same for champions: present only on an item that has some.
     const championIds = normalizeChampionIds(m.get('championIds'));
     if (championIds) item.championIds = championIds;
+    // And for the number of an official work item (documentItems.ts).
+    const officialNumber = m.get('officialNumber');
+    if (typeof officialNumber === 'number') item.officialNumber = officialNumber;
     return item;
   }
 

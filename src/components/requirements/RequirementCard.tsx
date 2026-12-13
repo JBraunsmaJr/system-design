@@ -11,6 +11,7 @@ import { peerBadgesAreEqual } from '../../domain/network/presenceComparison';
 import { LinkedDiagramsSection } from './LinkedDiagramsSection';
 import { RequirementEditor } from './RequirementEditor';
 import { CategoryPicker } from './CategoryPicker';
+import { DraftMarker } from '../plan/DraftMarker';
 import { StatusPicker } from './StatusPicker';
 import { DecisionStatusPicker } from './DecisionStatusPicker';
 import { VerificationPicker } from './VerificationPicker';
@@ -322,9 +323,11 @@ function RequirementCardImpl({
             }}
           />
           <PeerBadges peers={peersHere} />
+          <DraftMarker item={item} doc={doc} />
           {isItemWorkable(doc, item) && (
             <StatusPicker
               status={item.status}
+              officialNumber={item.officialNumber}
               onChange={(status) => onUpdateItem(item.id, { status })}
             />
           )}

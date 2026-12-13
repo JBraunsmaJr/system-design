@@ -6,6 +6,7 @@ import type {
 } from '../../domain/requirements/requirementsTypes';
 import {
   isItemWorkable,
+  CANCELED_STATUS,
   REQUIREMENT_STATUSES,
 } from '../../domain/requirements/requirementsRegistry';
 import { collectTags, normalizeTag } from '../../domain/requirements/requirementTags';
@@ -109,7 +110,12 @@ export function BulkEditBar({
           label="Set status of selected items"
           value=""
           placeholder="Status"
-          options={REQUIREMENT_STATUSES}
+          // Canceled is for official work items, and reaches only those.
+          options={
+            selectedItems.some((item) => item.officialNumber !== undefined)
+              ? [...REQUIREMENT_STATUSES, CANCELED_STATUS]
+              : REQUIREMENT_STATUSES
+          }
           disabled={nothing || noWork}
           title={workTitle}
           onChange={(id) =>

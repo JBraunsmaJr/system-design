@@ -24,6 +24,8 @@ import { createHttpService, type StoreBackend } from '../store/src/httpService.t
 import { createMemoryUserDirectory } from '../store/src/userDirectory.ts';
 import { createMemoryWorkspaceStore } from '../store/src/workspaces.ts';
 import { createMemoryDocumentCatalog } from '../store/src/documentCatalog.ts';
+import { createMemoryWorkspacePlanStore } from '../store/src/workspacePlan.ts';
+import { createMemoryWorkItemStore } from '../store/src/workItems.ts';
 import { createV2Api } from '../store/src/v2/api.ts';
 
 let failures = 0;
@@ -124,6 +126,9 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/workspaceRoutes.ts',
     'store/src/v2/documentRoutes.ts',
     'store/src/v2/teamRoutes.ts',
+    'store/src/v2/planRoutes.ts',
+    'store/src/v2/itemRoutes.ts',
+    'store/src/v2/itemCommentRoutes.ts',
     'store/src/v2/presentationRoutes.ts',
     'store/src/v2/feedbackRoutes.ts',
     'store/src/v2/commentRoutes.ts',
@@ -240,6 +245,8 @@ console.log('\n=== A running store answers as described ===');
       catalog,
       documents,
       directory,
+      plan: createMemoryWorkspacePlanStore(),
+      items: createMemoryWorkItemStore(),
       isAdmin: () => true,
       workspaceCreation: 'admins',
       allowUnauthenticated: true,
@@ -271,7 +278,12 @@ console.log('\n=== A running store answers as described ===');
       displayName: 'Dee Okafor',
     });
     const seen = new Map<string, { status: number; body: Json | null; response: Response }>();
-    const ids = { workspaceId: '', docId: 'openapi-doc', userId: dee.userId, room: 'session-abc' };
+    const ids: Record<string, string> = {
+      workspaceId: '',
+      docId: 'openapi-doc',
+      userId: dee.userId,
+      room: 'session-abc',
+    };
     const fill = (path: string) =>
       path.replace(/\{([^}]+)\}/g, (_all, name: string) =>
         encodeURIComponent((ids as Record<string, string>)[name] ?? name),
@@ -373,6 +385,136 @@ console.log('\n=== A running store answers as described ===');
     await run('appendTeamUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readTeamUpdates', { query: '?since=1' });
     await run('compactTeam', { body: { bytes: b64('all'), expectedVersion: 2 } });
+    Object.assign(ids, { incrementId: 'pi-1', milestoneId: 'milestone-1' });
+    await run('seedCadence', {
+      body: {
+        increments: [
+          {
+            id: 'pi-seeded',
+            name: 'PI 1',
+            startDate: '2027-01-04',
+            goal: 'Ship it',
+            notes: 'Planned in December.',
+            sprints: [
+              { id: 'sprint-1', name: 'Sprint 1', durationDays: 14, goal: 'Start', notes: 'n' },
+            ],
+            reservations: [
+              {
+                id: 'reservation-1',
+                name: 'Bugs',
+                unit: 'percentage',
+                value: 20,
+                sprintId: 'sprint-1',
+                category: 'bugs',
+                note: 'n',
+              },
+            ],
+          },
+        ],
+        milestones: [
+          {
+            id: 'milestone-seeded',
+            name: 'Release 1',
+            scheduledAt: '2027-02-01',
+            version: '1.0',
+            description: 'The first one.',
+            color: '#9061f9',
+            icon: 'package',
+          },
+        ],
+      },
+    });
+    await run('putIncrement', {
+      body: {
+        increment: {
+          name: 'PI 2',
+          startDate: '2027-02-01',
+          sprints: [{ id: 'sprint-2', name: 'Sprint 1', durationDays: 14 }],
+        },
+      },
+    });
+    await run('putMilestone', {
+      body: { milestone: { name: 'Code freeze', scheduledAt: '2027-01-25', type: 'code-freeze' } },
+    });
+    await run('readCadence', { query: '?since=0&wait=1' });
+    // The official items: one made in the workspace (1), then a document's
+    // (2, 3 and 4).
+    Object.assign(ids, { number: '1', relationship: 'parent-of', from: '2', to: '1' });
+    await run('setItemKey', { body: { key: 'eng' } });
+    const madeType = await run('createWorkItemType', { body: { type: { name: 'Bug' } } });
+    ids.typeId = ((madeType.body?.type as Json | undefined)?.id as string) ?? '';
+    await run('putWorkItemType', {
+      body: { type: { name: 'Bug', color: '#d64545', isEpic: false } },
+    });
+    await run('createWorkItem', {
+      body: {
+        item: {
+          typeId: ids.typeId,
+          title: 'Fix the cart',
+          body: 'It loses items.',
+          sprintId: 'sprint-2',
+          milestoneId: 'milestone-1',
+          assigneeId: 'member-1',
+          priorityId: 'priority-high',
+          points: 3,
+          tags: ['cart'],
+          refs: [{ docId: ids.docId, itemKey: 'item-req' }],
+        },
+      },
+    });
+    await run('promoteItems', {
+      body: {
+        promotion: {
+          docId: ids.docId,
+          types: [{ name: 'Epic', isEpic: true }, { name: 'Ticket' }],
+          items: [
+            {
+              itemKey: 'item-epic',
+              typeName: 'Epic',
+              title: 'Checkout',
+              championIds: ['member-1'],
+              featureStatus: 'at-risk',
+              featureStatusNote: 'Waiting on the payment provider.',
+              featureStatusSetAt: '2027-01-11',
+            },
+            { itemKey: 'item-a', typeName: 'Ticket', title: 'Cart', status: 'in-progress' },
+            { itemKey: 'item-lone', typeName: 'Ticket', title: 'Receipts' },
+          ],
+          links: [{ from: 'item-epic', to: 'item-a', relationship: 'parent-of' }],
+        },
+      },
+    });
+    await run('putWorkItemLink');
+    await run('patchWorkItem', { body: { changes: { status: 'done', points: null } } });
+    await run('getWorkItem');
+    await run('readWorkItemHistory');
+    await run('readWorkItems', { query: '?since=0&wait=1' });
+    await run('deleteWorkItemLink');
+    // What was said about an item in its document moves to the workspace
+    // with it, and the discussion carries on there.
+    await call('post', `/v2/documents/${ids.docId}/comments`, {
+      itemId: 'TICKET-9',
+      text: 'Said before it was promoted',
+    });
+    ids.number = '2';
+    await run('adoptItemComments', {
+      body: { docId: ids.docId, moves: [{ itemId: 'TICKET-9', number: 2 }] },
+    });
+    const planCommented = await run('addWorkItemComment', {
+      body: { number: 2, text: 'Is this still needed?', kind: 'needs-resolution' },
+    });
+    ids.commentId =
+      (
+        (planCommented.body?.comments as Json | undefined)?.items as
+          { id: string; kind?: string }[] | undefined
+      )?.find((comment) => comment.kind === 'needs-resolution')?.id ?? '';
+    await run('readWorkItemComments', { query: '?since=0&wait=1' });
+    await run('mentionablePlanPeople');
+    await run('updateWorkItemComment', { body: { status: 'resolved' } });
+    await run('removeWorkItemComment');
+    ids.number = '1';
+    await run('deleteMilestone');
+    await run('deleteIncrement');
     await run('listDocuments', { query: '?deleted=true' });
     await run('deleteDocument');
     await run('placeHold', { body: { reason: 'Review' } });
@@ -380,6 +522,13 @@ console.log('\n=== A running store answers as described ===');
     await run('restoreDocument');
     await run('deleteDocument');
     await run('purgeDocument');
+    // With its document gone for good, an item nothing links to can go too.
+    ids.number = '4';
+    await run('removeWorkItem');
+    // A type nothing uses.
+    const spareType = await run('createWorkItemType', { body: { type: { name: 'Spare' } } });
+    ids.typeId = ((spareType.body?.type as Json | undefined)?.id as string) ?? '';
+    await run('deleteWorkItemType');
     await run('removeGroup', { query: `?group=${encodeURIComponent('/platform-eng')}` });
     await run('removeMember');
     await run('archiveWorkspace');

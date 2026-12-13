@@ -1,3 +1,4 @@
+import { DraftMarker } from '../plan/DraftMarker';
 import { useMemo, useRef, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
 import { AlertTriangle, Target } from 'lucide-react';
@@ -91,6 +92,20 @@ export function SprintBoardColumn({
 
   const activeSprintReservations = getSprintActiveReservations(reservations, sprint.id);
   const priorityLevels = workPrioritiesOf(team?.settings);
+
+  // In a document whose plan was promoted: the sprint's work that is not
+  // official yet. It counts toward the sprint all the same.
+  const sprintDrafts = useMemo(() => {
+    const none = { count: 0, points: 0 };
+    if (!requirements.items.some((i) => i.officialNumber !== undefined)) return none;
+    const drafts = requirements.items.filter(
+      (i) =>
+        i.sprintId === sprint.id &&
+        i.officialNumber === undefined &&
+        isItemWorkable(requirements, i),
+    );
+    return { count: drafts.length, points: drafts.reduce((sum, i) => sum + (i.points ?? 0), 0) };
+  }, [requirements, sprint.id]);
 
   const capacitySummary = team
     ? computeSprintCapacity(
@@ -211,6 +226,15 @@ export function SprintBoardColumn({
         )}
 
         {capacitySummary && <SprintCapacityBar summary={capacitySummary} compact={true} />}
+        {sprintDrafts.count > 0 && (
+          <p
+            className="pi-sprint__drafts"
+            title="Drafts are planned in this document and count toward the sprint, but are not yet official work items of the workspace."
+          >
+            Includes {sprintDrafts.count} {sprintDrafts.count === 1 ? 'draft' : 'drafts'}
+            {sprintDrafts.points > 0 ? ` (${sprintDrafts.points} pts)` : ''}
+          </p>
+        )}
       </div>
       {(sprintSummary.directMilestones.length > 0 ||
         sprintSummary.impactedReleases.length > 0 ||
@@ -395,6 +419,7 @@ export function SprintBoardColumn({
                   >
                     {item.id}
                   </span>
+                  <DraftMarker item={item} doc={requirements} compact />
                   {parentEpic && (
                     <span
                       className="pi-board-item__epic-badge"

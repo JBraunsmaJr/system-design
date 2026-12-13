@@ -253,7 +253,10 @@ export function computeSprintCapacity(
   }
 
   // Next, calculate assigned points per member and unassigned in this sprint
-  const sprintItems = items.filter((item) => item.sprintId === sprint.id);
+  // A canceled item takes nobody's time.
+  const sprintItems = items.filter(
+    (item) => item.sprintId === sprint.id && item.status !== 'canceled',
+  );
   const memberAssignedPoints = new Map<string, number>();
   const memberAssignedCount = new Map<string, number>();
   let unassignedPoints = 0;

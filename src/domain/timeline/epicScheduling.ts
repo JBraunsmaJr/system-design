@@ -40,7 +40,10 @@ export function computeEpicInferredSchedule(
 ): EpicInferredSchedule {
   const childItems = getChildItemsForParent(epicId, doc);
   const childItemIds = childItems.map((item) => item.id);
-  const workableChildren = childItems.filter((item) => isItemWorkable(doc, item));
+  // Canceled work is not part of what the epic has to get through.
+  const workableChildren = childItems.filter(
+    (item) => isItemWorkable(doc, item) && item.status !== 'canceled',
+  );
 
   // 1. Build fast sprintId -> SprintDateRange lookup
   const sprintRanges = new Map<string, SprintDateRange>();

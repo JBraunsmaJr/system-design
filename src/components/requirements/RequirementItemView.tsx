@@ -17,6 +17,7 @@ import { RequirementEditor } from './RequirementEditor';
 import { TypePicker } from './TypePicker';
 import { CategoryPicker } from './CategoryPicker';
 import { TagEditor } from './TagEditor';
+import { DraftMarker } from '../plan/DraftMarker';
 import { StatusPicker } from './StatusPicker';
 import { SprintPicker } from './SprintPicker';
 import { DecisionStatusPicker } from './DecisionStatusPicker';
@@ -29,6 +30,7 @@ import { canHaveChampions, resolveChampions } from '../../domain/requirements/ch
 import { WorkPriorityPicker } from './WorkPriorityPicker';
 import { ObjectiveFields } from './ObjectiveFields';
 import { ItemCommentsPanel } from './comments/ItemCommentsPanel';
+import { OfficialItemPanel } from '../plan/OfficialItemPanel';
 import type { ItemComments } from './comments/useItemComments';
 import { commentCount } from '../../domain/requirements/comments';
 import { isObjectiveItem } from '../../domain/requirements/objectives';
@@ -281,9 +283,11 @@ export function RequirementItemView({
       )}
       {(workable || isDecision || prioritized || championed || inheritedChampions) && (
         <div className="requirement-item__pickers">
+          <DraftMarker item={item} doc={doc} />
           {workable && (
             <StatusPicker
               status={item.status}
+              officialNumber={item.officialNumber}
               onChange={(status) => onUpdateItem(item.id, { status })}
             />
           )}
@@ -501,6 +505,16 @@ export function RequirementItemView({
       <ItemCommentsPanel itemId={item.id} comments={itemComments} />,
     );
 
+  const officialPart = (
+    <OfficialItemPanel
+      item={item}
+      doc={doc}
+      programIncrements={context.programIncrements}
+      milestones={context.milestones}
+      team={context.team}
+    />
+  );
+
   if (isPage) {
     return (
       <article
@@ -523,6 +537,7 @@ export function RequirementItemView({
           {diagramPart}
           {relationshipsPart}
         </div>
+        {officialPart}
         {commentsPart}
       </article>
     );
@@ -551,6 +566,9 @@ export function RequirementItemView({
         {diagramPart}
         {verificationPart}
       </div>
+      {item.officialNumber !== undefined && (
+        <div className="requirement-detail__wide">{officialPart}</div>
+      )}
       {commentsPart && <div className="requirement-detail__wide">{commentsPart}</div>}
     </div>
   );

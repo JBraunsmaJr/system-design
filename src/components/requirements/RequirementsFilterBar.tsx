@@ -28,6 +28,8 @@ interface RequirementsFilterBarProps {
   programIncrements: ProgramIncrement[];
   /** Every tag in the document. */
   allTags: string[];
+  /** Whether any item is an official work item, which can be canceled. */
+  hasOfficialItems?: boolean;
   /** How many items the filter (and search) leave, out of all of them. */
   shownCount: number;
   totalCount: number;
@@ -45,6 +47,7 @@ export function RequirementsFilterBar({
   allTags,
   shownCount,
   totalCount,
+  hasOfficialItems = false,
 }: RequirementsFilterBarProps) {
   const toggle = (key: RequirementsFilterKey) => (value: string) =>
     onChange(toggleFilterValue(filter, key, value));
@@ -54,7 +57,7 @@ export function RequirementsFilterBar({
     <div className="requirements-filter-bar" role="toolbar" aria-label="Filters">
       <FilterMenu
         label="Status"
-        options={statusOptions()}
+        options={statusOptions(hasOfficialItems)}
         selected={filter.statuses ?? []}
         onToggle={toggle('statuses')}
         onClear={clear('statuses')}

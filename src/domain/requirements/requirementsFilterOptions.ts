@@ -1,4 +1,4 @@
-import { REQUIREMENT_STATUSES } from './requirementsRegistry';
+import { CANCELED_STATUS, REQUIREMENT_STATUSES } from './requirementsRegistry';
 import type { ProgramIncrement } from '../timeline/programIncrements';
 import type { TeamDocument } from '../timeline/teamTypes';
 import type { WorkPriorityLevel } from './workPriority';
@@ -12,8 +12,10 @@ export interface FilterMenuOption {
   detail?: string;
 }
 
-export function statusOptions(): FilterMenuOption[] {
-  return REQUIREMENT_STATUSES.map((s) => ({ value: s.id, label: s.label, color: s.color }));
+/** `withCanceled` where there are official work items, which alone can be. */
+export function statusOptions(withCanceled = false): FilterMenuOption[] {
+  const statuses = withCanceled ? [...REQUIREMENT_STATUSES, CANCELED_STATUS] : REQUIREMENT_STATUSES;
+  return statuses.map((s) => ({ value: s.id, label: s.label, color: s.color }));
 }
 
 export function priorityOptions(levels: readonly WorkPriorityLevel[]): FilterMenuOption[] {

@@ -24,12 +24,15 @@ import {
   FileText,
   FolderPlus,
   HardDrive,
+  KanbanSquare,
   Loader2,
   LogIn,
   Settings2,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
+import { StoreClientError } from '../../collab/access/storeErrors';
+import { workspacePlanUrl } from '../../plan/planPage';
 import { Button } from '../../common/components/button/Button';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
@@ -140,6 +143,9 @@ interface ListedDocument {
   updatedAt: string;
 }
 
+/** Whether each store keeps official work items: asked once a session. */
+const planSupport = new WeakMap<object, Promise<boolean>>();
+
 function LocationMenu({
   storeUrl,
   library,
@@ -168,6 +174,30 @@ function LocationMenu({
   const [documents, setDocuments] = useState<ListedDocument[] | null>(null);
   const [query, setQuery] = useState('');
   const [newName, setNewName] = useState('');
+  const [newKey, setNewKey] = useState('');
+
+  // The workspace plan is offered only by a store that keeps official work
+  // items; one from before them answers 404, and the button is left out.
+  const planWorkspaceId = view.kind === 'workspace' ? view.workspaceId : null;
+  const [planOffered, setPlanOffered] = useState(false);
+  useEffect(() => {
+    if (!client || !planWorkspaceId) return;
+    let canceled = false;
+    const known = planSupport.get(client);
+    const asked =
+      known ??
+      client
+        .workItems(planWorkspaceId, { since: Number.MAX_SAFE_INTEGER })
+        .then(() => true)
+        .catch((cause) => !(cause instanceof StoreClientError && cause.status === 404));
+    planSupport.set(client, asked);
+    void asked.then((supported) => {
+      if (!canceled) setPlanOffered(supported);
+    });
+    return () => {
+      canceled = true;
+    };
+  }, [client, planWorkspaceId]);
   const [busy, setBusy] = useState(false);
 
   const workspace =
@@ -233,9 +263,23 @@ function LocationMenu({
     act(async () => {
       if (!client) return;
       const created = await client.createWorkspace(newName);
+      const key = newKey.trim();
       setNewName('');
+      setNewKey('');
       await load();
       show({ kind: 'workspace', workspaceId: created.workspaceId });
+      // The KEY of the workspace's work item ids (ENG-412). The workspace
+      // is made whether or not the key can be: an owner can choose one
+      // later, when a plan is first promoted.
+      if (key) {
+        try {
+          await client.setItemKey(created.workspaceId, key);
+        } catch (cause) {
+          setError(
+            `The workspace was created, but its item key was not set: ${messageOf(cause)} An owner can choose one when a plan is first promoted.`,
+          );
+        }
+      }
     });
 
   const addCurrent = (target: TrustedWorkspace) =>
@@ -294,11 +338,25 @@ function LocationMenu({
             autoFocus
             onChange={(e) => setNewName(e.target.value)}
           />
+          <input
+            id="trusted-workspace-key"
+            className="location-menu__input location-menu__input--key"
+            aria-label="Item key (optional)"
+            title="The prefix of this workspace's work item ids, like ENG in ENG-412. 2 to 10 letters and digits. It can be chosen later."
+            placeholder="Key, e.g. ENG"
+            value={newKey}
+            maxLength={10}
+            onChange={(e) => setNewKey(e.target.value.toUpperCase())}
+          />
           <Button
             type="submit"
             variant="primary"
             size="sm"
-            disabled={busy || newName.trim() === ''}
+            disabled={
+              busy ||
+              newName.trim() === '' ||
+              (newKey.trim() !== '' && !/^[A-Za-z][A-Za-z0-9]{1,9}$/.test(newKey.trim()))
+            }
           >
             Create
           </Button>
@@ -319,6 +377,22 @@ function LocationMenu({
             className: 'location-menu__back',
             title: 'Back to all workspaces',
           })}
+          {view.kind === 'workspace' && planOffered && (
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              className="location-menu__plan"
+              aria-label={`Plan of ${name}`}
+              title="The workspace's plan: its official work items, across every document"
+              icon={<KanbanSquare size={14} />}
+              onClick={() => {
+                // Its own tab: the open document stays where it is.
+                globalThis.open(workspacePlanUrl(view.workspaceId), '_blank', 'noopener');
+                close();
+              }}
+            />
+          )}
           {view.kind === 'workspace' && (
             <Button
               variant="ghost"

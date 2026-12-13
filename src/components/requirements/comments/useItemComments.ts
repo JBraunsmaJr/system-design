@@ -87,7 +87,40 @@ export interface ItemComments {
   watch(): () => void;
 }
 
+/**
+ * Where comments are kept, when that is a store: the part of the store
+ * client this uses. A document's comments by default; a workspace's
+ * comments on its official items through officialComments.ts.
+ */
+export interface CommentsApi {
+  comments(
+    docId: string,
+    options?: { since?: number; waitSeconds?: number; signal?: AbortSignal },
+  ): Promise<TrustedComments>;
+  addComment(
+    docId: string,
+    draft:
+      | { itemId: string; text: string; kind?: string; mentions?: string[] }
+      | { parentId: string; text: string; mentions?: string[] },
+  ): Promise<TrustedComments>;
+  updateComment(
+    docId: string,
+    commentId: string,
+    change: { status: 'open' | 'resolved' } | { kind: 'comment' | 'needs-resolution' },
+  ): Promise<TrustedComments>;
+  removeComment(docId: string, commentId: string): Promise<TrustedComments>;
+  removeItemComments(docId: string, itemId: string): Promise<TrustedComments>;
+  moveItemComments(docId: string, fromItemId: string, toItemId: string): Promise<TrustedComments>;
+  mentionablePeople(
+    docId: string,
+    signal?: AbortSignal,
+  ): Promise<{ userId: string; displayName: string; me?: boolean }[]>;
+}
+
 export interface ItemCommentsOptions {
+  /** In place of the store's comments on the document. Must be stable.
+   * `docId` then only names what is being followed. */
+  api?: CommentsApi | null;
   /** The store, when the open document is in a workspace there. */
   storeUrl: string | null;
   docId: string;
@@ -139,14 +172,24 @@ export function useItemComments(options: ItemCommentsOptions): {
    * them along. Hand this to the views in place of the store itself.
    */
   guardedStore: RequirementsStore;
+  /** Takes an item's comments to a new id: for an id that changes some
+   * other way than through the store above (promotion, documentItems.ts). */
+  moveItemComments: (fromItemId: string, toItemId: string) => void;
+  /** Reads the store's comments again. */
+  refreshComments: () => void;
 } {
   const { storeUrl, docId, requirementsStore, authorName, readOnly, feedback } = options;
   const documentComments = options.documentComments ?? NO_COMMENTS;
   const viaStore = options.inWorkspace && !!storeUrl;
-  const client = useMemo(
-    () => (viaStore && storeUrl ? createTrustedStoreClient({ baseUrl: storeUrl }) : null),
-    [viaStore, storeUrl],
+  const given = options.api ?? null;
+  const client = useMemo<CommentsApi | null>(
+    () => given ?? (viaStore && storeUrl ? createTrustedStoreClient({ baseUrl: storeUrl }) : null),
+    [given, viaStore, storeUrl],
   );
+  // Raised to read the comments again: something changed them from
+  // outside this hook (a promotion moved some to the workspace).
+  const [asked, setAsked] = useState(0);
+  const refresh = useCallback(() => setAsked((n) => n + 1), []);
 
   const [held, setHeld] = useState<StoreState>({ docId, items: [] });
   // Another document's comments are not this one's.
@@ -224,7 +267,7 @@ export function useItemComments(options: ItemCommentsOptions): {
       controller.abort();
       if (timer !== null) clearTimeout(timer);
     };
-  }, [client, docId, watching, accept]);
+  }, [client, docId, watching, accept, asked]);
 
   // Who can be mentioned, asked for when comments come on screen: it only
   // matters to someone about to write one.
@@ -399,9 +442,9 @@ export function useItemComments(options: ItemCommentsOptions): {
   }, []);
   const setFeedbackStatus = feedback.setStatus;
 
-  const guardedStore = useMemo<RequirementsStore>(() => {
-    /** Takes an item's comments to its new id, wherever they are kept. */
-    const move = (fromItemId: string, toItemId: string) => {
+  /** Takes an item's comments to its new id, wherever they are kept. */
+  const move = useCallback(
+    (fromItemId: string, toItemId: string) => {
       if (fromItemId === toItemId) return;
       const moved = allRef.current.filter((c) => c.itemId === fromItemId);
       if (moved.length === 0) return;
@@ -411,7 +454,11 @@ export function useItemComments(options: ItemCommentsOptions): {
       if (client && moved.some((c) => c.source === 'store')) {
         void send(() => client.moveItemComments(docId, fromItemId, toItemId));
       }
-    };
+    },
+    [client, send, docId, requirementsStore],
+  );
+
+  const guardedStore = useMemo<RequirementsStore>(() => {
     return {
       ...requirementsStore,
       deleteItem: (id) => {
@@ -461,7 +508,7 @@ export function useItemComments(options: ItemCommentsOptions): {
         return converted;
       },
     };
-  }, [requirementsStore, client, send, docId]);
+  }, [requirementsStore, client, send, docId, move]);
 
   const focusCommentId = options.focusCommentId ?? null;
   const focusHandledRef = useRef(options.onFocusHandled);
@@ -509,5 +556,5 @@ export function useItemComments(options: ItemCommentsOptions): {
     ],
   );
 
-  return { comments, guardedStore };
+  return { comments, guardedStore, moveItemComments: move, refreshComments: refresh };
 }

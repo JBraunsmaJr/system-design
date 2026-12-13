@@ -75,15 +75,35 @@ export interface ProgramIncrementsStore {
   deleteReservation(piId: string, reservationId: string): void;
 }
 
+/**
+ * The map, in a document, of the workspaces whose cadence it has adopted:
+ * workspace id -> true (collab/trusted/documentCadence.ts). Kept in the
+ * document so that everyone who opens it agrees, and per workspace so that
+ * a document moved to another adopts that one's too.
+ */
+export const WORKSPACE_CADENCE_ADOPTED_MAP = 'workspaceCadenceAdopted';
+
 let idCounter = 0;
-function nextId(prefix: string): string {
+function defaultNextId(prefix: string): string {
   idCounter += 1;
   return `${prefix}-${Date.now().toString(36)}-${idCounter}`;
 }
 
+export interface LocalProgramIncrementsStoreOptions {
+  /**
+   * How a new PI, sprint or reservation gets its id. The default is unique
+   * in this page, which is all a store nobody else writes to needs; one
+   * whose ids are shared with other people (the workspace's cadence) passes
+   * its own.
+   */
+  newId?: (prefix: string) => string;
+}
+
 export function createLocalProgramIncrementsStore(
   initial: ProgramIncrement[] = [],
+  options: LocalProgramIncrementsStoreOptions = {},
 ): ProgramIncrementsStore {
+  const nextId = options.newId ?? defaultNextId;
   let pis: ProgramIncrement[] = initial;
   const listeners = new Set<() => void>();
 
@@ -248,6 +268,7 @@ export function createAdapterProgramIncrementsStore(
   getSnapshot: () => ProgramIncrement[],
   setSnapshot: (updater: (prev: ProgramIncrement[]) => ProgramIncrement[]) => void,
 ): ProgramIncrementsStore {
+  const nextId = defaultNextId;
   return {
     getSnapshot,
 

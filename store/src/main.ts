@@ -21,6 +21,10 @@ import { createMemoryWorkspaceStore, type WorkspaceStore } from './workspaces.ts
 import { createPostgresWorkspaceStore } from './postgresWorkspaces.ts';
 import { createMemoryDocumentCatalog, type DocumentCatalog } from './documentCatalog.ts';
 import { createPostgresDocumentCatalog } from './postgresDocumentCatalog.ts';
+import { createMemoryWorkspacePlanStore, type WorkspacePlanStore } from './workspacePlan.ts';
+import { createPostgresWorkspacePlanStore } from './postgresWorkspacePlan.ts';
+import { createMemoryWorkItemStore, type WorkItemStore } from './workItems.ts';
+import { createPostgresWorkItemStore } from './postgresWorkItems.ts';
 import { createV2Api } from './v2/api.ts';
 import pg from 'pg';
 
@@ -46,6 +50,8 @@ async function main() {
   let sessions;
   let workspaces: WorkspaceStore;
   let catalog: DocumentCatalog;
+  let plan: WorkspacePlanStore;
+  let items: WorkItemStore;
   let close = async () => {};
 
   if (config.databaseUrl) {
@@ -66,6 +72,8 @@ async function main() {
     sessions = createPostgresSessionStore(pool);
     workspaces = createPostgresWorkspaceStore(pool);
     catalog = createPostgresDocumentCatalog(pool);
+    plan = createPostgresWorkspacePlanStore(pool);
+    items = createPostgresWorkItemStore(pool);
     close = async () => {
       await pool.end();
       await postgres.close();
@@ -99,6 +107,12 @@ async function main() {
     catalog = createMemoryDocumentCatalog({
       workspaceExists: async (id) => (await memoryWorkspaces.getWorkspace(id)) !== null,
     });
+    plan = createMemoryWorkspacePlanStore({
+      workspaceExists: async (id) => (await memoryWorkspaces.getWorkspace(id)) !== null,
+    });
+    items = createMemoryWorkItemStore({
+      workspaceExists: async (id) => (await memoryWorkspaces.getWorkspace(id)) !== null,
+    });
   }
 
   const admins = new Set(config.admins);
@@ -119,6 +133,8 @@ async function main() {
       catalog,
       documents: store,
       directory,
+      plan,
+      items,
       // An administrator is someone listed in ADMIN_SUBJECTS, or in one of
       // ADMIN_GROUPS at their last sign-in.
       isAdmin: ({ issuer, subject, groups }) =>

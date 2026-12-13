@@ -1478,6 +1478,7 @@ export function RequirementsView({
           allTags={allTags}
           shownCount={visibleUniqueItems.length}
           totalCount={doc.items.length}
+          hasOfficialItems={doc.items.some((item) => item.officialNumber !== undefined)}
         />
       )}
       {isSelectMode && (

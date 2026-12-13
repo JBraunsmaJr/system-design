@@ -164,6 +164,104 @@ else.
 
 A document that is not in a workspace keeps a team of its own.
 
+## Sprints and milestones
+
+A workspace also has one calendar: its program increments, their sprints and
+capacity reservations, and its milestones. Every document in the workspace
+plans against it, so "Sprint 3" means the same two weeks in all of them. The
+[Plan](/guide/timeline) tab says so under its section links.
+
+How a document comes to use it depends on what it brings:
+
+- **The first document in a workspace** gives the workspace its sprints and
+  milestones, exactly as they are. Nothing in the document changes.
+- **A document with no sprints of its own** uses the workspace's straight
+  away.
+- **A document that already has sprints** keeps them until an editor chooses
+  **Use the workspace's** on the Plan tab. A dialog shows each of the
+  document's sprints, how many items it holds and which of the workspace's
+  sprints they will move to, matched by date. Items in a sprint with no match
+  go to the backlog. Milestones the workspace does not have are added to it.
+  Choosing **Use the workspace's sprints** makes the move, which Undo does not
+  reverse; **Not now** leaves the document as it is.
+
+After that, adding a sprint, moving a date or renaming a milestone from any
+document changes it for all of them, and other people see it within a second
+or so. Which items are related to a milestone stays with each document.
+
+Changing the shared sprints needs a connection to the store. Without one you
+can still read the plan and work on the document's items, and the editor says
+so if you try. Viewers see the sprints and cannot change them. Undo and Redo
+do not cover changes to the workspace's sprints and milestones.
+
+A file saved from a workspace document carries the sprints and milestones as
+they were at that moment. A document that is not in a workspace keeps its own.
+
+## Promoting a plan
+
+Planning happens in a document. When the team commits to the plan, an editor
+**promotes** it from the [Plan](/guide/timeline) tab: the document's work
+items and epics become **official work items** of the workspace.
+
+- Each official item gets an id from the workspace, such as `ENG-412`. The
+  `ENG` is the workspace's **key**, which an owner chooses when creating the
+  workspace or at the first promotion; it cannot change once an item exists.
+  The number is never used again.
+- Requirements, goals, risks, decisions and the like stay in the document.
+  Relationships, `#references` and comments that pointed at a promoted item
+  follow it to its new id.
+- The document has to be using the workspace's
+  [sprints](#sprints-and-milestones) first, since official items are planned
+  against them.
+
+After that the official items still appear in the document, on its board and
+in its lists, but they belong to the workspace:
+
+- Changing one needs a connection to the store. Without it you can read them
+  and keep working on everything else in the document.
+- Every change is kept in the item's **History**, shown on the item with who
+  made it and when.
+- Comments on an official item are kept by the workspace. Anything said about
+  an item before it was promoted moves with it, and the same discussion shows
+  in the document and on the [workspace plan](#the-workspace-plan).
+- An official item is **canceled**, not deleted: set its status to
+  **Canceled**. Canceled work no longer counts toward capacity or a feature's
+  progress.
+- Undo and Redo do not cover changes to official items.
+- The document stays in its workspace; it cannot be moved to another.
+
+### Drafts
+
+Work added to a document after its plan was promoted is a **draft**: planned
+here, not official yet. Drafts are marked **Draft** wherever they appear and
+still count toward capacity; a sprint that includes drafts says how many, and
+so does a feature's row. The Plan tab always shows how many there are,
+with **Promote drafts** to make them all official. Each draft also has its own
+**Promote** button, which promotes that item at once, along with any draft
+epics above it.
+
+Viewers see official items and drafts and cannot promote or change them.
+
+### The workspace plan
+
+Each workspace has a **plan page** that shows its official work items from
+every document together. Open the workspace in the location menu and choose
+the plan button beside its settings; the page opens in its own tab.
+
+It has the same Board, Gantt, Features, Dependencies and Team sections as a
+document's Plan tab, and changes made there reach every document that holds
+the item. **New item** makes a work item that belongs to the workspace alone,
+with no document behind it. Drafts are not shown: they belong to their
+documents until promoted.
+
+Open an item to see its comments, its history, and a link to the document it
+came from. **Item types** is where editors add, rename and recolor the types
+an official item can have; a type can be removed once no item has it. A
+document's own types are matched to these by name when its plan is promoted.
+
+**My work** is offered once you are part of the workspace's team, which
+happens the first time you open one of its documents as an editor.
+
 ## Deleting, and getting a document back
 
 An editor can delete a document from a workspace with the bin beside it in

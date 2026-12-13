@@ -28,6 +28,10 @@
       "name": "Team"
     },
     {
+      "name": "Plan",
+      "description": "The cadence a workspace's documents plan against: program increments, sprints, capacity reservations and milestones."
+    },
+    {
       "name": "Documents"
     },
     {
@@ -1575,6 +1579,1484 @@
                 "required": ["bytes"]
               }
             }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/cadence": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The workspace's cadence",
+        "operationId": "readCadence",
+        "tags": ["Plan"],
+        "x-required-role": "viewer",
+        "description": "The program increments, sprints, capacity reservations and milestones every document in the workspace plans against. With `wait`, the request is held until the plan sequence is past `since`, the wait runs out, or the caller goes away; it is then answered with the cadence as it stands.",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The plan sequence the caller already has."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "Seconds to hold the request for a change after `since`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cadence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cadence": {
+                      "$ref": "#/components/schemas/Cadence"
+                    }
+                  },
+                  "required": ["cadence"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/cadence/seed": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Start the cadence from a document's",
+        "operationId": "seedCadence",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Writes a whole cadence, only if the workspace has none: no program increment and no milestone. Decided and written together, so that of two people adopting a document's cadence at once exactly one seeds it. `seeded` says whether this call did; either way the cadence as it now stands is returned.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "increments": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlanIncrementInput"
+                    }
+                  },
+                  "milestones": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlanMilestoneInput"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether it was seeded, and the cadence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "seeded": {
+                      "type": "boolean"
+                    },
+                    "cadence": {
+                      "$ref": "#/components/schemas/Cadence"
+                    }
+                  },
+                  "required": ["seeded", "cadence"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/cadence/increments/{incrementId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "incrementId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "summary": "Write a program increment, whole",
+        "operationId": "putIncrement",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Makes the increment, or replaces the one with this id, sprints and reservations included: the last write to an increment wins, and a sprint it no longer lists is gone. A sprint id is unique in the workspace; one that belongs to another increment is refused with 409 `conflict`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "increment": {
+                    "$ref": "#/components/schemas/PlanIncrementInput"
+                  }
+                },
+                "required": ["increment"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Written. The cadence as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cadence": {
+                      "$ref": "#/components/schemas/Cadence"
+                    }
+                  },
+                  "required": ["cadence"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a program increment",
+        "operationId": "deleteIncrement",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Removes it with its sprints and reservations. Removing one that is not there changes nothing.",
+        "responses": {
+          "200": {
+            "description": "The cadence as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cadence": {
+                      "$ref": "#/components/schemas/Cadence"
+                    }
+                  },
+                  "required": ["cadence"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/cadence/milestones/{milestoneId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "milestoneId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "summary": "Write a milestone, whole",
+        "operationId": "putMilestone",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Makes the milestone, or replaces the one with this id. When it was first written is kept.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "milestone": {
+                    "$ref": "#/components/schemas/PlanMilestoneInput"
+                  }
+                },
+                "required": ["milestone"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Written. The cadence as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cadence": {
+                      "$ref": "#/components/schemas/Cadence"
+                    }
+                  },
+                  "required": ["cadence"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a milestone",
+        "operationId": "deleteMilestone",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Removing one that is not there changes nothing.",
+        "responses": {
+          "200": {
+            "description": "The cadence as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cadence": {
+                      "$ref": "#/components/schemas/Cadence"
+                    }
+                  },
+                  "required": ["cadence"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/key": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "put": {
+        "summary": "Choose the workspace's item key",
+        "operationId": "setItemKey",
+        "tags": ["Plan"],
+        "x-required-role": "owner",
+        "description": "The KEY of an id like `ENG-412`: 2 to 10 letters and digits, starting with a letter, kept in upper case, and unique in the store. It can be changed until the workspace has its first item; after that every id given out depends on it, and a different key is refused with 409 `conflict`, as is one another workspace uses.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  }
+                },
+                "required": ["key"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The key as it is kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["key"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/items": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The workspace's work items",
+        "operationId": "readWorkItems",
+        "tags": ["Plan"],
+        "x-required-role": "viewer",
+        "description": "Every official work item, the item types and the links between items. With `since`, only the items changed after that item sequence, and the numbers of those removed after it; types and links are always sent whole. With `since` and `wait`, the request is held until the sequence is past `since`, the wait runs out, or the caller goes away.",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The item sequence the caller already has."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "Seconds to hold the request for a change after `since`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The items.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workItems": {
+                      "$ref": "#/components/schemas/WorkItems"
+                    }
+                  },
+                  "required": ["workItems"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "summary": "Make a work item in the workspace",
+        "operationId": "createWorkItem",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "An item with no document behind it: a bug, a chore. It is given the next number. Refused with 409 `no-key` until the workspace has a key, with 400 for a type the workspace does not have, and with 409 `conflict` for a sprint or milestone that is not in the workspace's cadence.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "$ref": "#/components/schemas/WorkItemInput"
+                  }
+                },
+                "required": ["item"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/WorkItem"
+                    }
+                  },
+                  "required": ["item"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/items/{number}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "number",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "The `n` of `<KEY>-<n>`."
+        }
+      ],
+      "get": {
+        "summary": "One work item",
+        "operationId": "getWorkItem",
+        "tags": ["Plan"],
+        "x-required-role": "viewer",
+        "description": "The item with this number.",
+        "responses": {
+          "200": {
+            "description": "The item.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/WorkItem"
+                    }
+                  },
+                  "required": ["item"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change fields of a work item",
+        "operationId": "patchWorkItem",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Sets the fields named in `changes` and leaves the rest. `null` clears a field; the type, title, body and status cannot be cleared. The last write to a field wins. Each field that changes is a row of the item's history; a patch that changes nothing changes nothing. To cancel an item, set its status to `canceled`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "$ref": "#/components/schemas/WorkItemChanges"
+                  }
+                },
+                "required": ["changes"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The item as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/WorkItem"
+                    }
+                  },
+                  "required": ["item"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a work item whose document is gone",
+        "operationId": "removeWorkItem",
+        "tags": ["Plan"],
+        "x-required-role": "owner",
+        "description": "Official items are canceled, not deleted. One can be removed only when it was promoted from a document, that document no longer exists in the store, and no other item links to it; anything else is refused with 409 `conflict`. Its number is not given out again.",
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "removed": {
+                      "const": true
+                    }
+                  },
+                  "required": ["removed"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/items/{number}/history": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "number",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "The `n` of `<KEY>-<n>`."
+        }
+      ],
+      "get": {
+        "summary": "Every change to a work item",
+        "operationId": "readWorkItemHistory",
+        "tags": ["Plan"],
+        "x-required-role": "viewer",
+        "description": "Oldest first: the item being made, then one entry per field changed, with who changed it and from what to what. A link is in the history of the item it is from. Never compacted.",
+        "responses": {
+          "200": {
+            "description": "The history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkItemChange"
+                      }
+                    }
+                  },
+                  "required": ["history"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/promotions": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Make a document's items official",
+        "operationId": "promoteItems",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Mints a number for each item sent, all or none. The document must be one of this workspace's. An item the document has promoted before (the same `itemKey`) keeps its number and is not changed, so sending a promotion again mints nothing. A type the workspace has no type of the same name for is added. A link names each end by `itemKey` (an item in this promotion, or one this document promoted before) or by the number of an official item. Refused with 409 `no-key` until the workspace has a key, and with 409 `conflict` for a sprint or milestone that is not in the workspace's cadence.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "promotion": {
+                    "$ref": "#/components/schemas/Promotion"
+                  }
+                },
+                "required": ["promotion"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Promoted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "numbers": {
+                      "type": "object",
+                      "description": "The number of each item, by its `itemKey`: those minted now and those promoted before.",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    },
+                    "minted": {
+                      "type": "integer"
+                    },
+                    "seq": {
+                      "type": "integer"
+                    },
+                    "key": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["numbers", "minted", "seq", "key"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/types": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Add a work item type",
+        "operationId": "createWorkItemType",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Adds a kind of item to the workspace. Two types cannot have the same name, whatever the case (409 `conflict`).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "$ref": "#/components/schemas/WorkItemTypeInput"
+                  }
+                },
+                "required": ["type"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "$ref": "#/components/schemas/WorkItemType"
+                    }
+                  },
+                  "required": ["type"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/types/{typeId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "typeId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "summary": "Change a work item type",
+        "operationId": "putWorkItemType",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Replaces the type's name, color and whether it is an epic.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "$ref": "#/components/schemas/WorkItemTypeInput"
+                  }
+                },
+                "required": ["type"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "$ref": "#/components/schemas/WorkItemType"
+                    }
+                  },
+                  "required": ["type"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a work item type",
+        "operationId": "deleteWorkItemType",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Refused with 409 `conflict` while any item has the type.",
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "removed": {
+                      "const": true
+                    }
+                  },
+                  "required": ["removed"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/links/{relationship}/{from}/{to}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "relationship",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": ["parent-of", "blocks"]
+          }
+        },
+        {
+          "name": "from",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "The parent, or the item that has to be finished first."
+        },
+        {
+          "name": "to",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "put": {
+        "summary": "Link two work items",
+        "operationId": "putWorkItemLink",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "`from` is the parent of `to`, or blocks it. An item has one parent, and neither relationship may come back round to where it started (400). Adding a link that is there changes nothing.",
+        "responses": {
+          "200": {
+            "description": "Linked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "linked": {
+                      "const": true
+                    }
+                  },
+                  "required": ["linked"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a link between two work items",
+        "operationId": "deleteWorkItemLink",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "Removing one that is not there changes nothing.",
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "removed": {
+                      "const": true
+                    }
+                  },
+                  "required": ["removed"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/comments": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "Comments on the workspace's official items",
+        "operationId": "readWorkItemComments",
+        "tags": ["Plan"],
+        "x-required-role": "viewer",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller holds. When it is still the current one, `items` is null instead of the whole list."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "With `since`: seconds to hold the read open until the version is no longer `since`. At most 25."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every comment, oldest first; or `items: null` when nothing has changed since `since`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/WorkItemComments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Kept beside the items, not in any document: the same discussion is read from the workspace plan and from the document an item came from. Each comment names its item by `number` and by id."
+      },
+      "post": {
+        "summary": "Comment on an official item, or reply to a thread",
+        "operationId": "addWorkItemComment",
+        "tags": ["Plan"],
+        "x-required-role": "viewer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkItemCommentDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The comments, with the new one in them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/WorkItemComments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The workspace, this person or the thread has as many comments as allowed (20000, 500, and 100 replies). Reason `quota`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Anyone who may see the plan may comment. Send `number` to start a thread on an item, or `parentId` to reply to one; a reply cannot be replied to (404). The comment's id, author and time are set by the store. Refused with 403 in an archived workspace. `mentions` names people in the workspace; someone mentioned is notified. The notification leads to the document the item came from, or to the workspace's plan for an item with no document."
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/comments/adoptions": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Move a document's comments about items it promoted",
+        "operationId": "adoptItemComments",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "description": "What was said in a document about items that have since been promoted moves to the workspace with them: each comment as it was, its author and time included, and is no longer among the document's comments. `moves` says which of the document's item ids became which number. Each item must have been promoted from that document (409), and the document must be in this workspace (409). Safe to send twice.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "docId": {
+                    "type": "string"
+                  },
+                  "moves": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 2000,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "itemId": {
+                          "type": "string",
+                          "description": "The id the item had in the document, which its comments are filed under."
+                        },
+                        "number": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "required": ["itemId", "number"]
+                    }
+                  }
+                },
+                "required": ["docId", "moves"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many comments moved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "adopted": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["adopted"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The document is in another workspace, or an item was not promoted from it. Reason `conflict`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/comments/{commentId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "commentId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The comment's id, as the store gave it."
+        }
+      ],
+      "patch": {
+        "summary": "Resolve or reopen a thread on an official item, or change its kind",
+        "operationId": "updateWorkItemComment",
+        "tags": ["Plan"],
+        "x-required-role": "viewer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": ["open", "resolved"]
+                      }
+                    },
+                    "required": ["status"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["comment", "needs-resolution"]
+                      }
+                    },
+                    "required": ["kind"]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The comments, with the change made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/WorkItemComments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The thread is a plain comment, which is not resolved or reopened. Reason `conflict`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "An editor, or whoever started the thread (403 for any other viewer). Send a status or a kind, not both. Only a thread has either, not a reply (400). A thread made to need resolution starts open."
+      },
+      "delete": {
+        "summary": "Remove a comment on an official item",
+        "operationId": "removeWorkItemComment",
+        "tags": ["Plan"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "The comments, without it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/WorkItemComments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "An editor of the workspace. A thread goes with its replies."
+      }
+    },
+    "/v2/workspaces/{workspaceId}/plan/people": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "Who can be mentioned in a comment on an official item",
+        "operationId": "mentionablePlanPeople",
+        "tags": ["Plan"],
+        "x-required-role": "viewer",
+        "description": "The people the workspace is known to be shared with: those added to it by name, and whoever has commented on its items.",
+        "responses": {
+          "200": {
+            "description": "The people, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "userId": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "me": {
+                            "type": "boolean",
+                            "description": "Whether this is the caller."
+                          }
+                        },
+                        "required": ["userId", "displayName", "me"]
+                      }
+                    }
+                  },
+                  "required": ["people"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }
@@ -3747,11 +5229,18 @@
             "type": "string",
             "enum": ["mention"]
           },
+          "place": {
+            "type": "string",
+            "enum": ["document", "plan"],
+            "description": "Where it leads: a document, or the plan of the workspace named by `workspaceId` (a comment on an official work item that has no document)."
+          },
           "docId": {
-            "type": "string"
+            "type": ["string", "null"],
+            "description": "The document it leads to; null when `place` is `plan`."
           },
           "docTitle": {
-            "type": "string"
+            "type": "string",
+            "description": "The document's title, or \"Workspace plan\"."
           },
           "workspaceId": {
             "type": "string"
@@ -3797,6 +5286,7 @@
         "required": [
           "id",
           "kind",
+          "place",
           "docId",
           "docTitle",
           "workspaceId",
@@ -3824,6 +5314,892 @@
           }
         },
         "required": ["unread", "items"]
+      },
+      "PlanSprint": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "durationDays": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Inclusive of its first and last day. A sprint's dates are not stored: they follow from the increment's start and the sprints before it."
+          },
+          "goal": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "durationDays"]
+      },
+      "PlanReservation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "enum": ["percentage", "points"]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 0
+          },
+          "sprintId": {
+            "type": "string",
+            "description": "The one sprint of the increment it applies to. Absent: every sprint."
+          },
+          "category": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "unit", "value"]
+      },
+      "PlanIncrement": {
+        "type": "object",
+        "description": "A program increment, whole: its sprints in order, and its capacity reservations.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "sprints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanSprint"
+            }
+          },
+          "reservations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanReservation"
+            }
+          }
+        },
+        "required": ["id", "name", "startDate", "sprints", "reservations"]
+      },
+      "PlanMilestone": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "release, deadline, review, launch, code-freeze, pi-boundary, or a word of the team's own."
+          },
+          "name": {
+            "type": "string"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "type", "name", "scheduledAt", "createdAt", "updatedAt"]
+      },
+      "Cadence": {
+        "type": "object",
+        "description": "A workspace's cadence: its program increments and its milestones, each in the order it was first written.",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The workspace's plan sequence when this was read. It rises with every change; 0 means nothing was ever written."
+          },
+          "increments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanIncrement"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanMilestone"
+            }
+          }
+        },
+        "required": ["seq", "increments", "milestones"]
+      },
+      "PlanIncrementInput": {
+        "type": "object",
+        "description": "As PlanIncrement. `id` may be left out; if given it must be the one in the address. `reservations` may be left out.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "sprints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanSprint"
+            }
+          },
+          "reservations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanReservation"
+            }
+          }
+        },
+        "required": ["name", "startDate"]
+      },
+      "PlanMilestoneInput": {
+        "type": "object",
+        "description": "As PlanMilestone, without when it was written. `id` may be left out; if given it must be the one in the address. `type` defaults to release.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "scheduledAt"]
+      },
+      "DocumentItemRef": {
+        "type": "object",
+        "description": "An item in a document, by the key the document stores it under.",
+        "properties": {
+          "docId": {
+            "type": "string"
+          },
+          "itemKey": {
+            "type": "string"
+          }
+        },
+        "required": ["docId", "itemKey"]
+      },
+      "WorkItemType": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "isEpic": {
+            "type": "boolean",
+            "description": "An epic groups work and has no status of its own."
+          }
+        },
+        "required": ["id", "name", "color", "isEpic"]
+      },
+      "WorkItemTypeInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "A hex color. Defaults to gray."
+          },
+          "isEpic": {
+            "type": "boolean"
+          }
+        },
+        "required": ["name"]
+      },
+      "WorkItem": {
+        "type": "object",
+        "description": "An official work item. Its id is the workspace's key and its number: `ENG-412`.",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "typeId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["todo", "in-progress", "done", "canceled"]
+          },
+          "sprintId": {
+            "type": "string",
+            "description": "A sprint of the workspace's cadence. Absent: the backlog."
+          },
+          "assigneeId": {
+            "type": "string",
+            "description": "A member of the workspace's team. Kept as given."
+          },
+          "priorityId": {
+            "type": "string",
+            "description": "One of the team's priority levels. Kept as given."
+          },
+          "championIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "points": {
+            "type": "number",
+            "minimum": 0
+          },
+          "milestoneId": {
+            "type": "string",
+            "description": "A milestone of the workspace's cadence."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "featureStatus": {
+            "type": "string",
+            "enum": ["on-track", "at-risk", "off-track"]
+          },
+          "featureStatusNote": {
+            "type": "string"
+          },
+          "featureStatusSetAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentItemRef"
+            },
+            "description": "The descriptive items, in documents, this came from or satisfies."
+          },
+          "origin": {
+            "type": "object",
+            "description": "The document item it was promoted from. Absent on one made in the workspace.",
+            "properties": {
+              "docId": {
+                "type": "string"
+              },
+              "itemKey": {
+                "type": "string"
+              }
+            },
+            "required": ["docId", "itemKey"]
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The item sequence at its last change."
+          },
+          "createdBy": {
+            "type": ["string", "null"],
+            "description": "A user id, or null once that account is gone."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": ["string", "null"]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "number",
+          "typeId",
+          "title",
+          "body",
+          "status",
+          "seq",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt"
+        ]
+      },
+      "WorkItemInput": {
+        "type": "object",
+        "description": "A new item. `body` defaults to empty and `status` to todo.",
+        "properties": {
+          "typeId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["todo", "in-progress", "done", "canceled"]
+          },
+          "sprintId": {
+            "type": "string",
+            "description": "A sprint of the workspace's cadence. Absent: the backlog."
+          },
+          "assigneeId": {
+            "type": "string",
+            "description": "A member of the workspace's team. Kept as given."
+          },
+          "priorityId": {
+            "type": "string",
+            "description": "One of the team's priority levels. Kept as given."
+          },
+          "championIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "points": {
+            "type": "number",
+            "minimum": 0
+          },
+          "milestoneId": {
+            "type": "string",
+            "description": "A milestone of the workspace's cadence."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "featureStatus": {
+            "type": "string",
+            "enum": ["on-track", "at-risk", "off-track"]
+          },
+          "featureStatusNote": {
+            "type": "string"
+          },
+          "featureStatusSetAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentItemRef"
+            },
+            "description": "The descriptive items, in documents, this came from or satisfies."
+          }
+        },
+        "required": ["typeId", "title"]
+      },
+      "WorkItemChanges": {
+        "type": "object",
+        "description": "The fields to set. `null` clears one; `typeId`, `title`, `body` and `status` cannot be cleared.",
+        "minProperties": 1,
+        "properties": {
+          "typeId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["todo", "in-progress", "done", "canceled"]
+          },
+          "sprintId": {
+            "type": ["string", "null"],
+            "description": "A sprint of the workspace's cadence. Absent: the backlog."
+          },
+          "assigneeId": {
+            "type": ["string", "null"],
+            "description": "A member of the workspace's team. Kept as given."
+          },
+          "priorityId": {
+            "type": ["string", "null"],
+            "description": "One of the team's priority levels. Kept as given."
+          },
+          "championIds": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            }
+          },
+          "points": {
+            "type": ["number", "null"],
+            "minimum": 0
+          },
+          "milestoneId": {
+            "type": ["string", "null"],
+            "description": "A milestone of the workspace's cadence."
+          },
+          "tags": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            }
+          },
+          "featureStatus": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": ["on-track", "at-risk", "off-track"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "featureStatusNote": {
+            "type": ["string", "null"]
+          },
+          "featureStatusSetAt": {
+            "type": ["string", "null"],
+            "format": "date"
+          },
+          "refs": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/DocumentItemRef"
+            },
+            "description": "The descriptive items, in documents, this came from or satisfies."
+          }
+        }
+      },
+      "WorkItemLink": {
+        "type": "object",
+        "description": "`from` is the parent of `to`, or has to be finished before it.",
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "relationship": {
+            "type": "string",
+            "enum": ["parent-of", "blocks"]
+          }
+        },
+        "required": ["from", "to", "relationship"]
+      },
+      "WorkItemChange": {
+        "type": "object",
+        "description": "One field of one item, changed. `field` is `created` for the entry that records the item being made, and a relationship for a link added (`to`) or removed (`from`).",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": ["string", "null"]
+          },
+          "field": {
+            "type": "string"
+          },
+          "from": {
+            "description": "What the field held. Absent where it had no value."
+          },
+          "to": {
+            "description": "What it holds now. Absent where it was cleared."
+          }
+        },
+        "required": ["number", "at", "userId", "field"]
+      },
+      "WorkItems": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "The workspace's item sequence."
+          },
+          "key": {
+            "type": ["string", "null"],
+            "description": "Null until an owner chooses it."
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItemType"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItem"
+            },
+            "description": "Every item, or with `since` those changed after it, by number."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItemLink"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Numbers removed after `since`; empty without it."
+          }
+        },
+        "required": ["seq", "key", "types", "items", "links", "removed"]
+      },
+      "Promotion": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "string",
+            "description": "The document the items are in. One of this workspace's."
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItemTypeInput"
+            },
+            "description": "The document's types that the items use."
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemKey": {
+                  "type": "string",
+                  "description": "The key the document stores the item under; never its display id."
+                },
+                "typeName": {
+                  "type": "string",
+                  "description": "The name of its type, which must be among `types`."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "Markdown."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["todo", "in-progress", "done", "canceled"]
+                },
+                "sprintId": {
+                  "type": "string",
+                  "description": "A sprint of the workspace's cadence. Absent: the backlog."
+                },
+                "assigneeId": {
+                  "type": "string",
+                  "description": "A member of the workspace's team. Kept as given."
+                },
+                "priorityId": {
+                  "type": "string",
+                  "description": "One of the team's priority levels. Kept as given."
+                },
+                "championIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "points": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "milestoneId": {
+                  "type": "string",
+                  "description": "A milestone of the workspace's cadence."
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "featureStatus": {
+                  "type": "string",
+                  "enum": ["on-track", "at-risk", "off-track"]
+                },
+                "featureStatusNote": {
+                  "type": "string"
+                },
+                "featureStatusSetAt": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "refs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentItemRef"
+                  },
+                  "description": "The descriptive items, in documents, this came from or satisfies."
+                }
+              },
+              "required": ["itemKey", "typeName", "title"]
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "description": "An item of the document, by the key the document stores it under."
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "An official item, by its number."
+                    }
+                  ]
+                },
+                "to": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "description": "An item of the document, by the key the document stores it under."
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "An official item, by its number."
+                    }
+                  ]
+                },
+                "relationship": {
+                  "type": "string",
+                  "enum": ["parent-of", "blocks"]
+                }
+              },
+              "required": ["from", "to", "relationship"]
+            },
+            "description": "Links to make. `from` is the parent of `to`, or has to be finished before it."
+          }
+        },
+        "required": ["docId"]
+      },
+      "WorkItemComment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "description": "The id of the official item it is about, such as ENG-412."
+          },
+          "parentId": {
+            "type": ["string", "null"],
+            "description": "The thread it replies to; null when it starts one."
+          },
+          "text": {
+            "type": "string"
+          },
+          "author": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "name"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["comment", "needs-resolution"],
+            "description": "Of a thread only."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["open", "resolved"],
+            "description": "Of a thread only; meaningful when it needs resolution."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether the caller wrote it."
+          },
+          "mentions": {
+            "type": "array",
+            "description": "The people it mentions, as they were named when it was written.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name"]
+            }
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The number of the item it is about."
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "parentId",
+          "text",
+          "author",
+          "createdAt",
+          "mine",
+          "mentions",
+          "number"
+        ]
+      },
+      "WorkItemComments": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Changes with every change to the workspace's comments. 0 before any."
+          },
+          "items": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/WorkItemComment"
+            }
+          }
+        },
+        "required": ["workspaceId", "version", "items"]
+      },
+      "WorkItemCommentDraft": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The number of the item the comment is about."
+          },
+          "parentId": {
+            "type": ["string", "null"],
+            "maxLength": 200,
+            "description": "The thread replied to. Absent or null to start a thread."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Trimmed before it is kept."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["comment", "needs-resolution"],
+            "description": "Of a new thread; `comment` when absent. A reply has none."
+          },
+          "mentions": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string"
+            },
+            "description": "The store ids of the people the comment mentions, each once, from `/v2/documents/{docId}/people`. Each one other than the author gets a notification."
+          }
+        },
+        "required": ["text"]
       }
     }
   }

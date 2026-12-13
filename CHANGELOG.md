@@ -20,6 +20,32 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Sprints and milestones shared by a workspace.** With a workspace store, the program increments, sprints,
+  capacity reservations and milestones now belong to the workspace, so every document in it plans against the same
+  calendar. The first document put in a workspace gives it its sprints. A document that already has sprints of its
+  own keeps them until an editor chooses **Use the workspace's** on the Plan tab, which shows where each sprint's
+  items will go before anything moves; items whose sprint has no match by date go to the backlog. Changing the
+  shared sprints needs a connection to the store, and viewers can see them but not change them. The store adds four
+  tables at startup; nothing needs migrating by hand.
+- [MINOR] **Promote a plan to official work items.** With a workspace store, a document's plan can be promoted from
+  the Plan tab: its work items and epics become official work items of the workspace, each with an id the workspace
+  gives it, like `ENG-412`, that never changes. Requirements, goals, risks and decisions stay in the document, and
+  references to a promoted item follow its new id. An owner chooses the workspace's key (the `ENG`) when creating the
+  workspace or at the first promotion. Work added afterward is a **draft**, marked as one and counted on the Plan tab
+  until it is promoted, all at once or one item at a time. Official items are changed only while the store can be
+  reached, keep a history of every change, and are **canceled** rather than deleted; canceled work no longer counts
+  toward capacity or a feature's progress. A promoted document stays in its workspace. The store adds its tables at
+  startup.
+- [MINOR] **A workspace plan page.** A workspace's official work items, from every document, on one page with the
+  Plan tab's Board, Gantt, Features, Dependencies and Team views. It opens in its own tab from the plan button
+  beside a workspace's settings, and is where a work item that belongs to no document is made. It also manages the
+  workspace's item types, and has My work for people already in the workspace's team.
+- [MINOR] **Comments and history for official work items.** What is said about an official item is kept by the
+  workspace, so the document it came from and the workspace plan show the same discussion; comments made before a
+  plan was promoted move with their items. Each official item has a **History** of every change, with who made it,
+  and on the workspace plan a link to its document. Drafts are called out under a sprint's capacity and on a
+  feature's row, and **Canceled** can be set from bulk edit and used as a filter.
+
 ## [1.5.0] - 2026-12-10
 
 - **Feature champions.** An epic can be given champions: the team's go-to people for that feature, as

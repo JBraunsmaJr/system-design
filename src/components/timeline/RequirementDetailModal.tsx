@@ -35,6 +35,7 @@ import { RequirementBody } from '../requirements/RequirementBody';
 import { LinkedDiagramsSection } from '../requirements/LinkedDiagramsSection';
 import { RequirementEditor } from '../requirements/RequirementEditor';
 import { CategoryPicker } from '../requirements/CategoryPicker';
+import { DraftMarker } from '../plan/DraftMarker';
 import { StatusPicker } from '../requirements/StatusPicker';
 import { TypePicker } from '../requirements/TypePicker';
 import { SprintPicker } from '../requirements/SprintPicker';
@@ -45,6 +46,7 @@ import { canHaveChampions, resolveChampions } from '../../domain/requirements/ch
 import { WorkPriorityPicker } from '../requirements/WorkPriorityPicker';
 import { ObjectiveFields } from '../requirements/ObjectiveFields';
 import { ItemCommentsPanel } from '../requirements/comments/ItemCommentsPanel';
+import { OfficialItemPanel } from '../plan/OfficialItemPanel';
 import type { ItemComments } from '../requirements/comments/useItemComments';
 import { isObjectiveItem } from '../../domain/requirements/objectives';
 import {
@@ -226,9 +228,11 @@ export function RequirementDetailModal({
           ) : (
             type && <span className="requirement-detail-modal__type-label">{type.label}</span>
           )}
+          <DraftMarker item={item} doc={doc} />
           {onUpdateItem && isItemWorkable(doc, item) && (
             <StatusPicker
               status={item.status}
+              officialNumber={item.officialNumber}
               onChange={(status) => onUpdateItem(item.id, { status })}
             />
           )}
@@ -526,6 +530,14 @@ export function RequirementDetailModal({
             </div>
           </div>
         )}
+
+        <OfficialItemPanel
+          item={item}
+          doc={doc}
+          programIncrements={programIncrements}
+          milestones={milestones}
+          team={team}
+        />
 
         {comments && (
           <div className="requirement-detail-modal__section" style={{ marginTop: '16px' }}>

@@ -55,6 +55,8 @@ console.log('=== The role table ===');
     'document.read': { viewer: true, editor: true, owner: true },
     'document.write': { viewer: false, editor: true, owner: true },
     'document.delete': { viewer: false, editor: true, owner: true },
+    'plan.read': { viewer: true, editor: true, owner: true },
+    'plan.write': { viewer: false, editor: true, owner: true },
     'workspace.manage': { viewer: false, editor: false, owner: true },
   };
   const actions = Object.keys(expected) as WorkspaceAction[];
@@ -223,10 +225,16 @@ console.log('\n=== May this person do this here? ===');
   const admin = person({ isAdmin: true });
   assert(
     canInWorkspace(admin, grants(), ARCHIVED, 'workspace.read') &&
-      canInWorkspace(admin, grants(), ARCHIVED, 'document.read'),
+      canInWorkspace(admin, grants(), ARCHIVED, 'document.read') &&
+      canInWorkspace(admin, grants(), ARCHIVED, 'plan.read'),
     'an administrator may read an archived workspace',
   );
-  for (const action of ['document.write', 'document.delete', 'workspace.manage'] as const) {
+  for (const action of [
+    'document.write',
+    'document.delete',
+    'plan.write',
+    'workspace.manage',
+  ] as const) {
     assert(
       !canInWorkspace(admin, grants(), ARCHIVED, action),
       `an administrator may not ${action} in an archived workspace`,

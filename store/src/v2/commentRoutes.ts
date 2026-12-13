@@ -72,7 +72,7 @@ const MAX_ID = 200;
 type Kind = 'comment' | 'needs-resolution';
 type Status = 'open' | 'resolved';
 
-interface Comment {
+export interface Comment {
   id: string;
   /** The requirement item it is about. */
   itemId: string;
@@ -100,9 +100,9 @@ type Event =
   | { t: 'move-item'; from: string; to: string }
   | { t: 'snapshot'; comments: Comment[] };
 
-const isId = (v: unknown): v is string =>
+export const isId = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= MAX_ID;
-const isKind = (v: unknown): v is Kind => v === 'comment' || v === 'needs-resolution';
+export const isKind = (v: unknown): v is Kind => v === 'comment' || v === 'needs-resolution';
 
 /** Where the log stands: its events applied in order. */
 function fold(events: Event[]): Comment[] {
@@ -177,10 +177,10 @@ const byTime = (a: Comment, b: Comment) => a.createdAt.localeCompare(b.createdAt
  * store id: its members by name, and whoever has commented. Someone the
  * store has no name for cannot be mentioned by one.
  */
-async function mentionable(
+export async function mentionable(
   context: V2Context,
   workspaceId: string,
-  comments: Comment[],
+  comments: readonly { author: { userId: string; name: string | null } }[],
 ): Promise<Map<string, string>> {
   const people = new Map<string, string>();
   for (const comment of comments) {
@@ -199,6 +199,33 @@ async function mentionable(
 /** The ids of everyone `comments` mention. */
 const mentionedIn = (comments: Comment[]) =>
   comments.flatMap((comment) => (comment.mentions ?? []).map((m) => m.userId));
+
+/**
+ * Takes out of a document's comments everything said about `itemIds`, and
+ * resolves to it: for items the document has promoted, whose discussion
+ * moves to the workspace (itemCommentRoutes.ts). The caller has already
+ * been allowed to change the document.
+ */
+export async function takeItemComments(
+  context: V2Context,
+  docId: string,
+  itemIds: readonly string[],
+): Promise<Comment[]> {
+  const logId = commentsLogId(docId);
+  const log = await commentsLog.read(context, logId);
+  const wanted = new Set(itemIds);
+  const taken = log.state.filter((comment) => wanted.has(comment.itemId)).sort(byTime);
+  const emptied = [...new Set(taken.map((comment) => comment.itemId))];
+  if (emptied.length > 0) {
+    await commentsLog.append(
+      context,
+      logId,
+      ...emptied.map((itemId): Event => ({ t: 'remove-item', itemId })),
+    );
+    waiters.changed(logId);
+  }
+  return taken;
+}
 
 /** GET /v2/documents/:docId/people. */
 export async function documentPeople(context: V2Context, docId: string): Promise<void> {

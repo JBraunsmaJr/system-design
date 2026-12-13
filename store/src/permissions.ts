@@ -51,7 +51,11 @@ export type WorkspaceAction =
   /** Create a document, append to it, compact it, change its title. */
   | 'document.write'
   /** Soft-delete a document, and restore one that is still retained. */
-  | 'document.delete';
+  | 'document.delete'
+  /** See the workspace's plan: its cadence (docs/workspace-plan.md). */
+  | 'plan.read'
+  /** Change the workspace's plan. */
+  | 'plan.write';
 
 /** The least role that may perform each action. */
 export const MINIMUM_ROLE: Readonly<Record<WorkspaceAction, WorkspaceRole>> = {
@@ -59,6 +63,8 @@ export const MINIMUM_ROLE: Readonly<Record<WorkspaceAction, WorkspaceRole>> = {
   'document.read': 'viewer',
   'document.write': 'editor',
   'document.delete': 'editor',
+  'plan.read': 'viewer',
+  'plan.write': 'editor',
   'workspace.manage': 'owner',
 };
 
@@ -161,7 +167,8 @@ export function canInWorkspace(
   const effective = effectiveRole(principal, grants);
   if (!effective) return false;
   if (workspace.archived) {
-    const isRead = action === 'workspace.read' || action === 'document.read';
+    const isRead =
+      action === 'workspace.read' || action === 'document.read' || action === 'plan.read';
     return principal.isAdmin && isRead;
   }
   return roleAllows(effective.role, action);

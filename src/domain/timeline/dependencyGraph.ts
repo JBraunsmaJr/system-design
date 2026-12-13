@@ -1,5 +1,5 @@
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes';
-import { getBlockingEdges } from '../requirements/requirementsRegistry';
+import { getBlockingEdges, isClosed } from '../requirements/requirementsRegistry';
 
 export type DependencyNodeState = 'done' | 'in-progress' | 'unlocked' | 'locked';
 
@@ -113,10 +113,11 @@ export function computeDependencyGraph(doc: RequirementsDocument): DependencyGra
     const inCycle = !processed.has(item.id);
     const itemRank = inCycle ? maxProcessedRank + 1 : (rank.get(item.id) ?? 0);
     const blockerIds = blockedBy.get(item.id)!;
-    const hasUndoneBlocker = blockerIds.some((bid) => itemById.get(bid)?.status !== 'done');
+    // A canceled blocker holds nothing up, and a canceled item is done with.
+    const hasUndoneBlocker = blockerIds.some((bid) => !isClosed(itemById.get(bid)));
 
     let state: DependencyNodeState;
-    if (item.status === 'done') state = 'done';
+    if (isClosed(item)) state = 'done';
     else if (item.status === 'in-progress') state = 'in-progress';
     else if (hasUndoneBlocker) state = 'locked';
     else state = 'unlocked';

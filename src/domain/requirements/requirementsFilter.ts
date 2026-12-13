@@ -84,7 +84,7 @@ export const EMPTY_REQUIREMENTS_FILTER: RequirementsFilter = {};
 
 export type RequirementsFilterKey = keyof RequirementsFilter;
 
-const STATUS_VALUES: readonly RequirementStatus[] = ['todo', 'in-progress', 'done'];
+const STATUS_VALUES: readonly RequirementStatus[] = ['todo', 'in-progress', 'done', 'canceled'];
 
 export function isFilterActive(filter: RequirementsFilter): boolean {
   return (

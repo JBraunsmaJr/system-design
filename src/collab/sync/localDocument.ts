@@ -70,7 +70,10 @@ import type { TeamStore } from '../stores/teamStore.ts';
 import { seedTeamStore, WORKSPACE_TEAM_ADOPTED_MAP } from '../stores/teamStore.ts';
 import type { DiagramStore } from '../stores/diagramStore.ts';
 import type { RequirementsStore } from '../stores/requirementsStore.ts';
-import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
+import {
+  WORKSPACE_CADENCE_ADOPTED_MAP,
+  type ProgramIncrementsStore,
+} from '../stores/programIncrementsStore.ts';
 import type { MilestonesStore } from '../stores/milestonesStore.ts';
 
 /** Namespaced apart from room keys so a document and a session can never
@@ -377,6 +380,9 @@ export function replaceDocumentContents(doc: Y.Doc, file: DiagramFile): void {
       // (workspaceTeam.ts). A loaded file brings its own team, which has
       // been moved nowhere yet.
       WORKSPACE_TEAM_ADOPTED_MAP,
+      // Likewise the cadence (documentCadence.ts): a loaded file brings its
+      // own increments and milestones, which no workspace has taken up.
+      WORKSPACE_CADENCE_ADOPTED_MAP,
       META_MAP,
       SRD_MAP,
       SRD_FRAMING_MAP,

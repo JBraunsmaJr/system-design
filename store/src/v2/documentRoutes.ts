@@ -219,6 +219,20 @@ export async function documentRoutes(context: V2Context): Promise<void> {
           'Moving a document needs the right to delete it where it is and to add documents where it is going.',
         );
       }
+      // A promoted document stays where its official items are: they belong
+      // to the workspace that minted them, and the people of another may
+      // have no access to them (docs/workspace-plan.md).
+      if (
+        destinationId !== from.entry.workspaceId &&
+        deps.items &&
+        (await deps.items.promotedFrom(docId))
+      ) {
+        fail(
+          409,
+          'promoted',
+          'This document has been promoted: its work items belong to this workspace, so it cannot move to another.',
+        );
+      }
       const entry = await translating(() => deps.catalog.move(docId, destinationId));
       const record = (await deps.documents.head(docId, { includeDeleted: true })) as DocumentRecord;
       await audit('document.move', { from: from.entry.workspaceId, to: destinationId });

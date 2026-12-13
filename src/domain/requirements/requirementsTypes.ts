@@ -87,7 +87,11 @@ export interface RequirementRelationship {
  * reordering). A simple three-state model is enough to drive "is this
  * done, in flight, or not started" without taking on the complexity of a
  * fully custom workflow engine, which this app doesn't need yet. */
-export type RequirementStatus = 'todo' | 'in-progress' | 'done';
+export type RequirementStatus = 'todo' | 'in-progress' | 'done' | 'canceled';
+/* `canceled` exists only for an official work item (see `officialNumber`
+ * below and docs/workspace-plan.md): an official item is never deleted, so
+ * this is how one is taken out of the plan. Nothing offers it for an item
+ * that is still the document's own, which is simply deleted. */
 
 /** Lifecycle of an architecture decision record. Fixed for the same reason
  * RequirementStatus is: these are the states the ADR convention itself
@@ -117,6 +121,15 @@ export interface RequirementItem {
   /** The full generated reference id, e.g. "REQ-1" - stable for the life
    * of the item, never reused even after deletion. */
   id: string;
+  /**
+   * Set once the item has been promoted (docs/workspace-plan.md): it is
+   * then one of the workspace's official work items, its `id` is the
+   * workspace's (`ENG-412`), and this is the 412. What the document holds
+   * from then on is a copy of the workspace's item, which is where a change
+   * to it is made. In a document that has been promoted, a workable item or
+   * an epic without this is a draft.
+   */
+  officialNumber?: number;
   typeId: string;
   title: string;
   /** Markdown content, may contain #REQ-3 style references to other items. */

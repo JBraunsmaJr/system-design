@@ -24,9 +24,14 @@ export const bulkPatches = {
     items: RequirementItem[],
     status: RequirementItem['status'],
   ): BulkItemUpdate[] {
-    return items
-      .filter((i) => isItemWorkable(doc, i) && (i.status ?? 'todo') !== status)
-      .map((i) => ({ id: i.id, patch: { status } }));
+    return (
+      items
+        .filter((i) => isItemWorkable(doc, i) && (i.status ?? 'todo') !== status)
+        // Only an official work item is canceled; one of the document's own
+        // is deleted instead.
+        .filter((i) => status !== 'canceled' || i.officialNumber !== undefined)
+        .map((i) => ({ id: i.id, patch: { status } }))
+    );
   },
   sprint(
     doc: RequirementsDocument,

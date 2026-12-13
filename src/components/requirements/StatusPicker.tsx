@@ -1,10 +1,7 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, Circle, CircleDot, ChevronDown } from 'lucide-react';
-import {
-  REQUIREMENT_STATUSES,
-  getStatusMeta,
-} from '../../domain/requirements/requirementsRegistry';
+import { Ban, CheckCircle2, Circle, CircleDot, ChevronDown } from 'lucide-react';
+import { getStatusMeta, statusesFor } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementStatus } from '../../domain/requirements/requirementsTypes';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
@@ -12,12 +9,16 @@ import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown'
 interface StatusPickerProps {
   status: RequirementStatus | undefined;
   onChange: (status: RequirementStatus) => void;
+  /** The number of an official work item, which can also be canceled
+   * (docs/workspace-plan.md). */
+  officialNumber?: number;
 }
 
 const DROPDOWN_WIDTH = 150;
 
 function StatusIcon({ status, size }: { status: RequirementStatus; size: number }) {
   if (status === 'done') return <CheckCircle2 size={size} />;
+  if (status === 'canceled') return <Ban size={size} />;
   if (status === 'in-progress') return <CircleDot size={size} />;
   return <Circle size={size} />;
 }
@@ -33,7 +34,7 @@ function StatusIcon({ status, size }: { status: RequirementStatus; size: number 
  * comment for why that's a display-time fallback rather than a stored
  * default.
  */
-export function StatusPicker({ status, onChange }: StatusPickerProps) {
+export function StatusPicker({ status, onChange, officialNumber }: StatusPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -80,7 +81,7 @@ export function StatusPicker({ status, onChange }: StatusPickerProps) {
               width: DROPDOWN_WIDTH,
             }}
           >
-            {REQUIREMENT_STATUSES.map((s) => (
+            {statusesFor({ officialNumber }).map((s) => (
               <button
                 key={s.id}
                 type="button"

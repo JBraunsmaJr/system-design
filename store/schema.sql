@@ -223,3 +223,220 @@ ALTER TABLE workspace_documents ADD COLUMN IF NOT EXISTS session_secret TEXT;
 
 CREATE INDEX IF NOT EXISTS workspace_documents_workspace_idx
     ON workspace_documents (workspace_id);
+
+-- ---------------------------------------------------------------------------
+-- A workspace's cadence (workspacePlan.ts; docs/workspace-plan.md): its
+-- program increments, their sprints and capacity reservations, and its
+-- milestones. One per workspace, shared by every document in it.
+--
+-- Dates are kept as the text the editor writes (YYYY-MM-DD): they are
+-- calendar days, not moments, and are never compared in SQL.
+-- ---------------------------------------------------------------------------
+
+-- Raised by every change to the workspace's plan, in the transaction that
+-- makes it. Readers compare it to know whether they are behind, and taking
+-- it locks the workspace's row, so two writers to one plan take turns.
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS plan_seq BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS plan_increments (
+    workspace_id TEXT   NOT NULL REFERENCES workspaces (workspace_id) ON DELETE CASCADE,
+    pi_id        TEXT   NOT NULL,
+    name         TEXT   NOT NULL,
+    start_date   TEXT   NOT NULL,
+    goal         TEXT,
+    notes        TEXT,
+    -- The plan sequence it was first written at: the order it is listed in.
+    position     BIGINT NOT NULL,
+    PRIMARY KEY (workspace_id, pi_id)
+);
+
+-- A sprint id is unique in its workspace, not only in its increment: work
+-- items name a sprint by its id alone.
+CREATE TABLE IF NOT EXISTS plan_sprints (
+    workspace_id  TEXT    NOT NULL,
+    sprint_id     TEXT    NOT NULL,
+    pi_id         TEXT    NOT NULL,
+    name          TEXT    NOT NULL,
+    duration_days INTEGER NOT NULL CHECK (duration_days >= 1),
+    goal          TEXT,
+    notes         TEXT,
+    -- Its place among its increment's sprints.
+    position      INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, sprint_id),
+    FOREIGN KEY (workspace_id, pi_id)
+        REFERENCES plan_increments (workspace_id, pi_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS plan_sprints_increment_idx
+    ON plan_sprints (workspace_id, pi_id, position);
+
+CREATE TABLE IF NOT EXISTS plan_reservations (
+    workspace_id   TEXT             NOT NULL,
+    pi_id          TEXT             NOT NULL,
+    reservation_id TEXT             NOT NULL,
+    name           TEXT             NOT NULL,
+    unit           TEXT             NOT NULL CHECK (unit IN ('percentage', 'points')),
+    value          DOUBLE PRECISION NOT NULL,
+    -- The one sprint it applies to; NULL for every sprint of the increment.
+    sprint_id      TEXT,
+    category       TEXT,
+    note           TEXT,
+    position       INTEGER          NOT NULL,
+    PRIMARY KEY (workspace_id, pi_id, reservation_id),
+    FOREIGN KEY (workspace_id, pi_id)
+        REFERENCES plan_increments (workspace_id, pi_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS plan_milestones (
+    workspace_id TEXT        NOT NULL REFERENCES workspaces (workspace_id) ON DELETE CASCADE,
+    milestone_id TEXT        NOT NULL,
+    type         TEXT        NOT NULL,
+    name         TEXT        NOT NULL,
+    scheduled_at TEXT        NOT NULL,
+    version      TEXT,
+    description  TEXT,
+    color        TEXT,
+    icon         TEXT,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- The plan sequence it was first written at: the order it is listed in.
+    position     BIGINT      NOT NULL,
+    PRIMARY KEY (workspace_id, milestone_id)
+);
+
+-- A workspace's official work items (docs/workspace-plan.md,
+-- store/src/workItems.ts).
+--
+-- item_key is the KEY of an id like ENG-412; next_item_number is the next
+-- number to give out, taken in the transaction that inserts the item and
+-- never reused; item_seq rises with every change to the workspace's items,
+-- and each item records the value it last changed at.
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS item_key         TEXT;
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS next_item_number BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS item_seq         BIGINT NOT NULL DEFAULT 0;
+
+-- A key names one workspace.
+CREATE UNIQUE INDEX IF NOT EXISTS workspaces_item_key_idx ON workspaces (item_key);
+
+CREATE TABLE IF NOT EXISTS work_item_types (
+    workspace_id TEXT    NOT NULL REFERENCES workspaces (workspace_id) ON DELETE CASCADE,
+    type_id      TEXT    NOT NULL,
+    name         TEXT    NOT NULL,
+    color        TEXT    NOT NULL,
+    is_epic      BOOLEAN NOT NULL DEFAULT false,
+    -- The item sequence it was added at: the order it is listed in.
+    position     BIGINT  NOT NULL,
+    PRIMARY KEY (workspace_id, type_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS work_item_types_name_idx
+    ON work_item_types (workspace_id, lower(name));
+
+CREATE TABLE IF NOT EXISTS work_items (
+    workspace_id    TEXT        NOT NULL REFERENCES workspaces (workspace_id) ON DELETE CASCADE,
+    number          BIGINT      NOT NULL,
+    type_id         TEXT        NOT NULL,
+    title           TEXT        NOT NULL,
+    body            TEXT        NOT NULL DEFAULT '',
+    status          TEXT        NOT NULL
+        CHECK (status IN ('todo', 'in-progress', 'done', 'canceled')),
+    -- NULL is the backlog. Not a foreign key: the cadence is written an
+    -- increment at a time, and the store clears what a write leaves behind.
+    sprint_id       TEXT,
+    -- A member of the workspace's team, which the store does not parse.
+    assignee_id     TEXT,
+    milestone_id    TEXT,
+    -- The fields nothing here is looked up by: points, priorityId,
+    -- championIds, tags, featureStatus and its note and date, refs.
+    fields          JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    -- The document it was promoted from and its key there; both NULL for
+    -- an item made in the workspace. No foreign key: the item outlives the
+    -- document.
+    origin_doc_id   TEXT,
+    origin_item_key TEXT,
+    seq             BIGINT      NOT NULL,
+    created_by      TEXT        REFERENCES users (user_id) ON DELETE SET NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_by      TEXT        REFERENCES users (user_id) ON DELETE SET NULL,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (workspace_id, number),
+    FOREIGN KEY (workspace_id, type_id) REFERENCES work_item_types (workspace_id, type_id)
+);
+
+-- What changed after a sequence, which is what a reader asks.
+CREATE INDEX IF NOT EXISTS work_items_seq_idx ON work_items (workspace_id, seq);
+
+-- A document's item is promoted once.
+CREATE UNIQUE INDEX IF NOT EXISTS work_items_origin_idx
+    ON work_items (origin_doc_id, origin_item_key)
+    WHERE origin_doc_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS work_items_sprint_idx ON work_items (workspace_id, sprint_id);
+
+CREATE TABLE IF NOT EXISTS work_item_links (
+    workspace_id TEXT   NOT NULL,
+    from_number  BIGINT NOT NULL,
+    to_number    BIGINT NOT NULL,
+    relationship TEXT   NOT NULL CHECK (relationship IN ('parent-of', 'blocks')),
+    PRIMARY KEY (workspace_id, relationship, from_number, to_number),
+    FOREIGN KEY (workspace_id, from_number)
+        REFERENCES work_items (workspace_id, number) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, to_number)
+        REFERENCES work_items (workspace_id, number) ON DELETE CASCADE
+);
+
+-- Every change to an item, never compacted. Separate from audit_log, which
+-- records requests.
+CREATE TABLE IF NOT EXISTS work_item_history (
+    id           BIGSERIAL PRIMARY KEY,
+    workspace_id TEXT        NOT NULL,
+    number       BIGINT      NOT NULL,
+    at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    user_id      TEXT        REFERENCES users (user_id) ON DELETE SET NULL,
+    field        TEXT        NOT NULL,
+    old_value    JSONB,
+    new_value    JSONB,
+    FOREIGN KEY (workspace_id, number)
+        REFERENCES work_items (workspace_id, number) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS work_item_history_item_idx
+    ON work_item_history (workspace_id, number, id);
+
+-- The numbers of items that were removed, so a reader that is behind can
+-- drop them. The number is not given out again.
+CREATE TABLE IF NOT EXISTS work_item_removals (
+    workspace_id TEXT   NOT NULL REFERENCES workspaces (workspace_id) ON DELETE CASCADE,
+    number       BIGINT NOT NULL,
+    seq          BIGINT NOT NULL,
+    PRIMARY KEY (workspace_id, number)
+);
+
+-- What people said about official items: threads, and replies to them.
+-- Beside the items, not in any document, so the same discussion is read
+-- from the workspace plan and from the document an item came from.
+-- comment_seq changes whenever any comment of the workspace does. ord keeps
+-- comments of the same instant in the order they were written. The author
+-- is not a foreign key: a comment outlives the account that wrote it, with
+-- the name it was written under.
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS comment_seq BIGINT NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS work_item_comments (
+    id           TEXT        PRIMARY KEY,
+    ord          BIGSERIAL,
+    workspace_id TEXT        NOT NULL,
+    number       BIGINT      NOT NULL,
+    parent_id    TEXT        REFERENCES work_item_comments (id) ON DELETE CASCADE,
+    body         TEXT        NOT NULL,
+    author_id    TEXT        NOT NULL,
+    author_name  TEXT,
+    created_at   TIMESTAMPTZ NOT NULL,
+    kind         TEXT        CHECK (kind IN ('comment', 'needs-resolution')),
+    status       TEXT        CHECK (status IN ('open', 'resolved')),
+    mentions     JSONB       NOT NULL DEFAULT '[]'::jsonb,
+    FOREIGN KEY (workspace_id, number)
+        REFERENCES work_items (workspace_id, number) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS work_item_comments_workspace_idx
+    ON work_item_comments (workspace_id, created_at, ord);

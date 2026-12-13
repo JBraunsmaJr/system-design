@@ -1,3 +1,4 @@
+import { DraftMarker } from './DraftMarker';
 import { useMemo, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
 import type {
@@ -41,11 +42,13 @@ const plural = (count: number, one: string, many = `${one}s`) =>
 
 function FeatureRow({
   feature,
+  requirements,
   team,
   onUpdateItem,
   onOpenItem,
 }: {
   feature: FeatureHealth;
+  requirements: RequirementsDocument;
   team: TeamDocument;
   onUpdateItem?: FeaturesViewProps['onUpdateItem'];
   onOpenItem: (itemId: string) => void;
@@ -57,6 +60,7 @@ function FeatureRow({
     feature.points > 0 && `${feature.donePoints} of ${feature.points} pts`,
     feature.inProgress > 0 && `${feature.inProgress} in progress`,
     feature.unscheduled > 0 && `${feature.unscheduled} not in a sprint`,
+    feature.drafts > 0 && `${plural(feature.drafts, 'draft')} not yet official`,
   ].filter(Boolean);
 
   return (
@@ -77,6 +81,7 @@ function FeatureRow({
           <span className="feature-row__id">{epic.id}</span>
           {epic.title || 'Untitled'}
         </button>
+        <DraftMarker item={epic} doc={requirements} compact />
         <span className="feature-row__champions">
           {onUpdateItem && feature.champions?.inherited !== true ? (
             <ChampionPicker
@@ -251,6 +256,7 @@ export function FeaturesView({
               <FeatureRow
                 key={feature.epic.id}
                 feature={feature}
+                requirements={requirements}
                 team={team}
                 onUpdateItem={onUpdateItem}
                 onOpenItem={onOpenItem}

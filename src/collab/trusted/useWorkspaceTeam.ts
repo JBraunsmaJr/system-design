@@ -321,5 +321,17 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
     [team, people, teamSnapshot, enrolledTimes],
   );
 
-  return { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId };
+  return {
+    teamStore,
+    teamSnapshot,
+    teamScope,
+    teamUndo,
+    myMemberId,
+    // The workspace this document is taken to be in - the one the store
+    // confirmed, or until it answers the one remembered - for what else the
+    // workspace shares (useWorkspaceCadence).
+    sharedWorkspaceId: workspaceId,
+    sharedWorkspaceName: workspaceName,
+    sharedWorkspaceReadOnly: readOnly,
+  };
 }

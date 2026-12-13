@@ -32,6 +32,13 @@ import { createPostgresStore } from '../store/src/postgresStore.ts';
 import { createPostgresUserDirectory } from '../store/src/postgresUserDirectory.ts';
 import { createPostgresWorkspaceStore } from '../store/src/postgresWorkspaces.ts';
 import { createPostgresDocumentCatalog } from '../store/src/postgresDocumentCatalog.ts';
+import {
+  createMemoryWorkspacePlanStore,
+  type WorkspacePlanStore,
+} from '../store/src/workspacePlan.ts';
+import { createPostgresWorkspacePlanStore } from '../store/src/postgresWorkspacePlan.ts';
+import { createMemoryWorkItemStore, type WorkItemStore } from '../store/src/workItems.ts';
+import { createPostgresWorkItemStore } from '../store/src/postgresWorkItems.ts';
 import { createV2Api } from '../store/src/v2/api.ts';
 import { verifyRoomToken } from '../store/src/auth/roomTokens.ts';
 
@@ -67,6 +74,8 @@ interface Backend {
   directory: UserDirectory;
   workspaces: WorkspaceStore;
   catalog: DocumentCatalog;
+  plan: WorkspacePlanStore;
+  items: WorkItemStore;
   dispose(): Promise<void>;
 }
 
@@ -89,7 +98,13 @@ function memoryBackend(): Backend {
   const catalog = createMemoryDocumentCatalog({
     workspaceExists: async (id) => (await workspaces.getWorkspace(id)) !== null,
   });
-  return { documents, directory, workspaces, catalog, dispose: async () => {} };
+  const plan = createMemoryWorkspacePlanStore({
+    workspaceExists: async (id) => (await workspaces.getWorkspace(id)) !== null,
+  });
+  const items = createMemoryWorkItemStore({
+    workspaceExists: async (id) => (await workspaces.getWorkspace(id)) !== null,
+  });
+  return { documents, directory, workspaces, catalog, plan, items, dispose: async () => {} };
 }
 
 async function postgresBackend(): Promise<Backend> {
@@ -117,6 +132,8 @@ async function postgresBackend(): Promise<Backend> {
     directory: createPostgresUserDirectory(pool),
     workspaces: createPostgresWorkspaceStore(pool),
     catalog: createPostgresDocumentCatalog(pool),
+    plan: createPostgresWorkspacePlanStore(pool),
+    items: createPostgresWorkItemStore(pool),
     async dispose() {
       await cleanUp();
       await pool.end();
@@ -160,6 +177,8 @@ async function run(label: string, backend: Backend) {
       catalog: backend.catalog,
       documents: backend.documents,
       directory: backend.directory,
+      plan: backend.plan,
+      items: backend.items,
       isAdmin: ({ groups }) => groups.includes(ADMIN_GROUP),
       workspaceCreation: 'admins',
       publicUrl: () => origin,
@@ -391,6 +410,78 @@ async function run(label: string, backend: Backend) {
         body: { bytes: b64('tamper') },
         needs: 'editor',
       },
+      { method: 'GET', path: `/workspaces/${A}/plan/cadence`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/plan/cadence?since=0&wait=5`, needs: 'viewer' },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/plan/cadence/seed`,
+        body: {
+          increments: [],
+          milestones: [{ id: 'm-tamper', name: 'x', scheduledAt: '2027-01-01' }],
+        },
+        needs: 'editor',
+      },
+      {
+        method: 'PUT',
+        path: `/workspaces/${A}/plan/cadence/increments/pi-tamper`,
+        body: { increment: { name: 'Tamper', startDate: '2027-01-04', sprints: [] } },
+        needs: 'editor',
+      },
+      {
+        method: 'DELETE',
+        path: `/workspaces/${A}/plan/cadence/increments/pi-tamper`,
+        needs: 'editor',
+      },
+      {
+        method: 'PUT',
+        path: `/workspaces/${A}/plan/cadence/milestones/m-tamper`,
+        body: { milestone: { name: 'Tamper', scheduledAt: '2027-01-04' } },
+        needs: 'editor',
+      },
+      {
+        method: 'DELETE',
+        path: `/workspaces/${A}/plan/cadence/milestones/m-tamper`,
+        needs: 'editor',
+      },
+      { method: 'PUT', path: `/workspaces/${A}/plan/key`, body: { key: 'TAMPER' }, needs: 'owner' },
+      { method: 'GET', path: `/workspaces/${A}/plan/items`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/plan/items?since=0&wait=5`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/plan/items/1`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/plan/items/1/history`, needs: 'viewer' },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/plan/items`,
+        body: { item: { typeId: 'type-tamper', title: 'Tamper' } },
+        needs: 'editor',
+      },
+      {
+        method: 'PATCH',
+        path: `/workspaces/${A}/plan/items/1`,
+        body: { changes: { title: 'Tamper' } },
+        needs: 'editor',
+      },
+      { method: 'DELETE', path: `/workspaces/${A}/plan/items/1`, needs: 'owner' },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/plan/promotions`,
+        body: { promotion: { docId: D1, types: [], items: [] } },
+        needs: 'editor',
+      },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/plan/types`,
+        body: { type: { name: 'Tamper' } },
+        needs: 'editor',
+      },
+      {
+        method: 'PUT',
+        path: `/workspaces/${A}/plan/types/type-tamper`,
+        body: { type: { name: 'Tamper' } },
+        needs: 'editor',
+      },
+      { method: 'DELETE', path: `/workspaces/${A}/plan/types/type-tamper`, needs: 'editor' },
+      { method: 'PUT', path: `/workspaces/${A}/plan/links/blocks/1/2`, needs: 'editor' },
+      { method: 'DELETE', path: `/workspaces/${A}/plan/links/blocks/1/2`, needs: 'editor' },
       { method: 'PUT', path: `/documents/${D1}/hold`, body: { reason: 'x' }, needs: 'admin' },
       { method: 'DELETE', path: `/documents/${D1}/hold`, needs: 'admin' },
       { method: 'POST', path: `/documents/${D1}/purge`, needs: 'admin' },
@@ -1088,6 +1179,775 @@ async function run(label: string, backend: Backend) {
         title: 'Not a team',
       });
       check(claimed.status === 400, "nor can a document be given a team's id");
+    }
+
+    // --- The cadence a workspace's documents plan against ---------------------------------------
+    {
+      const createdC = await call(admin, 'POST', '/workspaces', { name: 'V2T Cadence' });
+      const C = (createdC.body.workspace as { workspaceId: string }).workspaceId;
+      await member(C, ed, 'editor');
+      await member(C, mo, 'editor');
+      await member(C, vic, 'viewer');
+      const cadence = `/workspaces/${C}/plan/cadence`;
+      type CadenceBody = {
+        seq: number;
+        increments: {
+          id: string;
+          name: string;
+          sprints: { id: string; name: string; goal?: string }[];
+          reservations: { id: string; sprintId?: string }[];
+        }[];
+        milestones: { id: string; name: string; createdAt: string; updatedAt: string }[];
+      };
+      const of = (reply: Reply) => reply.body.cadence as CadenceBody;
+
+      const empty = await call(vic, 'GET', cadence);
+      check(
+        empty.status === 200 &&
+          of(empty).seq === 0 &&
+          of(empty).increments.length === 0 &&
+          of(empty).milestones.length === 0,
+        'a viewer is shown an empty cadence, at sequence 0, before anyone has written one',
+      );
+
+      const seed = {
+        increments: [
+          {
+            id: 'pi-1',
+            name: ' PI 1 ',
+            startDate: '2027-01-04',
+            goal: 'Ship it',
+            sprints: [
+              { id: 's-1', name: 'Sprint 1', durationDays: 14 },
+              { id: 's-2', name: 'Sprint 2', durationDays: 14, goal: 'Harden' },
+            ],
+            reservations: [
+              { id: 'r-1', name: 'Bugs', unit: 'percentage', value: 20 },
+              { id: 'r-2', name: 'Spike', unit: 'points', value: 5, sprintId: 's-2' },
+            ],
+          },
+        ],
+        milestones: [{ id: 'm-1', name: 'Release 1', scheduledAt: '2027-02-01', type: 'release' }],
+      };
+      const seeded = await call(ed, 'POST', `${cadence}/seed`, seed);
+      const first = seeded.body.cadence as CadenceBody;
+      check(
+        seeded.status === 200 &&
+          seeded.body.seeded === true &&
+          first.seq === 1 &&
+          first.increments.length === 1 &&
+          first.increments[0].name === 'PI 1' &&
+          first.increments[0].sprints.map((s) => s.id).join() === 's-1,s-2' &&
+          first.increments[0].sprints[1].goal === 'Harden' &&
+          first.increments[0].reservations[1].sprintId === 's-2' &&
+          first.milestones[0].name === 'Release 1',
+        "an editor starts the cadence from a document's, and is given it back",
+      );
+      const again = await call(mo, 'POST', `${cadence}/seed`, {
+        increments: [{ id: 'pi-other', name: 'Other', startDate: '2027-03-01', sprints: [] }],
+        milestones: [],
+      });
+      check(
+        again.status === 200 &&
+          again.body.seeded === false &&
+          (again.body.cadence as CadenceBody).seq === 1 &&
+          (again.body.cadence as CadenceBody).increments[0].id === 'pi-1',
+        'a second seed changes nothing and is told so, with the cadence that stands',
+      );
+
+      const added = await call(mo, 'PUT', `${cadence}/increments/pi-2`, {
+        increment: {
+          name: 'PI 2',
+          startDate: '2027-02-01',
+          sprints: [{ id: 's-3', name: 'Sprint 1', durationDays: 10 }],
+        },
+      });
+      check(
+        added.status === 200 &&
+          of(added).seq === 2 &&
+          of(added)
+            .increments.map((i) => i.id)
+            .join() === 'pi-1,pi-2',
+        'an editor adds a program increment, listed after the ones before it',
+      );
+      const rewritten = await call(ed, 'PUT', `${cadence}/increments/pi-1`, {
+        increment: {
+          id: 'pi-1',
+          name: 'PI 1 (replanned)',
+          startDate: '2027-01-11',
+          sprints: [
+            { id: 's-2', name: 'Sprint A', durationDays: 7 },
+            { id: 's-4', name: 'Sprint B', durationDays: 7 },
+          ],
+          reservations: [],
+        },
+      });
+      const replanned = of(rewritten).increments[0];
+      check(
+        rewritten.status === 200 &&
+          replanned.name === 'PI 1 (replanned)' &&
+          replanned.sprints.map((s) => s.id).join() === 's-2,s-4' &&
+          replanned.reservations.length === 0 &&
+          of(rewritten)
+            .increments.map((i) => i.id)
+            .join() === 'pi-1,pi-2',
+        'writing one again replaces it whole, sprints included, and keeps its place',
+      );
+      const stolen = await call(ed, 'PUT', `${cadence}/increments/pi-2`, {
+        increment: {
+          name: 'PI 2',
+          startDate: '2027-02-01',
+          sprints: [{ id: 's-2', name: 'Not mine', durationDays: 10 }],
+        },
+      });
+      check(
+        stolen.status === 409 && stolen.reason === 'conflict',
+        "a sprint that belongs to another increment is refused (409 'conflict')",
+      );
+      const unchanged = of(await call(vic, 'GET', cadence));
+      check(
+        unchanged.seq === 3 && unchanged.increments[1].sprints[0].id === 's-3',
+        'and the refused write left nothing behind',
+      );
+
+      for (const [what, increment] of [
+        ['no name', { startDate: '2027-01-04', sprints: [] }],
+        ['a date that is not one', { name: 'X', startDate: '2027-02-30', sprints: [] }],
+        [
+          'a sprint with no days',
+          {
+            name: 'X',
+            startDate: '2027-01-04',
+            sprints: [{ id: 's-9', name: 'S', durationDays: 0 }],
+          },
+        ],
+        [
+          'a reservation for a sprint it does not have',
+          {
+            name: 'X',
+            startDate: '2027-01-04',
+            sprints: [],
+            reservations: [
+              { id: 'r-9', name: 'R', unit: 'points', value: 1, sprintId: 's-elsewhere' },
+            ],
+          },
+        ],
+      ] as const) {
+        const refused = await call(ed, 'PUT', `${cadence}/increments/pi-bad`, { increment });
+        check(refused.status === 400, `an increment with ${what} is refused (400)`);
+      }
+      check(
+        (
+          await call(ed, 'PUT', `${cadence}/increments/pi-2`, {
+            increment: { id: 'pi-3', name: 'X', startDate: '2027-01-04', sprints: [] },
+          })
+        ).status === 400,
+        'so is one whose id is not the one in the address',
+      );
+
+      const milestone = await call(ed, 'PUT', `${cadence}/milestones/m-2`, {
+        milestone: { name: 'Code freeze', scheduledAt: '2027-01-25', type: 'code-freeze' },
+      });
+      const createdAt = of(milestone).milestones[1]?.createdAt;
+      check(
+        milestone.status === 200 &&
+          of(milestone)
+            .milestones.map((m) => m.id)
+            .join() === 'm-1,m-2' &&
+          !!createdAt,
+        'an editor adds a milestone',
+      );
+      const renamed = await call(mo, 'PUT', `${cadence}/milestones/m-2`, {
+        milestone: { name: 'Freeze', scheduledAt: '2027-01-26' },
+      });
+      check(
+        renamed.status === 200 &&
+          of(renamed).milestones[1].name === 'Freeze' &&
+          of(renamed).milestones[1].createdAt === createdAt,
+        'and writing it again keeps when it was first written',
+      );
+
+      const seqNow = of(renamed).seq;
+      const started = Date.now();
+      const held = call(vic, 'GET', `${cadence}?since=${seqNow}&wait=10`);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      await call(ed, 'DELETE', `${cadence}/milestones/m-1`);
+      const woken = await held;
+      const heldFor = Date.now() - started;
+      check(
+        woken.status === 200 &&
+          of(woken).seq === seqNow + 1 &&
+          of(woken)
+            .milestones.map((m) => m.id)
+            .join() === 'm-2' &&
+          heldFor < 5000,
+        `a read asked to wait is held until someone changes the cadence, then answered at once (${heldFor} ms)`,
+      );
+      const quiet = Date.now();
+      const timedOut = await call(vic, 'GET', `${cadence}?since=${seqNow + 1}&wait=1`);
+      check(
+        timedOut.status === 200 && of(timedOut).seq === seqNow + 1 && Date.now() - quiet >= 900,
+        'and is answered with the cadence as it stands when the wait runs out',
+      );
+
+      const gone = await call(ed, 'DELETE', `${cadence}/increments/pi-1`);
+      check(
+        gone.status === 200 &&
+          of(gone)
+            .increments.map((i) => i.id)
+            .join() === 'pi-2',
+        'an editor removes a program increment, with its sprints',
+      );
+      const reused = await call(ed, 'PUT', `${cadence}/increments/pi-2`, {
+        increment: {
+          name: 'PI 2',
+          startDate: '2027-02-01',
+          sprints: [
+            { id: 's-3', name: 'Sprint 1', durationDays: 10 },
+            { id: 's-2', name: 'Sprint 2', durationDays: 10 },
+          ],
+        },
+      });
+      check(reused.status === 200, 'whose sprint ids are then free to use');
+      const twice = await call(ed, 'DELETE', `${cadence}/increments/pi-1`);
+      check(
+        twice.status === 200 && of(twice).seq === of(reused).seq,
+        'removing one that is not there changes nothing, the sequence included',
+      );
+
+      check((await call(out, 'GET', cadence)).status === 404, 'to an outsider there is no cadence');
+      const other = await call(mo, 'GET', `/workspaces/${B}/plan/cadence`);
+      check(
+        other.status === 200 && of(other).seq === 0 && of(other).increments.length === 0,
+        "another workspace's cadence is its own",
+      );
+      check(
+        (await call(ed, 'GET', `/workspaces/${C}/plan/nothing`)).status === 404 &&
+          (await call(ed, 'POST', cadence, {})).status === 405,
+        'an address that is not a route, and a method a route does not take, are refused',
+      );
+    }
+
+    // --- A workspace's official work items ---------------------------------------------------
+    {
+      console.log('\n  -- official work items --');
+      const createdW = await call(admin, 'POST', '/workspaces', { name: 'V2T Items' });
+      const W = (createdW.body.workspace as { workspaceId: string }).workspaceId;
+      const createdX = await call(admin, 'POST', '/workspaces', { name: 'V2T Items elsewhere' });
+      const X = (createdX.body.workspace as { workspaceId: string }).workspaceId;
+      for (const workspace of [W, X]) {
+        await member(workspace, olive, 'owner');
+        await member(workspace, ed, 'editor');
+        await member(workspace, vic, 'viewer');
+      }
+      const plan = `/workspaces/${W}/plan`;
+      type Item = {
+        number: number;
+        title: string;
+        status: string;
+        sprintId?: string;
+        milestoneId?: string;
+        origin?: { docId: string; itemKey: string };
+        updatedBy: string | null;
+        seq: number;
+      };
+      type Items = {
+        seq: number;
+        key: string | null;
+        types: { id: string; name: string; isEpic: boolean }[];
+        items: Item[];
+        links: { from: number; to: number; relationship: string }[];
+        removed: number[];
+      };
+      const read = async (query = '') =>
+        (await call(vic, 'GET', `${plan}/items${query}`)).body.workItems as Items;
+
+      const empty = await read();
+      check(
+        empty.seq === 0 && empty.key === null && empty.items.length === 0,
+        'a viewer is shown no items and no key before anything is made',
+      );
+
+      const DW = 'v2t-items-doc';
+      await call(ed, 'POST', `/workspaces/${W}/documents`, { docId: DW, title: 'Planned here' });
+      const DX = 'v2t-items-elsewhere';
+      await call(ed, 'POST', `/workspaces/${X}/documents`, { docId: DX, title: 'Planned there' });
+      await call(ed, 'PUT', `${plan}/cadence/increments/pi-w`, {
+        increment: {
+          name: 'PI',
+          startDate: '2027-01-04',
+          sprints: [
+            { id: 'sw-1', name: 'Sprint 1', durationDays: 14 },
+            { id: 'sw-2', name: 'Sprint 2', durationDays: 14 },
+          ],
+        },
+      });
+      await call(ed, 'PUT', `${plan}/cadence/milestones/mw-1`, {
+        milestone: { name: 'Release', scheduledAt: '2027-02-01' },
+      });
+      const promotion = {
+        docId: DW,
+        types: [{ name: 'Epic', isEpic: true }, { name: 'Ticket' }],
+        items: [
+          { itemKey: 'item-epic', typeName: 'Epic', title: 'Checkout' },
+          { itemKey: 'item-a', typeName: 'Ticket', title: 'Cart', sprintId: 'sw-1' },
+          { itemKey: 'item-b', typeName: 'Ticket', title: 'Pay', milestoneId: 'mw-1' },
+        ],
+        links: [
+          { from: 'item-epic', to: 'item-a', relationship: 'parent-of' },
+          { from: 'item-a', to: 'item-b', relationship: 'blocks' },
+        ],
+      };
+      const early = await call(ed, 'POST', `${plan}/promotions`, { promotion });
+      check(
+        early.status === 409 && early.reason === 'no-key',
+        'nothing is promoted before the workspace has a key, and the reply says that is why',
+      );
+      check(
+        (await call(ed, 'PUT', `${plan}/key`, { key: 'ENG' })).status === 403,
+        'an editor cannot choose the key',
+      );
+      const keyed = await call(olive, 'PUT', `${plan}/key`, { key: 'eng' });
+      check(keyed.status === 200 && keyed.body.key === 'ENG', 'an owner chooses it');
+      check(
+        (await call(olive, 'PUT', `/workspaces/${X}/plan/key`, { key: 'ENG' })).status === 409 &&
+          (await call(olive, 'PUT', `${plan}/key`, { key: 'no' })).status === 200 &&
+          (await call(olive, 'PUT', `${plan}/key`, { key: '!' })).status === 400 &&
+          (await call(olive, 'PUT', `${plan}/key`, { key: 'ENG' })).status === 200,
+        'one another workspace has is refused, as is one that is not a key',
+      );
+      await call(olive, 'PUT', `/workspaces/${X}/plan/key`, { key: 'OPS' });
+
+      check(
+        (await call(ed, 'POST', `${plan}/promotions`, { promotion: { ...promotion, docId: DX } }))
+          .status === 404 &&
+          (
+            await call(ed, 'POST', `${plan}/promotions`, {
+              promotion: { ...promotion, docId: 'v2t-no-such-document' },
+            })
+          ).status === 404,
+        'a document of another workspace, or none, cannot be promoted into this one',
+      );
+      const unknownSprint = await call(ed, 'POST', `${plan}/promotions`, {
+        promotion: {
+          ...promotion,
+          items: [{ itemKey: 'item-a', typeName: 'Ticket', title: 'Cart', sprintId: 'sw-9' }],
+          links: [],
+        },
+      });
+      check(
+        unknownSprint.status === 409 && (await read()).items.length === 0,
+        "an item in a sprint the workspace's cadence does not have is refused, and nothing is minted",
+      );
+
+      const promoted = await call(ed, 'POST', `${plan}/promotions`, { promotion });
+      const numbers = promoted.body.numbers as Record<string, number>;
+      check(
+        promoted.status === 200 &&
+          promoted.body.minted === 3 &&
+          promoted.body.key === 'ENG' &&
+          numbers['item-epic'] === 1 &&
+          numbers['item-a'] === 2 &&
+          numbers['item-b'] === 3,
+        "an editor promotes a document's items, and is told the number of each",
+      );
+      const after = await read();
+      check(
+        after.items.length === 3 &&
+          after.items[1].origin?.docId === DW &&
+          after.items[1].sprintId === 'sw-1' &&
+          after.links.length === 2 &&
+          after.types.map((type) => type.name).join() === 'Epic,Ticket',
+        'a viewer then sees them, with their types, links and where each came from',
+      );
+      const repeated = await call(ed, 'POST', `${plan}/promotions`, { promotion });
+      check(
+        repeated.status === 200 && repeated.body.minted === 0 && (await read()).seq === after.seq,
+        'promoting the same items again mints nothing',
+      );
+
+      // What people said about the items.
+      {
+        type PlanComment = {
+          id: string;
+          itemId: string;
+          number: number;
+          parentId: string | null;
+          text: string;
+          kind?: string;
+          status?: string;
+          mine: boolean;
+          author: { name: string | null };
+        };
+        type PlanComments = { version: number; items: PlanComment[] | null };
+        const said = async (actor: Actor = vic, query = '') =>
+          (await call(actor, 'GET', `${plan}/comments${query}`)).body.comments as PlanComments;
+        check(
+          (await said()).version === 0 && (await said()).items?.length === 0,
+          'official items start with nothing said about them',
+        );
+        const cart = numbers['item-a'];
+        // Said in the document before the item was promoted.
+        await call(vic, 'POST', `/documents/${DW}/comments`, {
+          itemId: 'TICKET-1',
+          text: 'From the document',
+          kind: 'needs-resolution',
+        });
+        const before = (await call(vic, 'GET', `/documents/${DW}/comments`)).body.comments as {
+          items: { id: string }[];
+        };
+        await call(ed, 'POST', `/documents/${DW}/comments`, {
+          parentId: before.items[0].id,
+          text: 'A reply there',
+        });
+        await call(ed, 'POST', `/documents/${DW}/comments`, { itemId: 'REQ-1', text: 'Stays' });
+        const moves = { docId: DW, moves: [{ itemId: 'TICKET-1', number: cart }] };
+        check(
+          (await call(vic, 'POST', `${plan}/comments/adoptions`, moves)).status === 403,
+          "a viewer cannot move a document's comments to the workspace",
+        );
+        check(
+          (
+            await call(ed, 'POST', `${plan}/comments/adoptions`, {
+              docId: DX,
+              moves: [{ itemId: 'TICKET-1', number: cart }],
+            })
+          ).status === 409 &&
+            (await call(ed, 'POST', `/workspaces/${X}/plan/comments/adoptions`, moves)).status >=
+              404,
+          'nor anyone a discussion from another document, or into another workspace',
+        );
+        const adopted = await call(ed, 'POST', `${plan}/comments/adoptions`, moves);
+        const afterAdoption = await said();
+        const left = (await call(vic, 'GET', `/documents/${DW}/comments`)).body.comments as {
+          items: { itemId: string }[];
+        };
+        check(
+          adopted.status === 200 &&
+            adopted.body.adopted === 2 &&
+            afterAdoption.items?.map((c) => c.text).join() === 'From the document,A reply there' &&
+            afterAdoption.items?.[0].itemId === `ENG-${cart}` &&
+            afterAdoption.items?.[0].number === cart &&
+            afterAdoption.items?.[0].kind === 'needs-resolution' &&
+            afterAdoption.items?.[0].mine === true &&
+            afterAdoption.items?.[1].parentId === afterAdoption.items?.[0].id &&
+            left.items.map((c) => c.itemId).join() === 'REQ-1',
+          'an editor moves what was said about a promoted item, as it was; the rest stays in the document',
+        );
+        check(
+          (await call(ed, 'POST', `${plan}/comments/adoptions`, moves)).body.adopted === 0 &&
+            (await said()).version === afterAdoption.version,
+          'moving it again moves nothing',
+        );
+        const posted = await call(vic, 'POST', `${plan}/comments`, {
+          number: cart,
+          text: '  A question  ',
+          kind: 'needs-resolution',
+        });
+        const thread = (posted.body.comments as PlanComments).items!.find(
+          (c) => c.text === 'A question',
+        )!;
+        check(
+          posted.status === 201 && thread.status === 'open' && thread.mine,
+          'a viewer can comment on an official item',
+        );
+        check(
+          (await call(vic, 'POST', `${plan}/comments`, { number: 999, text: 'x' })).status ===
+            404 &&
+            (await call(vic, 'POST', `${plan}/comments`, { text: 'x' })).status === 400 &&
+            (await call(vic, 'POST', `${plan}/comments`, { parentId: 'nope', text: 'x' }))
+              .status === 404 &&
+            (await call(out, 'GET', `${plan}/comments`)).status === 404,
+          'a comment is about an item the workspace has, and is seen only by its members',
+        );
+        const replied = await call(ed, 'POST', `${plan}/comments`, {
+          parentId: thread.id,
+          text: 'An answer',
+        });
+        check(
+          replied.status === 201 &&
+            (replied.body.comments as PlanComments).items!.some(
+              (c) => c.parentId === thread.id && c.number === cart,
+            ),
+          'and anyone can reply',
+        );
+        const first = afterAdoption.items![0];
+        check(
+          (await call(ed, 'PATCH', `${plan}/comments/${thread.id}`, { status: 'resolved' }))
+            .status === 200 &&
+            (await call(vic, 'PATCH', `${plan}/comments/${thread.id}`, { status: 'open' }))
+              .status === 200 &&
+            (await call(olive, 'PATCH', `${plan}/comments/${first.id}`, { kind: 'comment' }))
+              .status === 200,
+          'an editor, or whoever started a thread, resolves and reopens it',
+        );
+        check(
+          (await call(vic, 'DELETE', `${plan}/comments/${thread.id}`)).status === 403,
+          'a viewer cannot remove one',
+        );
+        const mark = (await said()).version;
+        const held = call(vic, 'GET', `${plan}/comments?since=${mark}&wait=10`);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const removed = await call(ed, 'DELETE', `${plan}/comments/${thread.id}`);
+        const told = (await held).body.comments as PlanComments;
+        check(
+          removed.status === 200 &&
+            told.version !== mark &&
+            told.items?.every((c) => c.id !== thread.id && c.parentId !== thread.id) === true,
+          'an editor can, with its replies; someone waiting is told',
+        );
+        check(
+          (await said(vic, `?since=${told.version}`)).items === null,
+          'and a reader who is up to date is sent nothing',
+        );
+      }
+
+      const ticket = after.types.find((type) => type.name === 'Ticket')!;
+
+      const made = await call(ed, 'POST', `${plan}/items`, {
+        item: { typeId: ticket.id, title: 'A bug', sprintId: 'sw-2' },
+      });
+      check(
+        made.status === 201 &&
+          (made.body.item as Item).number === 4 &&
+          (made.body.item as Item).origin === undefined,
+        'an editor makes an item in the workspace, with no document behind it',
+      );
+      check(
+        (
+          await call(ed, 'POST', `${plan}/items`, {
+            item: { typeId: ticket.id, title: 'x', sprintId: 'sw-9' },
+          })
+        ).status === 409 &&
+          (await call(ed, 'POST', `${plan}/items`, { item: { typeId: 'type-none', title: 'x' } }))
+            .status === 400 &&
+          (await call(ed, 'POST', `${plan}/items`, { item: { typeId: ticket.id } })).status === 400,
+        'a sprint or a type the workspace does not have, or no title, is refused',
+      );
+
+      // Someone mentioned in a comment on an official item is told, whether
+      // or not the item has a document.
+      {
+        type PlanNotice = {
+          place: string;
+          docId: string | null;
+          docTitle: string;
+          workspaceId: string;
+          workspaceName: string;
+          itemId: string;
+          commentId: string;
+          from: { name: string | null };
+        };
+        const told = async (actor: Actor) =>
+          (
+            (await call(actor, 'GET', '/me/notifications')).body.notifications as {
+              items: PlanNotice[];
+            }
+          ).items.filter((notice) => notice.workspaceId === W);
+        const mentionable = (await call(vic, 'GET', `${plan}/people`)).body.people as {
+          userId: string;
+        }[];
+        check(
+          mentionable.some((person) => person.userId === ed.userId),
+          'the people of the workspace can be mentioned',
+        );
+        const before = (await told(ed)).length;
+        const onBug = await call(vic, 'POST', `${plan}/comments`, {
+          number: 4,
+          text: '@Ed can you look at this bug?',
+          mentions: [ed.userId],
+        });
+        const bugComment = (
+          onBug.body.comments as { items: { id: string; number: number; text: string }[] }
+        ).items.find((c) => c.number === 4)!;
+        const afterBug = await told(ed);
+        const bugNotice = afterBug.find((notice) => notice.commentId === bugComment.id);
+        check(
+          onBug.status === 201 &&
+            afterBug.length === before + 1 &&
+            bugNotice?.place === 'plan' &&
+            bugNotice.docId === null &&
+            bugNotice.docTitle === 'Workspace plan' &&
+            bugNotice.workspaceName === 'V2T Items' &&
+            bugNotice.itemId === 'ENG-4' &&
+            bugNotice.from.name === 'Vic',
+          "a mention on an item with no document is told, and leads to the workspace's plan",
+        );
+        const onCart = await call(vic, 'POST', `${plan}/comments`, {
+          number: numbers['item-a'],
+          text: '@Ed and this one',
+          mentions: [ed.userId],
+        });
+        const cartComment = (
+          onCart.body.comments as { items: { id: string; text: string }[] }
+        ).items.find((c) => c.text === '@Ed and this one')!;
+        const cartNotice = (await told(ed)).find((notice) => notice.commentId === cartComment.id);
+        check(
+          cartNotice?.place === 'document' &&
+            cartNotice.docId === DW &&
+            cartNotice.itemId === `ENG-${numbers['item-a']}`,
+          'one on an item that came from a document leads to that document',
+        );
+        check(
+          (await told(vic)).length === 0 && (await told(olive)).length === 0,
+          'and nobody else is told',
+        );
+        await call(ed, 'DELETE', `${plan}/comments/${bugComment.id}`);
+        await call(ed, 'DELETE', `${plan}/comments/${cartComment.id}`);
+        check((await told(ed)).length === before, 'a notification goes when its comment does');
+        // Someone taken out of the workspace is no longer shown what was said there.
+        const again = await call(vic, 'POST', `${plan}/comments`, {
+          number: 4,
+          text: '@Ed once more',
+          mentions: [ed.userId],
+        });
+        const againId = (
+          again.body.comments as { items: { id: string; text: string }[] }
+        ).items.find((c) => c.text === '@Ed once more')!.id;
+        await call(olive, 'DELETE', `/workspaces/${W}/members/${ed.userId}`);
+        const hidden = (await told(ed)).length === 0;
+        await member(W, ed, 'editor');
+        check(
+          hidden && (await told(ed)).some((notice) => notice.commentId === againId),
+          'and is shown only to someone who may still see the plan',
+        );
+        await call(ed, 'DELETE', `${plan}/comments/${againId}`);
+      }
+
+      const patched = await call(ed, 'PATCH', `${plan}/items/2`, {
+        changes: { status: 'in-progress', sprintId: 'sw-2' },
+      });
+      check(
+        patched.status === 200 &&
+          (patched.body.item as Item).status === 'in-progress' &&
+          (patched.body.item as Item).sprintId === 'sw-2' &&
+          (patched.body.item as Item).title === 'Cart' &&
+          (patched.body.item as Item).updatedBy === ed.userId,
+        'an editor changes fields of an item, and the rest are left',
+      );
+      check(
+        (await call(vic, 'PATCH', `${plan}/items/2`, { changes: { title: 'x' } })).status === 403 &&
+          (await call(ed, 'PATCH', `${plan}/items/2`, { changes: { number: 9 } })).status === 400 &&
+          (await call(ed, 'PATCH', `${plan}/items/2`, { changes: { sprintId: 'sw-9' } })).status ===
+            409 &&
+          (await call(ed, 'PATCH', `${plan}/items/99`, { changes: { title: 'x' } })).status ===
+            404 &&
+          (await call(ed, 'PATCH', `${plan}/items/abc`, { changes: { title: 'x' } })).status ===
+            400,
+        'a viewer, an unknown field, an unknown sprint, and an item that is not there are refused',
+      );
+      const history = (await call(vic, 'GET', `${plan}/items/2/history`)).body.history as {
+        field: string;
+        userId: string | null;
+        from?: unknown;
+        to?: unknown;
+      }[];
+      check(
+        history.map((change) => change.field).join() === 'created,status,sprintId' &&
+          history[1].from === 'todo' &&
+          history[1].to === 'in-progress' &&
+          history[1].userId === ed.userId,
+        'a viewer reads the history of an item: who changed what, from what, to what',
+      );
+      const canceled = await call(ed, 'PATCH', `${plan}/items/4`, {
+        changes: { status: 'canceled' },
+      });
+      check(
+        canceled.status === 200 && (canceled.body.item as Item).status === 'canceled',
+        'an item is canceled by setting its status',
+      );
+
+      check(
+        (await call(ed, 'PUT', `${plan}/links/blocks/3/2`)).status === 400 &&
+          (await call(ed, 'PUT', `${plan}/links/parent-of/1/3`)).status === 200 &&
+          (await call(ed, 'PUT', `${plan}/links/likes/1/3`)).status === 400 &&
+          (await call(ed, 'PUT', `${plan}/links/blocks/1/99`)).status === 404,
+        'an editor links items; a circular dependency, an unknown relationship and a missing item are refused',
+      );
+      check(
+        (await call(ed, 'DELETE', `${plan}/links/parent-of/1/3`)).status === 200 &&
+          (await read()).links.length === 2,
+        'and unlinks them',
+      );
+
+      // Reading what changed, and being told when something does.
+      const mark = (await read()).seq;
+      const started = Date.now();
+      const held = call(vic, 'GET', `${plan}/items?since=${mark}&wait=10`);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await call(ed, 'PATCH', `${plan}/items/3`, { changes: { title: 'Pay, by card' } });
+      const told = (await held).body.workItems as Items;
+      check(
+        Date.now() - started < 5000 &&
+          told.items.length === 1 &&
+          told.items[0].title === 'Pay, by card' &&
+          told.seq === mark + 1,
+        'a read asked to wait is answered when an item changes, with only what changed',
+      );
+
+      // The cadence loses a sprint and a milestone.
+      await call(ed, 'PUT', `${plan}/cadence/increments/pi-w`, {
+        increment: {
+          name: 'PI',
+          startDate: '2027-01-04',
+          sprints: [{ id: 'sw-1', name: 'Sprint 1', durationDays: 14 }],
+        },
+      });
+      await call(ed, 'DELETE', `${plan}/cadence/milestones/mw-1`);
+      const released = await read();
+      check(
+        released.items.find((item) => item.number === 2)!.sprintId === undefined &&
+          released.items.find((item) => item.number === 3)!.milestoneId === undefined,
+        'when the cadence loses a sprint or a milestone, the items that named it are released',
+      );
+
+      // A promoted document stays in its workspace.
+      const moved = await call(olive, 'PATCH', `/documents/${DW}`, { workspaceId: X });
+      check(
+        moved.status === 409 && moved.reason === 'promoted',
+        'a promoted document cannot be moved to another workspace',
+      );
+      const free = await call(olive, 'PATCH', `/documents/${DX}`, { workspaceId: W });
+      check(free.status === 200, 'one that has not been promoted still can');
+
+      // Removing.
+      check(
+        (await call(ed, 'DELETE', `${plan}/items/3`)).status === 403 &&
+          (await call(olive, 'DELETE', `${plan}/items/3`)).status === 409 &&
+          (await call(olive, 'DELETE', `${plan}/items/4`)).status === 409,
+        'an item is not removed by an editor, nor while its document exists, nor if it never had one',
+      );
+      await call(ed, 'DELETE', `${plan}/links/blocks/2/3`);
+      await call(olive, 'DELETE', `/documents/${DW}`);
+      check(
+        (await call(olive, 'DELETE', `${plan}/items/3`)).status === 409,
+        'nor while its document is only in the trash',
+      );
+      await call(admin, 'POST', `/documents/${DW}/purge`);
+      const gone = await call(olive, 'DELETE', `${plan}/items/3`);
+      const afterRemoval = await read(`?since=${released.seq}`);
+      check(
+        gone.status === 200 &&
+          afterRemoval.removed.join() === '3' &&
+          (await call(vic, 'GET', `${plan}/items/3`)).status === 404,
+        'once the document is gone for good an owner removes it, and readers are told its number',
+      );
+      check(
+        (await call(olive, 'DELETE', `${plan}/items/2`)).status === 409,
+        'but not one that another item still links to',
+      );
+
+      check(
+        (await call(out, 'GET', `${plan}/items`)).status === 404 &&
+          ((await call(vic, 'GET', `/workspaces/${X}/plan/items`)).body.workItems as Items).items
+            .length === 0,
+        "to an outsider there are no items, and another workspace's are its own",
+      );
+      check(
+        (await call(ed, 'DELETE', `${plan}/items`)).status === 405 &&
+          (await call(ed, 'GET', `${plan}/promotions`)).status === 405,
+        'a method a route does not take is refused',
+      );
     }
 
     // --- Following a presentation ------------------------------------------------------------

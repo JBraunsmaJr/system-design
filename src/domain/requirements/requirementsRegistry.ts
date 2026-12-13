@@ -114,7 +114,33 @@ export const REQUIREMENT_STATUSES: { id: RequirementStatus; label: string; color
   { id: 'done', label: 'Done', color: '#0FA36B' },
 ];
 
+/** Only an official work item can be canceled (see RequirementStatus), so
+ * this is not among the statuses above, which is the list every item is
+ * offered. */
+export const CANCELED_STATUS: { id: RequirementStatus; label: string; color: string } = {
+  id: 'canceled',
+  label: 'Canceled',
+  color: '#6b7280',
+};
+
+/** A canceled item is out of the plan: it is no work to do, takes no
+ * capacity, and holds nothing up. */
+export const isCanceled = (item: Pick<RequirementItem, 'status'>) => item.status === 'canceled';
+
+/** Finished, one way or the other: nothing waits on it any longer. */
+export const isClosed = (item: Pick<RequirementItem, 'status'> | undefined) =>
+  item?.status === 'done' || item?.status === 'canceled';
+
+/** The statuses an item can be given: the three every workable item has,
+ * and for an official one, canceled. */
+export function statusesFor(item: Pick<RequirementItem, 'officialNumber'>) {
+  return item.officialNumber === undefined
+    ? REQUIREMENT_STATUSES
+    : [...REQUIREMENT_STATUSES, CANCELED_STATUS];
+}
+
 export function getStatusMeta(status: RequirementStatus | undefined) {
+  if (status === 'canceled') return CANCELED_STATUS;
   return REQUIREMENT_STATUSES.find((s) => s.id === status) ?? REQUIREMENT_STATUSES[0];
 }
 

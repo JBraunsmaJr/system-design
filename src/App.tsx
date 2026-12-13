@@ -27,6 +27,10 @@ import { LibraryManagerModal } from './components/workspace/LibraryManagerModal'
 import { RequirementsView } from './components/requirements/RequirementsView';
 import { TimelineView } from './components/timeline/TimelineView';
 import { TeamView } from './components/team/TeamView';
+import { CadenceNotice } from './components/plan/CadenceNotice';
+import { PromotionBar } from './components/plan/PromotionBar';
+import { ItemPromotionContext } from './components/plan/planPromotionContext';
+import { OfficialItemContext } from './components/plan/officialItemContext';
 import { PlanNav } from './components/plan/PlanNav';
 import { planSectionFor } from './app/planNavigation';
 import { DependenciesView } from './components/dependencies/DependenciesView';
@@ -56,6 +60,13 @@ import {
   requirementTypeForFeedback,
 } from './domain/demos/feedback';
 import { type PlanSources, planToday } from './domain/demos/planViews';
+import { useWorkspaceCadence } from './collab/trusted/useWorkspaceCadence';
+import { useWorkspaceItems } from './collab/trusted/useWorkspaceItems';
+import { hasOfficialItems } from './domain/requirements/promotion';
+import {
+  mergeItemComments,
+  workspaceCommentsApi,
+} from './components/requirements/comments/officialComments';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { getStoreMode } from './collab/trusted/storeMode';
 import { StoreConnection } from './components/workspace/StoreConnection';
@@ -219,8 +230,10 @@ function App() {
     // down, once it is known whether the document is in a workspace.
     teamStore: documentTeamStore,
     requirementsStore,
-    programIncrementsStore,
-    milestonesStore,
+    // The document's own increments and milestones. The ones the editor
+    // uses are decided further down, with the team.
+    programIncrementsStore: documentProgramIncrementsStore,
+    milestonesStore: documentMilestonesStore,
     diagramStore,
     srdStore,
     srdSnapshot,
@@ -232,8 +245,8 @@ function App() {
     setScenarios,
     diagramSnapshot,
     requirementsSnapshot,
-    programIncrementsSnapshot,
-    milestonesSnapshot,
+    programIncrementsSnapshot: documentProgramIncrements,
+    milestonesSnapshot: documentMilestones,
   } = useDocumentStores({ activeSession, openDoc });
 
   const workspaceSync = useTrustedWorkspaceSync({
@@ -291,7 +304,12 @@ function App() {
     const { href } = takeCommentTarget(window.location.href);
     window.history.replaceState(window.history.state, '', href);
   }, []);
-  const { comments: itemComments, guardedStore: guardedRequirementsStore } = useItemComments({
+  const {
+    comments: documentItemComments,
+    guardedStore: commentGuardedRequirementsStore,
+    moveItemComments,
+    refreshComments: refreshDocumentComments,
+  } = useItemComments({
     storeUrl: trustedStoreUrl,
     docId: openDocId,
     inWorkspace: workspaceSync.active && workspaceSync.workspace !== null,
@@ -339,7 +357,16 @@ ${liveOther.position.demoId}`
   // The team: the workspace's, shared by every document in it, when this
   // document is in one; otherwise the document's own. Everything below -
   // the views, saving to a file, the SRD - reads whichever this gives.
-  const { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId } = useWorkspaceTeam({
+  const {
+    teamStore,
+    teamSnapshot,
+    teamScope,
+    teamUndo,
+    myMemberId,
+    sharedWorkspaceId,
+    sharedWorkspaceName,
+    sharedWorkspaceReadOnly,
+  } = useWorkspaceTeam({
     storeUrl: trustedStoreUrl,
     docId: openDocId,
     doc: openDoc.doc,
@@ -349,6 +376,111 @@ ${liveOther.position.demoId}`
     workspace: workspaceSync.workspace,
     workspaceChecked: workspaceSync.checked,
     documentSynced: workspaceSync.status === 'saved',
+    showToast,
+  });
+
+  // The cadence - program increments, sprints and milestones - likewise:
+  // the workspace's once this document has adopted it, otherwise its own.
+  const documentCadenceStores = useMemo(
+    () => ({
+      programIncrements: openDoc.stores.programIncrements,
+      milestones: openDoc.stores.milestones,
+      requirements: openDoc.stores.requirements,
+      demos: openDoc.stores.demos,
+    }),
+    [openDoc.stores],
+  );
+  const {
+    programIncrementsStore,
+    programIncrementsSnapshot,
+    milestonesStore,
+    milestonesSnapshot,
+    cadenceScope,
+    pendingAdoption,
+  } = useWorkspaceCadence({
+    storeUrl: trustedStoreUrl,
+    doc: openDoc.doc,
+    documentReady: openDoc.ready,
+    documentProgramIncrementsStore,
+    documentProgramIncrements,
+    documentMilestonesStore,
+    documentMilestones,
+    raw: documentCadenceStores,
+    workspaceId: sharedWorkspaceId,
+    workspaceName: sharedWorkspaceName,
+    readOnly: sharedWorkspaceReadOnly,
+    confirmedWorkspaceId: workspaceSync.workspace?.workspaceId ?? null,
+    documentSynced: workspaceSync.status === 'saved',
+    showToast,
+  });
+
+  // What is said about an official work item is kept by the workspace, so
+  // the same discussion is read from the workspace plan. Followed only
+  // once the document has official items.
+  const officialCommentsWorkspaceId =
+    trustedStoreUrl && workspaceSync.workspace && hasOfficialItems(requirementsSnapshot)
+      ? workspaceSync.workspace.workspaceId
+      : null;
+  const officialCommentsApi = useMemo(
+    () =>
+      trustedStoreUrl && officialCommentsWorkspaceId
+        ? workspaceCommentsApi(
+            createTrustedStoreClient({ baseUrl: trustedStoreUrl }),
+            officialCommentsWorkspaceId,
+          )
+        : null,
+    [trustedStoreUrl, officialCommentsWorkspaceId],
+  );
+  const { comments: officialItemComments, refreshComments: refreshOfficialComments } =
+    useItemComments({
+      api: officialCommentsApi,
+      storeUrl: trustedStoreUrl,
+      docId: `workspace:${officialCommentsWorkspaceId ?? ''}`,
+      inWorkspace: officialCommentsApi !== null,
+      readOnly: workspaceSync.workspace?.role === 'viewer',
+      requirementsStore: openDoc.stores.requirements,
+      documentComments: undefined,
+      authorName: presenceName,
+      feedback: demoFeedback,
+    });
+  const itemComments = useMemo(
+    () =>
+      officialCommentsApi
+        ? mergeItemComments(
+            documentItemComments,
+            officialItemComments,
+            (itemId) =>
+              openDoc.stores.requirements.getSnapshot().items.find((item) => item.id === itemId)
+                ?.officialNumber !== undefined,
+          )
+        : documentItemComments,
+    [officialCommentsApi, documentItemComments, officialItemComments, openDoc.stores.requirements],
+  );
+  const onCommentsAdopted = useCallback(() => {
+    refreshDocumentComments();
+    refreshOfficialComments();
+  }, [refreshDocumentComments, refreshOfficialComments]);
+
+  // The document's official work items (docs/workspace-plan.md): a change
+  // to one goes to the workspace, and this is where the plan is promoted.
+  const {
+    requirementsStore: guardedRequirementsStore,
+    planPromotion,
+    itemPromotion,
+    officialItemSource,
+  } = useWorkspaceItems({
+    storeUrl: trustedStoreUrl,
+    docId: openDocId,
+    doc: openDoc.doc,
+    documentReady: openDoc.ready,
+    requirementsStore: commentGuardedRequirementsStore,
+    requirements: requirementsSnapshot,
+    rawRequirementsStore: openDoc.stores.requirements,
+    workspace: workspaceSync.workspace,
+    documentSynced: workspaceSync.status === 'saved',
+    cadenceAdopted: cadenceScope !== null,
+    moveItemComments,
+    onCommentsAdopted,
     showToast,
   });
 
@@ -1081,84 +1213,91 @@ ${liveOther.position.demoId}`
               )}
             </>
           )}
-          {viewMode === 'requirements' && (
-            <RequirementsView
-              requirementsStore={guardedRequirementsStore}
-              comments={itemComments}
-              programIncrements={programIncrementsSnapshot}
-              team={teamSnapshot}
-              milestones={milestonesSnapshot}
-              diagramRoot={diagramTree}
-              onNavigateToNode={onNavigateToNode}
-              onCreateLinkedNode={onCreateLinkedNode}
-              focusItemId={pendingRequirementFocus}
-              onFocusHandled={onFocusRequirementHandled}
-              peers={
-                activeSession ? presencePeers.filter((p) => p.viewMode === 'requirements') : []
-              }
-              onFocusedItemChange={setFocusedItemId}
-              documentId={activeDocId}
-            />
-          )}
-          {planSection && (
-            // One column for the whole Plan tab: its section links, then
-            // whichever section is showing. The sections are unchanged
-            // children; only the wrapper is new.
-            <div className="plan-view">
-              <PlanNav section={planSection} onSelect={openPlanSection} />
-              {viewMode === 'timeline' && (
-                <TimelineView
-                  programIncrementsStore={programIncrementsStore}
+          {/* What a draft's marker needs, wherever in these views an item is shown. */}
+          <OfficialItemContext.Provider value={officialItemSource}>
+            <ItemPromotionContext.Provider value={itemPromotion}>
+              {viewMode === 'requirements' && (
+                <RequirementsView
                   requirementsStore={guardedRequirementsStore}
                   comments={itemComments}
-                  milestonesStore={milestonesStore}
+                  programIncrements={programIncrementsSnapshot}
                   team={teamSnapshot}
+                  milestones={milestonesSnapshot}
                   diagramRoot={diagramTree}
                   onNavigateToNode={onNavigateToNode}
                   onCreateLinkedNode={onCreateLinkedNode}
-                  onNavigateToRequirement={onNavigateToRequirement}
+                  focusItemId={pendingRequirementFocus}
+                  onFocusHandled={onFocusRequirementHandled}
                   peers={
-                    activeSession ? presencePeers.filter((p) => p.viewMode === 'timeline') : []
+                    activeSession ? presencePeers.filter((p) => p.viewMode === 'requirements') : []
                   }
                   onFocusedItemChange={setFocusedItemId}
-                  chartMode={planChartMode}
                   documentId={activeDocId}
                 />
               )}
-              {viewMode === 'team' && (
-                <TeamView
-                  teamStore={teamStore}
-                  programIncrementsStore={programIncrementsStore}
-                  requirements={requirementsSnapshot}
-                  scope={teamScope}
-                />
+              {planSection && (
+                // One column for the whole Plan tab: its section links, then
+                // whichever section is showing. The sections are unchanged
+                // children; only the wrapper is new.
+                <div className="plan-view">
+                  <PlanNav section={planSection} onSelect={openPlanSection} />
+                  <CadenceNotice scope={cadenceScope} pending={pendingAdoption} />
+                  <PromotionBar promotion={planPromotion} requirements={requirementsSnapshot} />
+                  {viewMode === 'timeline' && (
+                    <TimelineView
+                      programIncrementsStore={programIncrementsStore}
+                      requirementsStore={guardedRequirementsStore}
+                      comments={itemComments}
+                      milestonesStore={milestonesStore}
+                      team={teamSnapshot}
+                      diagramRoot={diagramTree}
+                      onNavigateToNode={onNavigateToNode}
+                      onCreateLinkedNode={onCreateLinkedNode}
+                      onNavigateToRequirement={onNavigateToRequirement}
+                      peers={
+                        activeSession ? presencePeers.filter((p) => p.viewMode === 'timeline') : []
+                      }
+                      onFocusedItemChange={setFocusedItemId}
+                      chartMode={planChartMode}
+                      documentId={activeDocId}
+                    />
+                  )}
+                  {viewMode === 'team' && (
+                    <TeamView
+                      teamStore={teamStore}
+                      programIncrementsStore={programIncrementsStore}
+                      requirements={requirementsSnapshot}
+                      scope={teamScope}
+                    />
+                  )}
+                  {viewMode === 'features' && (
+                    <FeaturesView
+                      requirements={requirementsSnapshot}
+                      programIncrements={programIncrementsSnapshot}
+                      milestones={milestonesSnapshot}
+                      team={teamSnapshot}
+                      onUpdateItem={
+                        viewOnlyIn === null ? guardedRequirementsStore.updateItem : undefined
+                      }
+                      onOpenItem={onNavigateToRequirement}
+                    />
+                  )}
+                  {viewMode === 'dependencies' && (
+                    <DependenciesView
+                      requirementsStore={guardedRequirementsStore}
+                      comments={itemComments}
+                      programIncrements={programIncrementsSnapshot}
+                      team={teamSnapshot}
+                      diagramRoot={diagramTree}
+                      onNavigateToNode={onNavigateToNode}
+                      onCreateLinkedNode={onCreateLinkedNode}
+                      onNavigateToRequirement={onNavigateToRequirement}
+                    />
+                  )}
+                </div>
               )}
-              {viewMode === 'features' && (
-                <FeaturesView
-                  requirements={requirementsSnapshot}
-                  programIncrements={programIncrementsSnapshot}
-                  milestones={milestonesSnapshot}
-                  team={teamSnapshot}
-                  onUpdateItem={
-                    viewOnlyIn === null ? guardedRequirementsStore.updateItem : undefined
-                  }
-                  onOpenItem={onNavigateToRequirement}
-                />
-              )}
-              {viewMode === 'dependencies' && (
-                <DependenciesView
-                  requirementsStore={guardedRequirementsStore}
-                  comments={itemComments}
-                  programIncrements={programIncrementsSnapshot}
-                  team={teamSnapshot}
-                  diagramRoot={diagramTree}
-                  onNavigateToNode={onNavigateToNode}
-                  onCreateLinkedNode={onCreateLinkedNode}
-                  onNavigateToRequirement={onNavigateToRequirement}
-                />
-              )}
-            </div>
-          )}
+            </ItemPromotionContext.Provider>
+          </OfficialItemContext.Provider>
           {viewMode === 'demos' && (
             <Suspense fallback={null}>
               <DemosView

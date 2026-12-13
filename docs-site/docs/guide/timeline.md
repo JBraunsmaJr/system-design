@@ -22,6 +22,12 @@ The Plan tab reopens on whichever section you last used.
 
 Program Increments (PIs) provide multi-sprint planning intervals (typically 8–12 weeks) that align engineering delivery with architectural milestones.
 
+::: tip One calendar per workspace
+A document in a [workspace](/guide/workspaces#sprints-and-milestones) plans against the workspace's program
+increments, sprints and milestones, which every document there shares: the Plan tab says so at the top. A document
+that is not in a workspace has its own.
+:::
+
 ### Adding a Program Increment
 
 1. On the **Board**, click **+ Program Increment** in the toolbar.

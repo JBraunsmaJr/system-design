@@ -112,7 +112,10 @@ export function computeSprintMilestoneSummary(
 
   for (const epic of epics) {
     const children = getChildItemsForParent(epic.id, requirementsDoc);
-    const workableChildren = children.filter((c) => isItemWorkable(requirementsDoc, c));
+    // Canceled work is not part of what the epic has to get through.
+    const workableChildren = children.filter(
+      (c) => isItemWorkable(requirementsDoc, c) && c.status !== 'canceled',
+    );
     const itemsInSprintForEpic = workableChildren.filter((c) => itemsInSprintIds.has(c.id));
 
     if (itemsInSprintForEpic.length > 0) {

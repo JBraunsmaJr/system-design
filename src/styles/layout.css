@@ -493,6 +493,12 @@ option {
   flex: 1 1 0;
 }
 
+/* The workspace's item key: a few characters, so it does not take half the row. */
+.location-menu__form .location-menu__input--key {
+  flex: 0 0 96px;
+  letter-spacing: 0.04em;
+}
+
 .location-menu__list {
   display: flex;
   flex-direction: column;

@@ -27,6 +27,8 @@ import {
 import { WorkspaceError, type Workspace, type WorkspaceStore } from '../workspaces.ts';
 import { CatalogError, type CatalogEntry, type DocumentCatalog } from '../documentCatalog.ts';
 import { DirectoryError, type UserDirectory } from '../userDirectory.ts';
+import { PlanError, type WorkspacePlanStore } from '../workspacePlan.ts';
+import { WorkItemError, type WorkItemStore } from '../workItems.ts';
 
 export interface V2Dependencies {
   workspaces: WorkspaceStore;
@@ -34,6 +36,11 @@ export interface V2Dependencies {
   /** Document content: the update log, versions, deletion and retention. */
   documents: StoreBackend;
   directory: UserDirectory;
+  /** The workspace's plan. Absent in a store set up without one: its routes
+   * then answer as a store that predates them does. */
+  plan?: WorkspacePlanStore;
+  /** The workspace's official work items. Absent likewise. */
+  items?: WorkItemStore;
   /** Whether this sign-in is a store administrator's. */
   isAdmin(identity: { issuer: string; subject: string; groups: readonly string[] }): boolean;
   workspaceCreation: WorkspaceCreationPolicy;
@@ -84,6 +91,15 @@ export async function translating<T>(work: () => Promise<T>): Promise<T> {
     }
     if (error instanceof DirectoryError && error.reason === 'not-found') {
       fail(404, 'not-found', error.message);
+    }
+    if (error instanceof WorkItemError) {
+      if (error.reason === 'no-key') fail(409, 'no-key', error.message);
+      const status = error.reason === 'not-found' ? 404 : error.reason === 'invalid' ? 400 : 409;
+      fail(status, error.reason === 'invalid' ? 'bad-request' : error.reason, error.message);
+    }
+    if (error instanceof PlanError) {
+      const status = error.reason === 'not-found' ? 404 : error.reason === 'invalid' ? 400 : 409;
+      fail(status, error.reason === 'invalid' ? 'bad-request' : error.reason, error.message);
     }
     throw error;
   }
@@ -163,6 +179,8 @@ const ACTION_WORDS: Record<WorkspaceAction, string> = {
   'document.read': 'open documents in this workspace',
   'document.write': 'change documents in this workspace',
   'document.delete': 'delete or restore documents in this workspace',
+  'plan.read': "see this workspace's plan",
+  'plan.write': "change this workspace's plan",
 };
 
 /**

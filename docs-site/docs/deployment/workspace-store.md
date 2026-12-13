@@ -194,7 +194,8 @@ form, along with who is in which workspace. **Encrypt backups and restrict
 who can reach them**, as you would for the documents themselves.
 
 Restoring a backup restores everything: workspaces, members, group roles,
-documents and their history, and each workspace's team. There is nothing else
+documents and their history, and each workspace's team, sprints and
+milestones. There is nothing else
 to keep.
 
 ## Upgrading from the encrypted workspace

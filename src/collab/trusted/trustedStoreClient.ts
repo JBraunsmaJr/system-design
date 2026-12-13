@@ -8,8 +8,17 @@
  * Errors are StoreClientError, with a reason the editor can act on:
  * "offline", "conflict", "forbidden" and so on.
  */
+import type {
+  OfficialFields,
+  OfficialItem,
+  OfficialLink,
+  OfficialType,
+  PromotionPayload,
+} from '../../domain/requirements/promotion.ts';
 import { StoreClientError, type StoreClientErrorReason } from '../access/storeErrors.ts';
 import type { DocumentLog } from '../sync/documentSync.ts';
+import type { ProgramIncrement } from '../../domain/timeline/programIncrements.ts';
+import type { Milestone } from '../../domain/timeline/milestones.ts';
 
 export type WorkspaceRole = 'viewer' | 'editor' | 'owner';
 
@@ -73,7 +82,8 @@ export interface TrustedFeedback {
  * nothing has changed since the version asked about. Items are unchecked:
  * see parseItemComment. */
 export interface TrustedComments {
-  docId: string;
+  /** Absent for a workspace's comments on its official items. */
+  docId?: string;
   version: number;
   items: unknown[] | null;
 }
@@ -112,6 +122,55 @@ export interface TrustedGroupMapping {
   role: WorkspaceRole;
   addedAt: string;
 }
+
+/**
+ * A workspace's cadence (docs/workspace-plan.md): the program increments,
+ * with their sprints and reservations, and the milestones every document in
+ * the workspace plans against. A milestone here says nothing about which
+ * items it is for: those are each document's own.
+ */
+export interface TrustedCadence {
+  /** Rises with every change; 0 before anything was written. */
+  seq: number;
+  increments: ProgramIncrement[];
+  milestones: Milestone[];
+}
+
+/** A workspace's official work items, as the store holds them. */
+export interface TrustedWorkItems {
+  /** Rises with every change to the items; 0 before anything was made. */
+  seq: number;
+  /** The KEY of an id like ENG-412. Null until an owner chooses it. */
+  key: string | null;
+  types: OfficialType[];
+  /** Every item, or with `since` those changed after it. */
+  items: OfficialItem[];
+  links: OfficialLink[];
+  /** Numbers removed after `since`. */
+  removed: number[];
+}
+
+/** One change to an official item. */
+export interface WorkItemChange {
+  number: number;
+  at: string;
+  userId: string | null;
+  field: string;
+  from?: unknown;
+  to?: unknown;
+}
+
+/** A milestone as the store takes it: without the items it is for, which
+ * are a document's, and without when it was written, which the store says. */
+export type CadenceMilestone = Omit<
+  Milestone,
+  'relatedItemIds' | 'relatedWorkableItemIds' | 'createdAt' | 'updatedAt'
+>;
+
+const cadenceMilestone = (milestone: Milestone | CadenceMilestone): CadenceMilestone => {
+  const { id, type, name, scheduledAt, version, description, color, icon } = milestone;
+  return { id, type, name, scheduledAt, version, description, color, icon };
+};
 
 export interface TrustedStoreClientOptions {
   /** Where the store is, e.g. https://store.example.com */
@@ -605,6 +664,277 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
     async dismissAllNotifications(): Promise<TrustedNotifications> {
       const { body } = await request('/me/notifications', { method: 'DELETE' });
       return body.notifications as TrustedNotifications;
+    },
+
+    // --- The workspace's cadence -------------------------------------------
+
+    /**
+     * The workspace's cadence. With `waitSeconds`, the store holds the
+     * request until its sequence is past `since` or the wait runs out, and
+     * answers with the cadence as it then stands.
+     */
+    async cadence(
+      workspaceId: string,
+      options: { since?: number; waitSeconds?: number; signal?: AbortSignal } = {},
+    ): Promise<TrustedCadence> {
+      const query =
+        options.waitSeconds && options.since !== undefined
+          ? `?since=${options.since}&wait=${options.waitSeconds}`
+          : '';
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/cadence${query}`, {
+        signal: options.signal,
+      });
+      return body.cadence as TrustedCadence;
+    },
+
+    /**
+     * Starts the workspace's cadence from a document's, if it has none.
+     * `seeded` says whether this call did; the cadence is how it now stands.
+     */
+    async seedCadence(
+      workspaceId: string,
+      seed: { increments: ProgramIncrement[]; milestones: Milestone[] },
+    ): Promise<{ seeded: boolean; cadence: TrustedCadence }> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/cadence/seed`, {
+        method: 'POST',
+        body: { increments: seed.increments, milestones: seed.milestones.map(cadenceMilestone) },
+      });
+      return { seeded: body.seeded === true, cadence: body.cadence as TrustedCadence };
+    },
+
+    /** Writes a program increment whole, sprints and reservations included. */
+    async putIncrement(workspaceId: string, increment: ProgramIncrement): Promise<TrustedCadence> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/plan/cadence/increments/${id(increment.id)}`,
+        { method: 'PUT', body: { increment } },
+      );
+      return body.cadence as TrustedCadence;
+    },
+
+    async deleteIncrement(workspaceId: string, incrementId: string): Promise<TrustedCadence> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/plan/cadence/increments/${id(incrementId)}`,
+        { method: 'DELETE' },
+      );
+      return body.cadence as TrustedCadence;
+    },
+
+    /** Writes a milestone whole. */
+    async putMilestone(
+      workspaceId: string,
+      milestone: Milestone | CadenceMilestone,
+    ): Promise<TrustedCadence> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/plan/cadence/milestones/${id(milestone.id)}`,
+        { method: 'PUT', body: { milestone: cadenceMilestone(milestone) } },
+      );
+      return body.cadence as TrustedCadence;
+    },
+
+    async deleteMilestone(workspaceId: string, milestoneId: string): Promise<TrustedCadence> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/plan/cadence/milestones/${id(milestoneId)}`,
+        { method: 'DELETE' },
+      );
+      return body.cadence as TrustedCadence;
+    },
+
+    /**
+     * The workspace's official work items, their types and the links
+     * between them (docs/workspace-plan.md). With `since`, only the items
+     * changed after that sequence and the numbers removed after it; with
+     * `waitSeconds` as well, the store holds the request for a change.
+     */
+    async workItems(
+      workspaceId: string,
+      options: { since?: number; waitSeconds?: number; signal?: AbortSignal } = {},
+    ): Promise<TrustedWorkItems> {
+      const query =
+        options.since === undefined
+          ? ''
+          : `?since=${options.since}${options.waitSeconds ? `&wait=${options.waitSeconds}` : ''}`;
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/items${query}`, {
+        signal: options.signal,
+      });
+      return body.workItems as TrustedWorkItems;
+    },
+
+    /** Chooses the KEY of the workspace's ids. Owners only. */
+    async setItemKey(workspaceId: string, key: string): Promise<string> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/key`, {
+        method: 'PUT',
+        body: { key },
+      });
+      return body.key as string;
+    },
+
+    /** Makes a document's items official. Sending the same items again
+     * mints nothing: each keeps the number it was given. */
+    async promoteItems(
+      workspaceId: string,
+      promotion: PromotionPayload,
+    ): Promise<{ numbers: Record<string, number>; minted: number; seq: number; key: string }> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/promotions`, {
+        method: 'POST',
+        body: { promotion },
+      });
+      return {
+        numbers: body.numbers as Record<string, number>,
+        minted: body.minted as number,
+        seq: body.seq as number,
+        key: body.key as string,
+      };
+    },
+
+    /** Makes an item in the workspace, with no document behind it. */
+    async createWorkItem(
+      workspaceId: string,
+      item: Partial<OfficialFields> & { typeId: string; title: string },
+    ): Promise<OfficialItem> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/items`, {
+        method: 'POST',
+        body: { item },
+      });
+      return body.item as OfficialItem;
+    },
+
+    /** Adds an item type to the workspace. */
+    async createWorkItemType(
+      workspaceId: string,
+      type: { name: string; color: string; isEpic: boolean },
+    ): Promise<OfficialType> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/types`, {
+        method: 'POST',
+        body: { type },
+      });
+      return body.type as OfficialType;
+    },
+
+    // What people said about official items. The same shapes as a
+    // document's comments, with the item named by number.
+
+    async workItemComments(
+      workspaceId: string,
+      options: { since?: number; waitSeconds?: number; signal?: AbortSignal } = {},
+    ): Promise<TrustedComments> {
+      const query = new URLSearchParams();
+      if (options.since !== undefined) query.set('since', String(options.since));
+      if (options.since !== undefined && options.waitSeconds) {
+        query.set('wait', String(options.waitSeconds));
+      }
+      const suffix = query.size > 0 ? `?${query.toString()}` : '';
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/comments${suffix}`, {
+        signal: options.signal,
+      });
+      return body.comments as TrustedComments;
+    },
+
+    async addWorkItemComment(
+      workspaceId: string,
+      draft:
+        | { number: number; text: string; kind?: string; mentions?: string[] }
+        | { parentId: string; text: string; mentions?: string[] },
+    ): Promise<TrustedComments> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/comments`, {
+        method: 'POST',
+        body: draft,
+      });
+      return body.comments as TrustedComments;
+    },
+
+    async updateWorkItemComment(
+      workspaceId: string,
+      commentId: string,
+      change: { status: 'open' | 'resolved' } | { kind: 'comment' | 'needs-resolution' },
+    ): Promise<TrustedComments> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/plan/comments/${id(commentId)}`,
+        { method: 'PATCH', body: change },
+      );
+      return body.comments as TrustedComments;
+    },
+
+    async removeWorkItemComment(workspaceId: string, commentId: string): Promise<TrustedComments> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/plan/comments/${id(commentId)}`,
+        { method: 'DELETE' },
+      );
+      return body.comments as TrustedComments;
+    },
+
+    /** Moves what a document's comments say about items it has promoted
+     * to the workspace. Resolves to how many moved. */
+    async adoptItemComments(
+      workspaceId: string,
+      docId: string,
+      moves: Array<{ itemId: string; number: number }>,
+    ): Promise<number> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/comments/adoptions`, {
+        method: 'POST',
+        body: { docId, moves },
+      });
+      return body.adopted as number;
+    },
+
+    async mentionablePlanPeople(
+      workspaceId: string,
+      signal?: AbortSignal,
+    ): Promise<TrustedMentionable[]> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/people`, { signal });
+      return body.people as TrustedMentionable[];
+    },
+
+    /** Renames or recolors an item type of the workspace. */
+    async putWorkItemType(
+      workspaceId: string,
+      type: { id: string; name: string; color: string; isEpic: boolean },
+    ): Promise<OfficialType> {
+      const { id: typeId, ...rest } = type;
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/types/${id(typeId)}`, {
+        method: 'PUT',
+        body: { type: rest },
+      });
+      return body.type as OfficialType;
+    },
+
+    /** Removes an item type nothing uses. */
+    async deleteWorkItemType(workspaceId: string, typeId: string): Promise<void> {
+      await request(`/workspaces/${id(workspaceId)}/plan/types/${id(typeId)}`, {
+        method: 'DELETE',
+      });
+    },
+
+    /** Sets fields of an item; `null` clears one. */
+    async patchWorkItem(
+      workspaceId: string,
+      number: number,
+      changes: Record<string, unknown>,
+    ): Promise<OfficialItem> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/items/${number}`, {
+        method: 'PATCH',
+        body: { changes },
+      });
+      return body.item as OfficialItem;
+    },
+
+    /** Every change to an item, oldest first. */
+    async workItemHistory(workspaceId: string, number: number): Promise<WorkItemChange[]> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/plan/items/${number}/history`);
+      return body.history as WorkItemChange[];
+    },
+
+    async putWorkItemLink(workspaceId: string, link: OfficialLink): Promise<void> {
+      await request(
+        `/workspaces/${id(workspaceId)}/plan/links/${link.relationship}/${link.from}/${link.to}`,
+        { method: 'PUT' },
+      );
+    },
+
+    async deleteWorkItemLink(workspaceId: string, link: OfficialLink): Promise<void> {
+      await request(
+        `/workspaces/${id(workspaceId)}/plan/links/${link.relationship}/${link.from}/${link.to}`,
+        { method: 'DELETE' },
+      );
     },
 
     /**
