@@ -57,6 +57,9 @@ palette to rename it; click its bin icon twice to delete it.
 - **Waypoints**: Click and drag mid-points on connection lines to insert bends and cleanly route edges around
   intervening components.
 - **Flow Direction**: Set edge flow semantics, which dynamically drive data-flow animations during scenario playback.
+- **Labels**: Double-click an edge, on its line or its label, to type the label where it sits, or select the edge and
+  press **F2**. Drag the
+  label to move it along or off the line; **Reset label position** in the right-click menu puts it back.
 - **Line Style**: In the Inspector, give an edge its own **Color** (the arrowheads follow it), **Thickness** (Thin to
   Heavy), and **Routing** - **Orthogonal** (right-angled, the default), **Straight**, or **Curved**. Bends work with
   every routing: a curved edge passes smoothly through each bend.
@@ -72,6 +75,17 @@ Select any component or edge to open the **Inspector Panel** on the right:
 - **Requirement Linking**: Bi-directionally link diagram elements directly to engineering requirements for traceability.
 - **Locking**: Check **Locked** to pin a node in place - it can't be dragged, nudged, resized or deleted until it's
   unlocked. Locked nodes show a small padlock.
+
+### Working with the Inspector Closed
+
+Close the Inspector with the arrow on its edge to give the diagram the room. The everyday edits don't need it:
+
+- **Rename** a node or boundary from the right-click menu, or select it and press **F2**, and type the name where it
+  sits. **Enter** keeps it, **Esc** leaves it as it was. An edge's label works the same way (**Edit label**).
+- **Tags** in the right-click menu adds or removes tags on every node you right-clicked.
+- **Edit details** in the right-click menu opens the Inspector on what you right-clicked, with the cursor in its
+  description, for properties and everything else. If you had the Inspector closed it closes again as soon as you
+  click back on the diagram; click its arrow while it is up to keep it open instead.
 
 ### Editing Many Items at Once
 
@@ -102,6 +116,10 @@ Right-click a node, an edge, or a selection for:
 
 | Command                                     | Shortcut         | What it does                                                                                                                      |
 | ------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Rename / Edit text / Edit label             | F2               | For one node or one edge: type its name, text or label where it sits.                                                             |
+| Reset label position                        |                  | For edges whose label was dragged: puts it back on the middle of the line.                                                        |
+| Tags                                        |                  | Adds a tag to every targeted node, or removes one they all have.                                                                  |
+| Edit details                                |                  | Opens the Inspector on what was targeted (see above).                                                                             |
 | Change color / icon                         |                  | Recolor (nodes and edges) or re-icon everything targeted.                                                                         |
 | Line type / Routing / Thickness / Direction |                  | For edges: the same choices as the Inspector's edge section, applied to every edge targeted.                                      |
 | Align & distribute                          |                  | Align, distribute or match the size of the selected nodes (see above).                                                            |
@@ -152,8 +170,12 @@ much like the input and output pins of a collapsed graph in Unreal Engine's Blue
   right, one per edge leaving it. Each names the node at the other end and the connection's label or type.
 - **Wire a port** by dragging from its pin to the node inside that handles the connection, or from that node onto the
   port. The wire runs the right way whichever end you start from, and takes on the connection's type.
-- **Unwired ports** are drawn dashed in amber with a hollow pin. The parent node shows an amber badge with the number of
-  connections not yet wired inside, and the Inspector repeats it - so the levels can't quietly drift apart.
+- **Unwired ports are hidden until you ask for them.** A sub-diagram shows the ports that are wired to something
+  inside it; the rest stay out of the way. When there are any, **Show unwired** next to the path at the top of the
+  canvas says how many and draws them - dashed in amber with a hollow pin - so you can wire them up. **Hide unwired**
+  puts them away again. The choice is yours alone: it is remembered in your browser and not shared with collaborators.
+- **Nothing drifts apart unnoticed.** Shown or not, the parent node carries an amber badge with the number of
+  connections not yet wired inside, and the Inspector repeats it.
 - **Ports follow the level above.** Add an edge to the parent and a port appears inside; delete it (or move it to
   another node) and the port goes, along with any wire to it. One undo brings both back.
 - **Wires carry on down.** A wire from a port into a node is itself a connection to that node, so if that node has its

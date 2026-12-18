@@ -1153,6 +1153,12 @@
   box-shadow: 0 12px 32px color-mix(in srgb, var(--black) 45%, transparent);
 }
 
+/* The right-click menu's "Tags" panel: the Inspector's own tag field, in
+   the same floating panel as "Link requirement". */
+.canvas-context-menu__tags .inspector__field {
+  margin-bottom: 0;
+}
+
 .requirement-link-panel__list {
   display: flex;
   flex-direction: column;

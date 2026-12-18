@@ -6,6 +6,7 @@
 // requirementsViewPrefs.ts.
 
 import { SHOW_EVERYTHING, type BoardFilter } from './boardFilter';
+import { type BoardPeopleFilter, normalizeBoardPeopleFilter } from './boardPeopleFilter';
 
 export interface PlanBoardPrefs {
   /** The backlog column is folded down to its rail. */
@@ -15,6 +16,8 @@ export interface PlanBoardPrefs {
   /** Cards in the backlog and in each sprint are in priority order, most
    * urgent first (see workPriority.ts), rather than the document's. */
   sortByPriority?: boolean;
+  /** Whose cards are showing - see boardPeopleFilter.ts. */
+  people?: BoardPeopleFilter;
 }
 
 const KEY_PREFIX = 'system-design-editor:plan-board:';
@@ -49,6 +52,7 @@ export function loadPlanBoardPrefs(documentId?: string): PlanBoardPrefs {
     }
     if ('filter' in parsed) prefs.filter = normalizeBoardFilter(parsed.filter);
     if (typeof parsed.sortByPriority === 'boolean') prefs.sortByPriority = parsed.sortByPriority;
+    if ('people' in parsed) prefs.people = normalizeBoardPeopleFilter(parsed.people);
     return prefs;
   } catch {
     return {};

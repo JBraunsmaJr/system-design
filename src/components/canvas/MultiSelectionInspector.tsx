@@ -422,12 +422,16 @@ function EdgesSection({
  * a tag to all of them. Tags only some of them carry are counted but not
  * listed - removing one of those from "all" would be a surprising edit.
  */
-function SharedTagEditor({
+export function SharedTagEditor({
   nodes,
   onUpdateNodes,
+  autoFocus = false,
 }: {
   nodes: Node<ArchNodeData>[];
   onUpdateNodes: MultiSelectionActions['onUpdateNodes'];
+  /** Put the caret in the field on mount - for the right-click menu's
+   * "Tags" panel, which is opened to type one. */
+  autoFocus?: boolean;
 }) {
   const [draft, setDraft] = useState('');
   const tagsOf = (n: Node<ArchNodeData>) => n.data.tags ?? [];
@@ -457,7 +461,7 @@ function SharedTagEditor({
   };
 
   return (
-    <Field label="Tags (on all)">
+    <Field label={nodes.length === 1 ? 'Tags' : 'Tags (on all)'}>
       <div className="tag-editor">
         {common.map((tag) => (
           <span className="tag-chip" key={tag}>
@@ -474,7 +478,8 @@ function SharedTagEditor({
         <input
           className="tag-editor__input"
           value={draft}
-          placeholder="Add tag to all..."
+          placeholder={nodes.length === 1 ? 'Add tag...' : 'Add tag to all...'}
+          autoFocus={autoFocus}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
           onBlur={addToAll}

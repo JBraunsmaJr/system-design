@@ -23,6 +23,27 @@ export function saveShowMinimap(shown: boolean): void {
   }
 }
 
+const UNWIRED_PORTS_KEY = 'system-design-editor:canvas:unwired-ports';
+
+/** Whether a sub-diagram shows the inputs and outputs nothing inside it is
+ * wired to. Off until someone turns it on: a sub-diagram that doesn't use
+ * them is otherwise framed by two columns of them. Wired ones always show. */
+export function loadShowUnwiredPorts(): boolean {
+  try {
+    return localStorage.getItem(UNWIRED_PORTS_KEY) === 'shown';
+  } catch {
+    return false;
+  }
+}
+
+export function saveShowUnwiredPorts(shown: boolean): void {
+  try {
+    localStorage.setItem(UNWIRED_PORTS_KEY, shown ? 'shown' : 'hidden');
+  } catch {
+    // Storage is unavailable or full: the choice lasts until reload.
+  }
+}
+
 const INSPECTOR_SECTIONS_KEY = 'system-design-editor:inspector:collapsed-sections';
 
 /** Inspector sections folded when nothing has been stored: appearance is

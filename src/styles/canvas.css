@@ -375,6 +375,25 @@
   max-width: 200px;
 }
 
+/* Shows or hides the sub-diagram's unwired inputs and outputs. Set apart
+   from the path it follows: it is a view control, not a place to go. */
+.breadcrumb .breadcrumb__ports {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: none;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-pill);
+}
+
+.breadcrumb .breadcrumb__ports.is-on {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
 /* ---------- Palette rail ---------- */
 
 /* The rail and, when a palette is open, its list beside it. */

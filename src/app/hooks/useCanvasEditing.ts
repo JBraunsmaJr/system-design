@@ -63,7 +63,11 @@ import type {
   ArchNodeData,
   EdgeWaypoint,
 } from '../../domain/canvas/types';
-import { projectBoundaryPorts, projectCanvasElements } from '../canvasProjection';
+import {
+  countUnwiredPorts,
+  projectBoundaryPorts,
+  projectCanvasElements,
+} from '../canvasProjection';
 import {
   buildPortIndex,
   findOrphanedPortEdges,
@@ -93,6 +97,9 @@ export interface UseCanvasEditingOptions {
   setSelectedEdgeIds: Dispatch<SetStateAction<string[]>>;
   isPresenting: boolean;
   setActiveStepId: Dispatch<SetStateAction<string | null>>;
+  /** Whether a sub-diagram draws the inputs and outputs nothing inside is
+   * wired to (canvasPrefs.ts). Defaults to drawing them. */
+  showUnwiredPorts?: boolean;
 }
 
 /**
@@ -136,6 +143,7 @@ export function useCanvasEditing({
   setSelectedEdgeIds,
   isPresenting,
   setActiveStepId,
+  showUnwiredPorts = true,
 }: UseCanvasEditingOptions) {
   const diagramStoreRef = useRef(diagramStore);
   // Layout effect rather than a render-phase assignment, for the same
@@ -246,9 +254,19 @@ export function useCanvasEditing({
    * `nodes` but deliberately NOT part of it: `nodes` is the document, and
    * the Inspector, clipboard, scenarios and exports all read it as such. */
   const portNodes = useMemo(
-    () => projectBoundaryPorts({ portIndex, path, diagramSnapshot, measuredDimensions }),
-    [portIndex, path, diagramSnapshot, measuredDimensions],
+    () =>
+      projectBoundaryPorts({
+        portIndex,
+        path,
+        diagramSnapshot,
+        measuredDimensions,
+        showUnwired: showUnwiredPorts,
+      }),
+    [portIndex, path, diagramSnapshot, measuredDimensions, showUnwiredPorts],
   );
+  /** Ports at this level with nothing wired to them: what the canvas's
+   * "unwired" toggle shows or hides. */
+  const unwiredPortCount = useMemo(() => countUnwiredPorts(portIndex, path), [portIndex, path]);
 
   // Only position/dimensions changes need to reach the store - selection
   // changes are handled separately (and more robustly, since it's the
@@ -1106,6 +1124,7 @@ export function useCanvasEditing({
     nodes,
     edges,
     portNodes,
+    unwiredPortCount,
     onNodesChange,
     onEdgesChange,
     onConnect,

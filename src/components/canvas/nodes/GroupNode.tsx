@@ -6,6 +6,7 @@ import type { ArchNodeData } from '../../../domain/canvas/types';
 import { useCanvasContext } from '../CanvasContext';
 import { recordNodeRender } from '../../../perf/instrumentation';
 import { LinkedDocumentBadge } from './LinkedDocumentBadge';
+import { InlineLabelEditor } from '../InlineLabelEditor';
 
 type GroupNodeType = Node<ArchNodeData, 'group'>;
 
@@ -56,6 +57,9 @@ export function GroupNode({
   const canvasContext = useCanvasContext();
   const onAdoptIntoGroup = propOnAdoptIntoGroup ?? canvasContext?.onAdoptIntoGroup;
   const { getIntersectingNodes, getInternalNode } = useReactFlow<Node<ArchNodeData>>();
+
+  // Renaming in place: "Rename" in the right-click menu, or F2.
+  const isRenaming = !canvasContext?.isPresenting && canvasContext?.editingLabelNodeId === id;
 
   const def = getGroupType(data.nodeType);
   const accent = data.color ?? def?.color ?? '#7C8598';
@@ -136,7 +140,17 @@ export function GroupNode({
 
         <div className="group-node__label" style={{ borderColor, color: accent }}>
           <IconComponent size={12} />
-          <span>{data.label}</span>
+          {isRenaming ? (
+            <InlineLabelEditor
+              className="group-node__label-input"
+              value={data.label}
+              ariaLabel="Boundary label"
+              onCommit={(label) => canvasContext?.onChangeTextNode(id, label)}
+              onDone={() => canvasContext?.setEditingLabelNodeId(null)}
+            />
+          ) : (
+            <span>{data.label}</span>
+          )}
           <LinkedDocumentBadge value={data.linkedDocument} className="group-node__doc-link" />
         </div>
       </div>

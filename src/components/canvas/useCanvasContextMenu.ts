@@ -51,13 +51,26 @@ export interface CanvasContextActions {
   requirements: RequirementsDocument;
   /** Align / distribute / match size - see domain/canvas/arrange.ts. */
   onArrange: (command: ArrangeCommand, nodeIds: string[]) => void;
+  /** Selects the targets and brings up the Inspector on them, opening it
+   * for as long as it is being used if the person keeps it closed.
+   * Optional: without it "Edit details" isn't offered. */
+  onEditDetails?: (nodeIds: string[], edgeIds: string[]) => void;
+}
+
+/**
+ * Whether a node's label can be typed where it sits ("Rename", F2). A code
+ * snippet is left out: its in-place editor is for the code, and its title is
+ * optional - that one stays in the Inspector.
+ */
+export function canRenameInPlace(node: Pick<Node<ArchNodeData>, 'type'>): boolean {
+  return node.type !== 'code' && node.type !== 'port';
 }
 
 /** The submenus that set something on the edges the menu targets. */
 export type EdgeSubmenu = 'edge-type' | 'edge-routing' | 'edge-thickness' | 'edge-direction';
 
 export type ContextSubmenu =
-  'color' | 'icon' | 'requirements' | 'arrange' | 'fragment' | EdgeSubmenu;
+  'color' | 'icon' | 'requirements' | 'arrange' | 'fragment' | 'tags' | EdgeSubmenu;
 
 /**
  * The right-click menu's state: what it targets, which submenu is open,

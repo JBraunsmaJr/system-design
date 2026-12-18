@@ -15,6 +15,7 @@ import {
   type Edge,
   MiniMap,
   type Node,
+  type EdgeMouseHandler,
   type NodeMouseHandler,
   type OnConnect,
   type OnConnectStart,
@@ -37,7 +38,7 @@ import {
   PRO_OPTIONS,
 } from './canvasElementTypes';
 import { PresentationOverlay } from './PresentationOverlay';
-import { Breadcrumb } from './Breadcrumb';
+import { Breadcrumb, type UnwiredPortsToggle } from './Breadcrumb';
 import { DocumentationPopup } from '../documentation/DocumentationPopup';
 import { useDiagramHoverDocumentation } from '../documentation/useDiagramHoverDocumentation';
 import type { ZOrderCommand } from '../../domain/canvas/zOrder';
@@ -60,7 +61,11 @@ import { useCanvasFocusSets } from './useCanvasFocusSets';
 import { useEdgeConnectionGestures } from './useEdgeConnectionGestures';
 import { useCanvasCreation } from './useCanvasCreation';
 import { useNodeDragInteractions } from './useNodeDragInteractions';
-import { type CanvasContextActions, useCanvasContextMenu } from './useCanvasContextMenu';
+import {
+  canRenameInPlace,
+  type CanvasContextActions,
+  useCanvasContextMenu,
+} from './useCanvasContextMenu';
 import { useCanvasFocusDisplay } from './useCanvasFocusDisplay';
 
 export interface PresentationState {
@@ -168,6 +173,9 @@ export interface CanvasProps {
   /** Duplicate, group, lock, style and requirement commands for the
    * right-click menu - see CanvasContextActions. */
   contextActions?: CanvasContextActions;
+  /** Inside a sub-diagram: the inputs and outputs nothing here is wired to,
+   * and whether they are drawn. Without it no toggle is offered. */
+  unwiredPorts?: UnwiredPortsToggle;
 }
 
 export function Canvas({
@@ -211,6 +219,7 @@ export function Canvas({
   onCursorMove,
   portNodes = NO_PORT_NODES,
   contextActions,
+  unwiredPorts,
 }: CanvasProps) {
   recordCanvasRender();
   const { screenToFlowPosition, getIntersectingNodes, fitView } =
@@ -262,6 +271,8 @@ export function Canvas({
    * Which node (text annotation or shape) is being label-edited inline right now.
    */
   const [editingLabelNodeId, setEditingLabelNodeId] = useState<string | null>(null);
+  /** Which edge's label is being typed on the canvas right now. */
+  const [editingEdgeLabelId, setEditingEdgeLabelId] = useState<string | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   useCanvasLevelOfDetail(canvasRef, isPresenting);
   const [showMinimap, setShowMinimap] = useState(loadShowMinimap);
@@ -288,6 +299,8 @@ export function Canvas({
       onDrillInto,
       editingLabelNodeId,
       setEditingLabelNodeId,
+      editingEdgeLabelId,
+      setEditingEdgeLabelId,
       onChangeTextNode,
       onChangeCodeNode,
       onUpdateEdge,
@@ -302,6 +315,7 @@ export function Canvas({
       isPresenting,
       onDrillInto,
       editingLabelNodeId,
+      editingEdgeLabelId,
       onChangeTextNode,
       onChangeCodeNode,
       onUpdateEdge,
@@ -396,6 +410,49 @@ export function Canvas({
     onUpdateEdge,
     contextActions,
   });
+
+  // F2 renames the one selected node, or edits the one selected edge's
+  // label, where it sits - the same as "Rename" / "Edit label" in the menu.
+  // Selection is read through the refs at key time, so this listener is
+  // attached once rather than on every selection change.
+  const edgesRef = useRef(edges);
+  useLayoutEffect(() => {
+    edgesRef.current = edges;
+  }, [edges]);
+  const canEditLabels = !isPresenting && !viewOnly;
+  // Double-clicking anywhere on an edge types its label, shown or not: the
+  // line is a far bigger target than the label, and an unlabeled edge has
+  // no label to aim at.
+  const onEdgeDoubleClick = useCallback<EdgeMouseHandler>(
+    (_event, edge) => {
+      if (canEditLabels) setEditingEdgeLabelId(edge.id);
+    },
+    [canEditLabels],
+  );
+  useEffect(() => {
+    if (!canEditLabels) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'F2' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable)
+        return;
+      // Only while the canvas is what's on screen (not another view).
+      if (!canvasRef.current?.isConnected) return;
+      const selectedNodes = nodesRef.current.filter((n) => n.selected);
+      const selectedEdges = edgesRef.current.filter((e) => e.selected);
+      if (selectedNodes.length === 1 && selectedEdges.length === 0) {
+        if (!canRenameInPlace(selectedNodes[0])) return;
+        event.preventDefault();
+        setEditingLabelNodeId(selectedNodes[0].id);
+      } else if (selectedEdges.length === 1 && selectedNodes.length === 0) {
+        event.preventDefault();
+        setEditingEdgeLabelId(selectedEdges[0].id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canEditLabels]);
 
   const { displayNodes, displayEdges } = useCanvasFocusDisplay({
     nodes,
@@ -522,6 +579,7 @@ export function Canvas({
           onNodeDrag={onNodeDrag}
           onNodeDragStop={onNodeDragStop}
           onNodeDoubleClick={onNodeDoubleClick}
+          onEdgeDoubleClick={onEdgeDoubleClick}
           onPaneMouseMove={handlePaneMouseMove}
           onPaneMouseLeave={handlePaneMouseLeave}
           defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
@@ -663,6 +721,7 @@ export function Canvas({
               labels={breadcrumbLabels}
               onNavigateToRoot={onNavigateToRoot}
               onNavigateToIndex={onNavigateToPathIndex}
+              unwiredPorts={unwiredPorts}
             />
           )}
           {presentation && (
@@ -686,6 +745,8 @@ export function Canvas({
             closeContextMenu={closeContextMenu}
             onZOrderCommand={onZOrderCommand}
             contextActions={contextActions}
+            onRenameNode={canEditLabels ? setEditingLabelNodeId : undefined}
+            onEditEdgeLabel={canEditLabels ? setEditingEdgeLabelId : undefined}
             nodes={nodes}
             edges={edges}
             targetCurrentColor={targetCurrentColor}

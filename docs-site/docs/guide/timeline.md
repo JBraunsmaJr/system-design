@@ -100,6 +100,22 @@ The board has a backlog column on the left for scheduling unassigned actionable 
   the team's own (see [Team & Capacity Management](team.md)).
 - **My Work**: In a workspace, where the editor knows which team member you are, **My work** above the board shows only the items assigned to you, on the board and the Gantt chart alike.
 
+### Showing certain people's work
+
+**Assignee** and **Champion** above the board narrow the cards to the people you check, in the backlog, on the board
+and on the Gantt chart:
+
+- **Assignee** shows work assigned to any of the people checked. **Unassigned** shows work nobody has, including work
+  left with someone no longer on the team.
+- **Champion** shows the [features](#_7-features-champions) of any of the people checked: their epics and everything
+  beneath them, whoever the work is assigned to.
+- With both set, a card has to pass both - for example, one person's work on another person's feature. They combine
+  with the **Epic** filter and **My work** in the same way.
+
+A sprint whose cards are partly hidden counts them as **3 of 14**. Only the cards are filtered: each sprint's capacity
+bar and its release progress still describe the whole sprint, so a filter never makes a sprint look
+emptier than it is. The choice is remembered per document in your browser and is not shared with collaborators.
+
 ### Choosing which sprints to show
 
 The board shows every program increment and every sprint by default. To narrow it:

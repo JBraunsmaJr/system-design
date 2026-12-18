@@ -458,7 +458,8 @@ export function Inspector({
           <p className="inspector__hint inspector__hint--warning">
             {data.unwiredPortCount} connection{data.unwiredPortCount === 1 ? '' : 's'} to this node{' '}
             {data.unwiredPortCount === 1 ? "isn't" : "aren't"} wired to anything inside its
-            sub-diagram. Open it and drag from the port on its edge to the node that handles it.
+            sub-diagram. Open it, choose <strong>Show unwired</strong> above the canvas, and drag
+            from the port to the node that handles it.
           </p>
         )}
 
@@ -472,6 +473,8 @@ export function Inspector({
         <Field label="Description">
           <textarea
             rows={3}
+            // Where "Edit details" in the right-click menu puts the caret.
+            data-inspector-focus=""
             value={data.description ?? ''}
             onChange={(e) => onUpdateNode(selectedNode.id, { description: e.target.value })}
           />
@@ -626,6 +629,7 @@ export function Inspector({
 
       <Field label="Label override">
         <input
+          data-inspector-focus=""
           value={data.label ?? ''}
           placeholder={edgeTypeDef?.label}
           onChange={(e) => onUpdateEdge(edge.id, { label: e.target.value })}

@@ -20,6 +20,27 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Edit on the diagram with the Inspector closed.** Right-click a node or boundary and choose **Rename**, or
+  select it and press **F2**, to type its name where it sits. **Tags** in the same menu tags every node you
+  right-clicked. **Edit details** opens the Inspector on what you right-clicked; if you keep the Inspector closed, it
+  closes again when you click back on the diagram.
+- [MINOR] **Edge labels are typed on the edge.** Double-click a label, choose **Edit label** in the right-click menu,
+  or press **F2** with the edge selected - or double-click the line itself, which also works for an edge with no
+  label. Double-clicking a label used to re-center it; that is now **Reset label
+  position** in the right-click menu and the Inspector.
+- [PATCH] **Edges inside a boundary can be edited again.** Once such an edge was selected, its label could not be
+  dragged and it could not be bent: the press landed on the line and moved the canvas instead. On any selected edge,
+  the handle for adding a first bend no longer sits on top of the label.
+- [MINOR] **Sub-diagrams hide the inputs and outputs you are not using.** Ports that nothing inside is wired to are
+  hidden until you choose **Show unwired** next to the path at the top of the canvas, which says how many there are.
+  Wired ports always show, and the parent node still counts what is unwired. The choice is per person.
+- [MINOR] **Plan board: filter by assignee and champion.** **Assignee** and **Champion** above the board narrow the
+  cards, in the backlog, the sprints and the Gantt chart, to the people checked. A sprint with hidden cards counts
+  them as "3 of 14"; capacity always describes the whole sprint.
+- [MINOR] **Plan board: sprints no longer list their epics.** The stack of epic progress cards under each sprint's
+  capacity bar is gone, leaving the column to its markers and its tickets. Each ticket still shows its epic, the
+  **Epic** filter narrows the board to one, and **Features** shows where every epic stands.
+
 ## [1.5.0] - 2026-12-10
 
 - **Feature champions.** An epic can be given champions: the team's go-to people for that feature, as

@@ -1,6 +1,6 @@
 import type { ItemComments } from '../requirements/comments/useItemComments';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Diamond, Flag, Plus, User } from 'lucide-react';
+import { Diamond, FilterX, Flag, Plus, User } from 'lucide-react';
 import { useMyTeamMemberId } from '../team/myTeamMember';
 import { computeSprintDateRanges } from '../../domain/timeline/programIncrements';
 import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
@@ -32,6 +32,18 @@ import {
   type BoardFilter,
 } from '../../domain/timeline/boardFilter';
 import { loadPlanBoardPrefs, savePlanBoardPrefs } from '../../domain/timeline/planBoardPrefs';
+import {
+  type BoardPeopleFilter,
+  type BoardPeopleFilterKey,
+  clearPeopleFilterKey,
+  EVERYONE,
+  isPeopleFilterActive,
+  peopleFilteredItemIds,
+  togglePeopleFilterValue,
+} from '../../domain/timeline/boardPeopleFilter';
+import { memberOptions } from '../../domain/requirements/requirementsFilterOptions';
+import { UNASSIGNED_FILTER_VALUE } from '../../domain/requirements/requirementsFilter';
+import { FilterMenu } from '../requirements/FilterMenu';
 import { sortByWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { isObjectiveType } from '../../domain/requirements/objectives';
 import { RequirementDetailModal } from './RequirementDetailModal';
@@ -121,6 +133,9 @@ export function TimelineView({
   const [sortByPriority, setSortByPriority] = useState(
     () => loadPlanBoardPrefs(documentId).sortByPriority ?? false,
   );
+  const [peopleFilter, setPeopleFilterState] = useState<BoardPeopleFilter>(
+    () => loadPlanBoardPrefs(documentId).people ?? EVERYONE,
+  );
   // Opening another document while this view is showing keeps it mounted,
   // so its preferences are swapped in here - during render, which React
   // handles by re-rendering before anything is painted, rather than in an
@@ -131,7 +146,16 @@ export function TimelineView({
     setBoardFilterState(prefs.filter ?? SHOW_EVERYTHING);
     setIsBacklogCollapsed(prefs.backlogCollapsed ?? false);
     setSortByPriority(prefs.sortByPriority ?? false);
+    setPeopleFilterState(prefs.people ?? EVERYONE);
   }
+  const setPeopleFilter = (people: BoardPeopleFilter) => {
+    setPeopleFilterState(people);
+    savePlanBoardPrefs(documentId, { people });
+  };
+  const togglePerson = (key: BoardPeopleFilterKey) => (value: string) =>
+    setPeopleFilter(togglePeopleFilterValue(peopleFilter, key, value));
+  const clearPeople = (key: BoardPeopleFilterKey) => () =>
+    setPeopleFilter(clearPeopleFilterKey(peopleFilter, key));
   const toggleSortByPriority = () => {
     const next = !sortByPriority;
     setSortByPriority(next);
@@ -186,18 +210,31 @@ export function TimelineView({
   const myMemberId = useMyTeamMemberId();
   const [onlyMine, setOnlyMine] = useState(false);
   const showOnlyMine = onlyMine && myMemberId !== null;
+  // The cards the Assignee and Champion checklists leave showing, or null
+  // for all of them (boardPeopleFilter.ts).
+  const peopleItemIds = useMemo(
+    () => peopleFilteredItemIds(peopleFilter, requirements, team),
+    [peopleFilter, requirements, team],
+  );
+  // Every narrowing of the cards - epic, people, "My work" - as one set, or
+  // null when nothing narrows them. An item has to pass all of them.
   const filteredChildItemIds = useMemo(() => {
     const inEpic =
       filterEpicId === 'all'
         ? null
         : new Set(getChildItemsForParent(filterEpicId, requirements).map((i) => i.id));
-    if (!showOnlyMine) return inEpic;
+    if (!showOnlyMine && !peopleItemIds) return inEpic;
     return new Set(
       requirements.items
-        .filter((i) => i.assigneeId === myMemberId && (!inEpic || inEpic.has(i.id)))
+        .filter(
+          (i) =>
+            (!showOnlyMine || i.assigneeId === myMemberId) &&
+            (!inEpic || inEpic.has(i.id)) &&
+            (!peopleItemIds || peopleItemIds.has(i.id)),
+        )
         .map((i) => i.id),
     );
-  }, [filterEpicId, requirements, showOnlyMine, myMemberId]);
+  }, [filterEpicId, requirements, showOnlyMine, myMemberId, peopleItemIds]);
 
   // Rebroadcasts this peer's own selection so others' "someone else has
   // this item open" indicator (see ItemCard's peersHere prop) stays
@@ -497,6 +534,39 @@ export function TimelineView({
                 </option>
               ))}
             </select>
+          </div>
+        )}
+
+        {(team?.members.length ?? 0) > 0 && (
+          <div className="timeline-view__people-filter" role="group" aria-label="Filter by person">
+            <FilterMenu
+              label="Assignee"
+              options={[
+                { value: UNASSIGNED_FILTER_VALUE, label: 'Unassigned' },
+                ...memberOptions(team),
+              ]}
+              selected={peopleFilter.assigneeIds}
+              onToggle={togglePerson('assigneeIds')}
+              onClear={clearPeople('assigneeIds')}
+            />
+            <FilterMenu
+              label="Champion"
+              options={memberOptions(team)}
+              selected={peopleFilter.championIds}
+              onToggle={togglePerson('championIds')}
+              onClear={clearPeople('championIds')}
+              emptyText="Nobody on the team yet."
+            />
+            {isPeopleFilterActive(peopleFilter) && (
+              <button
+                type="button"
+                className="requirements-filter-bar__clear"
+                onClick={() => setPeopleFilter(EVERYONE)}
+                title="Show everyone's cards again. Capacity always counts the whole sprint."
+              >
+                <FilterX size={12} /> Clear
+              </button>
+            )}
           </div>
         )}
 

@@ -17,8 +17,12 @@ import {
   PackagePlus,
   Paintbrush,
   Palette,
+  PanelRight,
+  PencilLine,
+  RotateCcw,
   SendToBack,
   Spline,
+  Tag,
   Waypoints,
   Sparkles,
   Ungroup,
@@ -30,8 +34,10 @@ import { IconPickerPanel } from './IconPicker';
 import { RequirementLinkPanel } from './RequirementLinkPanel';
 import { ArrangeControls } from './ArrangeControls';
 import { SaveFragmentPanel } from './SaveFragmentPanel';
+import { SharedTagEditor } from './MultiSelectionInspector';
 import { canArrange } from '../../domain/canvas/arrange';
 import {
+  canRenameInPlace,
   type CanvasContextActions,
   CONTEXT_MENU_WIDTH,
   type ContextSubmenu,
@@ -67,6 +73,10 @@ import {
  * (icon, duplicate, group, lock, requirements, stacking) only when the
  * targets include nodes, and the extra commands only when App supplies
  * `contextActions`.
+ *
+ * The first block is for people who keep the Inspector closed to see more of
+ * the diagram: rename a node or type an edge's label where it sits, tag
+ * nodes, or bring the Inspector up on the targets for everything else.
  */
 type CanvasContextMenuState = ReturnType<typeof useCanvasContextMenu>;
 
@@ -142,6 +152,8 @@ export function CanvasContextMenu({
   closeContextMenu,
   onZOrderCommand,
   contextActions,
+  onRenameNode,
+  onEditEdgeLabel,
   nodes,
   edges,
   targetCurrentColor,
@@ -169,6 +181,11 @@ export function CanvasContextMenu({
   Pick<CanvasProps, 'onZOrderCommand'> & {
     contextMenu: NonNullable<CanvasContextMenuState['contextMenu']>;
     contextActions?: CanvasContextActions;
+    /** Starts typing a node's label where it sits. Without it (presenting,
+     * view only) "Rename" isn't offered. */
+    onRenameNode?: (nodeId: string) => void;
+    /** Starts typing an edge's label where it sits. */
+    onEditEdgeLabel?: (edgeId: string) => void;
     /** The nodes at this level - for what the targets currently are
      * (locked? boundaries? do they have icons?). */
     nodes: Node<ArchNodeData>[];
@@ -187,6 +204,20 @@ export function CanvasContextMenu({
     .filter((n) => n.type === 'group' && !n.data.locked)
     .map((n) => n.id);
 
+  // In-place text editing is for exactly one thing; tags are for any number
+  // of nodes.
+  const soleNode = targetNodes.length === 1 && !hasEdges ? targetNodes[0] : null;
+  const soleEdge = targetEdges.length === 1 && !hasNodes ? targetEdges[0] : null;
+  const canRename = Boolean(onRenameNode && soleNode && canRenameInPlace(soleNode));
+  const canEditLabel = Boolean(onEditEdgeLabel && soleEdge);
+  const movedLabelEdges = targetEdges.filter(
+    (e) => e.data?.labelAnchorT !== undefined || e.data?.labelOffsetX || e.data?.labelOffsetY,
+  );
+  const canTag = Boolean(contextActions && hasNodes);
+  const canEditDetails = Boolean(contextActions?.onEditDetails);
+  const hasEditBlock =
+    canRename || canEditLabel || canTag || canEditDetails || movedLabelEdges.length > 0;
+
   // The first position is a guess (CONTEXT_MENU_HEIGHT); once the menu
   // exists, move it up if its real height runs off the bottom.
   const menuRef = useRef<HTMLDivElement>(null);
@@ -195,7 +226,7 @@ export function CanvasContextMenu({
     const height = menuRef.current?.getBoundingClientRect().height ?? 0;
     const fitted = Math.max(8, Math.min(contextMenu.y, window.innerHeight - height - 8));
     setTop(fitted);
-  }, [contextMenu.y, hasNodes, hasEdges, contextActions]);
+  }, [contextMenu.y, hasNodes, hasEdges, contextActions, hasEditBlock]);
 
   /** A plain command: closes the submenus while hovered, and the menu once run. */
   const command = (
@@ -277,6 +308,44 @@ export function CanvasContextMenu({
         role="menu"
         onClick={(e) => e.stopPropagation()}
       >
+        {canRename &&
+          command(
+            soleNode!.type === 'text' || soleNode!.type === 'shape' ? 'Edit text' : 'Rename',
+            <PencilLine size={13} />,
+            () => onRenameNode!(soleNode!.id),
+            { shortcut: 'F2' },
+          )}
+        {canEditLabel &&
+          command('Edit label', <PencilLine size={13} />, () => onEditEdgeLabel!(soleEdge!.id), {
+            shortcut: 'F2',
+          })}
+        {movedLabelEdges.length > 0 &&
+          contextActions &&
+          command('Reset label position', <RotateCcw size={13} />, () =>
+            contextActions.onUpdateEdges(
+              movedLabelEdges.map((e) => ({
+                id: e.id,
+                patch: {
+                  labelAnchorT: undefined,
+                  labelOffsetX: undefined,
+                  labelOffsetY: undefined,
+                },
+              })),
+            ),
+          )}
+        {canTag && submenu('tags', 'Tags', <Tag size={13} />)}
+        {canEditDetails &&
+          command(
+            'Edit details',
+            <PanelRight size={13} />,
+            () => contextActions!.onEditDetails!(targetIds, targetEdgeIds),
+            {
+              title:
+                'Open the Inspector on this - description, properties and the rest. If you keep it closed, it closes again when you click away.',
+            },
+          )}
+        {hasEditBlock && <div className="canvas-context-menu__divider" />}
+
         {submenu('color', 'Change color', <Palette size={13} />)}
         {anyHasIcon && submenu('icon', 'Change icon', <Sparkles size={13} />)}
 
@@ -451,6 +520,22 @@ export function CanvasContextMenu({
           onClose={closeContextMenu}
           style={besideMenu(260, 190)}
         />
+      )}
+
+      {activeSubmenu === 'tags' && contextActions && hasNodes && (
+        <div
+          className="requirement-link-panel canvas-context-menu__tags"
+          role="dialog"
+          aria-label="Tags"
+          style={besideMenu(280, 140)}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <SharedTagEditor
+            nodes={targetNodes}
+            onUpdateNodes={contextActions.onUpdateNodes}
+            autoFocus
+          />
+        </div>
       )}
 
       {activeSubmenu === 'requirements' && contextActions && (

@@ -80,6 +80,8 @@ import { useStyleClipboard } from './app/hooks/useStyleClipboard';
 import type { CanvasContextActions } from './components/canvas/useCanvasContextMenu';
 import type { MultiSelectionActions } from './components/canvas/MultiSelectionInspector';
 import { useKeyboardShortcuts } from './app/hooks/useKeyboardShortcuts';
+import { useInspectorPeek } from './app/hooks/useInspectorPeek';
+import { loadShowUnwiredPorts, saveShowUnwiredPorts } from './domain/canvas/canvasPrefs';
 import { useFileActions } from './app/hooks/useFileActions';
 import { usePerfHarnessBridge } from './app/hooks/usePerfHarnessBridge';
 import { listLinkableDocuments, listWorkspaceDocuments } from './collab/sync/linkableDocuments';
@@ -453,13 +455,29 @@ ${liveOther.position.demoId}`
   const [isLibraryModalOpen, setIsLibraryModalOpen] = useState(false);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [isPaletteCollapsed, setIsPaletteCollapsed] = useState(false);
-  const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(false);
+  const {
+    isInspectorCollapsed,
+    isInspectorPeeking,
+    isInspectorShown,
+    inspectorPanelRef,
+    onEditDetails,
+    onToggleInspector,
+  } = useInspectorPeek({ setSelectedNodeIds, setSelectedEdgeIds });
+  // Per person, like the minimap: see canvasPrefs.ts.
+  const [showUnwiredPorts, setShowUnwiredPorts] = useState(loadShowUnwiredPorts);
+  const onToggleUnwiredPorts = useCallback(() => {
+    setShowUnwiredPorts((shown) => {
+      saveShowUnwiredPorts(!shown);
+      return !shown;
+    });
+  }, []);
 
   // --- Canvas editing -----------------------------------------------------
   const {
     nodes,
     edges,
     portNodes,
+    unwiredPortCount,
     onNodesChange,
     onEdgesChange,
     onConnect,
@@ -507,6 +525,7 @@ ${liveOther.position.demoId}`
     setSelectedEdgeIds,
     isPresenting,
     setActiveStepId,
+    showUnwiredPorts,
   });
 
   const { onCopy, onPaste, onDuplicate, onSaveFragment, onInsertFragment } = useClipboard({
@@ -697,6 +716,8 @@ ${liveOther.position.demoId}`
       copiedStyle,
       requirements: requirementsSnapshot,
       onArrange,
+      // The scenario panel takes the Inspector's place while it is open.
+      onEditDetails: isScenarioPanelOpen ? undefined : onEditDetails,
     }),
     [
       onUpdateNodes,
@@ -711,7 +732,13 @@ ${liveOther.position.demoId}`
       copiedStyle,
       requirementsSnapshot,
       onArrange,
+      isScenarioPanelOpen,
+      onEditDetails,
     ],
+  );
+  const unwiredPorts = useMemo(
+    () => ({ count: unwiredPortCount, shown: showUnwiredPorts, onToggle: onToggleUnwiredPorts }),
+    [unwiredPortCount, showUnwiredPorts, onToggleUnwiredPorts],
   );
   const onCanvasProfilerRender: ProfilerOnRenderCallback = useCallback(
     (_id, _phase, actualDuration) => {
@@ -770,6 +797,7 @@ ${liveOther.position.demoId}`
       isSelectMode={isSelectMode}
       onToggleSelectMode={() => setIsSelectMode((v) => !v)}
       contextActions={canvasContextActions}
+      unwiredPorts={unwiredPorts}
     />
   );
 
@@ -1006,8 +1034,9 @@ ${liveOther.position.demoId}`
               </div>
               {!isPresenting && (
                 <div
+                  ref={inspectorPanelRef}
                   className={`app__sidebar-wrap app__sidebar-wrap--right${
-                    !isScenarioPanelOpen && isInspectorCollapsed ? ' is-collapsed' : ''
+                    !isScenarioPanelOpen && !isInspectorShown ? ' is-collapsed' : ''
                   }`}
                 >
                   {isScenarioPanelOpen ? (
@@ -1044,9 +1073,21 @@ ${liveOther.position.demoId}`
                       <button
                         type="button"
                         className="app__sidebar-toggle app__sidebar-toggle--right"
-                        onClick={() => setIsInspectorCollapsed((v) => !v)}
-                        title={isInspectorCollapsed ? 'Show inspector' : 'Hide inspector'}
-                        aria-label={isInspectorCollapsed ? 'Show inspector' : 'Hide inspector'}
+                        onClick={onToggleInspector}
+                        title={
+                          isInspectorPeeking
+                            ? 'Keep the inspector open'
+                            : isInspectorCollapsed
+                              ? 'Show inspector'
+                              : 'Hide inspector'
+                        }
+                        aria-label={
+                          isInspectorPeeking
+                            ? 'Keep the inspector open'
+                            : isInspectorCollapsed
+                              ? 'Show inspector'
+                              : 'Hide inspector'
+                        }
                       >
                         {isInspectorCollapsed ? (
                           <ChevronLeft size={13} />
@@ -1054,7 +1095,7 @@ ${liveOther.position.demoId}`
                           <ChevronRight size={13} />
                         )}
                       </button>
-                      {!isInspectorCollapsed && (
+                      {isInspectorShown && (
                         <Inspector
                           selectedNode={selectedNode}
                           selectedEdge={selectedEdge}

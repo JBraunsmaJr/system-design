@@ -6,6 +6,10 @@ export interface CanvasContextValue {
   onDrillInto: (nodeId: string) => void;
   editingLabelNodeId: string | null;
   setEditingLabelNodeId: (id: string | null) => void;
+  /** The edge whose label is being typed on the canvas, if any - started by
+   * double-clicking the label, "Edit label" in the right-click menu, or F2. */
+  editingEdgeLabelId?: string | null;
+  setEditingEdgeLabelId?: (id: string | null) => void;
   onChangeTextNode: (nodeId: string, text: string) => void;
   onChangeCodeNode: (nodeId: string, code: string) => void;
   onUpdateEdge?: (id: string, patch: ArchEdgeDataPatch) => void;

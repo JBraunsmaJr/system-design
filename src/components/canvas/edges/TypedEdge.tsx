@@ -1,3 +1,4 @@
+import { bendHandleLength, labelClearanceOnLine } from '../../../domain/canvas/bendHandle';
 import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -46,6 +47,7 @@ import type {
 } from '../../../domain/canvas/types';
 import { useCanvasContext } from '../CanvasContext';
 import { recordEdgeRender } from '../../../perf/instrumentation';
+import { InlineLabelEditor } from '../InlineLabelEditor';
 
 type TypedEdgeType = Edge<ArchEdgeData, 'typed'>;
 
@@ -162,6 +164,13 @@ export function TypedEdge({
       ? canvasContext?.onPreviewEdgeLabel
       : undefined;
   const canBend = Boolean(onAddEdgeWaypoint && onMoveEdgeWaypoint && onRemoveEdgeWaypoint);
+  // Typing the label where it sits: only on the canvas, which is what
+  // supplies the editing state.
+  const setEditingEdgeLabelId =
+    isEditable && !propOnUpdateEdge ? canvasContext?.setEditingEdgeLabelId : undefined;
+  const isEditingLabel = Boolean(
+    onUpdateEdge && setEditingEdgeLabelId && canvasContext?.editingEdgeLabelId === id,
+  );
   const { screenToFlowPosition } = useReactFlow();
   const def = getEdgeType(data?.edgeType ?? 'generic');
   const color = data?.color ?? def.color;
@@ -261,6 +270,10 @@ export function TypedEdge({
   const anchorT = data?.labelAnchorT ?? 0.5;
   const offsetX = data?.labelOffsetX ?? 0;
   const offsetY = data?.labelOffsetY ?? 0;
+  const shownLabel = data?.hideLabel ? '' : data?.label?.trim() ? data.label : def.label;
+  // How far along the line from the label's anchor the label reaches, or 0
+  // when it isn't sitting on the line (hidden, or pulled well off it).
+  const labelClearance = labelClearanceOnLine(shownLabel, offsetX, offsetY);
 
   // A hidden path used purely for geometry queries (getTotalLength /
   // getPointAtLength) - kept separate from the visible BaseEdge path since
@@ -299,9 +312,10 @@ export function TypedEdge({
     if (totalLength === 0) return;
     const point = pathEl.getPointAtLength(totalLength * anchorT);
     setAnchorPoint({ x: point.x, y: point.y });
-    const mid = pathEl.getPointAtLength(totalLength * 0.5);
+    const handleAt = bendHandleLength(totalLength, anchorT, labelClearance);
+    const mid = pathEl.getPointAtLength(handleAt);
     setPathMidpoint({ x: mid.x, y: mid.y });
-  }, [path, anchorT]);
+  }, [path, anchorT, labelClearance]);
 
   const labelX = anchorPoint.x + offsetX;
   const labelY = anchorPoint.y + offsetY;
@@ -563,20 +577,40 @@ export function TypedEdge({
     [id, onUpdateEdge, onPreviewEdgeLabel, onEndEdgeGesture, screenToFlowPosition],
   );
 
+  /**
+   * Double-clicking a label edits its text, as in every other diagram tool.
+   * It used to re-center the label; that is "Reset label position" in the
+   * right-click menu and the Inspector now. An edge drawn outside the
+   * canvas (given its own onUpdateEdge) has nowhere to type, so there it
+   * still re-centers.
+   */
   const onLabelDoubleClick = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       if (!onUpdateEdge) return;
       event.stopPropagation();
+      if (setEditingEdgeLabelId) {
+        setEditingEdgeLabelId(id);
+        return;
+      }
       onUpdateEdge(id, {
         labelAnchorT: undefined,
         labelOffsetX: undefined,
         labelOffsetY: undefined,
       });
     },
-    [id, onUpdateEdge],
+    [id, onUpdateEdge, setEditingEdgeLabelId],
   );
 
-  const shownLabel = data?.hideLabel ? '' : data?.label?.trim() ? data.label : def.label;
+  const onCommitLabel = useCallback(
+    (text: string) => {
+      const label = text.trim();
+      // A label someone just typed should be seen: typing one turns a
+      // hidden label back on. Clearing it returns to the type's own label.
+      onUpdateEdge?.(id, label && data?.hideLabel ? { label, hideLabel: false } : { label });
+    },
+    [id, onUpdateEdge, data?.hideLabel],
+  );
+
   // `style.opacity` is how Canvas.tsx applies Presentation Mode / step-preview
   // dimming - unlike nodes, React Flow doesn't apply it automatically for
   // custom edge components, so it has to be merged in here explicitly.
@@ -719,7 +753,25 @@ export function TypedEdge({
         </EdgeLabelRenderer>
       )}
 
-      {shownLabel && (
+      {isEditingLabel && (
+        <EdgeLabelRenderer>
+          <InlineLabelEditor
+            className="typed-edge__label--editing"
+            style={{
+              position: 'absolute',
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+              borderColor: color,
+            }}
+            value={data?.label ?? ''}
+            placeholder={def.label || 'Label'}
+            ariaLabel="Edge label"
+            onCommit={onCommitLabel}
+            onDone={() => setEditingEdgeLabelId?.(null)}
+          />
+        </EdgeLabelRenderer>
+      )}
+
+      {shownLabel && !isEditingLabel && (
         <EdgeLabelRenderer>
           <div
             className={`typed-edge__label nodrag nopan nowheel${selected ? ' is-selected' : ''}`}
@@ -739,7 +791,13 @@ export function TypedEdge({
             }}
             onPointerDown={onLabelPointerDown}
             onDoubleClick={onLabelDoubleClick}
-            title={onUpdateEdge ? 'Drag to reposition, double-click to re-center' : undefined}
+            title={
+              !onUpdateEdge
+                ? undefined
+                : setEditingEdgeLabelId
+                  ? 'Drag to reposition, double-click to edit'
+                  : 'Drag to reposition, double-click to re-center'
+            }
           >
             {shownLabel}
           </div>

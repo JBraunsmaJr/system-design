@@ -38,6 +38,47 @@
   line-height: 1.25;
 }
 
+/* A label being renamed where it sits (InlineLabelEditor): the same text
+   as the label it replaces, in a field. */
+.inline-label-editor {
+  font: inherit;
+  color: inherit;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-xs);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  padding: 0 4px;
+  margin: -1px -5px;
+  max-width: 100%;
+  min-width: 0;
+  cursor: text;
+  pointer-events: all;
+}
+
+.typed-node__label--editing {
+  display: block;
+  width: calc(100% + 10px);
+  box-sizing: border-box;
+}
+
+.group-node__label-input {
+  margin: 0;
+  color: var(--chrome-text);
+}
+
+.typed-edge__label--editing {
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--chrome-text);
+  text-align: center;
+  max-width: none;
+}
+
 .typed-node__type {
   font-family: var(--mono);
   font-size: var(--text-xs);
@@ -277,9 +318,24 @@
    sit on top of again. 1000 is comfortably above typical node z-index
    values while staying below React Flow's own in-progress connection
    line (z-index 1001), which should stay on top of everything while
-   you're actively drawing a new connection. */
+   you're actively drawing a new connection.
+
+   1000 turned out not to be enough for an edge that touches a node INSIDE
+   a boundary. React Flow stacks such an edge at its node's own level
+   (getElevatedEdgeZIndex), and elevateEdgesOnSelect adds 1000 more once
+   the edge is selected - so the selected edge's invisible 20px click band
+   sat above this layer, covering its own label, anchor dot and bend
+   handles. Pressing any of them landed on the line instead: the label
+   wouldn't drag and the edge couldn't be bent. Node levels top out below
+   2000 (900 automatic, +1000 for a selected boundary's children), so a
+   selected edge reaches at most ~3000. 4000 clears that, and the
+   connection line is raised with it so it still draws over everything. */
 .react-flow__edgelabel-renderer {
-  z-index: 1000;
+  z-index: 4000;
+}
+
+.react-flow .react-flow__connectionline {
+  z-index: 4001;
 }
 
 /* Thin invisible strips along each side, thicker than the visible border
@@ -397,8 +453,12 @@
   cursor: grabbing;
 }
 
+/* Above its own "add a bend" handles (z 5), below its bends (z 7): the
+   click that selects an edge by its label brings those handles up, and one
+   landing on the label would take the second click of a double-click. */
 .typed-edge__label.is-selected {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+  z-index: 6;
 }
 
 /* The small marker showing where the label is anchored ON the line -
@@ -432,7 +492,7 @@
   pointer-events: all;
   cursor: grab;
   touch-action: none;
-  z-index: 5;
+  z-index: 7;
 }
 
 .typed-edge__waypoint:active {
@@ -1185,6 +1245,30 @@
   color: var(--chrome-text);
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+
+/* A node being renamed shows the field instead of the drawn-over name, at
+   the size that name was readable at - or the rename would be typed blind. */
+.canvas[data-lod='overview'] .typed-node.is-renaming::after {
+  content: none;
+}
+
+/* Laid over the node's box, like the name it replaces: in the flow it
+   would resize the node and move every edge attached to it. */
+.canvas[data-lod='overview'] .typed-node .inline-label-editor {
+  visibility: visible;
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto;
+  margin: 0;
+  font-size: calc(var(--text-sm-plus) * var(--lod-scale, 1));
+}
+
+.canvas[data-lod='overview'] .typed-edge__label--editing {
+  font-size: calc(var(--text-xs) * var(--lod-scale, 1));
 }
 
 /* A boundary's name is a chip on its border; it only needs to grow. */

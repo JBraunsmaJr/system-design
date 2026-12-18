@@ -7,6 +7,7 @@ import type { ArchNodeData } from '../../../domain/canvas/types';
 import { useCanvasContext } from '../CanvasContext';
 import { recordNodeRender } from '../../../perf/instrumentation';
 import { LinkedDocumentBadge } from './LinkedDocumentBadge';
+import { InlineLabelEditor } from '../InlineLabelEditor';
 
 type TypedNodeType = Node<ArchNodeData, 'typed'>;
 
@@ -22,6 +23,8 @@ export function TypedNode({ id, data, selected, onDrillInto: propOnDrillInto }: 
   const onDrillInto = canvasContext?.isPresenting
     ? undefined
     : (propOnDrillInto ?? canvasContext?.onDrillInto);
+  // Renaming in place: "Rename" in the right-click menu, or F2.
+  const isRenaming = !canvasContext?.isPresenting && canvasContext?.editingLabelNodeId === id;
   const def = getNodeType(data.nodeType);
   const rawIcon = data.icon === 'none' ? undefined : (data.icon ?? def?.icon);
   const iconName = rawIcon && rawIcon.trim() !== '' ? rawIcon : undefined;
@@ -43,7 +46,7 @@ export function TypedNode({ id, data, selected, onDrillInto: propOnDrillInto }: 
 
   return (
     <div
-      className={`typed-node${selected ? ' is-selected' : ''}`}
+      className={`typed-node${selected ? ' is-selected' : ''}${isRenaming ? ' is-renaming' : ''}`}
       // Drawn large over the node when the canvas is zoomed out to its
       // overview level - see levelOfDetail.ts and nodes.css.
       data-label={data.label}
@@ -58,7 +61,17 @@ export function TypedNode({ id, data, selected, onDrillInto: propOnDrillInto }: 
           </div>
         )}
         <div className="typed-node__text">
-          <div className="typed-node__label">{data.label}</div>
+          {isRenaming ? (
+            <InlineLabelEditor
+              className="typed-node__label typed-node__label--editing"
+              value={data.label}
+              ariaLabel="Node label"
+              onCommit={(label) => canvasContext?.onChangeTextNode(id, label)}
+              onDone={() => canvasContext?.setEditingLabelNodeId(null)}
+            />
+          ) : (
+            <div className="typed-node__label">{data.label}</div>
+          )}
           {isCustom ? (
             data.description && <div className="typed-node__description">{data.description}</div>
           ) : (

@@ -246,6 +246,14 @@ const PORT_GAP_X = 120;
 const PORT_PITCH_Y = 64;
 const PORT_WIDTH = 200;
 
+const NO_PORTS: Node<BoundaryPortNodeData>[] = [];
+
+/** How many ports on the boundary of the sub-diagram at `path` nothing
+ * inside is wired to - what `showUnwired: false` leaves out. */
+export function countUnwiredPorts(portIndex: PortIndex, path: DiagramPath): number {
+  return portsForLevel(portIndex, path).filter((p) => !p.bound).length;
+}
+
 /** Same object while a port's inputs are unchanged, for the same reason as
  * the node caches above. Keyed by port id, which is stable. */
 const derivedPorts = new Map<string, { key: string; out: Node<BoundaryPortNodeData> }>();
@@ -259,16 +267,26 @@ const derivedPorts = new Map<string, { key: string; out: Node<BoundaryPortNodeDa
  * ports hold still while something is being dragged and move once it's
  * dropped. They're not draggable, selectable or deletable: they belong to
  * the level above, and the only thing to do with one here is wire it.
+ *
+ * `showUnwired: false` leaves out the ports nothing inside is wired to, so
+ * a sub-diagram that doesn't use them isn't framed by two columns of them.
+ * That is a per-person display choice (canvasPrefs.ts); the ports still
+ * exist, and the node above still counts them as unwired.
  */
 export function projectBoundaryPorts(input: {
   portIndex: PortIndex;
   path: DiagramPath;
   diagramSnapshot: { nodes: Node<ArchNodeData>[] };
   measuredDimensions: ReadonlyMap<string, { width: number; height: number }>;
+  showUnwired?: boolean;
 }): Node<BoundaryPortNodeData>[] {
-  const { portIndex, path, diagramSnapshot, measuredDimensions } = input;
-  const ports = portsForLevel(portIndex, path);
-  if (ports.length === 0) return [];
+  const { portIndex, path, diagramSnapshot, measuredDimensions, showUnwired = true } = input;
+  const all = portsForLevel(portIndex, path);
+  const ports = showUnwired ? all : all.filter((p) => p.bound);
+  if (ports.length === 0) {
+    derivedPorts.clear();
+    return NO_PORTS;
+  }
 
   let minX = Infinity;
   let minY = Infinity;

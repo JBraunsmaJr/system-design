@@ -130,6 +130,9 @@ export function SprintBoardColumn({
     return items.filter((item) => filteredChildItemIds.has(item.id));
   }, [items, filteredChildItemIds]);
 
+  // A filter is hiding some of this sprint's cards: the count says so.
+  const isFiltered = visibleItems.length !== items.length;
+
   const isBlocked = dropConflict?.severity === 'blocked';
   const isAtRisk = dropConflict?.severity === 'risk';
 
@@ -180,9 +183,13 @@ export function SprintBoardColumn({
           <span className="pi-board-column__name">{sprint.name}</span>
           <span
             className="pi-board-column__count"
-            title={`${visibleItems.length} requirement item${visibleItems.length === 1 ? '' : 's'} assigned`}
+            title={
+              isFiltered
+                ? `Showing ${visibleItems.length} of the ${items.length} item${items.length === 1 ? '' : 's'} in this sprint. Capacity counts all of them.`
+                : `${visibleItems.length} requirement item${visibleItems.length === 1 ? '' : 's'} assigned`
+            }
           >
-            {visibleItems.length}
+            {isFiltered ? `${visibleItems.length} of ${items.length}` : visibleItems.length}
           </span>
           <SprintQuickAdd
             backlogItems={backlogItems}
@@ -214,7 +221,6 @@ export function SprintBoardColumn({
       </div>
       {(sprintSummary.directMilestones.length > 0 ||
         sprintSummary.impactedReleases.length > 0 ||
-        sprintSummary.impactedEpics.length > 0 ||
         sprintSummary.externalDependencies.length > 0) && (
         <div className="pi-board-column__milestones">
           {(sprintSummary.directMilestones.length > 0 ||
@@ -275,44 +281,6 @@ export function SprintBoardColumn({
               ))}
             </div>
           )}
-
-          {sprintSummary.impactedEpics.length > 0 && (
-            <div className="pi-board-column__epic-progress-list">
-              {sprintSummary.impactedEpics.map((epicInfo) => {
-                const isComplete = epicInfo.completionPercentage === 100;
-                return (
-                  <div
-                    key={epicInfo.epic.id}
-                    className={`pi-board-column__epic-progress-card${isComplete ? ' is-complete' : ''}`}
-                    onClick={() => onSelectItem(epicInfo.epic.id)}
-                    title={`Epic: ${epicInfo.epic.id} - ${epicInfo.epic.title || 'Untitled'}\n${epicInfo.completedChildrenCount}/${epicInfo.totalChildrenCount} completed (${epicInfo.completionPercentage}%)\n${epicInfo.itemsInSprint.length} item(s) in this sprint`}
-                  >
-                    <div className="pi-board-column__epic-progress-header">
-                      <span className="pi-board-column__epic-progress-title">
-                        <span style={{ color: '#a78bfa' }}>⚡</span>
-                        <span>{epicInfo.epic.id}</span>
-                        {epicInfo.epic.title && (
-                          <span className="pi-board-column__epic-progress-name">
-                            {epicInfo.epic.title}
-                          </span>
-                        )}
-                      </span>
-                      <span className="pi-board-column__epic-progress-metrics">
-                        {epicInfo.completedChildrenCount}/{epicInfo.totalChildrenCount} (
-                        {epicInfo.completionPercentage}%)
-                      </span>
-                    </div>
-                    <div className="pi-board-column__epic-progress-bar-bg">
-                      <div
-                        className="pi-board-column__epic-progress-bar-fill"
-                        style={{ width: `${Math.max(epicInfo.completionPercentage, 4)}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </div>
       )}
       {dropConflict && (
@@ -344,7 +312,9 @@ export function SprintBoardColumn({
               ? `Cannot add: blocked by ${dropConflict?.blocker.id}`
               : isDragOver
                 ? 'Drop to assign to sprint'
-                : 'No requirements assigned'}
+                : isFiltered
+                  ? 'No cards match the filter'
+                  : 'No requirements assigned'}
           </div>
         ) : (
           visibleItems.map((item) => {
