@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BadgeCheck } from 'lucide-react';
+import { BadgeCheck, ExternalLink, KanbanSquare } from 'lucide-react';
 import plur from 'plur';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import { Button } from '../../common/components/button/Button';
@@ -12,6 +12,8 @@ interface PromotionBarProps {
    * has no official items. */
   promotion: PlanPromotion | null;
   requirements: RequirementsDocument;
+  /** Where the workspace's plan page is, when there is one to open. */
+  planUrl?: string | null;
 }
 
 const BLOCKED: Record<NonNullable<PlanPromotion['blocked']>, string> = {
@@ -28,7 +30,7 @@ const BLOCKED: Record<NonNullable<PlanPromotion['blocked']>, string> = {
  * still the document's own, and after that a count of the drafts, always
  * in view, with the way to promote them.
  */
-export function PromotionBar({ promotion, requirements }: PromotionBarProps) {
+export function PromotionBar({ promotion, requirements, planUrl = null }: PromotionBarProps) {
   const [open, setOpen] = useState(false);
   if (!promotion) return null;
   const { drafts, promoted, workspaceName } = promotion;
@@ -55,6 +57,19 @@ export function PromotionBar({ promotion, requirements }: PromotionBarProps) {
             This plan is the document's own. Promote it to make its work items official in{' '}
             <strong>{workspaceName}</strong>.
           </span>
+        )}
+        {planUrl && (
+          <a
+            className="plan-promotion-bar__plan"
+            href={planUrl}
+            target="_blank"
+            rel="noopener"
+            title={`The plan of ${workspaceName}: its official work items, across every document`}
+          >
+            <KanbanSquare size={13} aria-hidden="true" />
+            Open workspace plan
+            <ExternalLink size={11} aria-hidden="true" />
+          </a>
         )}
         {drafts.length > 0 && (
           <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>

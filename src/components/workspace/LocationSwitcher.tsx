@@ -24,6 +24,7 @@ import {
   FileText,
   FolderPlus,
   HardDrive,
+  ExternalLink,
   KanbanSquare,
   Loader2,
   LogIn,
@@ -377,22 +378,6 @@ function LocationMenu({
             className: 'location-menu__back',
             title: 'Back to all workspaces',
           })}
-          {view.kind === 'workspace' && planOffered && (
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              className="location-menu__plan"
-              aria-label={`Plan of ${name}`}
-              title="The workspace's plan: its official work items, across every document"
-              icon={<KanbanSquare size={14} />}
-              onClick={() => {
-                // Its own tab: the open document stays where it is.
-                globalThis.open(workspacePlanUrl(view.workspaceId), '_blank', 'noopener');
-                close();
-              }}
-            />
-          )}
           {view.kind === 'workspace' && (
             <Button
               variant="ghost"
@@ -409,6 +394,26 @@ function LocationMenu({
             />
           )}
         </div>
+        {view.kind === 'workspace' &&
+          planOffered &&
+          item(
+            <KanbanSquare size={14} />,
+            <>
+              <span className="location-menu__document-title">Workspace plan</span>
+              <span className="location-menu__meta">Official work items across every document</span>
+            </>,
+            () => {
+              // Its own tab: the open document stays where it is.
+              globalThis.open(workspacePlanUrl(view.workspaceId), '_blank', 'noopener');
+              close();
+            },
+            {
+              className: 'location-menu__document location-menu__plan',
+              title: `Open the plan of ${name} in a new tab`,
+              trailing: <ExternalLink size={14} />,
+            },
+          )}
+        {view.kind === 'workspace' && planOffered && <div className="location-menu__divider" />}
         {workspace?.archivedAt && (
           <p className="location-menu__note">
             Archived: its members cannot see it, and nothing in it can be changed.

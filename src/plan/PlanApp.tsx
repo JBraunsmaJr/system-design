@@ -29,6 +29,7 @@ import {
 import {
   EMPTY_REQUIREMENTS_DOCUMENT,
   type RequirementItemType,
+  type RequirementsDocument,
 } from '../domain/requirements/requirementsTypes';
 import { getStoreUrl } from '../domain/storage/storeConfig';
 import type { RequirementsStore } from '../collab/stores/requirementsStore';
@@ -44,6 +45,8 @@ import {
   type CommentTarget,
   type MentionNotification,
 } from '../domain/requirements/mentions';
+import { createPortal } from 'react-dom';
+import { TypePicker } from '../components/requirements/TypePicker';
 import { NotificationsMenu } from '../components/notifications/NotificationsMenu';
 import { routeOfficialItems } from '../collab/trusted/officialItemsStore';
 import { getStoreMode } from '../collab/trusted/storeMode';
@@ -123,6 +126,9 @@ export function PlanApp() {
   }, [client, workspaceId, signedIn]);
 
   const workspace = typeof found === 'object' ? found : null;
+  // Where the page's bell goes: in the header, beside the account, as in
+  // the editor. The plan below fills it, since a notification opens an item there.
+  const [bellSlot, setBellSlot] = useState<HTMLElement | null>(null);
   let message: string | null = null;
   if (!client) message = 'The workspace plan needs a workspace store, and this editor has none.';
   else if (!workspaceId) message = 'No workspace was named. Open the plan from a workspace.';
@@ -148,7 +154,8 @@ export function PlanApp() {
         <h1 className="workspace-plan__title">
           {workspace ? workspace.name : 'Workspace'} <span>plan</span>
         </h1>
-        <div className="workspace-plan__account">
+        <div className="toolbar__actions">
+          <span className="workspace-plan__bell" ref={setBellSlot} />
           <AccountMenu
             onSignIn={isOidcAvailable && !signedIn ? handleLoginOidc : undefined}
             signedInAs={signedInName}
@@ -161,6 +168,7 @@ export function PlanApp() {
           key={workspace.workspaceId}
           client={client}
           storeUrl={trustedStoreUrl!}
+          bellSlot={bellSlot}
           workspace={workspace}
           signedInName={signedInName ?? ''}
           showToast={showToast}
@@ -225,12 +233,14 @@ const BOOT_COMMENT_TARGET = takeCommentTarget(globalThis.location?.href ?? '');
 function WorkspacePlan({
   client,
   storeUrl,
+  bellSlot,
   workspace,
   signedInName,
   showToast,
 }: {
   client: TrustedStoreClient;
   storeUrl: string;
+  bellSlot: HTMLElement | null;
   workspace: TrustedWorkspace;
   signedInName: string;
   showToast: ShowToast;
@@ -515,8 +525,12 @@ function WorkspacePlan({
       <OfficialItemContext.Provider value={officialItemSource}>
         <div className="plan-view">
           <div className="workspace-plan__bar">
+            {bellSlot &&
+              createPortal(
+                <NotificationsMenu storeUrl={storeUrl} onOpen={openNotification} />,
+                bellSlot,
+              )}
             <PlanNav section={section} onSelect={setSection} />
-            <NotificationsMenu storeUrl={storeUrl} onOpen={openNotification} />
             <span className="workspace-plan__status" role="status">
               {!synced
                 ? count > 0
@@ -604,7 +618,7 @@ function WorkspacePlan({
           {adding && items && (
             <NewItemModal
               items={items}
-              types={requirements.itemTypes.filter(isPlanType)}
+              requirements={requirements}
               workspaceKey={held?.key ?? null}
               canSetKey={workspace.role === 'owner'}
               showToast={showToast}
@@ -619,19 +633,25 @@ function WorkspacePlan({
 
 function NewItemModal({
   items,
-  types,
+  requirements,
   workspaceKey,
   canSetKey,
   showToast,
   onClose,
 }: {
   items: WorkspaceItems;
-  types: RequirementItemType[];
+  requirements: RequirementsDocument;
   workspaceKey: string | null;
   canSetKey: boolean;
   showToast: ShowToast;
   onClose: () => void;
 }) {
+  // The types an official item can have, for the editor's own type picker.
+  const typesDoc = useMemo(
+    () => ({ ...requirements, itemTypes: requirements.itemTypes.filter(isPlanType) }),
+    [requirements],
+  );
+  const types = typesDoc.itemTypes;
   const [typeId, setTypeId] = useState(
     () => (types.find((type) => type.id === 'ticket') ?? types[0])?.id ?? '',
   );
@@ -693,21 +713,17 @@ function NewItemModal({
         An item made here belongs to the workspace and has no document behind it. It gets the next
         id of the workspace, and can be canceled but not deleted.
       </p>
-      <label className="promote-modal__key">
+      <div className="promote-modal__key">
         <span>Type</span>
-        <select
-          className="workspace-plan__select"
-          value={typeId}
-          onChange={(event) => setTypeId(event.target.value)}
-          aria-label="Item type"
-        >
-          {types.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.label}
-            </option>
-          ))}
-        </select>
-      </label>
+        <TypePicker
+          doc={typesDoc}
+          typeId={typeId}
+          onChange={setTypeId}
+          headerLabel="Item type"
+          triggerTitle="The type of the new item"
+          triggerAriaLabel="Item type"
+        />
+      </div>
       <label className="promote-modal__key">
         <span>Title</span>
         <input

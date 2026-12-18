@@ -246,7 +246,8 @@ Viewers see official items and drafts and cannot promote or change them.
 
 Each workspace has a **plan page** that shows its official work items from
 every document together. Open the workspace in the location menu and choose
-the plan button beside its settings; the page opens in its own tab.
+**Workspace plan** at the top of its list, or use **Open workspace plan** on
+the Plan tab of any document in the workspace; the page opens in its own tab.
 
 It has the same Board, Gantt, Features, Dependencies and Team sections as a
 document's Plan tab, and changes made there reach every document that holds

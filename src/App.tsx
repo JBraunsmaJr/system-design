@@ -1249,7 +1249,15 @@ ${liveOther.position.demoId}`
                 <div className="plan-view">
                   <PlanNav section={planSection} onSelect={openPlanSection} />
                   <CadenceNotice scope={cadenceScope} pending={pendingAdoption} />
-                  <PromotionBar promotion={planPromotion} requirements={requirementsSnapshot} />
+                  <PromotionBar
+                    promotion={planPromotion}
+                    requirements={requirementsSnapshot}
+                    planUrl={
+                      workspaceSync.workspace
+                        ? workspacePlanUrl(workspaceSync.workspace.workspaceId)
+                        : null
+                    }
+                  />
                   {viewMode === 'timeline' && (
                     <TimelineView
                       programIncrementsStore={programIncrementsStore}

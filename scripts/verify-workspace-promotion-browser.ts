@@ -473,6 +473,83 @@ async function run() {
       }),
       'the document the item came from shows the same discussion',
     );
+
+    console.log('\n=== Being mentioned on an item with no document ===');
+    const bo = await openBrowser();
+    theStore.idp.setSubject('bo', 'Bo');
+    theStore.idp.setClaims({ groups: [] });
+    await bo.waitForSelector('.account-menu__sign-in');
+    await Promise.all([bo.waitForNavigation(), bo.click('.account-menu__sign-in')]);
+    await ready(bo);
+    const people = await theStore.workspaces.listMembers(workspaceId);
+    const adaId = people[0].userId;
+    const boId = await bo.evaluate(
+      async (origin) =>
+        (
+          (await (await fetch(`${origin}/v2/me`, { credentials: 'include' })).json()) as {
+            user: { userId: string };
+          }
+        ).user.userId,
+      theStore.origin,
+    );
+    await theStore.workspaces.putMember({
+      workspaceId,
+      userId: boId,
+      role: 'editor',
+      addedBy: adaId,
+    });
+    const said = await bo.evaluate(
+      async ([origin, workspace, mentioned]) => {
+        const response = await fetch(`${origin}/v2/workspaces/${workspace}/plan/comments`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            number: 4,
+            text: '@Ada are these rotated?',
+            mentions: [mentioned],
+          }),
+        });
+        const body = (await response.json()) as {
+          comments: { items: { id: string; text: string }[] };
+        };
+        return {
+          status: response.status,
+          id: body.comments?.items.find((c) => c.text === '@Ada are these rotated?')?.id ?? '',
+        };
+      },
+      [theStore.origin, workspaceId, adaId],
+    );
+    check(
+      said.status === 201 && said.id !== '',
+      'someone mentions Ada on an item made in the workspace',
+    );
+
+    // From the document: the bell leads to the workspace's plan.
+    await ada.keyboard.press('Escape');
+    await ada.click('.notifications-menu__trigger');
+    check(
+      await eventually(async () =>
+        /Workspace plan/.test((await ada.textContent('.notifications-menu__dropdown')) ?? ''),
+      ),
+      'her bell says so, and that it is on the workspace plan',
+    );
+    await Promise.all([ada.waitForNavigation(), ada.click('.notifications-menu__open')]);
+    check(/plan\.html/.test(ada.url()), 'choosing it goes to the plan page');
+    check(
+      await eventually(async () =>
+        ((await ada.textContent('body')) ?? '').includes('@Ada are these rotated?'),
+      ),
+      'which opens the item, at the comment',
+    );
+    check(
+      await eventually(async () => !/[?&](item|comment)=/.test(ada.url())),
+      'and takes the target out of the address',
+    );
+    check(
+      (await ada.locator('.notifications-menu__trigger').count()) === 1,
+      'the plan page has the bell too',
+    );
   } finally {
     for (const context of contexts) await context.close().catch(() => {});
     await browser?.close().catch(() => {});

@@ -378,6 +378,24 @@
   min-width: 0;
 }
 
+.plan-promotion-bar__plan {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  color: var(--chrome-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.plan-promotion-bar__plan:hover {
+  background: var(--chrome-bg-raised);
+  border-color: var(--accent);
+}
+
 .plan-promotion-bar strong {
   color: var(--chrome-text);
   font-weight: 600;
@@ -503,7 +521,7 @@
   gap: 16px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--chrome-border);
-  background: var(--chrome-bg);
+  background: var(--chrome-bg-raised);
   color: var(--chrome-text);
 }
 
@@ -569,14 +587,13 @@
   letter-spacing: normal;
 }
 
-.workspace-plan__select {
-  width: 200px;
-  padding: 6px 8px;
-  border: 1px solid var(--chrome-border);
-  border-radius: var(--radius-sm);
-  background: var(--chrome-bg);
-  color: var(--chrome-text);
-  font: inherit;
+.workspace-plan__bell {
+  display: contents;
+}
+
+/* The type of a new item: the editor's type picker, on a line of its own. */
+.promote-modal__key .type-picker__trigger {
+  align-self: flex-start;
 }
 
 /* A sprint's drafts, under its capacity bar. */
