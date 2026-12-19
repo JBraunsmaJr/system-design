@@ -9,7 +9,7 @@
  * The filter is a view preference, not document content: it is never
  * written to the document, never synced, and not undoable.
  */
-import type { ProgramIncrement } from './programIncrements';
+import { computeSprintDateRanges, type ProgramIncrement } from './programIncrements';
 
 export interface BoardFilter {
   /** The one program increment showing, or null for all of them. */
@@ -87,4 +87,47 @@ export function toggleSprint(
   // In the program increment's own order, so the stored selection does not
   // depend on the order things were clicked in.
   return { piId: pi.id, sprintIds: pi.sprints.map((s) => s.id).filter((id) => next.has(id)) };
+}
+
+/**
+ * The one program increment focus mode shows.
+ *
+ * Focus mode gives the whole screen to a single program increment, so it
+ * needs one even when the filter says "all". The filter's own choice wins;
+ * otherwise it is the one in progress on `today` (YYYY-MM-DD), then the next
+ * one to start, then the most recent one to have finished.
+ */
+export function programIncrementForFocus(
+  programIncrements: readonly ProgramIncrement[],
+  filter: BoardFilter,
+  today: string,
+): ProgramIncrement | null {
+  const chosen = filteredProgramIncrement(programIncrements, filter);
+  if (chosen) return chosen;
+  let upcoming: ProgramIncrement | null = null;
+  let latest: { pi: ProgramIncrement; end: string } | null = null;
+  for (const pi of programIncrements) {
+    const ranges = computeSprintDateRanges(pi);
+    const end = ranges.length > 0 ? ranges[ranges.length - 1].endDate : pi.startDate;
+    // ISO dates compare correctly as text.
+    if (pi.startDate <= today && today <= end) return pi;
+    if (pi.startDate > today) {
+      if (!upcoming || pi.startDate < upcoming.startDate) upcoming = pi;
+    } else if (!latest || end > latest.end) {
+      latest = { pi, end };
+    }
+  }
+  return upcoming ?? latest?.pi ?? null;
+}
+
+/** The filter focus mode draws with: `filter`, narrowed to one program
+ * increment if it was showing all of them. */
+export function focusBoardFilter(
+  programIncrements: readonly ProgramIncrement[],
+  filter: BoardFilter,
+  today: string,
+): BoardFilter {
+  const pi = programIncrementForFocus(programIncrements, filter, today);
+  if (!pi || pi.id === filter.piId) return filter;
+  return selectProgramIncrement(pi.id);
 }

@@ -121,13 +121,54 @@ emptier than it is. The choice is remembered per document in your browser and is
 The board shows every program increment and every sprint by default. To narrow it:
 
 1. Pick a program increment from **Show** in the toolbar. Only that PI is shown.
-2. Its sprints appear as buttons next to it. Click one to focus on that sprint alone, then click others to put them
-   beside it. Click a selected sprint again to hide it.
-3. **All sprints** shows the whole PI again; **All program increments** shows everything.
+2. **Sprints** next to it lists that PI's sprints. Check one to show that sprint alone, then check others to put them
+   beside it. Uncheck a sprint to hide it.
+3. **Clear sprints filter** in that list shows the whole PI again; **Show all program increments** under **Show**
+   shows everything.
 
 This suits teams that plan one sprint at a time as well as teams that plan several ahead. The choice is yours alone:
 it is remembered per document in your browser, is not shared with collaborators, and only changes which columns the
 board draws - capacity totals and the Gantt chart still cover every sprint.
+
+### Focus mode
+
+**Focus** above the board gives the whole window to the tickets, the way a sprint board in a ticket tracker does:
+
+- The app's header and tabs are covered, and the board shows **one program increment**: the one you picked in
+  **Show**, or the one in progress today if you were looking at all of them. Pick another from **Show** at any time.
+- The program increment keeps its name, start date, capacity total and **Reserve Capacity**. Its goal, notes,
+  objectives and sprint list are left out; hover its header for the goal.
+- Markers stay on one line above the sprints, which scrolls sideways when there are many.
+- Each sprint scrolls its own cards under a header that stays in place, so its dates, capacity bar and markers are
+  always in view. A sprint's goal is shown when you hover its name.
+- Filters, **Sort by priority**, **My work**, the backlog and drag-and-drop all work as they do outside it.
+
+Press **Esc** or click **Exit focus** to return. The mode is remembered per document in your browser and is not shared
+with collaborators.
+
+### Planning poker
+
+When the document is in a [workspace](/guide/workspaces), **Planning poker** above the board lets the team agree on an
+item's points together:
+
+1. One person clicks **Planning poker** and **Start a session**. For everyone else with the Plan tab open, the button
+   changes to **Join planning poker** with the number of people in it.
+2. Anyone in the session picks the item to estimate from the list - open work with no estimate comes first. It is put
+   in front of everyone, with its description.
+3. Everyone picks a card: a number of points, or **?** for "I can't say". You see who has voted, but not what: the
+   workspace's store does not send anyone else's vote to your browser until the round is revealed. Click your card
+   again to take it back, or another to change it.
+4. **Reveal votes** turns every card over and shows the average and the range. Reveal is highlighted once everyone
+   has voted, and works before that for when someone has stepped away.
+5. Talk it through, then click the number under **Agree on** - the suggestion is outlined. That number becomes the
+   item's points for everyone, as one undoable edit. Or **Vote again** for another round on the same item.
+6. Pick the next item, or **End for everyone**.
+
+There is no facilitator: anyone in the session can pick the item, reveal, or call another round. **Leave** (or closing
+the dialog) takes you out of the session; it ends by itself when the last person leaves. Someone who can view the
+document but not change it can watch a session but not vote.
+
+A document that is not in a workspace has no planning poker: keeping votes hidden needs the store.
 
 ### Real-Time Impact Preview
 
@@ -185,7 +226,7 @@ Click **Board** or **Gantt** in the Plan tab's section links to switch between:
 The Gantt chart automatically computes start and end spans for high-level Epics based on the scheduled dates of their underlying child tickets:
 
 - **Automatic Date Spans**: An Epic's timeline bar spans from the start of its earliest child ticket's sprint to the conclusion of its latest child ticket's sprint.
-- **Epic Filtering**: Use the Epic filter dropdown in the toolbar to isolate a single initiative across the timeline.
+- **Epic Filtering**: Pick an epic from **Epic** in the toolbar to isolate a single initiative across the timeline. Pick it again, or **Clear epic filter**, to show every epic.
 
 ---
 

@@ -180,7 +180,12 @@ export function SprintBoardColumn({
     >
       <div className="pi-board-column__header">
         <div className="pi-board-column__name-row">
-          <span className="pi-board-column__name">{sprint.name}</span>
+          <span
+            className="pi-board-column__name"
+            title={sprint.goal ? `Goal: ${sprint.goal}` : undefined}
+          >
+            {sprint.name}
+          </span>
           <span
             className="pi-board-column__count"
             title={

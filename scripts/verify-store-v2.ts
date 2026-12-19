@@ -341,6 +341,10 @@ async function run(label: string, backend: Backend) {
         needs: 'editor',
       },
       { method: 'DELETE', path: `/documents/${D1}/presentation`, needs: 'editor' },
+      { method: 'GET', path: `/documents/${D1}/poker`, needs: 'viewer' },
+      { method: 'GET', path: `/documents/${D1}/poker?since=0&wait=5`, needs: 'viewer' },
+      { method: 'PUT', path: `/documents/${D1}/poker`, body: { action: 'join' }, needs: 'editor' },
+      { method: 'DELETE', path: `/documents/${D1}/poker`, needs: 'editor' },
       { method: 'GET', path: `/documents/${D1}/feedback`, needs: 'viewer' },
       {
         method: 'POST',
@@ -1236,6 +1240,246 @@ async function run(label: string, backend: Backend) {
         `starting, taking over and ending are in the audit trail; each beat is not (${recorded.filter((e) => e.endsWith(':ok')).length} entries)`,
       );
       await call(ed, 'DELETE', at);
+    }
+
+    // --- Planning poker ----------------------------------------------------------------------
+    {
+      const createdK = await call(admin, 'POST', '/workspaces', { name: 'V2T Estimating' });
+      const K = (createdK.body.workspace as { workspaceId: string }).workspaceId;
+      await member(K, ed, 'editor');
+      await member(K, mo, 'editor');
+      await member(K, vic, 'viewer');
+      const DK = 'v2t-estimated';
+      await call(ed, 'POST', `/workspaces/${K}/documents`, { docId: DK, title: 'Estimated' });
+      await call(ed, 'POST', `/documents/${DK}/updates`, { bytes: b64('content') });
+      const at = `/documents/${DK}/poker`;
+      interface Person {
+        userId: string;
+        name: string | null;
+        me: boolean;
+        voted: boolean;
+        value: number | '?' | null;
+      }
+      interface Poker {
+        version: number;
+        live: boolean;
+        itemId: string | null;
+        round: number;
+        revealed: boolean;
+        decided: number | null;
+        people: Person[];
+        joined: boolean;
+      }
+      const seen = async (actor: Actor, query = '') =>
+        (await call(actor, 'GET', `${at}${query}`)).body.poker as Poker;
+      const act = (actor: Actor | null, body: Record<string, unknown>) =>
+        call(actor, 'PUT', at, body);
+      const done = async (actor: Actor, body: Record<string, unknown>) =>
+        (await act(actor, body)).body.poker as Poker;
+      const of = (poker: Poker, actor: Actor) =>
+        poker.people.find((p) => p.userId === actor.userId);
+      const documentVersion = async () =>
+        ((await call(ed, 'GET', `/documents/${DK}`)).body.document as { version: number }).version;
+      const versionBefore = await documentVersion();
+
+      const idle = await seen(vic);
+      check(
+        idle.version === 0 && !idle.live && idle.people.length === 0 && idle.itemId === null,
+        'before anyone starts, a viewer is told there is no session',
+      );
+      check(
+        (await act(vic, { action: 'join' })).status === 403 && !(await seen(vic)).live,
+        'a viewer cannot take part',
+      );
+
+      const joined = await done(ed, { action: 'join', name: 'Forged' });
+      check(
+        joined.live && joined.joined && joined.people.length === 1 && joined.people[0].me,
+        'an editor joining starts the session',
+      );
+      check(
+        joined.people[0].userId === ed.userId && joined.people[0].name !== 'Forged',
+        'and is named from their sign-in, not from the request',
+      );
+      check(
+        (await act(ed, { action: 'vote', value: 3 })).status === 409,
+        'there is nothing to vote on until an item is chosen',
+      );
+
+      const chosen = await done(mo, { action: 'estimate', itemId: 'TICKET-1' });
+      check(
+        chosen.itemId === 'TICKET-1' && chosen.round === 1 && chosen.people.length === 2,
+        'a second editor chooses the item, which also joins them',
+      );
+
+      await done(ed, { action: 'vote', value: 5, round: 1 });
+      const hidden = await seen(mo);
+      check(
+        of(hidden, ed)?.voted === true && of(hidden, ed)?.value === null,
+        'before the reveal, another participant is told THAT someone voted, not what',
+      );
+      const watched = await seen(vic);
+      check(
+        watched.live &&
+          !watched.joined &&
+          watched.people.every((p) => p.value === null) &&
+          of(watched, ed)?.voted === true,
+        'and so is a viewer watching',
+      );
+      check(of(await seen(ed), ed)?.value === 5, 'the voter sees their own vote');
+      check(
+        !JSON.stringify(hidden).includes('"value":5') &&
+          !JSON.stringify(watched).includes('"value":5'),
+        'the number is nowhere in what the others were sent',
+      );
+
+      // Changing, retracting, and "can't say".
+      await done(ed, { action: 'vote', value: 8 });
+      check(of(await seen(ed), ed)?.value === 8, 'a vote can be changed before the reveal');
+      await done(ed, { action: 'vote', value: null });
+      check(of(await seen(mo), ed)?.voted === false, 'or taken back');
+      await done(ed, { action: 'vote', value: 8 });
+      await done(mo, { action: 'vote', value: '?' });
+
+      // A held read: answered when someone votes, not before.
+      const before = await seen(vic);
+      const startedWaiting = Date.now();
+      const held = seen(vic, `?since=${before.version}&wait=10`);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await done(mo, { action: 'vote', value: 3 });
+      const heldFor = Date.now() - startedWaiting;
+      const woken = await held;
+      check(
+        of(woken, mo)?.voted === true && heldFor >= 250 && heldFor < 5000,
+        `someone asked to wait is answered the moment a vote is cast (${heldFor} ms)`,
+      );
+
+      for (const [body, why] of [
+        [{ action: 'shuffle' }, 'an unknown action'],
+        [{ action: 'estimate' }, 'choosing no item'],
+        [{ action: 'estimate', itemId: 'x'.repeat(201) }, 'an overlong item id'],
+        [{ action: 'vote', value: -1 }, 'a negative vote'],
+        [{ action: 'vote', value: 1001 }, 'an enormous vote'],
+        [{ action: 'vote', value: 'five' }, 'a vote in words'],
+        [{ action: 'vote', value: 5, round: 1.5 }, 'a fractional round'],
+        [{ action: 'decide', value: '?' }, 'deciding on "?"'],
+      ] as const) {
+        check((await act(ed, body)).status === 400, `${why} is refused`);
+      }
+      check(
+        (await act(ed, { action: 'decide', value: 5 })).status === 409,
+        'nothing can be decided before the reveal',
+      );
+      check(
+        (await act(ed, { action: 'vote', value: 5, round: 7 })).status === 409,
+        'a vote for another round is not counted in this one',
+      );
+
+      // Both at once: neither write may drop the other.
+      await done(ed, { action: 'revote' });
+      await Promise.all([
+        act(ed, { action: 'vote', value: 5 }),
+        act(mo, { action: 'vote', value: 13 }),
+      ]);
+      const both = await seen(vic);
+      check(
+        both.round === 2 && both.people.every((p) => p.voted),
+        'a re-vote starts a new round, and two votes cast at the same moment both count',
+      );
+
+      const revealed = await done(mo, { action: 'reveal' });
+      const shown = await seen(vic);
+      check(
+        revealed.revealed && of(shown, ed)?.value === 5 && of(shown, mo)?.value === 13,
+        'once revealed, everyone - a viewer included - sees every vote',
+      );
+      check(
+        (await act(ed, { action: 'vote', value: 8 })).status === 409,
+        'and nobody can change theirs afterward',
+      );
+      const decided = await done(ed, { action: 'decide', value: 8 });
+      check(
+        decided.decided === 8 && (await seen(vic)).decided === 8,
+        'the team settles on a number',
+      );
+      check(
+        (await documentVersion()) === versionBefore,
+        'none of which changes the document or its version',
+      );
+
+      const next = await done(ed, { action: 'estimate', itemId: 'TICKET-2' });
+      check(
+        next.itemId === 'TICKET-2' &&
+          next.round === 3 &&
+          !next.revealed &&
+          next.decided === null &&
+          next.people.every((p) => !p.voted),
+        'the next item starts clean',
+      );
+
+      // Leaving.
+      await done(mo, { action: 'vote', value: 2 });
+      const left = await done(mo, { action: 'leave' });
+      check(
+        !left.joined && left.live && left.people.length === 1 && !of(left, mo),
+        'someone who leaves is gone, with their unrevealed vote; the session goes on',
+      );
+      check(
+        (await call(vic, 'DELETE', at)).status === 403 && (await seen(vic)).live,
+        'a viewer cannot end it',
+      );
+      const emptied = await done(ed, { action: 'leave' });
+      check(!emptied.live && emptied.people.length === 0, 'when the last person leaves it is over');
+      await done(ed, { action: 'estimate', itemId: 'TICKET-3' });
+      await done(mo, { action: 'join' });
+      const ended = await call(mo, 'DELETE', at);
+      const afterEnd = await seen(vic);
+      check(
+        ended.status === 200 && !afterEnd.live && afterEnd.itemId === null,
+        'any participant can end it for everyone',
+      );
+      check(
+        (await call(mo, 'DELETE', at)).status === 200,
+        'ending one that is over is not an error',
+      );
+
+      check(
+        (await call(out, 'GET', at)).status === 404 &&
+          (await call(out, 'GET', `${at}?since=0&wait=5`)).status === 404 &&
+          (await act(out, { action: 'join' })).status === 404,
+        'to an outsider there is no session, and they are refused before any waiting',
+      );
+      check((await call(null, 'GET', at)).status === 401, 'nor to someone not signed in');
+      const logId = `poker:${DK}`;
+      check(
+        (await call(ed, 'GET', `/documents/${encodeURIComponent(logId)}`)).status === 404 &&
+          (await call(ed, 'GET', `/documents/${encodeURIComponent(logId)}/updates?since=0`))
+            .status === 404,
+        'where it is kept cannot be reached as a document',
+      );
+      check(
+        (
+          await call(ed, 'POST', `/workspaces/${K}/documents`, {
+            docId: `poker:${D2}`,
+            title: 'Not a session',
+          })
+        ).status === 400,
+        "nor can a document be given a session's id",
+      );
+      const listedK = await call(vic, 'GET', `/workspaces/${K}/documents`);
+      check(
+        (listedK.body.documents as unknown[]).length === 1,
+        "and it is not one of the workspace's documents",
+      );
+      const recorded = audit
+        .all()
+        .filter((entry) => entry.docId === DK && entry.operation.startsWith('poker.'))
+        .map((entry) => `${entry.operation}:${entry.outcome}`);
+      check(
+        recorded.filter((entry) => entry === 'poker.start:ok').length === 2 &&
+          recorded.filter((entry) => entry === 'poker.end:ok').length === 2,
+        `starting and ending are in the audit trail; each vote is not (${recorded.filter((e) => e.endsWith(':ok')).length} entries)`,
+      );
     }
 
     // --- Feedback on a document's demos --------------------------------------------------------

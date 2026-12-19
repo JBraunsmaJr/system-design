@@ -786,3 +786,15 @@
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* Focus mode: every marker on one line that scrolls sideways. */
+.milestones-section--single-line {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 5px 10px;
+  scrollbar-width: thin;
+}
+
+.milestones-section--single-line > * {
+  flex-shrink: 0;
+}

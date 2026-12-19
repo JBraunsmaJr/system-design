@@ -1,0 +1,467 @@
+/**
+ * Planning poker, in a browser (docs-site guide: Plan > Planning poker).
+ *
+ * The editor from the dev server and the real store service with the
+ * workspace API and a real OIDC provider, each on its own origin. Separate
+ * browser contexts are separate people: an owner, an editor and a viewer of
+ * a workspace, and someone who is in no workspace at all.
+ *
+ * What is proved here:
+ *   - a document in no workspace is not offered it;
+ *   - one person starts a session, a teammate on the Plan tab is told and
+ *     joins, and the item one of them chooses is put in front of everyone;
+ *   - a vote shows to the others as cast but face down, and the store has
+ *     not sent their browsers the number;
+ *   - someone who may only view the document can watch but not vote;
+ *   - the reveal shows every vote to everyone, and the number settled on
+ *     becomes the item's points in everyone's copy;
+ *   - the next item and "Vote again" start clean; leaving and ending work.
+ *
+ * Run with: npx tsx scripts/verify-plan-poker-browser.ts
+ */
+import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
+import type { AddressInfo } from 'net';
+import { join, resolve } from 'node:path';
+import { type DevServers, startDevServers } from './lib/devServers';
+import {
+  createWorkspace,
+  openLocationMenu,
+  openWorkspaceSettings,
+  showWorkspace,
+} from './lib/locationMenu';
+import { startTestOidcProvider } from './lib/testIdentityProviders';
+import { createMemoryBlobStore, type MemoryTx } from '../store/src/blobStore';
+import { createDocumentService } from '../store/src/documentService';
+import { createHttpService, type StoreBackend } from '../store/src/httpService';
+import { createMemoryUserDirectory } from '../store/src/userDirectory';
+import { createSessionStore } from '../store/src/auth/sessions';
+import { createProvider } from '../store/src/auth/providers';
+import { createMemoryWorkspaceStore } from '../store/src/workspaces';
+import { createMemoryDocumentCatalog } from '../store/src/documentCatalog';
+import { createV2Api } from '../store/src/v2/api';
+
+let failures = 0;
+function check(condition: boolean, message: string) {
+  if (condition) console.log(`  ✓ ${message}`);
+  else {
+    failures++;
+    console.error(`  FAIL: ${message}`);
+  }
+}
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+async function eventually(test: () => Promise<boolean>, timeoutMs = 20000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (await test().catch(() => false)) return true;
+    if (Date.now() > deadline) return false;
+    await sleep(150);
+  }
+}
+
+const ADMIN_GROUP = 'notebook-admin';
+const RELAY_SECRET = 'plan-poker-suite-relay-secret0-0123456789abcdef';
+const OUT = process.env.POKER_OUT;
+const FILE = resolve('northwind-showcase.json');
+
+async function startStore(appOrigin: string) {
+  const blobs = createMemoryBlobStore();
+  const documents = createDocumentService<MemoryTx>({
+    blobs,
+    begin: () => blobs.begin(),
+    commit: (tx) => blobs.commit(tx),
+    rollback: (tx) => blobs.rollback(tx),
+  });
+  const directory = createMemoryUserDirectory();
+  const workspaces = createMemoryWorkspaceStore({
+    userExists: (userId) =>
+      directory.getUser(userId).then(
+        () => true,
+        () => false,
+      ),
+  });
+  const catalog = createMemoryDocumentCatalog({
+    workspaceExists: async (id) => (await workspaces.getWorkspace(id)) !== null,
+  });
+  const idp = await startTestOidcProvider({ subject: 'ada' });
+  let origin = '';
+  const server = createHttpService({
+    directory,
+    sessions: createSessionStore(),
+    providers: [
+      createProvider({
+        id: 'oidc',
+        kind: 'oidc',
+        issuer: idp.issuer,
+        clientId: idp.clientId,
+        clientSecret: idp.clientSecret,
+      }),
+    ],
+    publicUrl: () => origin,
+    afterLoginUrl: `${appOrigin}/system-design/`,
+    allowedOrigins: [appOrigin],
+    relayTokenSecret: RELAY_SECRET,
+    v2: createV2Api({
+      relayTokenSecret: RELAY_SECRET,
+      workspaces,
+      catalog,
+      documents: documents as unknown as StoreBackend,
+      directory,
+      isAdmin: ({ groups }) => groups.includes(ADMIN_GROUP),
+      workspaceCreation: 'admins',
+      publicUrl: () => origin,
+      allowedOrigins: [appOrigin],
+    }),
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    origin,
+    idp,
+    documents,
+    workspaces,
+    catalog,
+    async stop() {
+      await new Promise<void>((done) => server.close(() => done()));
+      await idp.close();
+    },
+  };
+}
+
+async function run() {
+  let servers: DevServers | undefined;
+  let browser: Browser | undefined;
+  const contexts: BrowserContext[] = [];
+  let store: Awaited<ReturnType<typeof startStore>> | undefined;
+
+  try {
+    servers = await startDevServers({ vitePort: 5243, signalingPort: 14529, quiet: true });
+    browser = await chromium.launch({ headless: true });
+    const appOrigin = servers.appUrl;
+    store = await startStore(appOrigin);
+    const theStore = store;
+
+    const ready = (page: Page) =>
+      page.waitForFunction("typeof window.__PERF__?.loadFixture === 'function'", null, {
+        timeout: 20000,
+      });
+    const openBrowser = async (): Promise<Page> => {
+      const context = await browser!.newContext({ viewport: { width: 1440, height: 900 } });
+      await context.addInitScript({
+        content: `window.__APP_CONFIG__ = Object.assign({}, window.__APP_CONFIG__, { STORE_URL: ${JSON.stringify(theStore.origin)}, RELAY: ${JSON.stringify(servers!.relayUrl)} });`,
+      });
+      contexts.push(context);
+      const page = await context.newPage();
+      page.on('pageerror', (error) => check(false, `page threw: ${error.message}`));
+      await page.goto(`${appOrigin}/system-design/`);
+      await ready(page);
+      return page;
+    };
+    const signInAs = async (page: Page, subject: string, groups: string[]) => {
+      theStore.idp.setSubject(subject, subject[0].toUpperCase() + subject.slice(1));
+      theStore.idp.setClaims({ groups });
+      await openLocationMenu(page);
+      await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__sign-in')]);
+      await ready(page);
+    };
+    /** Opens the workspace's one document, as someone who is in it. */
+    const openShared = async (page: Page) => {
+      await openLocationMenu(page);
+      await openWorkspaceSettings(page, 'Platform Team');
+      await page.waitForSelector('.trusted-workspace__open');
+      await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__open')]);
+      await ready(page);
+    };
+    const shot = async (page: Page, name: string) => {
+      if (OUT) await page.screenshot({ path: join(OUT, `poker-${name}.png`) });
+    };
+    const toPlan = async (page: Page) => {
+      await page.click('button:has-text("Plan")');
+      await page.waitForSelector('.timeline-view__toolbar');
+    };
+    /** Asks the store directly, with this person's own sign-in. */
+    const ask = (page: Page, method: string, path: string, body?: unknown) =>
+      page.evaluate(
+        async ({ url, method, body }) => {
+          const response = await fetch(url, {
+            method,
+            credentials: 'include',
+            headers: body ? { 'content-type': 'application/json' } : undefined,
+            body: body ? JSON.stringify(body) : undefined,
+          });
+          return { status: response.status, text: await response.text() };
+        },
+        { url: `${theStore.origin}/v2${path}`, method, body },
+      );
+
+    const BUTTON = '.timeline-view__poker';
+    const buttonText = async (page: Page) =>
+      ((await page.locator(BUTTON).count()) ? ((await page.textContent(BUTTON)) ?? '') : '').trim();
+    const seats = (page: Page) =>
+      page.$$eval('.poker-seat', (els) =>
+        els.map((el) => ({
+          name: el.querySelector('.poker-seat__name')?.textContent ?? '',
+          status: el.querySelector('.poker-seat__status')?.textContent ?? '',
+          card: el.querySelector('.poker-seat__card')?.textContent ?? '',
+        })),
+      );
+    const seatOf = async (page: Page, name: string) =>
+      (await seats(page)).find((seat) => seat.name.startsWith(name));
+    const card = (page: Page, value: string) =>
+      page.locator(`.poker__deck[aria-label="Your vote"] .poker-card:text-is("${value}")`);
+
+    // --- Outside a workspace -----------------------------------------------------
+    console.log('=== Outside a workspace ===');
+    const ada = await openBrowser();
+    await ada.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await ada.waitForSelector('.react-flow__node');
+    await toPlan(ada);
+    check(
+      (await ada.locator(BUTTON).count()) === 0,
+      'a document in no workspace is not offered planning poker',
+    );
+
+    // --- Setting up: a workspace document and three people -----------------------
+    console.log('\n=== A workspace document ===');
+    await signInAs(ada, 'ada', [ADMIN_GROUP]);
+    await createWorkspace(ada, 'Platform Team');
+    await ada.keyboard.press('Escape');
+    await ada.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await ada.waitForSelector('.react-flow__node');
+    await showWorkspace(ada, 'Platform Team');
+    await Promise.all([ada.waitForNavigation(), ada.click('.trusted-workspace__add')]);
+    await ready(ada);
+    const workspace = (await theStore.workspaces.listWorkspaces())[0];
+    const [entry] = await theStore.catalog.listByWorkspace(workspace.workspaceId);
+    const at = `/documents/${entry.docId}/poker`;
+    for (const [group, role] of [
+      ['platform-eng', 'editor'],
+      ['/auditors', 'viewer'],
+    ] as const) {
+      await theStore.workspaces.putGroupMapping({
+        workspaceId: workspace.workspaceId,
+        group,
+        role,
+        addedBy: null,
+      });
+    }
+    const ben = await openBrowser();
+    await signInAs(ben, 'ben', ['platform-eng']);
+    await openShared(ben);
+    const vic = await openBrowser();
+    await signInAs(vic, 'vic', ['/auditors']);
+    await openShared(vic);
+    for (const page of [ada, ben, vic]) await toPlan(page);
+    check(
+      (await eventually(async () => (await buttonText(ada)) === 'Planning poker')) &&
+        (await eventually(async () => (await buttonText(ben)) === 'Planning poker')),
+      'in a workspace the Plan tab offers planning poker',
+    );
+
+    // --- Starting and joining ----------------------------------------------------
+    console.log('\n=== Starting and joining ===');
+    await ada.click(BUTTON);
+    await ada.waitForSelector('.poker__lobby');
+    check(
+      /Nobody is estimating/.test((await ada.textContent('.poker__lobby')) ?? ''),
+      'with no session, it says so and offers to start one',
+    );
+    await ada.click('.poker__lobby button:has-text("Start a session")');
+    check(
+      await eventually(async () => (await seats(ada)).length === 1),
+      'starting one seats the person who started it',
+    );
+    check(
+      await eventually(async () => (await buttonText(ben)) === 'Join planning poker (1)', 8000),
+      `a teammate on the Plan tab is told a session is on (${await buttonText(ben)})`,
+    );
+    await ben.click(BUTTON);
+    await ben.waitForSelector('.poker__lobby');
+    check(
+      /1 person is estimating right now: Ada/.test((await ben.textContent('.poker__lobby')) ?? ''),
+      'and who is in it',
+    );
+    await ben.click('.poker__lobby button:has-text("Join the session")');
+    check(
+      (await eventually(async () => (await seats(ada)).length === 2)) &&
+        (await eventually(async () => (await seats(ben)).length === 2)),
+      'joining seats them for both',
+    );
+
+    // --- An item on the table ----------------------------------------------------
+    console.log('\n=== Choosing an item ===');
+    await ada.fill('.poker-picker__search input', 'TICKET-30');
+    await ada.click('.poker-picker__item:has-text("TICKET-30")');
+    check(
+      (await eventually(
+        async () => (await ben.textContent('.poker__item-id').catch(() => '')) === 'TICKET-30',
+      )) && (await ben.locator('.poker__deck .poker-card').count()) === 9,
+      'the item one person chooses is put in front of everyone, with the cards',
+    );
+    const title = (await ada.textContent('.poker__item-title')) ?? '';
+    check(
+      title.length > 3 && title === (await ben.textContent('.poker__item-title')),
+      `each shows it from their own copy of the document ("${title}")`,
+    );
+
+    // --- Voting, hidden ----------------------------------------------------------
+    console.log('\n=== Voting ===');
+    await card(ada, '5').click();
+    check(
+      await eventually(async () => (await seatOf(ben, 'Ada'))?.status === 'voted'),
+      'a teammate sees that someone has voted',
+    );
+    const adaAtBen = await seatOf(ben, 'Ada');
+    check(adaAtBen?.card === '', 'but not what: their card is face down');
+    const sentToBen = await ask(ben, 'GET', at);
+    check(
+      sentToBen.status === 200 && !/"value":5/.test(sentToBen.text),
+      'and the store has not sent their browser the number at all',
+    );
+    check(
+      (await card(ada, '5').getAttribute('aria-pressed')) === 'true',
+      'the voter sees their own pick',
+    );
+    check(
+      /1 of 2 voted/.test((await ben.textContent('.poker__progress')) ?? ''),
+      'everyone sees how many have voted',
+    );
+
+    await vic.click(BUTTON);
+    await vic.waitForSelector('.poker__lobby');
+    check(
+      (await vic.locator('.poker__lobby button').count()) === 0 &&
+        (await vic.locator('.poker__deck').count()) === 0 &&
+        (await seats(vic)).length === 2,
+      'someone who may only view the document can watch, and is offered no way to vote',
+    );
+    check(
+      (await ask(vic, 'PUT', at, { action: 'vote', value: 3 })).status === 403,
+      'and the store refuses one who tries anyway',
+    );
+    await shot(ben, '01-voting');
+
+    await card(ben, '8').click();
+    check(
+      await eventually(async () =>
+        /2 of 2 voted/.test((await ada.textContent('.poker__progress')) ?? ''),
+      ),
+      'the second vote is counted',
+    );
+
+    // --- The reveal --------------------------------------------------------------
+    console.log('\n=== Revealing and agreeing ===');
+    await ada.click('button:has-text("Reveal votes")');
+    check(
+      await eventually(
+        async () =>
+          (await seatOf(ben, 'Ada'))?.card === '5' && (await seatOf(ben, 'Ben'))?.card === '8',
+      ),
+      'revealing turns every card over, for everyone',
+    );
+    check(
+      await eventually(async () => (await seatOf(vic, 'Ada'))?.card === '5'),
+      'the viewer watching included',
+    );
+    check(
+      /Average 6.5, from 5 to 8/.test((await ben.textContent('.poker__summary')) ?? ''),
+      `with the spread (${((await ben.textContent('.poker__summary')) ?? '').trim()})`,
+    );
+    await shot(ben, '02-revealed');
+    await ben.click('.poker__deck[aria-label="Agree on"] .poker-card:text-is("8")');
+    check(
+      (await eventually(async () =>
+        /Agreed: 8 pts/.test((await ada.textContent('.poker__decided').catch(() => '')) ?? ''),
+      )) &&
+        (await eventually(async () =>
+          /Agreed: 8 pts/.test((await vic.textContent('.poker__decided').catch(() => '')) ?? ''),
+        )),
+      'the number one person settles on is shown to everyone',
+    );
+    check(
+      await eventually(
+        async () =>
+          ((await ada.textContent('.poker__item-points').catch(() => '')) ?? '') === '8 pts',
+        15000,
+      ),
+      "and becomes the item's points, in everyone's copy of the document",
+    );
+
+    // --- The next item, and another round ----------------------------------------
+    console.log('\n=== Next item, and voting again ===');
+    await ben.fill('.poker-picker__search input', 'TICKET-31');
+    await ben.click('.poker-picker__item:has-text("TICKET-31")');
+    check(
+      await eventually(
+        async () =>
+          (await ada.textContent('.poker__item-id').catch(() => '')) === 'TICKET-31' &&
+          (await seats(ada)).every((seat) => seat.status === 'thinking'),
+      ),
+      'the next item starts with nobody having voted',
+    );
+    await card(ada, '3').click();
+    await card(ben, '3').click();
+    await eventually(async () =>
+      /2 of 2 voted/.test((await ben.textContent('.poker__progress')) ?? ''),
+    );
+    await ben.click('button:has-text("Reveal votes")');
+    check(
+      await eventually(async () =>
+        /Everyone said 3 pts/.test(
+          (await ada.textContent('.poker__summary').catch(() => '')) ?? '',
+        ),
+      ),
+      'agreement is called out',
+    );
+    await ada.click('button:has-text("Vote again")');
+    check(
+      await eventually(
+        async () =>
+          (await ben.locator('.poker__deck[aria-label="Your vote"]').count()) === 1 &&
+          (await seats(ben)).every((seat) => seat.status === 'thinking'),
+      ),
+      '"Vote again" clears the table for another round',
+    );
+
+    // --- Leaving and ending ------------------------------------------------------
+    console.log('\n=== Leaving and ending ===');
+    await ben.click('.poker-modal__footer button:has-text("Leave")');
+    check(
+      (await eventually(async () => (await seats(ada)).length === 1)) &&
+        (await ben.locator('.poker-modal').count()) === 0,
+      'someone who leaves is gone from the table',
+    );
+    check(
+      await eventually(async () => (await buttonText(ben)) === 'Join planning poker (1)'),
+      'and is offered the way back in',
+    );
+    await ada.click('button:has-text("End for everyone")');
+    check(
+      (await eventually(async () => (await buttonText(ben)) === 'Planning poker', 8000)) &&
+        (await eventually(async () => (await vic.locator('.poker-seat').count()) === 0, 8000)),
+      'ending it ends it for everyone',
+    );
+    const out = await openBrowser();
+    await signInAs(out, 'zed', []);
+    check(
+      (await ask(out, 'GET', at)).status === 404,
+      'someone outside the workspace learns nothing of it',
+    );
+  } finally {
+    for (const context of contexts) await context.close().catch(() => {});
+    await browser?.close();
+    await store?.stop();
+    servers?.stop();
+  }
+
+  if (failures > 0) {
+    console.error(`\n${failures} check(s) failed.`);
+    process.exit(1);
+  }
+  console.log('\nAll planning poker checks passed.');
+  process.exit(0);
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -1,8 +1,8 @@
 import type { ItemComments } from '../requirements/comments/useItemComments';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Diamond, FilterX, Flag, Plus, User } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Diamond, FilterX, Flag, Maximize2, Minimize2, Plus, Spade, User } from 'lucide-react';
 import { useMyTeamMemberId } from '../team/myTeamMember';
-import { computeSprintDateRanges } from '../../domain/timeline/programIncrements';
+import { computeSprintDateRanges, todayISO } from '../../domain/timeline/programIncrements';
 import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import {
   checkScheduleConflict,
@@ -27,6 +27,7 @@ import type { PresenceInfo } from '../../collab/sync/session';
 import type { PlanChartMode } from '../../app/planNavigation';
 import {
   SHOW_EVERYTHING,
+  focusBoardFilter,
   visibleProgramIncrements,
   visibleSprintIds,
   type BoardFilter,
@@ -44,6 +45,8 @@ import {
 import { memberOptions } from '../../domain/requirements/requirementsFilterOptions';
 import { UNASSIGNED_FILTER_VALUE } from '../../domain/requirements/requirementsFilter';
 import { FilterMenu } from '../requirements/FilterMenu';
+import { PlanningPokerModal } from './poker/PlanningPokerModal';
+import { type PlanningPokerSource, usePlanningPoker } from './poker/usePlanningPoker';
 import { sortByWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { isObjectiveType } from '../../domain/requirements/objectives';
 import { RequirementDetailModal } from './RequirementDetailModal';
@@ -81,7 +84,12 @@ interface TimelineViewProps {
   documentId?: string;
   /** What people said about the items (useItemComments). */
   comments?: ItemComments;
+  /** Where this document's planning poker session is held: the store of
+   * the workspace it is in. Null anywhere else, and nothing is offered. */
+  pokerSource?: PlanningPokerSource | null;
 }
+
+const NO_EPIC: readonly string[] = [];
 
 export function TimelineView({
   programIncrementsStore,
@@ -97,7 +105,12 @@ export function TimelineView({
   chartMode = 'board',
   documentId,
   comments,
+  pokerSource = null,
 }: TimelineViewProps) {
+  // Estimating together (see poker/). Followed while the Plan tab is open,
+  // so the toolbar can say when the team has started without this person.
+  const poker = usePlanningPoker(pokerSource);
+  const [isPokerOpen, setIsPokerOpen] = useState(false);
   const fallbackMilestonesStore = useMemo(() => createLocalMilestonesStore([]), []);
   const activeMilestonesStore = milestonesStore ?? fallbackMilestonesStore;
 
@@ -136,6 +149,9 @@ export function TimelineView({
   const [peopleFilter, setPeopleFilterState] = useState<BoardPeopleFilter>(
     () => loadPlanBoardPrefs(documentId).people ?? EVERYONE,
   );
+  const [focusMode, setFocusMode] = useState(
+    () => loadPlanBoardPrefs(documentId).focusMode ?? false,
+  );
   // Opening another document while this view is showing keeps it mounted,
   // so its preferences are swapped in here - during render, which React
   // handles by re-rendering before anything is painted, rather than in an
@@ -147,7 +163,18 @@ export function TimelineView({
     setIsBacklogCollapsed(prefs.backlogCollapsed ?? false);
     setSortByPriority(prefs.sortByPriority ?? false);
     setPeopleFilterState(prefs.people ?? EVERYONE);
+    setFocusMode(prefs.focusMode ?? false);
   }
+  // Focus mode: the board takes the whole window and shows one program
+  // increment, each sprint scrolling its own cards. Only the board has it.
+  const isFocused = focusMode && chartMode === 'board';
+  const setFocus = useCallback(
+    (next: boolean) => {
+      setFocusMode(next);
+      savePlanBoardPrefs(documentId, { focusMode: next });
+    },
+    [documentId],
+  );
   const setPeopleFilter = (people: BoardPeopleFilter) => {
     setPeopleFilterState(people);
     savePlanBoardPrefs(documentId, { people });
@@ -172,6 +199,28 @@ export function TimelineView({
   };
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
   const [filterEpicId, setFilterEpicId] = useState<string>('all');
+
+  // Escape leaves focus mode - unless it is for something else: a field
+  // being typed in, or a dialog or menu that is open and closes on it.
+  const hasDialogOpen =
+    selectedItemId !== null || selectedMilestoneId !== null || isAddingMilestone || isPokerOpen;
+  useEffect(() => {
+    if (!isFocused || hasDialogOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (
+        document.querySelector(
+          '.modal-overlay, [role="dialog"], .filter-menu__dropdown, .sprint-quick-add__dropdown',
+        )
+      )
+        return;
+      setFocus(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFocused, hasDialogOpen, setFocus]);
 
   useEffect(() => {
     if (!draggedItemId) return;
@@ -490,50 +539,78 @@ export function TimelineView({
     ? milestones.find((m) => m.id === selectedMilestoneId)
     : null;
 
+  // What the board draws: in focus mode, always exactly one program increment.
+  const shownFilter = isFocused
+    ? focusBoardFilter(programIncrements, boardFilter, todayISO())
+    : boardFilter;
+
+  // Ahead of the filters, so that on a narrow window it is never the one
+  // control that wraps onto a line of its own.
+  const focusButton = chartMode === 'board' && (
+    <button
+      type="button"
+      className={`timeline-view__focus${isFocused ? ' is-active' : ''}`}
+      aria-pressed={isFocused}
+      onClick={() => setFocus(!isFocused)}
+      title={
+        isFocused
+          ? 'Back to the full planning view (Esc)'
+          : 'Give the whole window to one program increment and its tickets'
+      }
+    >
+      {isFocused ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+      {isFocused ? 'Exit focus' : 'Focus'}
+    </button>
+  );
+
   return (
-    <div className="timeline-view">
+    <div className={`timeline-view${isFocused ? ' timeline-view--focus' : ''}`}>
       <div className="timeline-view__toolbar">
-        <button type="button" className="timeline-view__add-pi" onClick={onAddPI}>
-          <Plus size={13} />
-          Program Increment
-        </button>
-        <button
-          type="button"
-          className="timeline-view__add-milestone"
-          onClick={() => {
-            setAddMilestoneDate(undefined);
-            setIsAddingMilestone(true);
-          }}
-          title="Create a new Marker"
-        >
-          <Diamond size={13} />
-          Marker
-        </button>
+        {!isFocused && (
+          <>
+            <button type="button" className="timeline-view__add-pi" onClick={onAddPI}>
+              <Plus size={13} />
+              Program Increment
+            </button>
+            <button
+              type="button"
+              className="timeline-view__add-milestone"
+              onClick={() => {
+                setAddMilestoneDate(undefined);
+                setIsAddingMilestone(true);
+              }}
+              title="Create a new Marker"
+            >
+              <Diamond size={13} />
+              Marker
+            </button>
+          </>
+        )}
+        {focusButton}
         {chartMode === 'board' && (
           <BoardFilterBar
             programIncrements={programIncrements}
-            filter={boardFilter}
+            filter={shownFilter}
             onChange={setBoardFilter}
+            requireOne={isFocused}
           />
         )}
 
         {epicsWithSchedule.length > 0 && (
           <div className="timeline-view__epic-filter">
-            <span style={{ fontSize: '12px', color: 'var(--chrome-text-dim)' }}>Epic:</span>
-            <select
-              className="timeline-view__epic-select"
-              value={filterEpicId}
-              onChange={(e) => setFilterEpicId(e.target.value)}
-              title="Filter timeline cards by Epic"
-            >
-              <option value="all">All Epics</option>
-              {epicsWithSchedule.map(({ epic, schedule }) => (
-                <option key={epic.id} value={epic.id}>
-                  {epic.id}: {epic.title || 'Untitled'} ({schedule.scheduledChildrenCount}/
-                  {schedule.totalChildrenCount} scheduled)
-                </option>
-              ))}
-            </select>
+            <FilterMenu
+              single
+              label="Epic"
+              anyText="All"
+              options={epicsWithSchedule.map(({ epic, schedule }) => ({
+                value: epic.id,
+                label: `${epic.id}: ${epic.title || 'Untitled'}`,
+                detail: `${schedule.scheduledChildrenCount}/${schedule.totalChildrenCount} scheduled`,
+              }))}
+              selected={filterEpicId === 'all' ? NO_EPIC : [filterEpicId]}
+              onToggle={(epicId) => setFilterEpicId(epicId === filterEpicId ? 'all' : epicId)}
+              onClear={() => setFilterEpicId('all')}
+            />
           </div>
         )}
 
@@ -604,6 +681,24 @@ export function TimelineView({
           </button>
         )}
 
+        {poker && (
+          <button
+            type="button"
+            className={`timeline-view__poker${poker.state.live ? ' is-active' : ''}`}
+            onClick={() => setIsPokerOpen(true)}
+            title={
+              poker.state.live
+                ? `${poker.state.people.map((person) => person.name).join(', ')} ${poker.state.people.length === 1 ? 'is' : 'are'} estimating`
+                : 'Estimate work items together, with votes hidden until everyone has voted'
+            }
+          >
+            <Spade size={12} />
+            {poker.state.live && !poker.state.joined
+              ? `Join planning poker (${poker.state.people.length})`
+              : 'Planning poker'}
+          </button>
+        )}
+
         <PresenceAvatarStack peers={peers} requirements={requirements} />
       </div>
 
@@ -645,6 +740,7 @@ export function TimelineView({
                 setAddMilestoneDate(undefined);
                 setIsAddingMilestone(true);
               }}
+              isSingleLine={isFocused}
             />
 
             {programIncrements.length === 0 ? (
@@ -652,11 +748,12 @@ export function TimelineView({
                 No program increments yet - add one above to start defining sprints.
               </p>
             ) : (
-              visibleProgramIncrements(programIncrements, boardFilter).map((pi) => (
+              visibleProgramIncrements(programIncrements, shownFilter).map((pi) => (
                 <ProgramIncrementCard
                   key={pi.id}
                   pi={pi}
-                  visibleSprintIds={visibleSprintIds(pi, boardFilter)}
+                  isFocused={isFocused}
+                  visibleSprintIds={visibleSprintIds(pi, shownFilter)}
                   requirements={requirements}
                   milestones={milestones}
                   team={team}
@@ -719,6 +816,15 @@ export function TimelineView({
           onDeleteCategory={onDeleteCategory}
           onAddRelationship={onAddRelationship}
           onDeleteRelationship={onDeleteRelationship}
+        />
+      )}
+
+      {poker && isPokerOpen && (
+        <PlanningPokerModal
+          poker={poker}
+          requirements={requirements}
+          onSetPoints={(itemId, points) => onUpdateItem(itemId, { points })}
+          onClose={() => setIsPokerOpen(false)}
         />
       )}
 

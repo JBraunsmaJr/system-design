@@ -406,11 +406,17 @@ const SCENARIOS: Scenario[] = [
   },
   {
     id: 'timeline/filter-epic',
-    run: (p) => p.selectOption('.timeline-view__epic-select', 'EPIC-3').then(() => undefined),
+    run: async (p) => {
+      await p.click('.timeline-view__epic-filter .filter-menu__trigger');
+      await p.click('.filter-menu__option:has-text("EPIC-3")');
+    },
   },
   {
     id: 'timeline/filter-all',
-    run: (p) => p.selectOption('.timeline-view__epic-select', 'all').then(() => undefined),
+    run: async (p) => {
+      await p.click('.timeline-view__epic-filter .filter-menu__trigger');
+      await p.click('.filter-menu__clear');
+    },
   },
   {
     id: 'timeline/type-backlog',

@@ -125,6 +125,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/documentRoutes.ts',
     'store/src/v2/teamRoutes.ts',
     'store/src/v2/presentationRoutes.ts',
+    'store/src/v2/pokerRoutes.ts',
     'store/src/v2/feedbackRoutes.ts',
     'store/src/v2/commentRoutes.ts',
     'store/src/v2/notificationRoutes.ts',
@@ -315,6 +316,11 @@ console.log('\n=== A running store answers as described ===');
     await run('present', { body: { demoId: 'demo-1', beatKey: 'segment-1:0', beatIndex: 0 } });
     await run('readPresentation', { query: '?since=0&wait=1' });
     await run('endPresentation');
+    await run('readPoker');
+    await run('takePartInPoker', { body: { action: 'estimate', itemId: 'TICKET-1' } });
+    await run('takePartInPoker', { body: { action: 'vote', value: 5 } });
+    await run('readPoker', { query: '?since=0&wait=1' });
+    await run('endPoker');
     const leftFeedback = await run('leaveFeedback', {
       body: { text: 'Too fast', place: { demoId: 'demo-1', beatKey: 'segment-1:0', beatIndex: 0 } },
     });

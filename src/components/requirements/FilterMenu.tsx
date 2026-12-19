@@ -13,6 +13,14 @@ interface FilterMenuProps {
   onClear: () => void;
   /** Shown instead of the list when there's nothing to pick from. */
   emptyText?: string;
+  /** What the button reads with nothing checked. */
+  anyText?: string;
+  /** One choice at a time: picking an option closes the menu. The caller
+   * still owns what a pick means (`selected` has one value or none). */
+  single?: boolean;
+  /** The line under the list that unchecks everything. `null` leaves it
+   * out, for a choice that cannot be empty. */
+  clearText?: string | null;
 }
 
 const DROPDOWN_WIDTH = 230;
@@ -30,6 +38,9 @@ export function FilterMenu({
   onToggle,
   onClear,
   emptyText = 'Nothing to filter by yet.',
+  anyText = 'Any',
+  single = false,
+  clearText,
 }: FilterMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -48,7 +59,7 @@ export function FilterMenu({
   const count = selected.length;
   const summary =
     count === 0
-      ? 'Any'
+      ? anyText
       : count === 1 && chosen.length === 1
         ? chosen[0].label
         : `${count} selected`;
@@ -93,10 +104,13 @@ export function FilterMenu({
                     <button
                       key={option.value}
                       type="button"
-                      role="menuitemcheckbox"
+                      role={single ? 'menuitemradio' : 'menuitemcheckbox'}
                       aria-checked={isOn}
                       className={`filter-menu__option${isOn ? ' is-selected' : ''}`}
-                      onClick={() => onToggle(option.value)}
+                      onClick={() => {
+                        onToggle(option.value);
+                        if (single) setIsOpen(false);
+                      }}
                     >
                       <span className="filter-menu__check" aria-hidden>
                         {isOn && <Check size={11} />}
@@ -109,7 +123,9 @@ export function FilterMenu({
                         />
                       )}
                       <span className="filter-menu__option-text">
-                        <span className="filter-menu__option-label">{option.label}</span>
+                        <span className="filter-menu__option-label" title={option.label}>
+                          {option.label}
+                        </span>
                         {option.detail && (
                           <span className="filter-menu__option-detail">{option.detail}</span>
                         )}
@@ -119,9 +135,16 @@ export function FilterMenu({
                 })}
               </div>
             )}
-            {count > 0 && (
-              <button type="button" className="filter-menu__clear" onClick={onClear}>
-                Clear {label.toLowerCase()} filter
+            {count > 0 && clearText !== null && (
+              <button
+                type="button"
+                className="filter-menu__clear"
+                onClick={() => {
+                  onClear();
+                  if (single) setIsOpen(false);
+                }}
+              >
+                {clearText ?? `Clear ${label.toLowerCase()} filter`}
               </button>
             )}
           </div>,

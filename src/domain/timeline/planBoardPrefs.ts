@@ -18,6 +18,8 @@ export interface PlanBoardPrefs {
   sortByPriority?: boolean;
   /** Whose cards are showing - see boardPeopleFilter.ts. */
   people?: BoardPeopleFilter;
+  /** The board fills the window, one program increment at a time. */
+  focusMode?: boolean;
 }
 
 const KEY_PREFIX = 'system-design-editor:plan-board:';
@@ -53,6 +55,7 @@ export function loadPlanBoardPrefs(documentId?: string): PlanBoardPrefs {
     if ('filter' in parsed) prefs.filter = normalizeBoardFilter(parsed.filter);
     if (typeof parsed.sortByPriority === 'boolean') prefs.sortByPriority = parsed.sortByPriority;
     if ('people' in parsed) prefs.people = normalizeBoardPeopleFilter(parsed.people);
+    if (typeof parsed.focusMode === 'boolean') prefs.focusMode = parsed.focusMode;
     return prefs;
   } catch {
     return {};

@@ -37,6 +37,18 @@ American English.
 - [MINOR] **Plan board: filter by assignee and champion.** **Assignee** and **Champion** above the board narrow the
   cards, in the backlog, the sprints and the Gantt chart, to the people checked. A sprint with hidden cards counts
   them as "3 of 14"; capacity always describes the whole sprint.
+- [MINOR] **Planning poker.** In a workspace, **Planning poker** on the Plan tab lets the team estimate items
+  together: everyone picks points for the same item, votes stay hidden until they are revealed, and the number you
+  settle on becomes the item's points. Hidden means hidden: the store does not send anyone else's vote to your browser
+  before the reveal. Needs the store updated to this version.
+- [PATCH] **Fewer requests to the store.** A workspace document that nobody had ever presented a demo of asked the
+  store "is anyone presenting?" in a continuous loop. It now waits to be told, as intended.
+- [MINOR] **Plan board: focus mode.** **Focus** above the board gives the whole window to one program increment and
+  its tickets: the app's header and tabs are covered, the planning detail above the sprints is left out, and each
+  sprint scrolls its own cards under a header that stays in place. **Esc** or **Exit focus** returns.
+- [PATCH] **Plan board: one kind of filter.** **Show**, **Sprints** and **Epic** above the board are now the same menus as
+  **Assignee** and **Champion**. The row of sprint buttons became the **Sprints** checklist, so the toolbar stays on
+  one line.
 - [MINOR] **Plan board: sprints no longer list their epics.** The stack of epic progress cards under each sprint's
   capacity bar is gone, leaving the column to its markers and its tickets. Each ticket still shows its epic, the
   **Epic** filter narrows the board to one, and **Features** shows where every epic stands.

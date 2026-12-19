@@ -7,6 +7,8 @@ interface MilestonesSectionProps {
   milestones: Milestone[];
   onSelectMilestone: (id: string) => void;
   onAddMilestone: () => void;
+  /** Focus mode: one line that scrolls sideways, however many markers. */
+  isSingleLine?: boolean;
 }
 
 /**
@@ -22,11 +24,14 @@ export function MilestonesSection({
   milestones,
   onSelectMilestone,
   onAddMilestone,
+  isSingleLine = false,
 }: MilestonesSectionProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   return (
-    <section className="milestones-section">
+    <section
+      className={`milestones-section${isSingleLine ? ' milestones-section--single-line' : ''}`}
+    >
       <button
         type="button"
         className="milestones-section__collapse-toggle"

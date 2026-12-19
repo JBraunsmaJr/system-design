@@ -12,6 +12,7 @@
  *   POST   /v2/documents/:docId/compact            replace the log with a snapshot
  *   GET    /v2/documents/:docId/session            its live session (editors)
  *   ...    /v2/documents/:docId/presentation       see presentationRoutes.ts
+ *   ...    /v2/documents/:docId/poker              see pokerRoutes.ts
  *   ...    /v2/documents/:docId/feedback           see feedbackRoutes.ts
  *   ...    /v2/documents/:docId/comments           see commentRoutes.ts
  *   PUT    /v2/documents/:docId/hold               (administrators)
@@ -31,11 +32,13 @@ import { canMoveDocument } from '../permissions.ts';
 import { mintRoomToken } from '../auth/roomTokens.ts';
 import { documentSession } from './sessions.ts';
 import { documentPresentation } from './presentationRoutes.ts';
+import { documentPoker } from './pokerRoutes.ts';
 import { documentFeedback } from './feedbackRoutes.ts';
 import { documentComments, documentPeople } from './commentRoutes.ts';
 import {
   commentsLogId,
   feedbackLogId,
+  pokerLogId,
   presentationLogId,
   requireDocId,
   type CatalogEntry,
@@ -316,6 +319,7 @@ export async function documentRoutes(context: V2Context): Promise<void> {
   }
 
   if (tail === 'presentation') return documentPresentation(context, docId);
+  if (tail === 'poker') return documentPoker(context, docId);
 
   if (tail === 'hold') {
     if (method !== 'PUT' && method !== 'DELETE') methodNotAllowed(context);
@@ -352,6 +356,7 @@ export async function documentRoutes(context: V2Context): Promise<void> {
     await deps.documents.purge(docId);
     // Its presentation goes with it; there may never have been one.
     await deps.documents.purge(presentationLogId(docId)).catch(() => {});
+    await deps.documents.purge(pokerLogId(docId)).catch(() => {});
     // And what was said about it.
     await deps.documents.purge(feedbackLogId(docId)).catch(() => {});
     await deps.documents.purge(commentsLogId(docId)).catch(() => {});

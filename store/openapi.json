@@ -2172,6 +2172,152 @@
         "description": "Ends the caller's own presentation. When someone else is presenting, or nobody is, nothing changes and the reply says what is so."
       }
     },
+    "/v2/documents/{docId}/poker": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        }
+      ],
+      "get": {
+        "summary": "The planning poker session, as the caller may see it",
+        "operationId": "readPoker",
+        "tags": ["Sessions"],
+        "x-required-role": "viewer",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller last saw. Used with `wait`."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "Hold the reply up to this many seconds, until the version is greater than `since`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The session as it stands. `live` is false when there is none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "poker": {
+                      "$ref": "#/components/schemas/Poker"
+                    }
+                  },
+                  "required": ["poker"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "How a team estimates a document's work items together. Until a round is revealed, `people` says who has voted and gives a value only for the caller's own vote. The session names the item by id and carries none of the document's content. Someone not heard from for 45 seconds no longer counts as in the session, and a session with nobody in it is over."
+      },
+      "put": {
+        "summary": "Take part: join, choose an item, vote, reveal",
+        "operationId": "takePartInPoker",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PokerAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The session as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "poker": {
+                      "$ref": "#/components/schemas/Poker"
+                    }
+                  },
+                  "required": ["poker"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "description": "Any action makes the caller a participant, named from their sign-in; `join` again every few seconds says they are still there. Any participant may choose the item, reveal the votes or call for another round. `vote` is refused (409) once the round is revealed or when `round` names another round; `decide` is refused before the reveal. Does not change the document or its version: the browser of whoever decides writes the points to the item as an ordinary change."
+      },
+      "delete": {
+        "summary": "End the planning poker session",
+        "operationId": "endPoker",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "The session as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "poker": {
+                      "$ref": "#/components/schemas/Poker"
+                    }
+                  },
+                  "required": ["poker"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Ends the session for everyone. When there is none, nothing changes and the reply says so."
+      }
+    },
     "/v2/documents/{docId}/feedback": {
       "parameters": [
         {
@@ -3463,6 +3609,138 @@
           }
         },
         "required": ["docId", "version", "live", "position", "presenter", "mine", "updatedAt"]
+      },
+      "Poker": {
+        "type": "object",
+        "properties": {
+          "docId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up with every write. 0 before there has been a session."
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "itemId": {
+            "type": ["string", "null"],
+            "description": "The item being estimated, by its id in the document. Null between items."
+          },
+          "round": {
+            "type": "integer",
+            "description": "Goes up with every item and every re-vote."
+          },
+          "revealed": {
+            "type": "boolean"
+          },
+          "decided": {
+            "type": ["number", "null"],
+            "description": "The number the team settled on for this item."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": ["string", "null"]
+                },
+                "me": {
+                  "type": "boolean",
+                  "description": "Whether this is the caller."
+                },
+                "voted": {
+                  "type": "boolean"
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000
+                        },
+                        {
+                          "const": "?"
+                        }
+                      ],
+                      "description": "A number of points, or \"?\" for \"I can't say\"."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Their vote. Null until the round is revealed, except for the caller's own."
+                }
+              },
+              "required": ["userId", "name", "me", "voted", "value"]
+            }
+          },
+          "joined": {
+            "type": "boolean",
+            "description": "Whether the caller is in the session."
+          },
+          "updatedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "docId",
+          "version",
+          "live",
+          "itemId",
+          "round",
+          "revealed",
+          "decided",
+          "people",
+          "joined",
+          "updatedAt"
+        ]
+      },
+      "PokerAction": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "enum": ["join", "leave", "estimate", "vote", "reveal", "revote", "decide"]
+          },
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "With `estimate`: the item to estimate next."
+          },
+          "value": {
+            "oneOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  {
+                    "const": "?"
+                  }
+                ],
+                "description": "A number of points, or \"?\" for \"I can't say\"."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `vote`: the vote, or null to take it back. With `decide`: the number agreed on."
+          },
+          "round": {
+            "type": "integer",
+            "description": "With `vote`, optionally: the round the vote is for."
+          }
+        },
+        "required": ["action"]
       },
       "Error": {
         "type": "object",

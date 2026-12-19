@@ -52,6 +52,13 @@ globals.localStorage = {
     Object.keys(loadPlanBoardPrefs('doc-2')).length === 0,
     'preferences are kept per document',
   );
+  savePlanBoardPrefs('doc-1', { focusMode: true });
+  assert(loadPlanBoardPrefs('doc-1').focusMode === true, 'focus mode round-trips');
+  entries.set('system-design-editor:plan-board:odd-focus', JSON.stringify({ focusMode: 1 }));
+  assert(
+    loadPlanBoardPrefs('odd-focus').focusMode === undefined,
+    'a non-boolean focus flag is dropped',
+  );
   savePlanBoardPrefs(undefined, { backlogCollapsed: false });
   assert(
     loadPlanBoardPrefs(undefined).backlogCollapsed === false,

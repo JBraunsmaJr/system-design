@@ -60,6 +60,9 @@ interface ProgramIncrementCardProps {
    * see boardFilter.ts. Only the board is narrowed: the sprint list under
    * "Edit sprints" and the PI's capacity totals always cover every sprint. */
   visibleSprintIds?: Set<string> | null;
+  /** Focus mode: the header and the board only. Goal, notes, objectives and
+   * the sprint list are a click away outside it. */
+  isFocused?: boolean;
 }
 
 /**
@@ -100,6 +103,7 @@ export function ProgramIncrementCard({
   onMoveSprint,
   programIncrementsStore,
   visibleSprintIds,
+  isFocused = false,
 }: ProgramIncrementCardProps) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   // Folded by default: sprint names and dates are set up once per PI, and
@@ -159,8 +163,11 @@ export function ProgramIncrementCard({
   }, [team, piCapacitySummaries]);
 
   return (
-    <section className="pi-card">
-      <div className="pi-card__header">
+    <section className={`pi-card${isFocused ? ' pi-card--focus' : ''}`}>
+      <div
+        className="pi-card__header"
+        title={isFocused && pi.goal ? `Goal: ${pi.goal}` : undefined}
+      >
         <CalendarRange size={16} className="pi-card__icon" />
         <input
           className="pi-card__name"
@@ -234,7 +241,7 @@ export function ProgramIncrementCard({
           </button>
         )}
 
-        {isConfirmingDelete ? (
+        {isFocused ? null : isConfirmingDelete ? (
           <span className="pi-card__confirm-delete">
             Delete this PI and all its sprints?
             <button type="button" className="pi-card__confirm-yes" onClick={onDelete}>
@@ -261,70 +268,76 @@ export function ProgramIncrementCard({
         )}
       </div>
 
-      <div className="pi-card__details">
-        <PlanningDetailsFields details={pi} scope="PI" onChange={onUpdateDetails} />
-      </div>
-
-      <PiObjectives
-        piId={pi.id}
-        requirements={requirements}
-        onSelectItem={onSelectItem}
-        onAddObjective={onAddObjective}
-      />
-
-      <button
-        type="button"
-        className="pi-card__sprints-toggle"
-        onClick={() => setIsSprintListCollapsed(!isSprintListCollapsed)}
-        aria-expanded={!isSprintListCollapsed}
-      >
-        {isSprintListCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-        Edit sprints
-        <span className="pi-card__sprints-toggle-count">
-          {pi.sprints.length} sprint{pi.sprints.length === 1 ? '' : 's'}
-        </span>
-      </button>
-
-      {!isSprintListCollapsed && (
+      {!isFocused && (
         <>
-          <div className="pi-card__sprints">
-            {pi.sprints.map((sprint, index) => (
-              <SprintRow
-                key={sprint.id}
-                sprint={sprint}
-                range={rangeBySprintId.get(sprint.id)}
-                itemCount={itemsBySprintId.get(sprint.id)?.length ?? 0}
-                milestones={milestones}
-                requirements={requirements}
-                isFirst={index === 0}
-                isLast={index === pi.sprints.length - 1}
-                onUpdateName={(name) => onUpdateSprintName(sprint.id, name)}
-                onUpdateEnd={(endDate) => onUpdateSprintEnd(sprint.id, endDate)}
-                onUpdateDetails={(patch) => onUpdateSprintDetails(sprint.id, patch)}
-                onDelete={() => onDeleteSprint(sprint.id)}
-                onMoveUp={() => onMoveSprint(sprint.id, 'up')}
-                onMoveDown={() => onMoveSprint(sprint.id, 'down')}
-              />
-            ))}
+          <div className="pi-card__details">
+            <PlanningDetailsFields details={pi} scope="PI" onChange={onUpdateDetails} />
           </div>
 
-          <button type="button" className="pi-card__add-sprint" onClick={onAddSprint}>
-            <Plus size={12} />
-            Sprint
+          <PiObjectives
+            piId={pi.id}
+            requirements={requirements}
+            onSelectItem={onSelectItem}
+            onAddObjective={onAddObjective}
+          />
+
+          <button
+            type="button"
+            className="pi-card__sprints-toggle"
+            onClick={() => setIsSprintListCollapsed(!isSprintListCollapsed)}
+            aria-expanded={!isSprintListCollapsed}
+          >
+            {isSprintListCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+            Edit sprints
+            <span className="pi-card__sprints-toggle-count">
+              {pi.sprints.length} sprint{pi.sprints.length === 1 ? '' : 's'}
+            </span>
           </button>
+
+          {!isSprintListCollapsed && (
+            <>
+              <div className="pi-card__sprints">
+                {pi.sprints.map((sprint, index) => (
+                  <SprintRow
+                    key={sprint.id}
+                    sprint={sprint}
+                    range={rangeBySprintId.get(sprint.id)}
+                    itemCount={itemsBySprintId.get(sprint.id)?.length ?? 0}
+                    milestones={milestones}
+                    requirements={requirements}
+                    isFirst={index === 0}
+                    isLast={index === pi.sprints.length - 1}
+                    onUpdateName={(name) => onUpdateSprintName(sprint.id, name)}
+                    onUpdateEnd={(endDate) => onUpdateSprintEnd(sprint.id, endDate)}
+                    onUpdateDetails={(patch) => onUpdateSprintDetails(sprint.id, patch)}
+                    onDelete={() => onDeleteSprint(sprint.id)}
+                    onMoveUp={() => onMoveSprint(sprint.id, 'up')}
+                    onMoveDown={() => onMoveSprint(sprint.id, 'down')}
+                  />
+                ))}
+              </div>
+
+              <button type="button" className="pi-card__add-sprint" onClick={onAddSprint}>
+                <Plus size={12} />
+                Sprint
+              </button>
+            </>
+          )}
         </>
       )}
 
       {pi.sprints.length > 0 && (
         <div className="pi-card__board">
-          <div className="pi-card__board-header">
-            <span className="pi-card__board-title">Sprint Timeline Board</span>
-            {boardSprints.length < pi.sprints.length && (
-              <span className="pi-card__board-filter-note">
-                Showing {boardSprints.length} of {pi.sprints.length} sprints
-              </span>
-            )}
-          </div>
+          {!isFocused && (
+            <div className="pi-card__board-header">
+              <span className="pi-card__board-title">Sprint Timeline Board</span>
+              {boardSprints.length < pi.sprints.length && (
+                <span className="pi-card__board-filter-note">
+                  Showing {boardSprints.length} of {pi.sprints.length} sprints
+                </span>
+              )}
+            </div>
+          )}
           <div
             className={`pi-card__board-columns${
               boardSprints.length < pi.sprints.length ? ' pi-card__board-columns--filtered' : ''

@@ -78,6 +78,9 @@
      modal layer, and a popup opened from a popup (a submenu, a preview) is
      above that. Use these, not a number of your own - a popup with its own
      small number is one that hides behind the first modal it is used in. */
+  /* A view given the whole window (the Plan board's focus mode): over the
+     app's own chrome, under everything that can open from inside it. */
+  --layer-fullscreen: 1000;
   --layer-modal: 1100;
   --layer-modal-raised: 1150;
   --layer-popover: 1200;

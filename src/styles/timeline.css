@@ -1313,20 +1313,10 @@ button.pi-objectives__row:hover {
   margin-left: 8px;
 }
 
-.timeline-view__epic-select {
-  max-width: 280px;
-  background: var(--chrome-bg);
-  border: 1px solid var(--chrome-border);
-  color: var(--chrome-text);
-  border-radius: var(--radius-sm);
-  padding: 5px 8px;
-  font-size: var(--text-xs-plus);
-  font-weight: 500;
-  outline: none;
-}
-
 /* "Sort by priority" is the same kind of toggle and looks the same. */
 .timeline-view__my-work,
+.timeline-view__focus,
+.timeline-view__poker,
 .timeline-view__sort-priority {
   display: inline-flex;
   align-items: center;
@@ -1343,19 +1333,19 @@ button.pi-objectives__row:hover {
 }
 
 .timeline-view__my-work:hover,
+.timeline-view__focus:hover,
+.timeline-view__poker:hover,
 .timeline-view__sort-priority:hover {
   border-color: var(--accent);
 }
 
 .timeline-view__my-work.is-active,
+.timeline-view__focus.is-active,
+.timeline-view__poker.is-active,
 .timeline-view__sort-priority.is-active {
   background: var(--accent-fill);
   border-color: var(--accent-fill);
   color: var(--accent-text);
-}
-
-.timeline-view__epic-select:focus {
-  border-color: var(--accent);
 }
 
 .sprint-row__milestone-badge {
@@ -1378,4 +1368,80 @@ button.pi-objectives__row:hover {
   padding: 1px 6px;
   font-size: var(--text-2xs-plus);
   font-weight: 600;
+}
+
+/* ---------- Focus mode ----------
+
+   The board over the whole window, for one program increment: the app's
+   header and tabs are covered, the planning detail above the sprints is
+   left out (ProgramIncrementCard), and what remains is a chain of flex
+   boxes that hands every spare pixel of height to the sprint columns. Each
+   column then scrolls its own cards under a header that stays put. */
+.timeline-view--focus {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-fullscreen);
+}
+
+.timeline-view--focus .timeline-view__toolbar {
+  padding: 6px 12px;
+}
+
+.timeline-view--focus .timeline-view__focus {
+  margin-left: 0;
+}
+
+.timeline-view--focus .timeline-view__content {
+  overflow: hidden;
+  padding: 8px;
+  gap: 8px;
+}
+
+.timeline-view--focus .pi-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.timeline-view--focus .pi-card__header {
+  flex-shrink: 0;
+  padding: 6px 12px;
+}
+
+.timeline-view--focus .pi-card__board {
+  flex: 1;
+  min-height: 0;
+  border-top: none;
+  padding: 8px;
+}
+
+.timeline-view--focus .pi-card__board-columns {
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+}
+
+/* Narrower at the least, so six sprints fit a laptop without scrolling
+   sideways; wider at the most, so one or two sprints use the room. */
+.timeline-view--focus .pi-board-column {
+  flex-basis: 190px;
+  min-width: 190px;
+  max-width: 420px;
+}
+
+.timeline-view--focus .pi-board-column__dates {
+  font-size: var(--text-2xs-plus);
+  white-space: nowrap;
+}
+
+/* The goal is on the sprint's name (hover), not a line of its own. */
+.timeline-view--focus .pi-board-column__goal {
+  display: none;
+}
+
+.timeline-view--focus .pi-board-column__items {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
 }

@@ -91,6 +91,18 @@ export function presentationLogId(docId: string): string {
 }
 
 /**
+ * Where a document's planning poker session is kept: who is in it, which
+ * item they are estimating and what each has voted. A log beside the
+ * document's own, reached only through the document, because the store
+ * decides who is shown which votes (see v2/pokerRoutes.ts).
+ */
+export const POKER_LOG_PREFIX = 'poker:';
+
+export function pokerLogId(docId: string): string {
+  return `${POKER_LOG_PREFIX}${docId}`;
+}
+
+/**
  * Where the feedback left on a document's demos is kept. A log beside the
  * document's own, because people who may only read the document may add to
  * it; reached only through the document.
@@ -138,6 +150,12 @@ export function requireDocId(docId: unknown): string {
   if (typeof docId === 'string' && docId.startsWith(FEEDBACK_LOG_PREFIX)) {
     throw new CatalogError(
       `A document id cannot start with "${FEEDBACK_LOG_PREFIX}": those name a document's feedback. Give the document a new id.`,
+      'invalid',
+    );
+  }
+  if (typeof docId === 'string' && docId.startsWith(POKER_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${POKER_LOG_PREFIX}": those name a document's planning poker session. Give the document a new id.`,
       'invalid',
     );
   }

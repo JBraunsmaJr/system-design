@@ -92,6 +92,10 @@ export function createPresentationChannel(
   let retryTimer: unknown = null;
   /** Following is not possible here: signed out, or no right to read. */
   let refused = false;
+  /** The first read has been answered. Not the same as `version > 0`: a
+   * document nobody has ever presented for stays at version 0, and reading
+   * it unheld again and again would be a request loop. */
+  let primed = false;
 
   /** What this browser is presenting, if it is. */
   let presenting: LivePosition | null = null;
@@ -157,11 +161,12 @@ export function createPresentationChannel(
       // The first read is not held: it says how things stand now.
       const presentation = await client.presentation(
         docId,
-        version === 0 && attempt === 0
+        !primed
           ? { signal: controller.signal }
           : { since: version, waitSeconds: WAIT_SECONDS, signal: controller.signal },
       );
       if (!controller.signal.aborted) {
+        primed = true;
         // The store's log was replaced (the document was restored, say):
         // start from what it says now.
         if (presentation.version < version) version = 0;

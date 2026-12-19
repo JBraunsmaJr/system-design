@@ -46,6 +46,22 @@ export interface TrustedDocumentSession {
   relayTokenExpiresAt: string | null;
 }
 
+/** A document's planning poker session, as the signed-in person may see
+ * it. Unchecked beyond its version: see parsePoker. */
+export interface TrustedPoker {
+  docId: string;
+  /** Goes up with every write; 0 before there has been a session. */
+  version: number;
+  live: boolean;
+  [field: string]: unknown;
+}
+
+export type TrustedPokerAction =
+  | { action: 'join' | 'leave' | 'reveal' | 'revote' }
+  | { action: 'estimate'; itemId: string }
+  | { action: 'vote'; value: number | '?' | null; round?: number }
+  | { action: 'decide'; value: number };
+
 /** Who is presenting one of a document's demos, and where they are. */
 export interface TrustedPresentation {
   docId: string;
@@ -442,6 +458,46 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
         keepalive: options.keepalive,
       });
       return body.presentation as TrustedPresentation;
+    },
+
+    /**
+     * The document's planning poker session, for anyone who may read it:
+     * who is in it, which item is on the table, and who has voted - but
+     * nobody else's vote until the round is revealed. With `waitSeconds`
+     * the store holds the reply until the version passes `since`.
+     */
+    async poker(
+      docId: string,
+      options: { since?: number; waitSeconds?: number; signal?: AbortSignal } = {},
+    ): Promise<TrustedPoker> {
+      const query = options.waitSeconds
+        ? `?since=${options.since ?? 0}&wait=${options.waitSeconds}`
+        : '';
+      const { body } = await request(`/documents/${id(docId)}/poker${query}`, {
+        signal: options.signal,
+      });
+      return body.poker as TrustedPoker;
+    },
+
+    /** Joins, votes, reveals and so on. Editors only. `keepalive` lets a
+     * "leave" be sent as the page closes. */
+    async pokerAct(
+      docId: string,
+      action: TrustedPokerAction,
+      options: { keepalive?: boolean } = {},
+    ): Promise<TrustedPoker> {
+      const { body } = await request(`/documents/${id(docId)}/poker`, {
+        method: 'PUT',
+        body: action,
+        keepalive: options.keepalive,
+      });
+      return body.poker as TrustedPoker;
+    },
+
+    /** Ends the session for everyone. Editors only. */
+    async endPoker(docId: string): Promise<TrustedPoker> {
+      const { body } = await request(`/documents/${id(docId)}/poker`, { method: 'DELETE' });
+      return body.poker as TrustedPoker;
     },
 
     /** The feedback on a document's demos, for anyone who may read it. */

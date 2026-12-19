@@ -4,6 +4,8 @@
 import {
   SHOW_EVERYTHING,
   filteredProgramIncrement,
+  focusBoardFilter,
+  programIncrementForFocus,
   selectProgramIncrement,
   toggleSprint,
   visibleProgramIncrements,
@@ -106,6 +108,42 @@ const ids = (set: Set<string> | null) => (set === null ? 'all' : [...set].join('
   assert(
     visibleSprintIds(empty, { piId: 'pi-empty', sprintIds: ['x'] }) === null,
     'a PI with no sprints has nothing to hide',
+  );
+}
+
+// === Focus mode: always one program increment ===
+{
+  // A: 2026-07-13, three 14-day sprints (to 2026-08-23). B follows it.
+  const later: ProgramIncrement = { ...B, startDate: '2026-08-24' };
+  const both = [A, later];
+  const focus = (filter: BoardFilter, today: string, pis = both) =>
+    programIncrementForFocus(pis, filter, today)?.id ?? 'none';
+
+  assert(focus(selectProgramIncrement('pi-b'), '2026-07-20') === 'pi-b', 'the one chosen wins');
+  assert(focus(SHOW_EVERYTHING, '2026-07-20') === 'pi-a', 'else the one in progress today');
+  assert(focus(SHOW_EVERYTHING, '2026-09-01') === 'pi-b', 'whichever that is');
+  assert(focus(SHOW_EVERYTHING, '2026-07-13') === 'pi-a', 'its first day counts');
+  assert(focus(SHOW_EVERYTHING, '2026-01-01') === 'pi-a', 'before any: the next to start');
+  assert(focus(SHOW_EVERYTHING, '2027-06-01') === 'pi-b', 'after all: the last to finish');
+  assert(
+    focus(selectProgramIncrement('pi-gone'), '2026-09-01') === 'pi-b',
+    'a chosen one that was deleted falls back the same way',
+  );
+  assert(focus(SHOW_EVERYTHING, '2026-07-20', []) === 'none', 'none when there are none');
+
+  const kept = toggleSprint(selectProgramIncrement('pi-a'), A, 'a2');
+  assert(
+    focusBoardFilter(both, kept, '2026-09-01') === kept,
+    'a filter already on one program increment is used as it is, sprints and all',
+  );
+  const narrowed = focusBoardFilter(both, SHOW_EVERYTHING, '2026-09-01');
+  assert(
+    narrowed.piId === 'pi-b' && narrowed.sprintIds.length === 0,
+    'show-everything becomes one program increment, all its sprints',
+  );
+  assert(
+    focusBoardFilter([], SHOW_EVERYTHING, '2026-09-01') === SHOW_EVERYTHING,
+    'with nothing to focus on the filter is left alone',
   );
 }
 
