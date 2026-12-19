@@ -23,7 +23,7 @@ export interface PlanningPoker {
   error: string | null;
   join(): void;
   leave(): void;
-  estimate(itemId: string): void;
+  estimate(itemId: string, scopeId?: string | null): void;
   vote(value: PokerVote | null): void;
   reveal(): void;
   revote(): void;
@@ -95,7 +95,7 @@ export function usePlanningPoker(source: PlanningPokerSource | null): PlanningPo
       error,
       join: () => run(channel.join()),
       leave: () => run(channel.leave()),
-      estimate: (itemId) => run(channel.estimate(itemId)),
+      estimate: (itemId, scopeId) => run(channel.estimate(itemId, scopeId)),
       vote: (value) => run(channel.vote(value)),
       reveal: () => run(channel.reveal()),
       revote: () => run(channel.revote()),

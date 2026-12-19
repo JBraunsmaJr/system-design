@@ -58,7 +58,7 @@ export interface TrustedPoker {
 
 export type TrustedPokerAction =
   | { action: 'join' | 'leave' | 'reveal' | 'revote' }
-  | { action: 'estimate'; itemId: string }
+  | { action: 'estimate'; itemId: string; scopeId?: string | null }
   | { action: 'vote'; value: number | '?' | null; round?: number }
   | { action: 'decide'; value: number };
 

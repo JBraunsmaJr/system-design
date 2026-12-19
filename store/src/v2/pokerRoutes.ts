@@ -19,9 +19,13 @@
  * from a request.
  *
  * Anyone who may read the document may watch; taking part needs the right
- * to change it, because the outcome is a change to it. There is no
- * facilitator role: any participant may choose the item, reveal, or call
- * for another round, as around a table.
+ * to change it, because the outcome is a change to it. Whoever starts the
+ * session hosts it: only the host may reveal the votes or call for another
+ * round, so that nobody turns the cards over while others are still
+ * choosing. Any participant may put an item on the table or record the
+ * number agreed. A host who leaves, or is not heard from, hands the session
+ * to whoever has been in it longest - a session must not be left with
+ * nobody able to reveal.
  *
  * It is kept the way a live presentation is: a log in the document service
  * with no catalog row, holding one small snapshot that each write replaces.
@@ -60,7 +64,15 @@ interface Session {
   /** The number the team settled on for this item. */
   decided: number | null;
   votes: Record<string, Vote>;
-  people: Record<string, { name: string | null; seenAt: string }>;
+  people: Record<string, { name: string | null; seenAt: string; joinedAt?: string }>;
+  /** Who hosts: see hostOf. */
+  hostId?: string;
+  /**
+   * Which of the document's work the team is going through - a program
+   * increment, say - as the editor names it. Opaque here: it is how every
+   * browser arrives at the same queue from its own copy of the document.
+   */
+  scopeId?: string | null;
 }
 
 interface Stored {
@@ -130,6 +142,20 @@ function liveSession(stored: Stored | null, now = Date.now()): Session | null {
   return { ...session, people };
 }
 
+/**
+ * Who hosts: whoever started the session while they are in it, else
+ * whoever has been in it longest.
+ */
+function hostOf(session: Session): string | null {
+  if (session.hostId && session.hostId in session.people) return session.hostId;
+  const [first] = Object.entries(session.people).sort(
+    ([a, personA], [b, personB]) =>
+      (personA.joinedAt ?? personA.seenAt).localeCompare(personB.joinedAt ?? personB.seenAt) ||
+      (a < b ? -1 : 1),
+  );
+  return first?.[0] ?? null;
+}
+
 function pokerJson(
   context: V2Context,
   docId: string,
@@ -137,6 +163,7 @@ function pokerJson(
 ) {
   const me = context.caller.principal.userId;
   const session = liveSession(stored);
+  const hostId = session ? hostOf(session) : null;
   return {
     docId,
     version,
@@ -153,6 +180,7 @@ function pokerJson(
               userId,
               name: person.name,
               me: userId === me,
+              host: userId === hostId,
               voted: vote !== undefined,
               // The whole point: nobody else's number before the reveal.
               value: vote !== undefined && (session.revealed || userId === me) ? vote : null,
@@ -164,6 +192,9 @@ function pokerJson(
       : [],
     /** Whether the caller is in the session. */
     joined: session !== null && me in session.people,
+    /** Whether the caller hosts it: may reveal, and call another round. */
+    hosting: hostId !== null && hostId === me,
+    scopeId: session?.scopeId ?? null,
     updatedAt: stored?.at ?? null,
   };
 }
@@ -199,7 +230,13 @@ async function update(
     const current = await readStored(context, logId);
     const before = liveSession(current.stored);
     const at = new Date().toISOString();
-    const stored: Stored = { session: change(before, at), at };
+    const changed = change(before, at);
+    // Written down, so that the host does not change hands again when
+    // someone else's heartbeat happens to be the older one.
+    const stored: Stored = {
+      session: changed && { ...changed, hostId: hostOf(changed) ?? undefined },
+      at,
+    };
     try {
       const written = await context.deps.documents.compact(logId, {
         kind: 'poker',
@@ -260,6 +297,14 @@ export async function documentPoker(context: V2Context, docId: string): Promise<
         fail(400, 'bad-request', `itemId is 1 to ${MAX_ID_LENGTH} characters.`);
       }
     }
+    if (
+      action === 'estimate' &&
+      body.scopeId !== undefined &&
+      body.scopeId !== null &&
+      (typeof body.scopeId !== 'string' || body.scopeId.length > MAX_ID_LENGTH)
+    ) {
+      fail(400, 'bad-request', `scopeId is at most ${MAX_ID_LENGTH} characters.`);
+    }
     if (action === 'vote' && body.value !== null && !isVote(body.value)) {
       fail(400, 'bad-request', `value is a number from 0 to ${MAX_POINTS}, "?", or null.`);
     }
@@ -300,7 +345,19 @@ export async function documentPoker(context: V2Context, docId: string): Promise<
       }
       const joined: Session = {
         ...base,
-        people: { ...base.people, [me]: { name: caller.displayName, seenAt: now } },
+        people: {
+          ...base.people,
+          [me]: {
+            name: caller.displayName,
+            seenAt: now,
+            joinedAt: base.people[me]?.joinedAt ?? now,
+          },
+        },
+      };
+      const hostOnly = (what: string) => {
+        if (hostOf(joined) !== me) {
+          fail(403, 'forbidden', `Only the person hosting the session can ${what}.`);
+        }
       };
 
       switch (action) {
@@ -310,6 +367,12 @@ export async function documentPoker(context: V2Context, docId: string): Promise<
           return {
             ...joined,
             itemId: body.itemId as string,
+            // Kept when the request does not say: moving to the next item
+            // stays in the same queue.
+            scopeId:
+              body.scopeId === undefined
+                ? (joined.scopeId ?? null)
+                : (body.scopeId as string | null),
             round: joined.round + 1,
             revealed: false,
             decided: null,
@@ -328,9 +391,11 @@ export async function documentPoker(context: V2Context, docId: string): Promise<
           };
         }
         case 'reveal':
+          hostOnly('reveal the votes');
           if (joined.itemId === null) fail(409, 'conflict', 'No item is being estimated.');
           return { ...joined, revealed: true };
         case 'revote':
+          hostOnly('call for another round');
           if (joined.itemId === null) fail(409, 'conflict', 'No item is being estimated.');
           return { ...joined, round: joined.round + 1, revealed: false, decided: null, votes: {} };
         case 'decide':

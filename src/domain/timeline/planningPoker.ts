@@ -9,8 +9,10 @@
  * hidden until the reveal (store/src/v2/pokerRoutes.ts). This module is
  * what the editor makes of the store's replies.
  */
-import { isItemWorkable } from '../requirements/requirementsRegistry';
+import { getBlockingEdges, isItemWorkable } from '../requirements/requirementsRegistry';
+import { buildEpicTree, flattenEpicTreeMatches } from '../requirements/requirementsHierarchy';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes';
+import type { ProgramIncrement } from './programIncrements';
 
 /** A number of points, or "?" for "I can't say". */
 export type PokerVote = number | '?';
@@ -24,6 +26,8 @@ export interface PokerPerson {
   name: string;
   /** The person using this browser. */
   me: boolean;
+  /** Hosts the session: the one who may reveal and call another round. */
+  host: boolean;
   voted: boolean;
   /** Null until the round is revealed, except for one's own vote. */
   value: PokerVote | null;
@@ -41,6 +45,10 @@ export interface PokerState {
   people: PokerPerson[];
   /** Whether this person is in the session. */
   joined: boolean;
+  /** Whether this person hosts it. */
+  hosting: boolean;
+  /** The queue the team is going through (see estimationScopes), if any. */
+  scopeId: string | null;
 }
 
 export const NO_SESSION: PokerState = {
@@ -51,6 +59,8 @@ export const NO_SESSION: PokerState = {
   decided: null,
   people: [],
   joined: false,
+  hosting: false,
+  scopeId: null,
 };
 
 const isVote = (value: unknown): value is PokerVote =>
@@ -70,6 +80,7 @@ export function parsePoker(value: unknown): PokerState | null {
       userId: entry.userId,
       name: typeof entry.name === 'string' && entry.name.trim() ? entry.name : 'Someone',
       me: entry.me === true,
+      host: entry.host === true,
       voted: entry.voted === true,
       value: isVote(entry.value) ? entry.value : null,
     });
@@ -82,6 +93,8 @@ export function parsePoker(value: unknown): PokerState | null {
     decided: typeof raw.decided === 'number' ? raw.decided : null,
     people,
     joined: raw.joined === true,
+    hosting: raw.hosting === true,
+    scopeId: typeof raw.scopeId === 'string' && raw.scopeId ? raw.scopeId : null,
   };
 }
 
@@ -166,13 +179,131 @@ export function summarizeVotes(people: readonly PokerPerson[]): VoteSummary {
 export const everyoneVoted = (people: readonly PokerPerson[]): boolean =>
   people.length > 0 && people.every((person) => person.voted);
 
+const hasPoints = (item: RequirementItem) => item.points !== undefined && !isNaN(item.points);
+
+/** Whether an item still needs an estimate: open work with no points. */
+export const needsEstimate = (item: RequirementItem): boolean =>
+  item.status !== 'done' && !hasPoints(item);
+
 /**
- * The items a team could estimate, the ones with no points yet first: they
- * are why the session was called. Done items are left out. Otherwise in the
- * document's order.
+ * A set of work to go through in one sitting: one program increment, what
+ * is not scheduled yet, or all of it. The id is what the session carries,
+ * so that everyone in it arrives at the same queue from their own copy of
+ * the document.
  */
-export function itemsToEstimate(doc: RequirementsDocument): RequirementItem[] {
-  const workable = doc.items.filter((item) => isItemWorkable(doc, item) && item.status !== 'done');
-  const hasPoints = (item: RequirementItem) => item.points !== undefined && !isNaN(item.points);
-  return [...workable.filter((item) => !hasPoints(item)), ...workable.filter(hasPoints)];
+export interface EstimationScope {
+  id: string;
+  label: string;
+}
+
+export const ALL_WORK_SCOPE = 'all';
+export const BACKLOG_SCOPE = 'backlog';
+const PI_SCOPE_PREFIX = 'pi:';
+export const programIncrementScope = (piId: string) => `${PI_SCOPE_PREFIX}${piId}`;
+
+export function estimationScopes(
+  programIncrements: readonly ProgramIncrement[],
+): EstimationScope[] {
+  return [
+    ...programIncrements.map((pi) => ({
+      id: programIncrementScope(pi.id),
+      label: pi.name || 'Untitled PI',
+    })),
+    { id: BACKLOG_SCOPE, label: 'Backlog (not in a sprint)' },
+    { id: ALL_WORK_SCOPE, label: 'All open work' },
+  ];
+}
+
+/**
+ * The order to estimate in: each epic's work together, epics in the
+ * document's order and work under no epic last - so the team stays in one
+ * subject at a time - and, as far as that allows, an item after whatever
+ * blocks it, since what something depends on is easier to size first.
+ *
+ * `items` is any subset of the document's; the result is the same items.
+ */
+export function estimationOrder(
+  doc: RequirementsDocument,
+  items: readonly RequirementItem[],
+): RequirementItem[] {
+  const wanted = new Set(items.map((item) => item.id));
+  // Depth-first through the epics, then everything outside them: the order
+  // the Requirements view draws them in.
+  const byEpic = flattenEpicTreeMatches(buildEpicTree(doc)).filter((item) => wanted.has(item.id));
+
+  const blockers = new Map<string, Set<string>>();
+  for (const edge of getBlockingEdges(doc.relationships, doc.relationshipTypes)) {
+    if (!wanted.has(edge.blockerId) || !wanted.has(edge.blockedId)) continue;
+    if (edge.blockerId === edge.blockedId) continue;
+    const of = blockers.get(edge.blockedId) ?? new Set<string>();
+    of.add(edge.blockerId);
+    blockers.set(edge.blockedId, of);
+  }
+
+  // In that order, but with whatever blocks an item pulled in ahead of it
+  // (and what blocks that, first). Blockers that go round in a circle are
+  // cut where the circle closes: a bad link must not hide work.
+  const byId = new Map(byEpic.map((item) => [item.id, item]));
+  const placed = new Set<string>();
+  const ordered: RequirementItem[] = [];
+  const place = (item: RequirementItem, above: ReadonlySet<string>) => {
+    if (placed.has(item.id) || above.has(item.id)) return;
+    const path = new Set(above).add(item.id);
+    for (const blocker of byEpic) {
+      if (blockers.get(item.id)?.has(blocker.id)) place(byId.get(blocker.id)!, path);
+    }
+    placed.add(item.id);
+    ordered.push(item);
+  };
+  for (const item of byEpic) place(item, new Set());
+  return ordered;
+}
+
+/**
+ * The open work in a scope, in the order to estimate it. An unknown scope
+ * (a program increment since deleted) is all open work.
+ */
+export function itemsInScope(
+  doc: RequirementsDocument,
+  programIncrements: readonly ProgramIncrement[],
+  scopeId: string,
+): RequirementItem[] {
+  let open = doc.items.filter((item) => isItemWorkable(doc, item) && item.status !== 'done');
+  if (scopeId === BACKLOG_SCOPE) {
+    open = open.filter((item) => !item.sprintId);
+  } else if (scopeId.startsWith(PI_SCOPE_PREFIX)) {
+    const pi = programIncrements.find(
+      (candidate) => programIncrementScope(candidate.id) === scopeId,
+    );
+    if (pi) {
+      const sprintIds = new Set(pi.sprints.map((sprint) => sprint.id));
+      open = open.filter((item) => item.sprintId !== undefined && sprintIds.has(item.sprintId));
+    }
+  }
+  return estimationOrder(doc, open);
+}
+
+export interface EstimationQueue {
+  /** The item before the one on the table, estimated or not: stepping back
+   * is how a number just agreed gets a second look. */
+  previous: RequirementItem | null;
+  /** The next item after it that still needs an estimate. */
+  next: RequirementItem | null;
+  /** How many still need an estimate, the one on the table included. */
+  remaining: number;
+}
+
+/** Stepping through a scope's work one item at a time. */
+export function estimationQueue(
+  ordered: readonly RequirementItem[],
+  currentId: string | null,
+): EstimationQueue {
+  // With nothing on the table, or something from outside this scope,
+  // "next" is where the queue starts.
+  const index = currentId === null ? -1 : ordered.findIndex((item) => item.id === currentId);
+  return {
+    previous: index > 0 ? ordered[index - 1] : null,
+    next: ordered.slice(index + 1).find(needsEstimate) ?? null,
+    remaining: ordered.filter(needsEstimate).length,
+  };
 }

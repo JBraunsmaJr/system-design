@@ -148,25 +148,32 @@ with collaborators.
 
 ### Planning poker
 
-When the document is in a [workspace](/guide/workspaces), **Planning poker** above the board lets the team agree on an
-item's points together:
+When the document is in a [workspace](/guide/workspaces), **Planning poker** above the board lets the team agree on
+points together, one item after another:
 
-1. One person clicks **Planning poker** and **Start a session**. For everyone else with the Plan tab open, the button
-   changes to **Join planning poker** with the number of people in it.
-2. Anyone in the session picks the item to estimate from the list - open work with no estimate comes first. It is put
-   in front of everyone, with its description.
-3. Everyone picks a card: a number of points, or **?** for "I can't say". You see who has voted, but not what: the
+1. One person clicks **Planning poker** and **Start a session**. That person is the **host**. For everyone else with
+   the Plan tab open, the button changes to **Join planning poker** with the number of people in it.
+2. **Going through** chooses the work to estimate: a program increment (the one in progress to begin with), the
+   backlog, or all open work. **Start with ...** puts the first item that has no estimate in front of everyone.
+3. The item is shown in full: its epic, category, sprint, assignee, what it is blocked by and blocks, and its whole
+   description. **Open** opens the item itself, for its comments and links or to fix it on the spot.
+4. Everyone picks a card: a number of points, or **?** for "I can't say". You see who has voted, but not what: the
    workspace's store does not send anyone else's vote to your browser until the round is revealed. Click your card
    again to take it back, or another to change it.
-4. **Reveal votes** turns every card over and shows the average and the range. Reveal is highlighted once everyone
-   has voted, and works before that for when someone has stepped away.
-5. Talk it through, then click the number under **Agree on** - the suggestion is outlined. That number becomes the
-   item's points for everyone, as one undoable edit. Or **Vote again** for another round on the same item.
-6. Pick the next item, or **End for everyone**.
+5. The host clicks **Reveal votes**, which turns every card over and shows the average and the range.
+6. Talk it through, then anyone clicks the number under **Agree on** - the suggestion is outlined. That number becomes
+   the item's points for everyone, as one undoable edit. The host can instead call **Vote again**.
+7. **Next** moves everyone to the next item with no estimate. The arrows beside the title do the same, and step back
+   to an item you want another look at; **See the list** shows the whole queue, to jump anywhere in it.
 
-There is no facilitator: anyone in the session can pick the item, reveal, or call another round. **Leave** (or closing
-the dialog) takes you out of the session; it ends by itself when the last person leaves. Someone who can view the
-document but not change it can watch a session but not vote.
+Items come up an epic at a time, in the document's order, with whatever blocks an item ahead of it - so the team
+stays on one subject and sizes what something depends on first. Items that already have points are passed over.
+
+Only the host reveals votes or calls another round, so the cards are never turned over while someone is still
+choosing. Anyone in the session can move to another item, record the agreed number, or **End for everyone**. If the
+host leaves, whoever has been in the session longest becomes the host. **Leave** takes you out of the session; it
+ends by itself when the last person leaves. Someone who can view the document but not change it can watch a session
+but not vote.
 
 A document that is not in a workspace has no planning poker: keeping votes hidden needs the store.
 

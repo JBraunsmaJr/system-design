@@ -37,8 +37,9 @@ American English.
 - [MINOR] **Plan board: filter by assignee and champion.** **Assignee** and **Champion** above the board narrow the
   cards, in the backlog, the sprints and the Gantt chart, to the people checked. A sprint with hidden cards counts
   them as "3 of 14"; capacity always describes the whole sprint.
-- [MINOR] **Planning poker.** In a workspace, **Planning poker** on the Plan tab lets the team estimate items
-  together: everyone picks points for the same item, votes stay hidden until they are revealed, and the number you
+- [MINOR] **Planning poker.** In a workspace, **Planning poker** on the Plan tab lets the team estimate together. You
+  go through a program increment's unestimated items one after another - an epic at a time, blockers first - with each
+  item shown in full. Votes stay hidden until the person who started the session reveals them, and the number you
   settle on becomes the item's points. Hidden means hidden: the store does not send anyone else's vote to your browser
   before the reveal. Needs the store updated to this version.
 - [PATCH] **Fewer requests to the store.** A workspace document that nobody had ever presented a demo of asked the

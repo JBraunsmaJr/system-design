@@ -794,6 +794,19 @@ export function TimelineView({
         </div>
       )}
 
+      {/* Before the item dialog, which can be opened from it and goes on top. */}
+      {poker && isPokerOpen && (
+        <PlanningPokerModal
+          poker={poker}
+          requirements={requirements}
+          programIncrements={programIncrements}
+          team={team}
+          onSetPoints={(itemId, points) => onUpdateItem(itemId, { points })}
+          onOpenItem={(itemId) => setSelectedItemId(itemId)}
+          onClose={() => setIsPokerOpen(false)}
+        />
+      )}
+
       {selectedItem && (
         <RequirementDetailModal
           item={selectedItem}
@@ -816,15 +829,6 @@ export function TimelineView({
           onDeleteCategory={onDeleteCategory}
           onAddRelationship={onAddRelationship}
           onDeleteRelationship={onDeleteRelationship}
-        />
-      )}
-
-      {poker && isPokerOpen && (
-        <PlanningPokerModal
-          poker={poker}
-          requirements={requirements}
-          onSetPoints={(itemId, points) => onUpdateItem(itemId, { points })}
-          onClose={() => setIsPokerOpen(false)}
         />
       )}
 

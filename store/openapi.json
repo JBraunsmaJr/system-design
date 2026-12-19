@@ -2281,7 +2281,7 @@
             "$ref": "#/components/responses/Conflict"
           }
         },
-        "description": "Any action makes the caller a participant, named from their sign-in; `join` again every few seconds says they are still there. Any participant may choose the item, reveal the votes or call for another round. `vote` is refused (409) once the round is revealed or when `round` names another round; `decide` is refused before the reveal. Does not change the document or its version: the browser of whoever decides writes the points to the item as an ordinary change."
+        "description": "Any action makes the caller a participant, named from their sign-in; `join` again every few seconds says they are still there. Whoever starts the session hosts it, and only the host may `reveal` or `revote` (403 otherwise); a host who leaves hands it to whoever has been in the session longest. Any participant may choose the item or record the number agreed. `vote` is refused (409) once the round is revealed or when `round` names another round; `decide` is refused before the reveal. Does not change the document or its version: the browser of whoever decides writes the points to the item as an ordinary change."
       },
       "delete": {
         "summary": "End the planning poker session",
@@ -3676,9 +3676,13 @@
                     }
                   ],
                   "description": "Their vote. Null until the round is revealed, except for the caller's own."
+                },
+                "host": {
+                  "type": "boolean",
+                  "description": "Whether this person hosts the session: whoever started it while they are in it, else whoever has been in it longest."
                 }
               },
-              "required": ["userId", "name", "me", "voted", "value"]
+              "required": ["userId", "name", "me", "voted", "value", "host"]
             }
           },
           "joined": {
@@ -3687,6 +3691,14 @@
           },
           "updatedAt": {
             "type": ["string", "null"]
+          },
+          "hosting": {
+            "type": "boolean",
+            "description": "Whether the caller hosts the session: only the host may reveal the votes or call another round."
+          },
+          "scopeId": {
+            "type": ["string", "null"],
+            "description": "Which of the document's work the team is going through, as the editor names it."
           }
         },
         "required": [
@@ -3699,7 +3711,9 @@
           "decided",
           "people",
           "joined",
-          "updatedAt"
+          "updatedAt",
+          "hosting",
+          "scopeId"
         ]
       },
       "PokerAction": {
@@ -3738,6 +3752,11 @@
           "round": {
             "type": "integer",
             "description": "With `vote`, optionally: the round the vote is for."
+          },
+          "scopeId": {
+            "type": ["string", "null"],
+            "maxLength": 200,
+            "description": "With `estimate`, optionally: which of the document's work the team is going through. Kept when left out."
           }
         },
         "required": ["action"]

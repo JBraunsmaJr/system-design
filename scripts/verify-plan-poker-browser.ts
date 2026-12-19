@@ -15,10 +15,14 @@
  *   - someone who may only view the document can watch but not vote;
  *   - the reveal shows every vote to everyone, and the number settled on
  *     becomes the item's points in everyone's copy;
+ *   - the team steps through a queue of unestimated work, shown in full;
+ *   - only whoever started the session can reveal or call another round;
  *   - the next item and "Vote again" start clean; leaving and ending work.
  *
  * Run with: npx tsx scripts/verify-plan-poker-browser.ts
  */
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
 import type { AddressInfo } from 'net';
 import { join, resolve } from 'node:path';
@@ -61,7 +65,25 @@ async function eventually(test: () => Promise<boolean>, timeoutMs = 20000): Prom
 const ADMIN_GROUP = 'notebook-admin';
 const RELAY_SECRET = 'plan-poker-suite-relay-secret0-0123456789abcdef';
 const OUT = process.env.POKER_OUT;
-const FILE = resolve('northwind-showcase.json');
+/**
+ * The showcase with its open work not yet estimated - as shipped, every
+ * ticket has points, which leaves nothing to go through.
+ */
+function unestimatedShowcase(): string {
+  const doc = JSON.parse(readFileSync(resolve('northwind-showcase.json'), 'utf8'));
+  const strip = (value: unknown) => {
+    if (Array.isArray(value)) return value.forEach(strip);
+    if (typeof value !== 'object' || value === null) return;
+    const item = value as Record<string, unknown>;
+    if ('typeId' in item && 'points' in item && item.status !== 'done') delete item.points;
+    Object.values(item).forEach(strip);
+  };
+  strip(doc);
+  const path = join(mkdtempSync(join(tmpdir(), 'poker-')), 'northwind-unestimated.json');
+  writeFileSync(path, JSON.stringify(doc));
+  return path;
+}
+const FILE = unestimatedShowcase();
 
 async function startStore(appOrigin: string) {
   const blobs = createMemoryBlobStore();
@@ -289,13 +311,38 @@ async function run() {
 
     // --- An item on the table ----------------------------------------------------
     console.log('\n=== Choosing an item ===');
-    await ada.fill('.poker-picker__search input', 'TICKET-30');
-    await ada.click('.poker-picker__item:has-text("TICKET-30")');
+    const queueText = async (page: Page) =>
+      ((await page.textContent('.poker__queue').catch(() => '')) ?? '').trim();
+    check(/Going through/.test(await queueText(ada)), `there is a queue (${await queueText(ada)})`);
+    await ada.click('.poker__queue .filter-menu__trigger');
+    await ada.click('.filter-menu__option:has-text("All open work")');
+    await ada.waitForSelector('.poker__start button');
+    const first = ((await ada.textContent('.poker__start button')) ?? '')
+      .replace('Start with', '')
+      .trim();
+    await ada.click('.poker__start button');
     check(
       (await eventually(
-        async () => (await ben.textContent('.poker__item-id').catch(() => '')) === 'TICKET-30',
+        async () => (await ben.textContent('.poker__item-id').catch(() => '')) === first,
       )) && (await ben.locator('.poker__deck .poker-card').count()) === 9,
-      'the item one person chooses is put in front of everyone, with the cards',
+      `starting the queue puts its first item in front of everyone, with the cards (${first})`,
+    );
+    check(
+      await eventually(async () => /All open work/.test(await queueText(ben))),
+      'and everyone is going through the same queue',
+    );
+    check(
+      (await ben.locator('.poker-contents__body').count()) === 1 &&
+        (await ben.locator('.poker-contents__facts li').count()) >= 3 &&
+        /\d+ left to estimate/.test(await queueText(ben)),
+      "the item's description and details are shown in full, with how much is left",
+    );
+    check(
+      (await seatOf(ben, 'Ada'))?.name.includes('host') === true &&
+        (await seatOf(ben, 'Ben'))?.name.includes('host') === false &&
+        (await ben.locator('button:has-text("Reveal votes")').count()) === 0 &&
+        (await ada.locator('button:has-text("Reveal votes")').count()) === 1,
+      'whoever started the session hosts it; nobody else is offered the reveal',
     );
     const title = (await ada.textContent('.poker__item-title')) ?? '';
     check(
@@ -316,6 +363,11 @@ async function run() {
     check(
       sentToBen.status === 200 && !/"value":5/.test(sentToBen.text),
       'and the store has not sent their browser the number at all',
+    );
+    check(
+      (await ask(ben, 'PUT', at, { action: 'reveal' })).status === 403 &&
+        (await seatOf(ben, 'Ada'))?.card === '',
+      'the store refuses a reveal from someone who is not hosting',
     );
     check(
       (await card(ada, '5').getAttribute('aria-pressed')) === 'true',
@@ -380,7 +432,7 @@ async function run() {
     check(
       await eventually(
         async () =>
-          ((await ada.textContent('.poker__item-points').catch(() => '')) ?? '') === '8 pts',
+          /Now 8 pts/.test((await ada.textContent('.poker-contents__facts').catch(() => '')) ?? ''),
         15000,
       ),
       "and becomes the item's points, in everyone's copy of the document",
@@ -388,22 +440,46 @@ async function run() {
 
     // --- The next item, and another round ----------------------------------------
     console.log('\n=== Next item, and voting again ===');
-    await ben.fill('.poker-picker__search input', 'TICKET-31');
-    await ben.click('.poker-picker__item:has-text("TICKET-31")');
+    const nextButton = '.poker__actions button:has-text("Next:")';
+    const second = ((await ben.textContent(nextButton)) ?? '').replace('Next:', '').trim();
+    await ben.click(nextButton);
+    check(
+      second !== first &&
+        (await eventually(
+          async () =>
+            (await ada.textContent('.poker__item-id').catch(() => '')) === second &&
+            (await seats(ada)).every((seat) => seat.status === 'thinking'),
+        )),
+      `"Next" moves everyone on through the queue, with nobody having voted (${second})`,
+    );
+    await ben.click('button[aria-label="Previous item"]');
     check(
       await eventually(
-        async () =>
-          (await ada.textContent('.poker__item-id').catch(() => '')) === 'TICKET-31' &&
-          (await seats(ada)).every((seat) => seat.status === 'thinking'),
+        async () => (await ada.textContent('.poker__item-id').catch(() => '')) === first,
       ),
-      'the next item starts with nobody having voted',
+      'the arrow steps back, to look again at what was just agreed',
     );
+    await ada.click('button[aria-label="Next item"]');
+    check(
+      await eventually(
+        async () => (await ben.textContent('.poker__item-id').catch(() => '')) === second,
+      ),
+      'and on again, to the next one with no estimate',
+    );
+    await ada.click('.poker__queue button:has-text("See the list")');
+    check(
+      (await ada.locator('.poker-picker__item').count()) > 2 &&
+        (await ada.locator('.poker-picker__item.is-current').count()) === 1,
+      'the whole queue can be seen as a list, to jump anywhere in it',
+    );
+    await ada.click('.poker__queue button:has-text("Hide the list")');
+    await shot(ada, '03-queue');
     await card(ada, '3').click();
     await card(ben, '3').click();
     await eventually(async () =>
       /2 of 2 voted/.test((await ben.textContent('.poker__progress')) ?? ''),
     );
-    await ben.click('button:has-text("Reveal votes")');
+    await ada.click('button:has-text("Reveal votes")');
     check(
       await eventually(async () =>
         /Everyone said 3 pts/.test(
@@ -411,6 +487,11 @@ async function run() {
         ),
       ),
       'agreement is called out',
+    );
+    check(
+      (await ben.locator('button:has-text("Vote again")').count()) === 0 &&
+        (await ask(ben, 'PUT', at, { action: 'revote' })).status === 403,
+      'only the host is offered another round, and the store holds to it',
     );
     await ada.click('button:has-text("Vote again")');
     check(

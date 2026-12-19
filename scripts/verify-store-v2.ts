@@ -1257,10 +1257,13 @@ async function run(label: string, backend: Backend) {
         userId: string;
         name: string | null;
         me: boolean;
+        host: boolean;
         voted: boolean;
         value: number | '?' | null;
       }
       interface Poker {
+        hosting: boolean;
+        scopeId: string | null;
         version: number;
         live: boolean;
         itemId: string | null;
@@ -1306,13 +1309,24 @@ async function run(label: string, backend: Backend) {
         'there is nothing to vote on until an item is chosen',
       );
 
-      const chosen = await done(mo, { action: 'estimate', itemId: 'TICKET-1' });
+      const chosen = await done(mo, { action: 'estimate', itemId: 'TICKET-1', scopeId: 'pi:1' });
       check(
         chosen.itemId === 'TICKET-1' && chosen.round === 1 && chosen.people.length === 2,
         'a second editor chooses the item, which also joins them',
       );
+      check(
+        joined.hosting && !chosen.hosting && of(chosen, ed)?.host === true && !of(chosen, mo)?.host,
+        'whoever started the session hosts it, and everyone is told who that is',
+      );
+      check(
+        chosen.scopeId === 'pi:1' &&
+          (await done(mo, { action: 'estimate', itemId: 'TICKET-1' })).scopeId === 'pi:1',
+        'the queue the team is going through is kept, and survives choosing an item without naming it',
+      );
+      await done(ed, { action: 'revote' });
+      await done(mo, { action: 'estimate', itemId: 'TICKET-1' });
 
-      await done(ed, { action: 'vote', value: 5, round: 1 });
+      await done(ed, { action: 'vote', value: 5, round: 4 });
       const hidden = await seen(mo);
       check(
         of(hidden, ed)?.voted === true && of(hidden, ed)?.value === null,
@@ -1362,6 +1376,7 @@ async function run(label: string, backend: Backend) {
         [{ action: 'vote', value: 1001 }, 'an enormous vote'],
         [{ action: 'vote', value: 'five' }, 'a vote in words'],
         [{ action: 'vote', value: 5, round: 1.5 }, 'a fractional round'],
+        [{ action: 'estimate', itemId: 'T', scopeId: 7 }, 'a queue that is not a name'],
         [{ action: 'decide', value: '?' }, 'deciding on "?"'],
       ] as const) {
         check((await act(ed, body)).status === 400, `${why} is refused`);
@@ -1371,8 +1386,20 @@ async function run(label: string, backend: Backend) {
         'nothing can be decided before the reveal',
       );
       check(
-        (await act(ed, { action: 'vote', value: 5, round: 7 })).status === 409,
+        (await act(ed, { action: 'vote', value: 5, round: 99 })).status === 409,
         'a vote for another round is not counted in this one',
+      );
+
+      // Only the host turns the cards over, or clears them.
+      const refusedReveal = await act(mo, { action: 'reveal' });
+      check(
+        refusedReveal.status === 403 && !(await seen(vic)).revealed,
+        'someone who is not hosting cannot reveal the votes',
+      );
+      check(
+        (await act(mo, { action: 'revote' })).status === 403 &&
+          of(await seen(mo), mo)?.voted === true,
+        'nor call for another round',
       );
 
       // Both at once: neither write may drop the other.
@@ -1383,11 +1410,11 @@ async function run(label: string, backend: Backend) {
       ]);
       const both = await seen(vic);
       check(
-        both.round === 2 && both.people.every((p) => p.voted),
+        both.round === 5 && both.people.every((p) => p.voted),
         'a re-vote starts a new round, and two votes cast at the same moment both count',
       );
 
-      const revealed = await done(mo, { action: 'reveal' });
+      const revealed = await done(ed, { action: 'reveal' });
       const shown = await seen(vic);
       check(
         revealed.revealed && of(shown, ed)?.value === 5 && of(shown, mo)?.value === 13,
@@ -1410,7 +1437,7 @@ async function run(label: string, backend: Backend) {
       const next = await done(ed, { action: 'estimate', itemId: 'TICKET-2' });
       check(
         next.itemId === 'TICKET-2' &&
-          next.round === 3 &&
+          next.round === 6 &&
           !next.revealed &&
           next.decided === null &&
           next.people.every((p) => !p.voted),
@@ -1424,6 +1451,20 @@ async function run(label: string, backend: Backend) {
         !left.joined && left.live && left.people.length === 1 && !of(left, mo),
         'someone who leaves is gone, with their unrevealed vote; the session goes on',
       );
+      // The host leaving hands it on, rather than leaving nobody able to reveal.
+      await done(mo, { action: 'join' });
+      const handed = await done(ed, { action: 'leave' });
+      const inherited = await seen(mo);
+      check(
+        handed.live && inherited.hosting && of(inherited, mo)?.host === true,
+        'when the host leaves, whoever has been there longest hosts',
+      );
+      const back = await done(ed, { action: 'join' });
+      check(
+        !back.hosting && (await act(mo, { action: 'reveal' })).status === 200,
+        'and keeps hosting when the first host comes back',
+      );
+      await done(mo, { action: 'leave' });
       check(
         (await call(vic, 'DELETE', at)).status === 403 && (await seen(vic)).live,
         'a viewer cannot end it',

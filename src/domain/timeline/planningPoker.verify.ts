@@ -2,11 +2,17 @@
  * Run with: npx tsx --tsconfig tsconfig.app.json src/domain/timeline/planningPoker.verify.ts
  */
 import {
+  ALL_WORK_SCOPE,
+  BACKLOG_SCOPE,
+  estimationOrder,
+  estimationQueue,
+  estimationScopes,
   everyoneVoted,
-  itemsToEstimate,
+  itemsInScope,
   myVote,
   NO_SESSION,
   parsePoker,
+  programIncrementScope,
   type PokerPerson,
   type PokerVote,
   samePoker,
@@ -17,6 +23,7 @@ import {
   BUILT_IN_RELATIONSHIP_TYPES,
 } from '../requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../requirements/requirementsTypes';
+import type { ProgramIncrement } from './programIncrements';
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -34,6 +41,7 @@ const people = (...votes: (PokerVote | null)[]): PokerPerson[] =>
     userId: `u${index}`,
     name: `P${index}`,
     me: index === 0,
+    host: index === 0,
     voted: value !== null,
     value,
   }));
@@ -50,8 +58,10 @@ const people = (...votes: (PokerVote | null)[]): PokerPerson[] =>
     revealed: false,
     decided: null,
     joined: true,
+    hosting: true,
+    scopeId: 'pi:1',
     people: [
-      { userId: 'a', name: 'Ada', me: true, voted: true, value: 5 },
+      { userId: 'a', name: 'Ada', me: true, host: true, voted: true, value: 5 },
       { userId: 'b', name: null, me: false, voted: true, value: null },
       { userId: 'c', name: '  ', me: false, voted: false, value: 'eleven' },
     ],
@@ -61,6 +71,13 @@ const people = (...votes: (PokerVote | null)[]): PokerPerson[] =>
     'a session is read',
   );
   assert(parsed!.people[0].value === 5 && myVote(parsed!) === 5, "with this person's own vote");
+  assert(
+    parsed!.hosting &&
+      parsed!.people[0].host &&
+      !parsed!.people[1].host &&
+      parsed!.scopeId === 'pi:1',
+    'who hosts, and which queue the team is going through',
+  );
   assert(
     parsed!.people[1].voted && parsed!.people[1].value === null,
     'and that someone else voted, without what',
@@ -129,27 +146,127 @@ const people = (...votes: (PokerVote | null)[]): PokerPerson[] =>
   assert(!everyoneVoted([]), 'and not when nobody is there');
 }
 
-// === What there is to estimate ===
+// === What there is to estimate, and in what order ===
 {
+  const ticket = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    typeId: 'ticket',
+    title: id,
+    body: '',
+    ...extra,
+  });
+  const parentOf = (fromItemId: string, toItemId: string) => ({
+    id: `${fromItemId}>${toItemId}`,
+    typeId: 'parent-of',
+    fromItemId,
+    toItemId,
+  });
+  const blocks = (fromItemId: string, toItemId: string) => ({
+    id: `${fromItemId}!${toItemId}`,
+    typeId: 'blocks',
+    fromItemId,
+    toItemId,
+  });
   const doc: RequirementsDocument = {
     itemTypes: BUILT_IN_ITEM_TYPES,
     categories: [],
     relationshipTypes: BUILT_IN_RELATIONSHIP_TYPES,
     items: [
-      { id: 'TICKET-1', typeId: 'ticket', title: 'Estimated', body: '', points: 3 },
+      ticket('T-1', { sprintId: 's1' }),
+      ticket('T-2', { sprintId: 's1' }),
+      { id: 'EPIC-A', typeId: 'epic', title: 'A', body: '' },
+      ticket('T-3', { sprintId: 's2' }),
+      { id: 'EPIC-B', typeId: 'epic', title: 'B', body: '' },
+      ticket('T-4', { sprintId: 's1', points: 5 }),
+      ticket('T-5', { sprintId: 's1', status: 'done' }),
+      ticket('T-6'),
+      ticket('T-7', { sprintId: 'other' }),
       { id: 'REQ-1', typeId: 'requirement', title: 'Not work', body: '' },
-      { id: 'TICKET-2', typeId: 'ticket', title: 'Open', body: '' },
-      { id: 'TICKET-3', typeId: 'ticket', title: 'Finished', body: '', status: 'done' },
-      { id: 'TICKET-4', typeId: 'ticket', title: 'Also open', body: '', status: 'in-progress' },
     ],
-    relationships: [],
+    relationships: [
+      parentOf('EPIC-B', 'T-1'),
+      parentOf('EPIC-A', 'T-2'),
+      parentOf('EPIC-A', 'T-3'),
+      parentOf('EPIC-B', 'T-4'),
+      // T-3 has to be done before T-2, though T-2 comes first in the epic.
+      blocks('T-3', 'T-2'),
+    ],
     nextSequence: {},
   };
+  const pi: ProgramIncrement = {
+    id: 'p1',
+    name: 'PI One',
+    startDate: '2026-07-13',
+    sprints: [
+      { id: 's1', name: 'S1', durationDays: 14 },
+      { id: 's2', name: 'S2', durationDays: 14 },
+    ],
+  };
+  const ids = (items: { id: string }[]) => items.map((item) => item.id).join();
+
+  const scopes = estimationScopes([pi]);
   assert(
-    itemsToEstimate(doc)
-      .map((item) => item.id)
-      .join() === 'TICKET-2,TICKET-4,TICKET-1',
-    'workable items that are not done, the ones with no estimate first',
+    ids(scopes) === `${programIncrementScope('p1')},${BACKLOG_SCOPE},${ALL_WORK_SCOPE}` &&
+      scopes[0].label === 'PI One',
+    'there is a queue for each program increment, for the backlog, and for everything',
+  );
+
+  const inPi = itemsInScope(doc, [pi], programIncrementScope('p1'));
+  assert(
+    ids(inPi) === 'T-3,T-2,T-1,T-4',
+    `a program increment's open work, an epic's together and a blocker before what it blocks (${ids(inPi)})`,
+  );
+  assert(
+    ids(itemsInScope(doc, [pi], BACKLOG_SCOPE)) === 'T-6',
+    'the backlog is what is in no sprint',
+  );
+  assert(
+    ids(itemsInScope(doc, [pi], ALL_WORK_SCOPE)) === 'T-3,T-2,T-1,T-4,T-6,T-7',
+    'everything: the epics in order, then work under no epic; never finished work or non-work',
+  );
+  assert(
+    ids(itemsInScope(doc, [pi], 'pi:deleted')) === ids(itemsInScope(doc, [pi], ALL_WORK_SCOPE)),
+    'a program increment that is gone falls back to everything',
+  );
+
+  const looped = {
+    ...doc,
+    relationships: [...doc.relationships, blocks('T-2', 'T-3')],
+  };
+  assert(
+    ids(estimationOrder(looped, inPi)) === 'T-3,T-2,T-1,T-4',
+    'items that block each other in a circle are still all there, once each',
+  );
+
+  // Stepping through.
+  const start = estimationQueue(inPi, null);
+  assert(
+    start.next?.id === 'T-3' && start.previous === null && start.remaining === 3,
+    'with nothing on the table, next is the first item with no estimate',
+  );
+  const middle = estimationQueue(inPi, 'T-2');
+  assert(
+    middle.previous?.id === 'T-3' && middle.next?.id === 'T-1',
+    'from an item, back and on are its neighbors',
+  );
+  const last = estimationQueue(inPi, 'T-1');
+  assert(last.next === null && last.remaining === 3, 'on skips what already has an estimate');
+  assert(estimationQueue(inPi, 'T-4').previous?.id === 'T-1', 'back does not');
+  // T-2 has just been given points.
+  const pointed = inPi.map((item) => (item.id === 'T-2' ? { ...item, points: 3 } : item));
+  const after = estimationQueue(pointed, 'T-2');
+  assert(
+    after.next?.id === 'T-1' && after.remaining === 2,
+    'once the item on the table has its points, next is still the one after it',
+  );
+  assert(
+    estimationQueue(pointed, 'T-1').previous?.id === 'T-2' &&
+      estimationQueue(pointed, 'T-3').next?.id === 'T-1',
+    'it can be stepped back to, and is passed over going on',
+  );
+  assert(
+    estimationQueue(inPi, 'ELSEWHERE').next?.id === 'T-3',
+    'an item from outside the queue leads to its start',
   );
 }
 

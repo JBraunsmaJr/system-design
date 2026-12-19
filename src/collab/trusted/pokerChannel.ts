@@ -37,12 +37,14 @@ export interface PokerChannel {
   join(): Promise<void>;
   /** Leaves. `closing` sends it in a way that survives the page going away. */
   leave(options?: { closing?: boolean }): Promise<void>;
-  /** Puts an item on the table, for everyone. */
-  estimate(itemId: string): Promise<void>;
+  /** Puts an item on the table, for everyone. `scopeId` says which queue
+   * it is from; left out, the session stays in the one it is in. */
+  estimate(itemId: string, scopeId?: string | null): Promise<void>;
   /** Votes, or takes the vote back with null. */
   vote(value: PokerVote | null): Promise<void>;
+  /** Shows everyone the votes. The host only. */
   reveal(): Promise<void>;
-  /** Clears the votes for another round on the same item. */
+  /** Clears the votes for another round on the same item. The host only. */
   revote(): Promise<void>;
   /** Records the number the team settled on. */
   decide(value: number): Promise<void>;
@@ -214,7 +216,12 @@ export function createPokerChannel(options: PokerChannelOptions): PokerChannel {
         // heartbeats stop.
       }
     },
-    estimate: (itemId) => act({ action: 'estimate', itemId }),
+    estimate: (itemId, scopeId) =>
+      act(
+        scopeId === undefined
+          ? { action: 'estimate', itemId }
+          : { action: 'estimate', itemId, scopeId },
+      ),
     vote: (value) => act({ action: 'vote', value, round: state.round }),
     reveal: () => act({ action: 'reveal' }),
     revote: () => act({ action: 'revote' }),

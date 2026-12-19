@@ -1,27 +1,54 @@
 import { useMemo, useState } from 'react';
-import { Check, Eye, RotateCcw, Search } from 'lucide-react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Crown,
+  ExternalLink,
+  Eye,
+  RotateCcw,
+  Search,
+} from 'lucide-react';
 import { BaseModal } from '../../../common/components/modal/BaseModal';
 import { Button } from '../../../common/components/button/Button';
+import { getBlockingEdges, getItemType } from '../../../domain/requirements/requirementsRegistry';
+import {
+  buildHierarchyIndex,
+  isEpicItem,
+} from '../../../domain/requirements/requirementsHierarchy';
 import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../../domain/requirements/requirementsTypes';
+import { SHOW_EVERYTHING, programIncrementForFocus } from '../../../domain/timeline/boardFilter';
 import {
+  ALL_WORK_SCOPE,
+  estimationQueue,
+  estimationScopes,
   everyoneVoted,
-  itemsToEstimate,
+  itemsInScope,
   myVote,
   POKER_DECK,
   POKER_POINTS,
   type PokerPerson,
+  programIncrementScope,
   summarizeVotes,
 } from '../../../domain/timeline/planningPoker';
+import { type ProgramIncrement, todayISO } from '../../../domain/timeline/programIncrements';
+import type { TeamDocument } from '../../../domain/timeline/teamTypes';
+import { FilterMenu } from '../../requirements/FilterMenu';
+import { RequirementBody } from '../../requirements/RequirementBody';
 import type { PlanningPoker } from './usePlanningPoker';
 
 interface PlanningPokerModalProps {
   poker: PlanningPoker;
   requirements: RequirementsDocument;
+  programIncrements: readonly ProgramIncrement[];
+  team?: TeamDocument;
   /** Writes the agreed points to the item, as any other edit would. */
   onSetPoints: (itemId: string, points: number) => void;
+  /** Opens an item's own dialog over this one, to read or fix it. */
+  onOpenItem: (itemId: string) => void;
   onClose: () => void;
 }
 
@@ -52,6 +79,11 @@ function Seat({ person, revealed }: { person: PokerPerson; revealed: boolean }) 
       <span className="poker-seat__name">
         {person.name}
         {person.me && ' (you)'}
+        {person.host && (
+          <span className="poker-seat__host" title="Hosting: reveals the votes and calls re-votes">
+            <Crown size={11} aria-hidden="true" /> host
+          </span>
+        )}
       </span>
       <span className="poker-seat__status">
         {shown
@@ -68,7 +100,7 @@ function Seat({ person, revealed }: { person: PokerPerson; revealed: boolean }) 
   );
 }
 
-/** The list a team picks the next item from. */
+/** The whole queue as a list, for jumping to any item in it. */
 function ItemPicker({
   items,
   currentId,
@@ -97,7 +129,7 @@ function ItemPicker({
       </label>
       {shown.length === 0 ? (
         <p className="poker-picker__empty">
-          {items.length === 0 ? 'There is no open work to estimate.' : 'No items match.'}
+          {items.length === 0 ? 'There is no open work here.' : 'No items match.'}
         </p>
       ) : (
         <ul className="poker-picker__list">
@@ -123,24 +155,141 @@ function ItemPicker({
   );
 }
 
+/** Everything about the item on the table that bears on its size: where it
+ * sits, what it waits on, and its description in full. */
+function ItemContents({
+  item,
+  requirements,
+  programIncrements,
+  team,
+  onOpenItem,
+}: {
+  item: RequirementItem;
+  requirements: RequirementsDocument;
+  programIncrements: readonly ProgramIncrement[];
+  team?: TeamDocument;
+  onOpenItem: (itemId: string) => void;
+}) {
+  const facts = useMemo(() => {
+    const byId = new Map(requirements.items.map((candidate) => [candidate.id, candidate]));
+    const parents = buildHierarchyIndex(requirements).parentsByChildId.get(item.id) ?? [];
+    const epic = parents.map((id) => byId.get(id)).find((p) => p && isEpicItem(requirements, p));
+    const edges = getBlockingEdges(requirements.relationships, requirements.relationshipTypes);
+    const linked = (ids: string[]) =>
+      ids.map((id) => byId.get(id)).filter((found): found is RequirementItem => !!found);
+    let sprint: string | null = null;
+    for (const pi of programIncrements) {
+      const found = pi.sprints.find((candidate) => candidate.id === item.sprintId);
+      if (found) sprint = `${pi.name} \u203a ${found.name}`;
+    }
+    return {
+      type: getItemType(requirements, item.typeId)?.label ?? null,
+      category: requirements.categories.find((c) => c.id === item.categoryId)?.label ?? null,
+      epic: epic ?? null,
+      sprint,
+      assignee: team?.members.find((member) => member.id === item.assigneeId)?.name ?? null,
+      blockedBy: linked(edges.filter((e) => e.blockedId === item.id).map((e) => e.blockerId)),
+      blocks: linked(edges.filter((e) => e.blockerId === item.id).map((e) => e.blockedId)),
+    };
+  }, [item, requirements, programIncrements, team]);
+
+  const related = (label: string, items: RequirementItem[]) =>
+    items.length > 0 && (
+      <p className="poker-contents__related">
+        <span>{label}</span>
+        {items.map((other) => (
+          <button
+            key={other.id}
+            type="button"
+            className="poker-contents__link"
+            onClick={() => onOpenItem(other.id)}
+            title={other.title || 'Untitled'}
+          >
+            {other.id}
+            {other.points !== undefined && ` (${pointsLabel(other.points)})`}
+          </button>
+        ))}
+      </p>
+    );
+
+  return (
+    <div className="poker-contents">
+      <ul className="poker-contents__facts" aria-label="About this item">
+        {facts.type && <li>{facts.type}</li>}
+        {facts.epic && (
+          <li>
+            <button
+              type="button"
+              className="poker-contents__link"
+              onClick={() => onOpenItem(facts.epic!.id)}
+              title={`Epic: ${facts.epic.title || 'Untitled'}`}
+            >
+              {facts.epic.id}: {facts.epic.title || 'Untitled'}
+            </button>
+          </li>
+        )}
+        {facts.category && <li>{facts.category}</li>}
+        <li>{facts.sprint ?? 'Not in a sprint'}</li>
+        <li>{facts.assignee ?? 'Unassigned'}</li>
+        <li>{item.points !== undefined ? `Now ${pointsLabel(item.points)}` : 'No estimate yet'}</li>
+      </ul>
+      {related('Blocked by', facts.blockedBy)}
+      {related('Blocks', facts.blocks)}
+      <div className="poker-contents__body">
+        {item.body.trim() ? (
+          <RequirementBody text={item.body} doc={requirements} onNavigateToItem={onOpenItem} />
+        ) : (
+          <p className="poker-contents__empty">This item has no description.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
- * Planning poker for the open document: join, pick an item, vote without
- * seeing anyone else's vote, reveal, and settle on the points.
+ * Planning poker for the open document: join, go through a program
+ * increment's unestimated work one item at a time, vote without seeing
+ * anyone else's vote, reveal, and settle on the points.
  *
  * The session lives in the workspace's store (usePlanningPoker); this draws
- * it. There is no facilitator: anyone in the session may pick the item,
- * reveal or call another round. Closing the dialog leaves the session.
+ * it. Whoever started it hosts: only they reveal the votes or call another
+ * round. Anyone in it may move to another item or record the number agreed.
+ * Leaving is deliberate - the Leave button, not Escape or a stray click.
  */
 export function PlanningPokerModal({
   poker,
   requirements,
+  programIncrements,
+  team,
   onSetPoints,
+  onOpenItem,
   onClose,
 }: PlanningPokerModalProps) {
   const { state, canTakePart } = poker;
-  const [isPicking, setIsPicking] = useState(false);
+  const [isBrowsing, setIsBrowsing] = useState(false);
+  /** A queue chosen here and not yet shared: it is when the next item is. */
+  const [chosenScope, setChosenScope] = useState<string | null>(null);
+  // Someone moved the table on: what this person had open is stale.
+  const [seenRound, setSeenRound] = useState(state.round);
+  if (seenRound !== state.round) {
+    setSeenRound(state.round);
+    setIsBrowsing(false);
+    setChosenScope(null);
+  }
 
-  const candidates = useMemo(() => itemsToEstimate(requirements), [requirements]);
+  const scopes = useMemo(() => estimationScopes(programIncrements), [programIncrements]);
+  const defaultScope = useMemo(() => {
+    const pi = programIncrementForFocus(programIncrements, SHOW_EVERYTHING, todayISO());
+    return pi ? programIncrementScope(pi.id) : ALL_WORK_SCOPE;
+  }, [programIncrements]);
+  const scopeId = chosenScope ?? state.scopeId ?? defaultScope;
+  const scope = scopes.find((candidate) => candidate.id === scopeId) ?? scopes[scopes.length - 1];
+  const ordered = useMemo(
+    () => itemsInScope(requirements, programIncrements, scope.id),
+    [requirements, programIncrements, scope.id],
+  );
+  const queue = useMemo(() => estimationQueue(ordered, state.itemId), [ordered, state.itemId]);
+
   const item = state.itemId
     ? (requirements.items.find((candidate) => candidate.id === state.itemId) ?? null)
     : null;
@@ -148,27 +297,34 @@ export function PlanningPokerModal({
   const mine = myVote(state);
   const votedCount = state.people.filter((person) => person.voted).length;
   const inSession = state.live && state.joined;
-  // Someone else moved the table on: the list this person had open is stale.
-  const [pickingForRound, setPickingForRound] = useState(state.round);
-  if (pickingForRound !== state.round) {
-    setPickingForRound(state.round);
-    setIsPicking(false);
-  }
-  const showPicker = inSession && (state.itemId === null || isPicking || state.decided !== null);
+  const host = state.people.find((person) => person.host);
+  const hostName = host ? (host.me ? 'you' : host.name) : 'the host';
 
   const leaveAndClose = () => {
     if (state.joined) poker.leave();
     onClose();
   };
-  const pick = (itemId: string) => {
-    setIsPicking(false);
-    poker.estimate(itemId);
+  const goTo = (itemId: string) => {
+    setIsBrowsing(false);
+    poker.estimate(itemId, scope.id);
   };
   const decide = (points: number) => {
     if (!state.itemId) return;
     onSetPoints(state.itemId, points);
     poker.decide(points);
   };
+
+  const scopeMenu = (
+    <FilterMenu
+      single
+      label="Going through"
+      options={scopes.map((candidate) => ({ value: candidate.id, label: candidate.label }))}
+      selected={[scope.id]}
+      onToggle={(id) => setChosenScope(id)}
+      onClear={() => setChosenScope(null)}
+      clearText={null}
+    />
+  );
 
   return (
     <BaseModal
@@ -177,9 +333,10 @@ export function PlanningPokerModal({
       title="Planning poker"
       ariaLabel="Planning poker"
       className="poker-modal"
-      width={720}
-      maxWidth="94vw"
+      width={920}
+      maxWidth="96vw"
       closeOnBackdropClick={false}
+      closeOnEscape={false}
       footer={
         <div className="poker-modal__footer">
           {inSession && (
@@ -226,8 +383,9 @@ export function PlanningPokerModal({
               </p>
             )}
             <p className="poker__how">
-              Everyone picks points for the same item without seeing anyone else's pick. The votes
-              are shown together, and the number you settle on becomes the item's points.
+              Everyone picks points for the same item without seeing anyone else's pick. Whoever
+              started the session reveals the votes, and the number you settle on becomes the item's
+              points.
             </p>
             {canTakePart ? (
               <Button variant="primary" onClick={poker.join}>
@@ -250,28 +408,127 @@ export function PlanningPokerModal({
           </ul>
         )}
 
+        {inSession && (
+          <div className="poker__queue">
+            {scopeMenu}
+            <span className="poker__queue-left">
+              {queue.remaining === 0
+                ? 'Nothing left to estimate here'
+                : `${queue.remaining} left to estimate`}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => setIsBrowsing(!isBrowsing)}>
+              {isBrowsing ? 'Hide the list' : 'See the list'}
+            </Button>
+          </div>
+        )}
+
+        {inSession && isBrowsing && (
+          <ItemPicker items={ordered} currentId={state.itemId} onPick={goTo} />
+        )}
+
+        {inSession && state.itemId === null && !isBrowsing && (
+          <div className="poker__start">
+            {queue.next ? (
+              <>
+                <p>
+                  {queue.remaining} item{queue.remaining === 1 ? '' : 's'} in{' '}
+                  <strong>{scope.label}</strong> {queue.remaining === 1 ? 'has' : 'have'} no
+                  estimate. They come up one at a time, an epic's work together and anything that
+                  blocks an item before it.
+                </p>
+                <Button variant="primary" onClick={() => goTo(queue.next!.id)}>
+                  Start with {queue.next.id}
+                </Button>
+              </>
+            ) : (
+              <p>
+                Everything in <strong>{scope.label}</strong> has an estimate. Go through something
+                else, or see the list to re-estimate an item.
+              </p>
+            )}
+          </div>
+        )}
+
         {state.live && state.itemId !== null && (
           <section className="poker__table" aria-label="The item being estimated">
-            <div className="poker__item">
-              <span className="poker__item-id">{state.itemId}</span>
-              <span className="poker__item-title">
-                {item
-                  ? item.title || 'Untitled'
-                  : "This item isn't in your copy of the document yet."}
-              </span>
-              {item?.points !== undefined && (
-                <span className="poker__item-points" title="Its estimate at the moment">
-                  {pointsLabel(item.points)}
+            <div className="poker__carousel">
+              {inSession && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconOnly
+                  icon={<ChevronLeft size={15} />}
+                  disabled={!queue.previous}
+                  onClick={() => queue.previous && goTo(queue.previous.id)}
+                  title={queue.previous ? `Back to ${queue.previous.id}` : 'This is the first one'}
+                  aria-label="Previous item"
+                />
+              )}
+              <div className="poker__item">
+                <span className="poker__item-id">{state.itemId}</span>
+                <span className="poker__item-title">
+                  {item
+                    ? item.title || 'Untitled'
+                    : "This item isn't in your copy of the document yet."}
                 </span>
+              </div>
+              {item && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<ExternalLink size={13} />}
+                  onClick={() => onOpenItem(item.id)}
+                  title="Open this item to read its comments and links, or to change it"
+                >
+                  Open
+                </Button>
+              )}
+              {inSession && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconOnly
+                  icon={<ChevronRight size={15} />}
+                  disabled={!queue.next}
+                  onClick={() => queue.next && goTo(queue.next.id)}
+                  title={
+                    queue.next ? `On to ${queue.next.id}` : 'Nothing after this needs an estimate'
+                  }
+                  aria-label="Next item"
+                />
               )}
             </div>
-            {item?.body?.trim() && <p className="poker__item-body">{item.body.trim()}</p>}
+
+            {item && (
+              <ItemContents
+                item={item}
+                requirements={requirements}
+                programIncrements={programIncrements}
+                team={team}
+                onOpenItem={onOpenItem}
+              />
+            )}
 
             {state.decided !== null ? (
-              <p className="poker__decided">
-                <Check size={15} aria-hidden="true" /> Agreed:{' '}
-                <strong>{pointsLabel(state.decided)}</strong>
-              </p>
+              <div className="poker__actions">
+                <p className="poker__decided">
+                  <Check size={15} aria-hidden="true" /> Agreed:{' '}
+                  <strong>{pointsLabel(state.decided)}</strong>
+                </p>
+                {inSession &&
+                  (queue.next ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      iconRight={<ChevronRight size={13} />}
+                      onClick={() => goTo(queue.next!.id)}
+                    >
+                      Next: {queue.next.id}
+                    </Button>
+                  ) : (
+                    <span className="poker__progress">That was the last one in {scope.label}.</span>
+                  ))}
+              </div>
             ) : !state.revealed ? (
               <>
                 {inSession && (
@@ -299,27 +556,23 @@ export function PlanningPokerModal({
                 <div className="poker__actions">
                   <span className="poker__progress">
                     {votedCount} of {state.people.length} voted
+                    {!state.hosting && ` \u00b7 ${hostName} will reveal the votes`}
                   </span>
-                  {inSession && (
-                    <>
-                      <Button
-                        variant={everyoneVoted(state.people) ? 'primary' : 'secondary'}
-                        size="sm"
-                        icon={<Eye size={13} />}
-                        disabled={votedCount === 0}
-                        onClick={poker.reveal}
-                        title={
-                          everyoneVoted(state.people)
-                            ? 'Show everyone the votes'
-                            : 'Show the votes without waiting for the rest'
-                        }
-                      >
-                        Reveal votes
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setIsPicking(!isPicking)}>
-                        {isPicking ? 'Keep this item' : 'Choose another item'}
-                      </Button>
-                    </>
+                  {inSession && state.hosting && (
+                    <Button
+                      variant={everyoneVoted(state.people) ? 'primary' : 'secondary'}
+                      size="sm"
+                      icon={<Eye size={13} />}
+                      disabled={votedCount === 0}
+                      onClick={poker.reveal}
+                      title={
+                        everyoneVoted(state.people)
+                          ? 'Show everyone the votes'
+                          : 'Show the votes without waiting for the rest'
+                      }
+                    >
+                      Reveal votes
+                    </Button>
                   )}
                 </div>
               </>
@@ -339,7 +592,7 @@ export function PlanningPokerModal({
                   )}
                 </p>
                 {inSession && (
-                  <>
+                  <div className="poker__actions">
                     <div className="poker__deck" role="group" aria-label="Agree on">
                       <span className="poker__deck-label">Agree on</span>
                       {POKER_POINTS.map((card) => (
@@ -354,7 +607,8 @@ export function PlanningPokerModal({
                         </button>
                       ))}
                     </div>
-                    <div className="poker__actions">
+                    <span className="poker-modal__footer-spacer" />
+                    {state.hosting ? (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -364,23 +618,13 @@ export function PlanningPokerModal({
                       >
                         Vote again
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setIsPicking(!isPicking)}>
-                        {isPicking ? 'Keep this item' : 'Skip to another item'}
-                      </Button>
-                    </div>
-                  </>
+                    ) : (
+                      <span className="poker__progress">{hostName} can call another round</span>
+                    )}
+                  </div>
                 )}
               </>
             )}
-          </section>
-        )}
-
-        {showPicker && (
-          <section aria-label="Choose an item">
-            <h3 className="poker__heading">
-              {state.itemId === null ? 'Choose an item to estimate' : 'Next item'}
-            </h3>
-            <ItemPicker items={candidates} currentId={state.itemId} onPick={pick} />
           </section>
         )}
       </div>
