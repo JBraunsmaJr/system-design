@@ -6,6 +6,8 @@ import {
   Crown,
   ExternalLink,
   Eye,
+  List,
+  PartyPopper,
   RotateCcw,
   Search,
 } from 'lucide-react';
@@ -300,6 +302,12 @@ export function PlanningPokerModal({
   const host = state.people.find((person) => person.host);
   const hostName = host ? (host.me ? 'you' : host.name) : 'the host';
 
+  // The last item has its number and nothing else is waiting: the table is
+  // cleared for the end screen. Worked out here rather than said by the
+  // store, so it holds however the last estimate came about.
+  const isFinished = state.itemId !== null && state.decided !== null && queue.remaining === 0;
+  const isTableShown = state.live && state.itemId !== null && !isFinished;
+
   const leaveAndClose = () => {
     if (state.joined) poker.leave();
     onClose();
@@ -416,7 +424,13 @@ export function PlanningPokerModal({
                 ? 'Nothing left to estimate here'
                 : `${queue.remaining} left to estimate`}
             </span>
-            <Button variant="ghost" size="sm" onClick={() => setIsBrowsing(!isBrowsing)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<List size={13} />}
+              aria-expanded={isBrowsing}
+              onClick={() => setIsBrowsing(!isBrowsing)}
+            >
               {isBrowsing ? 'Hide the list' : 'See the list'}
             </Button>
           </div>
@@ -426,30 +440,44 @@ export function PlanningPokerModal({
           <ItemPicker items={ordered} currentId={state.itemId} onPick={goTo} />
         )}
 
-        {inSession && state.itemId === null && !isBrowsing && (
+        {inSession && state.itemId === null && queue.next && !isBrowsing && (
           <div className="poker__start">
-            {queue.next ? (
-              <>
-                <p>
-                  {queue.remaining} item{queue.remaining === 1 ? '' : 's'} in{' '}
-                  <strong>{scope.label}</strong> {queue.remaining === 1 ? 'has' : 'have'} no
-                  estimate. They come up one at a time, an epic's work together and anything that
-                  blocks an item before it.
-                </p>
-                <Button variant="primary" onClick={() => goTo(queue.next!.id)}>
-                  Start with {queue.next.id}
-                </Button>
-              </>
-            ) : (
-              <p>
-                Everything in <strong>{scope.label}</strong> has an estimate. Go through something
-                else, or see the list to re-estimate an item.
+            <p>
+              {queue.remaining} item{queue.remaining === 1 ? '' : 's'} in{' '}
+              <strong>{scope.label}</strong> {queue.remaining === 1 ? 'has' : 'have'} no estimate.
+              They come up one at a time, an epic's work together and anything that blocks an item
+              before it.
+            </p>
+            <Button variant="primary" onClick={() => goTo(queue.next!.id)}>
+              Start with {queue.next.id}
+            </Button>
+          </div>
+        )}
+
+        {state.live && !isTableShown && !queue.next && !isBrowsing && (inSession || isFinished) && (
+          <div className="poker__done" role="status">
+            <PartyPopper size={22} aria-hidden="true" />
+            <p className="poker__done-title">Nothing left to estimate</p>
+            <p>
+              Everything in <strong>{scope.label}</strong> has an estimate
+              {isFinished && (
+                <>
+                  {' '}
+                  - {state.itemId} was the last, at <strong>{pointsLabel(state.decided!)}</strong>
+                </>
+              )}
+              .
+            </p>
+            {inSession && (
+              <p className="poker__how">
+                Go through something else, see the list to estimate an item again, or end the
+                session.
               </p>
             )}
           </div>
         )}
 
-        {state.live && state.itemId !== null && (
+        {isTableShown && (
           <section className="poker__table" aria-label="The item being estimated">
             <div className="poker__carousel">
               {inSession && (

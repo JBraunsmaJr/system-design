@@ -503,6 +503,48 @@ async function run() {
       '"Vote again" clears the table for another round',
     );
 
+    // --- The end of the queue ----------------------------------------------------
+    console.log('\n=== Reaching the end ===');
+    // The backlog is short: three items in no sprint.
+    await ada.click('.poker__queue .filter-menu__trigger');
+    await ada.click('.filter-menu__option:has-text("Backlog")');
+    await ada.click('button[aria-label="Next item"]');
+    let pointed = 0;
+    for (; pointed < 5; pointed++) {
+      await card(ada, '2').click();
+      await ada.click('button:has-text("Reveal votes")');
+      await ada.click('.poker__deck[aria-label="Agree on"] .poker-card:text-is("2")');
+      const next = ada.locator('.poker__actions button:has-text("Next:")');
+      const done = ada.locator('.poker__done');
+      await next.or(done).first().waitFor({ timeout: 15000 });
+      if ((await done.count()) > 0) break;
+      await next.click();
+      await ada.waitForSelector('.poker__deck[aria-label="Your vote"]');
+    }
+    check(
+      pointed === 2 &&
+        /Nothing left to estimate/.test((await ada.textContent('.poker__done')) ?? ''),
+      `after the last item is pointed, an end screen says nothing is left (${pointed + 1} items)`,
+    );
+    check(
+      (await ada.locator('.poker__table').count()) === 0,
+      'and the item is no longer on the table',
+    );
+    check(
+      (await eventually(async () => (await ben.locator('.poker__done').count()) === 1, 15000)) &&
+        (await eventually(async () => (await vic.locator('.poker__done').count()) === 1, 15000)) &&
+        (await ben.locator('.poker__table').count()) === 0,
+      'for everyone, the viewer watching included',
+    );
+    await shot(ada, '04-done');
+    await ada.click('.poker__queue button:has-text("See the list")');
+    check(
+      (await ada.locator('.poker-picker__item').count()) === 3 &&
+        (await ada.locator('.poker__done').count()) === 0,
+      'the list is still there, to estimate something again',
+    );
+    await ada.click('.poker__queue button:has-text("Hide the list")');
+
     // --- Leaving and ending ------------------------------------------------------
     console.log('\n=== Leaving and ending ===');
     await ben.click('.poker-modal__footer button:has-text("Leave")');

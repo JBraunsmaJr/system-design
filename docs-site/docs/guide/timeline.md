@@ -167,7 +167,9 @@ points together, one item after another:
    to an item you want another look at; **See the list** shows the whole queue, to jump anywhere in it.
 
 Items come up an epic at a time, in the document's order, with whatever blocks an item ahead of it - so the team
-stays on one subject and sizes what something depends on first. Items that already have points are passed over.
+stays on one subject and sizes what something depends on first. Items that already have points are passed over. Once the
+last one has its number, the item is cleared and everyone sees **Nothing left to estimate**; from there, go through
+something else, pick an item from the list to estimate again, or end the session.
 
 Only the host reveals votes or calls another round, so the cards are never turned over while someone is still
 choosing. Anyone in the session can move to another item, record the agreed number, or **End for everyone**. If the
