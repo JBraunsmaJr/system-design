@@ -27,6 +27,7 @@ import {
   Loader2,
   LogIn,
   Settings2,
+  KanbanSquare,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
@@ -69,6 +70,8 @@ export interface LocationSwitcherProps {
   onSignIn?: () => void;
   onOpenStorage: () => void;
   onOpenWorkspaceSettings: (workspaceId: string) => void;
+  /** Opens the workspace's own view: its tickets and plan. */
+  onOpenWorkspacePage?: (workspaceId: string) => void;
   onOpenAdministration: () => void;
   /** Injected for tests. */
   client?: TrustedStoreClient;
@@ -152,6 +155,7 @@ function LocationMenu({
   onSignIn,
   onOpenStorage,
   onOpenWorkspaceSettings,
+  onOpenWorkspacePage,
   onOpenAdministration,
   client: injectedClient,
   close,
@@ -319,6 +323,21 @@ function LocationMenu({
             className: 'location-menu__back',
             title: 'Back to all workspaces',
           })}
+          {view.kind === 'workspace' && onOpenWorkspacePage && (
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              className="location-menu__workspace-page"
+              aria-label={`Tickets and plan of ${name}`}
+              title="This workspace's tickets and plan, across all of its documents"
+              icon={<KanbanSquare size={14} />}
+              onClick={() => {
+                onOpenWorkspacePage(view.workspaceId);
+                close();
+              }}
+            />
+          )}
           {view.kind === 'workspace' && (
             <Button
               variant="ghost"

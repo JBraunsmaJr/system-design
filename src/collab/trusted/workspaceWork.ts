@@ -25,6 +25,7 @@ import {
 import type { MilestonesStore } from '../stores/milestonesStore.ts';
 import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
 import type { RequirementsStore } from '../stores/requirementsStore.ts';
+import { openWorkHistory, type WorkHistoryApi, withStoreHistory } from './workHistory.ts';
 import { createYjsMilestonesStore, seedYjsMilestonesDoc } from '../stores/yjsMilestonesStore.ts';
 import {
   createYjsProgramIncrementsStore,
@@ -68,6 +69,9 @@ export interface WorkspaceWork {
 export interface OpenWorkspaceWorkOptions {
   workspaceId: string;
   log: DocumentLog;
+  /** The store's record of what happens to the items. Left out, the
+   * editor records it in the items, as it does in a document. */
+  history?: WorkHistoryApi;
   readOnly: boolean;
   /** Off for tests. */
   persist?: boolean;
@@ -91,7 +95,17 @@ export function openWorkspaceWork(options: OpenWorkspaceWorkOptions): WorkspaceW
         );
   const programIncrements = createYjsProgramIncrementsStore(doc);
   const milestones = createYjsMilestonesStore(doc);
-  const requirements = createYjsRequirementsStore(doc);
+  const history = options.history
+    ? openWorkHistory(options.history, {
+        waitSeconds: options.longPollSeconds,
+        retryMs,
+      })
+    : null;
+  const items = createYjsRequirementsStore(doc, {
+    // Where the store keeps the record, this browser does not write one.
+    recordsHistory: () => !history?.recorded(),
+  });
+  const requirements = history ? withStoreHistory(items, history) : items;
   const sync = createDocumentSync({
     log,
     doc,
@@ -114,6 +128,8 @@ export function openWorkspaceWork(options: OpenWorkspaceWorkOptions): WorkspaceW
     try {
       await persistence.whenSynced;
       await sync.start();
+      // Known before anything can be changed: who records the history.
+      await history?.start();
     } catch (error) {
       if (closed) return;
       if (error instanceof StoreClientError && error.status === 404) {
@@ -158,6 +174,7 @@ export function openWorkspaceWork(options: OpenWorkspaceWorkOptions): WorkspaceW
       sync.stop();
       programIncrements.destroy();
       milestones.destroy();
+      history?.close();
       requirements.destroy();
       await persistence.destroy();
     },

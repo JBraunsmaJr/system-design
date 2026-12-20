@@ -161,6 +161,8 @@ export function useRequirementGroups({
     };
     const textMatches = (item: RequirementItem) => {
       if (item.id.toLowerCase().includes(q)) return true;
+      // The id it had before it was promoted to the workspace still finds it.
+      if (item.formerIds?.some((id) => id.toLowerCase().includes(q))) return true;
       if (item.title.toLowerCase().includes(q)) return true;
       // The body, and a decision's own sections too.
       if (itemTextMatches(item, q)) return true;

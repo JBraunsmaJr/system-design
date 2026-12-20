@@ -1,6 +1,11 @@
+import { NO_RELEASE } from '../../domain/timeline/releases';
+import { releaseOptions } from './releaseMenu';
+import { useMarkers } from './releasesContext';
 import { useWorkflow } from './workflowContext';
 import { useId, useState } from 'react';
-import { CheckSquare, Square, Tag, X } from 'lucide-react';
+import { Building2, CheckSquare, Square, Tag, X } from 'lucide-react';
+import { canPromote } from '../../domain/requirements/workspaceItems';
+import { promoteAfterAsking, useWorkspaceTickets } from './workspaceTicketsContext';
 import type {
   RequirementItem,
   RequirementsDocument,
@@ -54,11 +59,15 @@ export function BulkEditBar({
   onExit,
 }: BulkEditBarProps) {
   const workflow = useWorkflow();
+  const workspaceTickets = useWorkspaceTickets();
+  const releases = releaseOptions(useMarkers());
   const [tagDraft, setTagDraft] = useState('');
   const tagListId = useId();
   const count = selectedItems.length;
   const workableCount = selectedItems.filter((i) => isItemWorkable(doc, i)).length;
   const nothing = count === 0;
+  const typeOf = new Map(doc.itemTypes.map((type) => [type.id, type]));
+  const promotable = selectedItems.filter((item) => canPromote(item, typeOf.get(item.typeId)));
   const noWork = workableCount === 0;
   const prioritizedCount = selectedItems.filter((i) => hasWorkPriority(doc, i)).length;
   const priorityTitle =
@@ -153,6 +162,24 @@ export function BulkEditBar({
           }
         />
 
+        {releases.length > 0 && (
+          <MenuPicker
+            label="Put selected items in a release"
+            value=""
+            placeholder="Release"
+            width={230}
+            options={[
+              { id: NONE, label: 'Not chosen' },
+              { id: NO_RELEASE, label: 'No release' },
+              ...releases,
+            ]}
+            disabled={nothing}
+            onChange={(id) =>
+              onApply(bulkPatches.release(doc, selectedItems, id === NONE ? undefined : id))
+            }
+          />
+        )}
+
         <MenuPicker
           label="Set category of selected items"
           value=""
@@ -226,6 +253,30 @@ export function BulkEditBar({
             options={selectedTags.map((t) => ({ id: t, label: t }))}
             onChange={(tag) => onApply(bulkPatches.removeTag(selectedItems, tag))}
           />
+        )}
+        {workspaceTickets?.editable && (
+          <button
+            type="button"
+            className="bulk-edit-bar__link"
+            disabled={promotable.length === 0}
+            title={
+              promotable.length === 0
+                ? 'Work items and epics can be moved to the workspace - none are selected'
+                : promotable.length < count
+                  ? `Moves the ${promotable.length} selected work ${promotable.length === 1 ? 'item or epic' : 'items and epics'} to ${workspaceTickets.workspaceName}`
+                  : `Moves the selected items to ${workspaceTickets.workspaceName}, where any document can plan them`
+            }
+            onClick={() => {
+              promoteAfterAsking(
+                workspaceTickets,
+                doc,
+                promotable.map((item) => item.id),
+              );
+              onClearSelection();
+            }}
+          >
+            <Building2 size={12} /> Move to workspace
+          </button>
         )}
       </div>
 

@@ -96,6 +96,25 @@ export function workspaceWorkIdsLogId(workspaceId: string): string {
 }
 
 /**
+ * Where a workspace's service accounts are kept (v2/automationRoutes.ts).
+ */
+export const WORKSPACE_AUTOMATION_LOG_PREFIX = 'workspace-automation:';
+
+export function workspaceAutomationLogId(workspaceId: string): string {
+  return `${WORKSPACE_AUTOMATION_LOG_PREFIX}${workspaceId}`;
+}
+
+/**
+ * Where the store records what happened to a workspace's items
+ * (v2/workHistory.ts): a log beside the work's own.
+ */
+export const WORK_HISTORY_LOG_PREFIX = 'work-history:';
+
+export function workHistoryLogId(workspaceId: string): string {
+  return `${WORK_HISTORY_LOG_PREFIX}${workspaceWorkLogId(workspaceId)}`;
+}
+
+/**
  * Where a document's live presentation is kept: who is presenting one of
  * its demos and which beat they are on. A log beside the document's own,
  * reached only through the document, so that following a presentation is
@@ -155,6 +174,18 @@ export function requireDocId(docId: unknown): string {
   if (typeof docId === 'string' && docId.startsWith(NOTIFICATIONS_LOG_PREFIX)) {
     throw new CatalogError(
       `A document id cannot start with "${NOTIFICATIONS_LOG_PREFIX}": those name a person's notifications. Give the document a new id.`,
+      'invalid',
+    );
+  }
+  if (typeof docId === 'string' && docId.startsWith(WORKSPACE_AUTOMATION_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${WORKSPACE_AUTOMATION_LOG_PREFIX}": those name a workspace's service accounts. Give the document a new id.`,
+      'invalid',
+    );
+  }
+  if (typeof docId === 'string' && docId.startsWith(WORK_HISTORY_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${WORK_HISTORY_LOG_PREFIX}": those name the history of a workspace's work. Give the document a new id.`,
       'invalid',
     );
   }

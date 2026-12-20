@@ -8,6 +8,7 @@
  * Errors are StoreClientError, with a reason the editor can act on:
  * "offline", "conflict", "forbidden" and so on.
  */
+import type { WorkHistoryApi } from './workHistory.ts';
 import { StoreClientError, type StoreClientErrorReason } from '../access/storeErrors.ts';
 import type { DocumentLog } from '../sync/documentSync.ts';
 
@@ -88,8 +89,13 @@ export interface TrustedFeedback {
 /** Comments on a document's requirement items. `items` is null when
  * nothing has changed since the version asked about. Items are unchecked:
  * see parseItemComment. */
+/** Whose comments: a document's, by its id, or the ones a workspace keeps
+ * about its own tickets and epics. */
+export type CommentsOf = string | { workspaceId: string };
+
 export interface TrustedComments {
-  docId: string;
+  docId?: string;
+  workspaceId?: string;
   version: number;
   items: unknown[] | null;
 }
@@ -157,10 +163,41 @@ const KNOWN_REASONS: readonly StoreClientErrorReason[] = [
 ];
 
 /** How a workspace's items are numbered: ids are `prefix-number`. */
+export type AutomationAction = 'links' | 'status';
+
+/** A pipeline's identity in one workspace. Its token is never part of it. */
+export interface ServiceAccount {
+  id: string;
+  name: string;
+  actions: AutomationAction[];
+  createdAt: string;
+  createdBy: { id: string; name: string | null };
+  revokedAt: string | null;
+}
+
+export interface WorkspaceAutomationState {
+  workspaceId: string;
+  accounts: ServiceAccount[];
+  /** The ids of the statuses a service account may set. */
+  statuses: string[];
+}
+
+/** One entry of a workspace's history, as the store answers it. */
+export interface TrustedWorkHistory {
+  workspaceId: string;
+  version: number;
+  items: unknown[] | null;
+}
+
 export interface WorkIds {
   prefix: string;
   next: number;
 }
+
+const commentsAt = (of: CommentsOf) =>
+  typeof of === 'string'
+    ? `/documents/${encodeURIComponent(of)}/comments`
+    : `/workspaces/${encodeURIComponent(of.workspaceId)}/work/comments`;
 
 export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
   const call =
@@ -552,7 +589,7 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
      * there is a version after `since`, or the wait runs out.
      */
     async comments(
-      docId: string,
+      docId: CommentsOf,
       options: { since?: number; waitSeconds?: number; signal?: AbortSignal } = {},
     ): Promise<TrustedComments> {
       const query = new URLSearchParams();
@@ -561,7 +598,7 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
         query.set('wait', String(options.waitSeconds));
       }
       const suffix = query.size > 0 ? `?${query.toString()}` : '';
-      const { body } = await request(`/documents/${id(docId)}/comments${suffix}`, {
+      const { body } = await request(`${commentsAt(docId)}${suffix}`, {
         signal: options.signal,
       });
       return body.comments as TrustedComments;
@@ -570,12 +607,12 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
     /** Comments on an item, or replies to a thread. Anyone who may read
      * the document may. */
     async addComment(
-      docId: string,
+      docId: CommentsOf,
       draft:
-        | { itemId: string; text: string; kind?: string; mentions?: string[] }
-        | { parentId: string; text: string; mentions?: string[] },
+        | { itemId: string; text: string; kind?: string; mentions?: string[]; docId?: string }
+        | { parentId: string; text: string; mentions?: string[]; docId?: string },
     ): Promise<TrustedComments> {
-      const { body } = await request(`/documents/${id(docId)}/comments`, {
+      const { body } = await request(`${commentsAt(docId)}`, {
         method: 'POST',
         body: draft,
       });
@@ -585,11 +622,11 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
     /** Resolves or reopens a thread, or changes its kind: an editor, or
      * whoever started it. */
     async updateComment(
-      docId: string,
+      docId: CommentsOf,
       commentId: string,
       change: { status: 'open' | 'resolved' } | { kind: 'comment' | 'needs-resolution' },
     ): Promise<TrustedComments> {
-      const { body } = await request(`/documents/${id(docId)}/comments/${id(commentId)}`, {
+      const { body } = await request(`${commentsAt(docId)}/${id(commentId)}`, {
         method: 'PATCH',
         body: change,
       });
@@ -597,33 +634,49 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
     },
 
     /** Removes a comment; a thread goes with its replies. Editors. */
-    async removeComment(docId: string, commentId: string): Promise<TrustedComments> {
-      const { body } = await request(`/documents/${id(docId)}/comments/${id(commentId)}`, {
+    async removeComment(docId: CommentsOf, commentId: string): Promise<TrustedComments> {
+      const { body } = await request(`${commentsAt(docId)}/${id(commentId)}`, {
         method: 'DELETE',
       });
       return body.comments as TrustedComments;
     },
 
     /** Removes everything said about one item. Editors. */
-    async removeItemComments(docId: string, itemId: string): Promise<TrustedComments> {
-      const { body } = await request(
-        `/documents/${id(docId)}/comments?itemId=${encodeURIComponent(itemId)}`,
-        { method: 'DELETE' },
-      );
+    async removeItemComments(docId: CommentsOf, itemId: string): Promise<TrustedComments> {
+      const { body } = await request(`${commentsAt(docId)}?itemId=${encodeURIComponent(itemId)}`, {
+        method: 'DELETE',
+      });
       return body.comments as TrustedComments;
     },
 
     /** Points everything said about one item at its new id. Editors. */
     async moveItemComments(
-      docId: string,
+      docId: CommentsOf,
       fromItemId: string,
       toItemId: string,
     ): Promise<TrustedComments> {
       const { body } = await request(
-        `/documents/${id(docId)}/comments?itemId=${encodeURIComponent(fromItemId)}`,
+        `${commentsAt(docId)}?itemId=${encodeURIComponent(fromItemId)}`,
         { method: 'PUT', body: { itemId: toItemId } },
       );
       return body.comments as TrustedComments;
+    },
+
+    /**
+     * Moves what was said in a document about items now promoted to its
+     * workspace into the workspace's comments, under the items' new ids.
+     * Editors of both.
+     */
+    async moveCommentsToWorkspace(
+      workspaceId: string,
+      docId: string,
+      moves: { from: string; to: string }[],
+    ): Promise<{ moved: number; comments: TrustedComments }> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/work/comment-moves`, {
+        method: 'POST',
+        body: { docId, moves },
+      });
+      return { moved: body.moved as number, comments: body.comments as TrustedComments };
     },
 
     /** Who a comment on the document can mention: the people it is shared
@@ -687,6 +740,92 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
     },
 
     /** What the workspace's ids start with, and the next number. */
+    /**
+     * What happened to a workspace's items, as the store recorded it
+     * (workHistory.ts follows it). A store that keeps no record answers 404.
+     */
+    workspaceWorkHistory(workspaceId: string): WorkHistoryApi {
+      const at = `/workspaces/${id(workspaceId)}/work/history`;
+      return {
+        async read(options = {}) {
+          const query = new URLSearchParams();
+          if (options.since !== undefined) query.set('since', String(options.since));
+          if (options.since !== undefined && options.waitSeconds) {
+            query.set('wait', String(options.waitSeconds));
+          }
+          const suffix = query.size > 0 ? `?${query.toString()}` : '';
+          const { body } = await request(`${at}${suffix}`, { signal: options.signal });
+          return body.history as TrustedWorkHistory;
+        },
+        async setReason(entryId, reason) {
+          const { body } = await request(`${at}/${id(entryId)}`, {
+            method: 'PATCH',
+            body: { reason },
+          });
+          return body.history as TrustedWorkHistory;
+        },
+      };
+    },
+
+    /** A workspace's service accounts. Its owners' to see; anyone else is refused. */
+    async workspaceAutomation(workspaceId: string): Promise<WorkspaceAutomationState> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/automation`);
+      return body.automation as WorkspaceAutomationState;
+    },
+
+    /** Makes a service account. Its token is in this answer and never again. */
+    async createServiceAccount(
+      workspaceId: string,
+      name: string,
+      actions: AutomationAction[],
+    ): Promise<{ automation: WorkspaceAutomationState; account: ServiceAccount; token: string }> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/automation/accounts`, {
+        method: 'POST',
+        body: { name, actions },
+      });
+      return {
+        automation: body.automation as WorkspaceAutomationState,
+        account: body.account as ServiceAccount,
+        token: body.token as string,
+      };
+    },
+
+    async updateServiceAccount(
+      workspaceId: string,
+      accountId: string,
+      patch: { name?: string; actions?: AutomationAction[] },
+    ): Promise<WorkspaceAutomationState> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/automation/accounts/${id(accountId)}`,
+        { method: 'PATCH', body: patch },
+      );
+      return body.automation as WorkspaceAutomationState;
+    },
+
+    /** Ends a service account's token at once. It cannot be brought back. */
+    async revokeServiceAccount(
+      workspaceId: string,
+      accountId: string,
+    ): Promise<WorkspaceAutomationState> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/automation/accounts/${id(accountId)}`,
+        { method: 'DELETE' },
+      );
+      return body.automation as WorkspaceAutomationState;
+    },
+
+    /** The statuses a service account may set. */
+    async setAutomationStatuses(
+      workspaceId: string,
+      statuses: string[],
+    ): Promise<WorkspaceAutomationState> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/automation/statuses`, {
+        method: 'PUT',
+        body: { statuses },
+      });
+      return body.automation as WorkspaceAutomationState;
+    },
+
     async workIds(workspaceId: string): Promise<WorkIds> {
       const { body } = await request(`/workspaces/${id(workspaceId)}/work/ids`);
       return body.ids as WorkIds;

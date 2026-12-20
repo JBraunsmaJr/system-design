@@ -17,6 +17,7 @@
  * Documents inside a workspace are in documentRoutes.ts, and the team its
  * documents share is in teamRoutes.ts.
  */
+import { workspaceAutomation } from './automationRoutes.ts';
 import { canCreateWorkspace } from '../permissions.ts';
 import { requireRole } from '../workspaces.ts';
 import {
@@ -243,6 +244,11 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
   // /v2/workspaces/:id/work, and what is under it
   if (section === 'work') {
     return workspaceWork(context, workspaceId);
+  }
+
+  // /v2/workspaces/:id/automation: its service accounts (automationRoutes.ts)
+  if (section === 'automation') {
+    return workspaceAutomation(context, workspaceId);
   }
 
   fail(404, 'unsupported', `No route for ${context.url.pathname}.`);

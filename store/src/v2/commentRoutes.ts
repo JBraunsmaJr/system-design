@@ -9,6 +9,23 @@
  *   PUT    /v2/documents/:docId/comments?itemId=        point what was said about one item at its new id
  *   GET    /v2/documents/:docId/people                  who can be mentioned in a comment
  *
+ * and the same under /v2/workspaces/:id/work/comments, for what is said
+ * about the tickets and epics that belong to a workspace (workRoutes.ts):
+ *
+ *   GET    /v2/workspaces/:id/work/comments?since=&wait=   every comment
+ *   POST   /v2/workspaces/:id/work/comments                comment, or reply to one
+ *   PATCH  /v2/workspaces/:id/work/comments/:commentId     resolve or reopen a thread, or change its kind
+ *   DELETE /v2/workspaces/:id/work/comments/:commentId     remove a comment
+ *   DELETE /v2/workspaces/:id/work/comments?itemId=        remove everything said about one item
+ *   PUT    /v2/workspaces/:id/work/comments?itemId=        point what was said about one item at its new id
+ *   POST   /v2/workspaces/:id/work/comment-moves           take a promoted item's comments from a document
+ *
+ * Those are one log per workspace, read by anyone in it and moderated by
+ * its editors. When an item is promoted from a document to the workspace,
+ * what was said about it in the document moves to the workspace's log
+ * under the item's new id, each comment still its author's and of its
+ * time. A mention there opens the document the comment was written from.
+ *
  * Like the feedback on a document's demos (feedbackRoutes.ts), comments are
  * not in the document: they are a log of their own beside it
  * (`comments:<document id>`, no catalog row), so someone who may only read
@@ -50,8 +67,15 @@
  */
 import { randomUUID } from 'crypto';
 import { positiveInt } from '../httpService.ts';
-import { commentsLogId } from '../documentCatalog.ts';
-import { documentFor, fail, methodNotAllowed, type V2Context } from './context.ts';
+import { commentsLogId, workspaceWorkLogId } from '../documentCatalog.ts';
+import {
+  documentFor,
+  fail,
+  methodNotAllowed,
+  workspaceFor,
+  type V2Context,
+  type WorkspaceAccess,
+} from './context.ts';
 import { createEventLog } from './eventLog.ts';
 import { createChangeWaiters, MAX_WAIT_SECONDS } from './holdUntilChanged.ts';
 import { forgetMentions, moveMentions, notifyMention } from './notificationRoutes.ts';
@@ -59,6 +83,10 @@ import { forgetMentions, moveMentions, notifyMention } from './notificationRoute
 export const MAX_COMMENT_TEXT = 2000;
 /** Comments a document may hold, replies and resolved threads included. */
 export const MAX_COMMENTS = 2000;
+/** Comments a workspace may hold about its own items. */
+export const MAX_WORKSPACE_COMMENTS = 10000;
+/** Items whose comments one request may move to the workspace. */
+export const MAX_COMMENT_MOVES = 100;
 /** Of which one person's. */
 export const MAX_COMMENTS_EACH = 500;
 /** Replies one thread may have. */
@@ -86,6 +114,8 @@ interface Comment {
   status?: Status;
   /** The people it mentions, as they were named when it was written. */
   mentions?: { userId: string; name: string }[];
+  /** Of a workspace's comment: the document its mentions open. */
+  docId?: string;
 }
 
 type Event =
@@ -219,19 +249,190 @@ export async function documentPeople(context: V2Context, docId: string): Promise
   });
 }
 
+/** Whose comments a request is about, and who may do what with them. */
+interface CommentScope {
+  /** How an answer names them. */
+  ident: { docId: string } | { workspaceId: string };
+  /** The document, when they are one's. */
+  docId: string | null;
+  logId: string;
+  /** Where in the path a comment's own id is. */
+  idAt: number;
+  allow(action: 'document.read' | 'document.write'): Promise<WorkspaceAccess>;
+  /** The document a mention opens, given what came with the comment. */
+  mentionDoc(body: Record<string, unknown>): Promise<string | null>;
+  max: number;
+  /** "This document", in a message. */
+  what: string;
+}
+
 /** Everything under /v2/documents/:docId/comments. */
-export async function documentComments(context: V2Context, docId: string): Promise<void> {
+export function documentComments(context: V2Context, docId: string): Promise<void> {
+  return commentsAt(context, {
+    ident: { docId },
+    docId,
+    logId: commentsLogId(docId),
+    idAt: 3,
+    allow: async (action) => (await documentFor(context, docId, action)).access,
+    mentionDoc: async () => docId,
+    max: MAX_COMMENTS,
+    what: 'This document',
+  });
+}
+
+const workspaceCommentsLogId = (workspaceId: string) =>
+  commentsLogId(workspaceWorkLogId(workspaceId));
+
+/** Everything under /v2/workspaces/:id/work/comments. */
+export function workspaceComments(context: V2Context, workspaceId: string): Promise<void> {
+  return commentsAt(context, {
+    ident: { workspaceId },
+    docId: null,
+    logId: workspaceCommentsLogId(workspaceId),
+    idAt: 4,
+    allow: (action) => workspaceFor(context, workspaceId, action),
+    // The document the comment was written from, if it is one of this
+    // workspace's: where someone mentioned is taken to read it.
+    mentionDoc: async (body) => {
+      if (!isId(body.docId)) return null;
+      const entry = await context.deps.catalog.get(body.docId);
+      return entry && entry.workspaceId === workspaceId ? body.docId : null;
+    },
+    max: MAX_WORKSPACE_COMMENTS,
+    what: 'This workspace',
+  });
+}
+
+/**
+ * The comment-moves route: what was said in a document
+ * about items now promoted to its workspace moves to the workspace's log,
+ * under each item's new id.
+ */
+export async function moveCommentsToWorkspace(
+  context: V2Context,
+  workspaceId: string,
+): Promise<void> {
+  if (context.method !== 'POST') methodNotAllowed(context);
+  context.describeForAudit('work.comments.move');
+  const access = await workspaceFor(context, workspaceId, 'document.write');
+  if (access.workspace.archivedAt) {
+    fail(403, 'forbidden', 'This workspace is archived: nothing in it can be changed.');
+  }
+  const body = await context.readJson();
+  const moves = Array.isArray(body.moves) ? (body.moves as Record<string, unknown>[]) : null;
+  if (
+    !isId(body.docId) ||
+    !moves ||
+    moves.length === 0 ||
+    moves.length > MAX_COMMENT_MOVES ||
+    !moves.every((move) => move && isId(move.from) && isId(move.to))
+  ) {
+    fail(
+      400,
+      'bad-request',
+      `Say which document (docId) and which items (moves: up to ${MAX_COMMENT_MOVES} of {from, to}).`,
+    );
+  }
+  const docId = body.docId;
+  const { entry } = await documentFor(context, docId, 'document.write');
+  if (entry.workspaceId !== workspaceId) {
+    fail(400, 'bad-request', 'That document is not in this workspace.');
+  }
+  const newIdOf = new Map(moves.map((move) => [move.from as string, move.to as string]));
+  const fromLog = commentsLogId(docId);
+  const toLog = workspaceCommentsLogId(workspaceId);
+  // Oldest first, so a thread arrives before its replies.
+  const moving = (await commentsLog.read(context, fromLog)).state
+    .filter((comment) => newIdOf.has(comment.itemId))
+    .sort(byTime);
+  if (moving.length > 0) {
+    const there = await commentsLog.read(context, toLog);
+    if (there.state.length + moving.length > MAX_WORKSPACE_COMMENTS) {
+      fail(
+        409,
+        'quota',
+        'This workspace has as many comments as it can hold. Remove threads that are no longer needed.',
+      );
+    }
+    await commentsLog.append(
+      context,
+      toLog,
+      ...moving.map((comment): Event => ({
+        t: 'add',
+        comment: { ...comment, itemId: newIdOf.get(comment.itemId)!, docId },
+      })),
+    );
+    waiters.changed(toLog);
+    const emptied = [...new Set(moving.map((comment) => comment.itemId))];
+    await commentsLog.append(
+      context,
+      fromLog,
+      ...emptied.map((itemId): Event => ({ t: 'remove-item', itemId })),
+    );
+    waiters.changed(fromLog);
+    await context.record({
+      operation: 'work.comments.move',
+      outcome: 'ok',
+      subject: context.caller.subject,
+      docId,
+      detail: { workspaceId, comments: moving.length, items: emptied.length },
+    });
+    // What people were told about still opens the item, under its new id.
+    for (const itemId of emptied) {
+      await moveMentions(
+        context,
+        mentionedIn(moving.filter((comment) => comment.itemId === itemId)),
+        docId,
+        itemId,
+        newIdOf.get(itemId)!,
+      ).catch(() => {});
+    }
+  }
+  const log = await commentsLog.read(context, toLog);
+  return context.send(200, {
+    moved: moving.length,
+    comments: {
+      workspaceId,
+      version: log.version,
+      items: log.state.sort(byTime).map((comment) => commentJson(context, comment)),
+    },
+  });
+}
+
+async function commentsAt(context: V2Context, scope: CommentScope): Promise<void> {
   const { caller, method } = context;
-  const commentId = context.parts[3];
-  if (context.parts.length > 4) fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
-  const logId = commentsLogId(docId);
+  const { logId } = scope;
+  const commentId = context.parts[scope.idAt];
+  if (context.parts.length > scope.idAt + 1) {
+    fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
+  }
+  const auditTarget = scope.docId ?? undefined;
   const audit = (operation: string, detail?: Record<string, unknown>) =>
-    context.record({ operation, outcome: 'ok', subject: caller.subject, docId, detail });
+    context.record({
+      operation,
+      outcome: 'ok',
+      subject: caller.subject,
+      docId: scope.docId,
+      detail: 'workspaceId' in scope.ident ? { ...scope.ident, ...detail } : detail,
+    });
+  /** Nobody is still told about comments that are gone. */
+  const forget = async (gone: Comment[]) => {
+    const docs = new Set(gone.map((c) => scope.docId ?? c.docId).filter(isId));
+    for (const docId of docs) {
+      const these = gone.filter((c) => (scope.docId ?? c.docId) === docId);
+      await forgetMentions(
+        context,
+        mentionedIn(these),
+        docId,
+        these.map((c) => c.id),
+      );
+    }
+  };
   const reply = async (status: number) => {
     const log = await commentsLog.read(context, logId);
     return context.send(status, {
       comments: {
-        docId,
+        ...scope.ident,
         version: log.version,
         items: log.state.sort(byTime).map((comment) => commentJson(context, comment)),
       },
@@ -253,8 +454,8 @@ export async function documentComments(context: V2Context, docId: string): Promi
 
   if (commentId === undefined) {
     if (method === 'GET') {
-      context.describeForAudit('comments.read', docId);
-      await documentFor(context, docId, 'document.read');
+      context.describeForAudit('comments.read', auditTarget);
+      await scope.allow('document.read');
       const since = positiveInt(context.url.searchParams.get('since'), 'since');
       const wait = Math.min(
         positiveInt(context.url.searchParams.get('wait'), 'wait') ?? 0,
@@ -272,11 +473,13 @@ export async function documentComments(context: V2Context, docId: string): Promi
       // Asked with the version already held, and nothing has changed: say
       // so, rather than send every comment again.
       if (since !== undefined && since === log.version) {
-        return context.send(200, { comments: { docId, version: log.version, items: null } });
+        return context.send(200, {
+          comments: { ...scope.ident, version: log.version, items: null },
+        });
       }
       return context.send(200, {
         comments: {
-          docId,
+          ...scope.ident,
           version: log.version,
           items: log.state.sort(byTime).map((comment) => commentJson(context, comment)),
         },
@@ -284,9 +487,9 @@ export async function documentComments(context: V2Context, docId: string): Promi
     }
 
     if (method === 'POST') {
-      context.describeForAudit('comments.add', docId);
+      context.describeForAudit('comments.add', auditTarget);
       // Reading the document is enough to say something about it.
-      const { access } = await documentFor(context, docId, 'document.read');
+      const access = await scope.allow('document.read');
       writable(access);
       const body = await context.readJson();
       const text = typeof body.text === 'string' ? body.text.trim() : '';
@@ -330,11 +533,11 @@ export async function documentComments(context: V2Context, docId: string): Promi
         fail(404, 'not-found', 'There is no such thread to reply to.');
       }
       const mine = log.state.filter((c) => c.author.userId === caller.principal.userId);
-      if (log.state.length >= MAX_COMMENTS || mine.length >= MAX_COMMENTS_EACH) {
+      if (log.state.length >= scope.max || mine.length >= MAX_COMMENTS_EACH) {
         fail(
           409,
           'quota',
-          'This document has as many comments as it can hold. Remove threads that are no longer needed.',
+          `${scope.what} has as many comments as it can hold. Remove threads that are no longer needed.`,
         );
       }
       if (thread && log.state.filter((c) => c.parentId === thread.id).length >= MAX_REPLIES) {
@@ -351,6 +554,7 @@ export async function documentComments(context: V2Context, docId: string): Promi
           'Only people this document is shared with can be mentioned: see /people.',
         );
       }
+      const mentionDocId = mentionIds.length > 0 ? await scope.mentionDoc(body) : null;
       const comment: Comment = {
         id: randomUUID(),
         itemId: thread ? thread.itemId : (body.itemId as string),
@@ -362,15 +566,16 @@ export async function documentComments(context: V2Context, docId: string): Promi
         ...(mentionIds.length > 0
           ? { mentions: mentionIds.map((userId) => ({ userId, name: people.get(userId)! })) }
           : {}),
+        ...(scope.docId === null && mentionDocId ? { docId: mentionDocId } : {}),
       };
       await write({ t: 'add', comment });
       await audit('comments.add', { commentId: comment.id, itemId: comment.itemId });
       await afterwards(async () => {
         for (const userId of mentionIds) {
           // Nobody is told that they mentioned themselves.
-          if (userId === caller.principal.userId) continue;
+          if (userId === caller.principal.userId || !mentionDocId) continue;
           await notifyMention(context, userId, {
-            docId,
+            docId: mentionDocId,
             itemId: comment.itemId,
             commentId: comment.id,
             threadId: comment.parentId ?? comment.id,
@@ -383,8 +588,8 @@ export async function documentComments(context: V2Context, docId: string): Promi
     }
 
     if (method === 'DELETE') {
-      context.describeForAudit('comments.remove-item', docId);
-      const { access } = await documentFor(context, docId, 'document.write');
+      context.describeForAudit('comments.remove-item', auditTarget);
+      const access = await scope.allow('document.write');
       writable(access);
       const itemId = context.url.searchParams.get('itemId');
       if (!isId(itemId)) {
@@ -399,21 +604,14 @@ export async function documentComments(context: V2Context, docId: string): Promi
       if (gone.length > 0) {
         await write({ t: 'remove-item', itemId });
         await audit('comments.remove-item', { itemId });
-        await afterwards(() =>
-          forgetMentions(
-            context,
-            mentionedIn(gone),
-            docId,
-            gone.map((c) => c.id),
-          ),
-        );
+        await afterwards(() => forget(gone));
       }
       return reply(200);
     }
 
     if (method === 'PUT') {
-      context.describeForAudit('comments.move-item', docId);
-      const { access } = await documentFor(context, docId, 'document.write');
+      context.describeForAudit('comments.move-item', auditTarget);
+      const access = await scope.allow('document.write');
       writable(access);
       const from = context.url.searchParams.get('itemId');
       const body = await context.readJson();
@@ -430,7 +628,13 @@ export async function documentComments(context: V2Context, docId: string): Promi
       if (from !== to && moved.length > 0) {
         await write({ t: 'move-item', from, to });
         await audit('comments.move-item', { from, to });
-        await afterwards(() => moveMentions(context, mentionedIn(moved), docId, from, to));
+        await afterwards(async () => {
+          const docs = new Set(moved.map((c) => scope.docId ?? c.docId).filter(isId));
+          for (const docId of docs) {
+            const these = moved.filter((c) => (scope.docId ?? c.docId) === docId);
+            await moveMentions(context, mentionedIn(these), docId, from, to);
+          }
+        });
       }
       return reply(200);
     }
@@ -439,8 +643,8 @@ export async function documentComments(context: V2Context, docId: string): Promi
   }
 
   if (method === 'PATCH') {
-    context.describeForAudit('comments.update', docId);
-    const { access } = await documentFor(context, docId, 'document.read');
+    context.describeForAudit('comments.update', auditTarget);
+    const access = await scope.allow('document.read');
     writable(access);
     const body = await context.readJson();
     const changesStatus = body.status !== undefined;
@@ -484,8 +688,8 @@ export async function documentComments(context: V2Context, docId: string): Promi
   }
 
   if (method === 'DELETE') {
-    context.describeForAudit('comments.remove', docId);
-    const { access } = await documentFor(context, docId, 'document.write');
+    context.describeForAudit('comments.remove', auditTarget);
+    const access = await scope.allow('document.write');
     writable(access);
     const log = await commentsLog.read(context, logId);
     const gone = log.state.filter((c) => c.id === commentId || c.parentId === commentId);
@@ -494,14 +698,7 @@ export async function documentComments(context: V2Context, docId: string): Promi
     }
     await write({ t: 'remove', id: commentId });
     await audit('comments.remove', { commentId });
-    await afterwards(() =>
-      forgetMentions(
-        context,
-        mentionedIn(gone),
-        docId,
-        gone.map((c) => c.id),
-      ),
-    );
+    await afterwards(() => forget(gone));
     return reply(200);
   }
 

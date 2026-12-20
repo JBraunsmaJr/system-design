@@ -1,3 +1,5 @@
+import { parseReleaseId } from '../../domain/timeline/releases.ts';
+import { parseFormerIds, parseWorkspaceCopy } from '../../domain/requirements/workspaceItems';
 import { parseItemLinks } from '../../domain/requirements/itemLinks';
 import {
   createdEntry,
@@ -65,6 +67,8 @@ const OPTIONAL_ITEM_FIELDS = [
   'ownerId',
   'ownerName',
   'targetMilestoneId',
+  'releaseId',
+  'foundInReleaseId',
   'workPriorityId',
   'objectivePiId',
   'objectiveCommitment',
@@ -177,6 +181,10 @@ export function seedYjsRequirementsDoc(doc: Y.Doc, initial: RequirementsDocument
       if (history) m.set(HISTORY_KEY, Y.Array.from(history));
       const links = parseItemLinks(item.links);
       if (links) m.set('links', links);
+      const workspace = parseWorkspaceCopy(item.workspace);
+      if (workspace) m.set('workspace', workspace);
+      const formerIds = parseFormerIds(item.formerIds);
+      if (formerIds) m.set('formerIds', formerIds);
       itemsMap.set(storageKey, m);
       itemOrder.push([storageKey]);
       seenItemIds.add(item.id);
@@ -339,7 +347,7 @@ const HISTORY_KEY = 'history';
  * to its history what the patch changes of its status, sprint and points.
  * A `history` in the patch is not written: the history is only added to.
  */
-function applyPatch(m: Y.Map<unknown>, patch: Partial<RequirementItem>): void {
+function applyPatch(m: Y.Map<unknown>, patch: Partial<RequirementItem>, record = true): void {
   const entries = entriesForChange(
     {
       status: m.get('status') as RequirementItem['status'],
@@ -351,7 +359,9 @@ function applyPatch(m: Y.Map<unknown>, patch: Partial<RequirementItem>): void {
   for (const [key, value] of Object.entries(patch)) {
     if (key !== HISTORY_KEY) m.set(key, value);
   }
-  if (entries.length === 0) return;
+  // A copy of a workspace item has no history of its own (withHistory).
+  // Nor is one written where the trusted store keeps the record.
+  if (entries.length === 0 || !record || m.get('workspace')) return;
   let recorded = m.get(HISTORY_KEY);
   if (!(recorded instanceof Y.Array)) {
     recorded = new Y.Array<ItemHistoryEntry>();
@@ -364,7 +374,20 @@ function applyPatch(m: Y.Map<unknown>, patch: Partial<RequirementItem>): void {
   if (excess > 0) array.delete(array.get(0)?.field === 'created' ? 1 : 0, excess);
 }
 
-export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
+export interface YjsRequirementsStoreOptions {
+  /**
+   * Whether this store writes what happens to an item into the item's
+   * history. True when left out. False where something else keeps the
+   * record: the trusted store, for a workspace's items (workHistory.ts).
+   */
+  recordsHistory?: () => boolean;
+}
+
+export function createYjsRequirementsStore(
+  doc: Y.Doc,
+  options: YjsRequirementsStoreOptions = {},
+): RequirementsStore {
+  const records = () => options.recordsHistory?.() ?? true;
   const itemTypeOrder = doc.getArray<string>('itemTypeOrder');
   const itemTypes = doc.getMap<Y.Map<unknown>>('itemTypes');
   const categoryOrder = doc.getArray<string>('categoryOrder');
@@ -425,6 +448,11 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
       ownerName: m.get('ownerName') as string | undefined,
       targetMilestoneId: m.get('targetMilestoneId') as string | undefined,
     };
+    // Its release, and the one it was found in, only when named (releases.ts).
+    const releaseId = parseReleaseId(m.get('releaseId'));
+    if (releaseId) item.releaseId = releaseId;
+    const foundInReleaseId = parseReleaseId(m.get('foundInReleaseId'));
+    if (foundInReleaseId) item.foundInReleaseId = foundInReleaseId;
     // An objective's fields, only when set (see objectives.ts).
     const objectivePiId = m.get('objectivePiId');
     if (typeof objectivePiId === 'string' && objectivePiId !== '') {
@@ -461,6 +489,11 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
     // Its links (itemLinks.ts), only when it has some.
     const links = parseItemLinks(m.get('links'));
     if (links) item.links = links;
+    // A copy of a workspace item, and an item's earlier ids (workspaceItems.ts).
+    const workspace = parseWorkspaceCopy(m.get('workspace'));
+    if (workspace) item.workspace = workspace;
+    const formerIds = parseFormerIds(m.get('formerIds'));
+    if (formerIds) item.formerIds = formerIds;
     // A stated feature status, only when one is set (see featureHealth.ts).
     const featureStatus = statedFeatureStatus(m.get('featureStatus'));
     if (featureStatus) {
@@ -856,7 +889,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
         m.set('title', '');
         m.set('body', '');
         m.set('status', defaultStatusForType(cached, typeId));
-        m.set(HISTORY_KEY, Y.Array.from([createdEntry()]));
+        if (records()) m.set(HISTORY_KEY, Y.Array.from([createdEntry()]));
         items.set(storageKey, m);
         itemOrder.push([storageKey]);
         nextSequence.set(typeId, sequence + 1);
@@ -899,7 +932,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
         m.set('title', title);
         m.set('body', '');
         m.set('status', defaultStatusForType(cached, typeId));
-        m.set(HISTORY_KEY, Y.Array.from([createdEntry()]));
+        if (records()) m.set(HISTORY_KEY, Y.Array.from([createdEntry()]));
         items.set(storageKey, m);
         itemOrder.push([storageKey]);
         nextSequence.set(typeId, sequence + 1);
@@ -912,7 +945,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
       const storageKey = displayIdToStorageKey.get(id);
       const m = storageKey ? items.get(storageKey) : undefined;
       if (!m) return;
-      doc.transact(() => applyPatch(m, patch));
+      doc.transact(() => applyPatch(m, patch, records()));
     },
 
     setItemHistoryReason: (itemId, entryId, reason) => {
@@ -943,7 +976,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
           const storageKey = displayIdToStorageKey.get(id);
           const m = storageKey ? items.get(storageKey) : undefined;
           if (!m) continue;
-          applyPatch(m, patch);
+          applyPatch(m, patch, records());
         }
       });
     },
@@ -1302,7 +1335,65 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
           const m = items.get(storageKey);
           const currentSprintId = m?.get('sprintId') as string | undefined;
           if (m && currentSprintId && sprintIdSet.has(currentSprintId)) {
-            applyPatch(m, { sprintId: undefined });
+            applyPatch(m, { sprintId: undefined }, records());
+          }
+        }
+      });
+    },
+
+    importItems: (newItems, newRelationships = []) => {
+      seedYjsRequirementsDoc(doc, {
+        itemTypes: [],
+        categories: [],
+        items: newItems,
+        relationshipTypes: [],
+        relationships: newRelationships.filter((r) => !relationships.has(r.id)),
+        nextSequence: {},
+      });
+    },
+
+    markPromoted: (promotions, takenAt, movedRelationshipIds = []) => {
+      doc.transact(() => {
+        for (const relId of movedRelationshipIds) relationships.delete(relId);
+        for (const { from, to } of promotions) {
+          const storageKey = displayIdToStorageKey.get(from);
+          const m = storageKey ? items.get(storageKey) : undefined;
+          if (!m) continue;
+          // What is left is the copy: see workspaceCopyOf for what it keeps.
+          const keep = new Set([
+            'typeId',
+            'title',
+            'status',
+            'points',
+            'sprintId',
+            'assigneeId',
+            'releaseId',
+            'foundInReleaseId',
+          ]);
+          const formerIds = [...(parseFormerIds(m.get('formerIds')) ?? []), from];
+          for (const key of [...m.keys()]) if (!keep.has(key)) m.delete(key);
+          m.set('id', to);
+          m.set('formerIds', formerIds);
+          m.set('body', '');
+          m.set('workspace', { takenAt });
+          for (const [relId, rel] of relationships.entries()) {
+            if (rel.fromItemId === from || rel.toItemId === from) {
+              relationships.set(relId, {
+                ...rel,
+                fromItemId: rel.fromItemId === from ? to : rel.fromItemId,
+                toItemId: rel.toItemId === from ? to : rel.toItemId,
+              });
+            }
+          }
+          for (const key of itemOrder.toArray()) {
+            const itemMap = items.get(key);
+            if (!itemMap) continue;
+            for (const field of ITEM_MARKDOWN_FIELDS) {
+              const text = itemMap.get(field) as string | undefined;
+              if (text && (text.includes(`#${from}`) || text.includes(`#ref:${from}`))) {
+                itemMap.set(field, updateItemReferencesInText(text, from, to));
+              }
+            }
           }
         }
       });

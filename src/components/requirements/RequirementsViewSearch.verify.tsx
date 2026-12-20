@@ -77,6 +77,8 @@ function createMockStore(doc: RequirementsDocument): RequirementsStore {
     destroy: () => {},
     unassignItemsFromSprints: () => {},
     remapSprints: () => {},
+    importItems: () => {},
+    markPromoted: () => {},
     addComment: () => {},
     updateComment: () => {},
     removeComments: () => {},

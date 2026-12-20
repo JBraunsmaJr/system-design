@@ -438,3 +438,71 @@
   letter-spacing: 0.04em;
   color: var(--chrome-text-dim);
 }
+
+/* ---------- Automation: a workspace's service accounts ---------- */
+
+.workspace-automation {
+  display: grid;
+  gap: 8px;
+}
+
+.workspace-automation__accounts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-automation__accounts li,
+.workspace-automation label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-automation__accounts li {
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.workspace-automation__name {
+  flex: 1;
+  color: var(--chrome-text);
+  font-weight: 600;
+}
+
+.workspace-automation__revoke {
+  display: inline-flex;
+  background: transparent;
+  border: none;
+  padding: 4px;
+  color: var(--chrome-text-dim);
+  border-radius: var(--radius-xs);
+}
+
+.workspace-automation__revoke:hover {
+  color: var(--danger);
+}
+
+.workspace-automation__token {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+
+.workspace-automation__token p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.workspace-automation__token-value {
+  flex: 1 1 260px;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

@@ -1,3 +1,4 @@
+import { WorkspaceBadge } from './WorkspaceBadge';
 import { resolveStatus } from '../../domain/requirements/workflow';
 import { useWorkflow } from './workflowContext';
 import { Fragment, memo, type ReactNode } from 'react';
@@ -197,6 +198,7 @@ const Row = memo(function Row({
             <span className="requirements-table__none">Untitled</span>
           )}
         </button>
+        <WorkspaceBadge item={item} />
         {editorNames && (
           <span
             className="requirements-table__editing"

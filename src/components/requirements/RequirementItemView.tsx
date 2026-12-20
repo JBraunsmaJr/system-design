@@ -1,3 +1,5 @@
+import { ItemReleaseFields } from './ItemReleaseFields';
+import { WorkspaceBadge } from './WorkspaceBadge';
 import { type FocusEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2, Workflow } from 'lucide-react';
 import type {
@@ -199,6 +201,7 @@ export function RequirementItemView({
           {item.id}
         </span>
       )}
+      {isPage && <WorkspaceBadge item={item} doc={doc} />}
       <TypePicker
         doc={doc}
         typeId={item.typeId}
@@ -308,6 +311,7 @@ export function RequirementItemView({
               onClear={() => onUpdateItem(item.id, { sprintId: undefined })}
             />
           )}
+          <ItemReleaseFields doc={doc} item={item} onUpdateItem={onUpdateItem} />
           {workable && context.team && (
             <MemberPicker
               team={context.team}

@@ -1,0 +1,249 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { FileText, Loader2, Redo2, Undo2, X } from 'lucide-react';
+import { Button } from '../../common/components/button/Button';
+import type { ToastType } from '../../common/components/toast/Toast';
+import type { TrustedDocument, TrustedWorkspace } from '../../collab/trusted/trustedStoreClient';
+import { useWorkspacePage } from '../../collab/trusted/useWorkspacePage';
+import type { UndoButtons } from '../../collab/stores/undoManager';
+import { workflowOf } from '../../domain/requirements/workflow';
+import { RequirementsView } from '../requirements/RequirementsView';
+import { TeamProviders } from '../team/TeamProviders';
+import { TimelineView } from '../timeline/TimelineView';
+
+type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'documents';
+const TABS: readonly { id: Tab; label: string; hint: string }[] = [
+  { id: 'tickets', label: 'Tickets', hint: 'Every ticket and epic the workspace has' },
+  { id: 'board', label: 'Board', hint: 'Sprints and the backlog, across every document' },
+  { id: 'gantt', label: 'Gantt', hint: 'Work laid out across sprints' },
+  { id: 'retro', label: 'Retro', hint: 'How a sprint or a program increment went' },
+  { id: 'documents', label: 'Documents', hint: 'The documents in this workspace' },
+];
+
+const neverChanges = () => () => {};
+const no = () => false;
+
+function UndoRedo({ undo }: { undo: UndoButtons | null }) {
+  const canUndo = useSyncExternalStore(
+    undo ? undo.subscribe : neverChanges,
+    undo ? undo.canUndo : no,
+  );
+  const canRedo = useSyncExternalStore(
+    undo ? undo.subscribe : neverChanges,
+    undo ? undo.canRedo : no,
+  );
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        iconOnly
+        aria-label="Undo"
+        title="Undo the last change to the workspace"
+        disabled={!canUndo}
+        icon={<Undo2 size={14} />}
+        onClick={() => undo?.undo()}
+      />
+      <Button
+        variant="ghost"
+        size="sm"
+        iconOnly
+        aria-label="Redo"
+        title="Redo"
+        disabled={!canRedo}
+        icon={<Redo2 size={14} />}
+        onClick={() => undo?.redo()}
+      />
+    </>
+  );
+}
+
+const when = (iso: string): string =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+/**
+ * A workspace's own view: every ticket and epic it has and its plan across
+ * all of its documents, and the documents themselves. A document's Plan tab
+ * shows only the workspace tickets that document uses; this shows them all,
+ * and is where work that belongs to no document is made.
+ *
+ * It is the Requirements and Plan views a document has, handed the
+ * workspace's stores instead of a document's.
+ */
+export function WorkspacePage({
+  storeUrl,
+  workspace,
+  currentDocId,
+  opensHere,
+  onOpensHereChange,
+  onOpenDocument,
+  onClose,
+  showToast,
+}: {
+  storeUrl: string;
+  workspace: Pick<TrustedWorkspace, 'workspaceId' | 'name' | 'role' | 'archivedAt'>;
+  currentDocId: string;
+  /** Whether this browser opens on this view (landing.ts). */
+  opensHere: boolean;
+  onOpensHereChange: (opensHere: boolean) => void;
+  onOpenDocument: (docId: string) => void;
+  onClose: () => void;
+  showToast: (message: string, type?: ToastType, description?: string) => void;
+}) {
+  const { workspaceId, name } = workspace;
+  const readOnly = workspace.role === 'viewer' || workspace.archivedAt !== null;
+  const page = useWorkspacePage({ storeUrl, workspaceId, readOnly, showToast });
+  const [tab, setTab] = useState<Tab>('tickets');
+  const workflow = useMemo(() => workflowOf(page.team.settings), [page.team.settings]);
+  const programIncrements = useSyncExternalStore(
+    page.programIncrements ? page.programIncrements.subscribe : neverChanges,
+    page.programIncrements ? page.programIncrements.getSnapshot : none,
+  );
+  const milestones = useSyncExternalStore(
+    page.milestones ? page.milestones.subscribe : neverChanges,
+    page.milestones ? page.milestones.getSnapshot : none,
+  );
+
+  const [documents, setDocuments] = useState<TrustedDocument[] | null>(null);
+  const { client } = page;
+  useEffect(() => {
+    if (tab !== 'documents') return;
+    let canceled = false;
+    client.listDocuments(workspaceId).then(
+      (list) => {
+        if (!canceled) setDocuments(list);
+      },
+      () => {
+        if (!canceled) setDocuments([]);
+      },
+    );
+    return () => {
+      canceled = true;
+    };
+  }, [client, workspaceId, tab]);
+
+  const key = `workspace:${workspaceId}`;
+  return (
+    <div className="workspace-page" role="dialog" aria-label={`${name}: workspace`}>
+      <header className="store-admin__header">
+        <span className="store-admin__crumb">Engineers Notebook</span>
+        <span className="store-admin__crumb" aria-hidden="true">
+          /
+        </span>
+        <h1 className="store-admin__title">{name}</h1>
+        {page.status === 'opening' && (
+          <Loader2 size={14} className="workspace-panel__busy" aria-label="Loading" />
+        )}
+        {page.status === 'ready' && !page.editable && readOnly && (
+          <span className="store-admin__pill store-admin__pill--viewer">View only</span>
+        )}
+        <span className="store-admin__spacer" />
+        <UndoRedo undo={page.undo} />
+        <label
+          className="workspace-page__landing"
+          title="Open this view, instead of the last document, when you start the notebook in this browser"
+        >
+          <input
+            type="checkbox"
+            checked={opensHere}
+            onChange={(event) => onOpensHereChange(event.target.checked)}
+          />
+          Open here when I start
+        </label>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<X size={12} />}
+          className="workspace-page__close"
+          onClick={onClose}
+        >
+          Back to the document
+        </Button>
+      </header>
+      <nav className="store-admin__tabs" aria-label="Workspace sections">
+        {TABS.map(({ id, label, hint }) => (
+          <button
+            key={id}
+            type="button"
+            className={`store-admin__tab${tab === id ? ' is-current' : ''}`}
+            aria-current={tab === id ? 'page' : undefined}
+            title={hint}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="workspace-page__body">
+        {page.status === 'unavailable' ? (
+          <p className="workspace-page__note">
+            This workspace's tickets and plan cannot be shown: its store does not keep them yet, or
+            you are no longer a member.
+          </p>
+        ) : tab === 'documents' ? (
+          <div className="workspace-page__documents">
+            {documents === null ? (
+              <p className="workspace-page__note">Loading documents...</p>
+            ) : documents.length === 0 ? (
+              <p className="workspace-page__note">
+                This workspace has no documents yet. Its tickets and plan do not need one.
+              </p>
+            ) : (
+              <ul className="workspace-page__document-list">
+                {documents.map((document) => (
+                  <li key={document.docId}>
+                    <button
+                      type="button"
+                      className="workspace-page__document"
+                      onClick={() => {
+                        onClose();
+                        if (document.docId !== currentDocId) onOpenDocument(document.docId);
+                      }}
+                    >
+                      <FileText size={14} aria-hidden />
+                      <span className="workspace-page__document-title">
+                        {document.title || 'Untitled'}
+                      </span>
+                      <span className="workspace-page__document-when">
+                        {document.docId === currentDocId
+                          ? 'Open now'
+                          : `Changed ${when(document.updatedAt)}`}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : !page.requirements || !page.programIncrements || !page.milestones ? (
+          <p className="workspace-page__note">Opening the workspace...</p>
+        ) : (
+          <TeamProviders myMemberId={null} workflow={workflow} markers={milestones}>
+            {tab === 'tickets' ? (
+              <RequirementsView
+                requirementsStore={page.requirements}
+                programIncrements={programIncrements}
+                milestones={milestones}
+                team={page.team}
+                documentId={key}
+              />
+            ) : (
+              <TimelineView
+                key={tab}
+                programIncrementsStore={page.programIncrements}
+                requirementsStore={page.requirements}
+                milestonesStore={page.milestones}
+                team={page.team}
+                chartMode={tab}
+                documentId={key}
+              />
+            )}
+          </TeamProviders>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const NONE: never[] = [];
+const none = () => NONE;

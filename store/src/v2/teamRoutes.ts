@@ -43,6 +43,10 @@ const isMissing = (error: unknown) => error instanceof StoreError && error.reaso
 const waiters = createChangeWaiters();
 const teamChanged = (logId: string) => waiters.changed(logId);
 
+/** Wakes the reads held open on one of a workspace's logs: for a change
+ * made to it from somewhere other than its own routes. */
+export const workspaceLogChanged = teamChanged;
+
 /**
  * Holds a read open until the team has a version after `since`, the wait
  * runs out, or the caller goes away. This is what lets a change reach other
@@ -103,7 +107,19 @@ export function workspaceTeam(context: V2Context, workspaceId: string): Promise<
 export async function workspaceLog(
   context: V2Context,
   workspaceId: string,
-  { name, logId }: { name: string; logId: string },
+  {
+    name,
+    logId,
+    inTurn = (work) => work(),
+    onChanged,
+  }: {
+    name: string;
+    logId: string;
+    /** Runs a change so that changes are made one at a time. */
+    inTurn?: <T>(work: () => Promise<T>) => Promise<T>;
+    /** Told, in its turn, the version the log is at after a change. */
+    onChanged?: (version: number) => Promise<void>;
+  },
 ): Promise<void> {
   const { deps, caller, method } = context;
   const tail = context.parts[3];
@@ -173,12 +189,17 @@ export async function workspaceLog(
       await workspaceFor(context, workspaceId, 'document.write');
       const body = await context.readJson();
       await ensureLog(context, logId);
-      const appended = await deps.documents.append({
-        docId: logId,
-        kind: typeof body.kind === 'string' ? body.kind : 'update',
-        bytes: fromBase64(body.bytes, 'bytes'),
-        expectedVersion:
-          typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined,
+      const bytes = fromBase64(body.bytes, 'bytes');
+      const appended = await inTurn(async () => {
+        const stored = await deps.documents.append({
+          docId: logId,
+          kind: typeof body.kind === 'string' ? body.kind : 'update',
+          bytes,
+          expectedVersion:
+            typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined,
+        });
+        await onChanged?.(stored.version);
+        return stored;
       });
       teamChanged(logId);
       await audit(`${name}.append`);
@@ -193,12 +214,18 @@ export async function workspaceLog(
     await workspaceFor(context, workspaceId, 'document.write');
     const body = await context.readJson();
     await ensureLog(context, logId);
-    const compacted = await deps.documents.compact(logId, {
-      kind: typeof body.kind === 'string' ? body.kind : 'snapshot',
-      bytes: fromBase64(body.bytes, 'bytes'),
-      // As for a document: without this a snapshot made a moment ago would
-      // erase an update someone else appended since.
-      expectedVersion: typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined,
+    const snapshot = fromBase64(body.bytes, 'bytes');
+    const compacted = await inTurn(async () => {
+      const stored = await deps.documents.compact(logId, {
+        kind: typeof body.kind === 'string' ? body.kind : 'snapshot',
+        bytes: snapshot,
+        // As for a document: without this a snapshot made a moment ago would
+        // erase an update someone else appended since.
+        expectedVersion:
+          typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined,
+      });
+      await onChanged?.(stored.version);
+      return stored;
     });
     teamChanged(logId);
     await audit(`${name}.compact`);

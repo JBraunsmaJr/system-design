@@ -51,6 +51,10 @@
     },
     {
       "name": "Retention"
+    },
+    {
+      "name": "Automation",
+      "description": "Service accounts: a pipeline's identity in one workspace, limited to named actions on that workspace's items."
     }
   ],
   "security": [
@@ -3635,6 +3639,1254 @@
         },
         "description": "Refused with 409 while the document is under hold, or not deleted."
       }
+    },
+    "/v2/workspaces/{workspaceId}/work/comments": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "Comments on the workspace's own items",
+        "operationId": "readWorkComments",
+        "tags": ["Work"],
+        "x-required-role": "viewer",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller holds. When it is still the current one, `items` is null instead of the whole list."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "With `since`: seconds to hold the read open until the version is no longer `since`. At most 25."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every comment, oldest first; or `items: null` when nothing has changed since `since`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "What is said about the tickets and epics that belong to a workspace is kept by the workspace, in one list, and read by anyone in it. It works as a document's comments do."
+      },
+      "post": {
+        "summary": "Comment on a workspace item, or reply",
+        "operationId": "addWorkComment",
+        "tags": ["Work"],
+        "x-required-role": "viewer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The comments, with the new one in them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The workspace, this person or the thread has as many comments as allowed (10000, 500, and 100 replies). Reason `quota`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Anyone in the workspace may. Send `docId`, the document the comment is written from, for the people it mentions to be told: their notification opens that document, which must be one of this workspace's."
+      },
+      "put": {
+        "summary": "Point what was said about a workspace item at its new id",
+        "operationId": "moveWorkItemComments",
+        "tags": ["Work"],
+        "x-required-role": "editor",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "The id the item had."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The comments, with that item's under its new id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "For an editor of the workspace.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The id the item has now."
+                  }
+                },
+                "required": ["itemId"]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove everything said about a workspace item",
+        "operationId": "removeWorkItemComments",
+        "tags": ["Work"],
+        "x-required-role": "editor",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "The requirement item whose comments are removed."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The comments, without that item's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "For an editor of the workspace."
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/comments/{commentId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "commentId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The comment's id, as the store gave it."
+        }
+      ],
+      "patch": {
+        "summary": "Resolve or reopen a thread about a workspace item, or change its kind",
+        "operationId": "updateWorkComment",
+        "tags": ["Work"],
+        "x-required-role": "viewer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": ["open", "resolved"]
+                      }
+                    },
+                    "required": ["status"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["comment", "needs-resolution"]
+                      }
+                    },
+                    "required": ["kind"]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The comments, with the change made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The thread is a plain comment, which is not resolved or reopened. Reason `conflict`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "An editor of the workspace, or whoever started the thread."
+      },
+      "delete": {
+        "summary": "Remove a comment on a workspace item",
+        "operationId": "removeWorkComment",
+        "tags": ["Work"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "The comments, without it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["comments"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "An editor of the workspace. A thread goes with its replies."
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/comment-moves": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Move a promoted item's comments to the workspace",
+        "operationId": "moveCommentsToWorkspace",
+        "tags": ["Work"],
+        "x-required-role": "editor",
+        "description": "When a ticket or an epic is promoted from a document to its workspace it gets a new id. This moves what was said about it in the document to the workspace's comments under that id: each comment keeps its author, its time and its own id, and a thread keeps its replies. Asking again moves nothing more. For someone who may change both the workspace and the document, which must be in that workspace.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "docId": {
+                    "type": "string",
+                    "description": "The document the items were promoted from."
+                  },
+                  "moves": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "The item's id in the document."
+                        },
+                        "to": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Its id in the workspace."
+                        }
+                      },
+                      "required": ["from", "to"]
+                    }
+                  }
+                },
+                "required": ["docId", "moves"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many comments moved, and the workspace's comments with them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "moved": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "comments": {
+                      "$ref": "#/components/schemas/Comments"
+                    }
+                  },
+                  "required": ["moved", "comments"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The workspace would have more comments than it can hold (10000). Reason `quota`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/history": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "What happened to the workspace's items",
+        "operationId": "readWorkHistory",
+        "tags": ["Work"],
+        "x-required-role": "viewer",
+        "description": "The store's own record of each change to an item's status, sprint or estimate, and of items made in the workspace: what changed, when, and who sent the change. It is written by the store as changes to the work arrive and cannot be edited. An item promoted from a document keeps what the document recorded, in the item itself; the store records what happens from then on.",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller holds. When it is still the current one, `items` is null instead of the whole list."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "With `since`: seconds to hold the read open until the version is no longer `since`. At most 25."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every entry, oldest first; or `items: null` when nothing has changed since `since`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "history": {
+                      "$ref": "#/components/schemas/WorkHistory"
+                    }
+                  },
+                  "required": ["history"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/history/{entryId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "entryId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The entry's id, as the store gave it."
+        }
+      ],
+      "patch": {
+        "summary": "Say why an item joined a sprint late",
+        "operationId": "setWorkHistoryReason",
+        "tags": ["Work"],
+        "x-required-role": "editor",
+        "description": "The one thing a person adds to the record: the reason on an entry for an item joining a sprint. `null` takes it back.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": ["string", "null"],
+                    "enum": ["bug", "dependency", "new-request", "carried-over", "other", null]
+                  }
+                },
+                "required": ["reason"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The history, with the reason set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "history": {
+                      "$ref": "#/components/schemas/WorkHistory"
+                    }
+                  },
+                  "required": ["history"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The entry is not one for joining a sprint. Reason `conflict`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/automation": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The workspace's service accounts",
+        "operationId": "readAutomation",
+        "tags": ["Automation"],
+        "x-required-role": "owner",
+        "description": "Its service accounts, revoked ones included, and the statuses they may set. Tokens are never part of it.",
+        "responses": {
+          "200": {
+            "description": "The accounts and the allowed statuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "automation": {
+                      "$ref": "#/components/schemas/Automation"
+                    }
+                  },
+                  "required": ["automation"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/automation/accounts": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Create a service account",
+        "operationId": "createServiceAccount",
+        "tags": ["Automation"],
+        "x-required-role": "owner",
+        "description": "Makes a service account and its token. The token is in this answer and nowhere else, ever: the store keeps only a hash of it. Send it as `Authorization: Bearer <token>` to the routes under `automation/items`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "actions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "enum": ["links", "status"]
+                    }
+                  }
+                },
+                "required": ["name", "actions"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The account, its token, and the accounts as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "automation": {
+                      "$ref": "#/components/schemas/Automation"
+                    },
+                    "account": {
+                      "$ref": "#/components/schemas/ServiceAccount"
+                    },
+                    "token": {
+                      "type": "string",
+                      "description": "Shown this once."
+                    }
+                  },
+                  "required": ["automation", "account", "token"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The workspace has 20 service accounts, or one with that name. Reason `conflict`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/automation/accounts/{accountId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "summary": "Rename a service account, or change what it may do",
+        "operationId": "updateServiceAccount",
+        "tags": ["Automation"],
+        "x-required-role": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "actions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "enum": ["links", "status"]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The accounts as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "automation": {
+                      "$ref": "#/components/schemas/Automation"
+                    }
+                  },
+                  "required": ["automation"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The account is revoked, or another has that name. Reason `conflict`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Revoke a service account",
+        "operationId": "revokeServiceAccount",
+        "tags": ["Automation"],
+        "x-required-role": "owner",
+        "description": "Its token stops working at once. The account stays listed, as revoked, so that history which names it still makes sense. It cannot be brought back; make a new one.",
+        "responses": {
+          "200": {
+            "description": "The accounts as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "automation": {
+                      "$ref": "#/components/schemas/Automation"
+                    }
+                  },
+                  "required": ["automation"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/automation/statuses": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "put": {
+        "summary": "Choose the statuses automation may set",
+        "operationId": "setAutomationStatuses",
+        "tags": ["Automation"],
+        "x-required-role": "owner",
+        "description": "A service account with the `status` action sets an item only to one of these. With none listed, automation sets no status.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "statuses": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": ["statuses"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The accounts and the allowed statuses.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "automation": {
+                      "$ref": "#/components/schemas/Automation"
+                    }
+                  },
+                  "required": ["automation"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/automation/items/{itemId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "itemId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The item's id in the workspace, such as `WORK-12`."
+        }
+      ],
+      "get": {
+        "summary": "An item, for a service account",
+        "operationId": "readAutomationItem",
+        "tags": ["Automation"],
+        "x-required-role": "service account",
+        "security": [
+          {
+            "serviceAccount": []
+          }
+        ],
+        "description": "One of the workspace's items: its title, status and links.",
+        "responses": {
+          "200": {
+            "description": "The item.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/AutomationItem"
+                    }
+                  },
+                  "required": ["item"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "No token, or not one for a service account of this workspace that has not been revoked. The same answer whichever. Reason `unauthenticated`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/automation/items/{itemId}/links": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "itemId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The item's id in the workspace, such as `WORK-12`."
+        }
+      ],
+      "post": {
+        "summary": "Add a link to an item",
+        "operationId": "addAutomationLink",
+        "tags": ["Automation"],
+        "x-required-role": "service account (links)",
+        "security": [
+          {
+            "serviceAccount": []
+          }
+        ],
+        "description": "Adds a link, usually to a pull request. A link says where the work is and never moves a status. The same address sent again is not added twice; a new title sent with it renames the link.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "An http or https address."
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
+                  }
+                },
+                "required": ["url"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The item, with the link added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/AutomationItem"
+                    }
+                  },
+                  "required": ["item"]
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The item: it already had this link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/AutomationItem"
+                    }
+                  },
+                  "required": ["item"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "No token, or not one for a service account of this workspace that has not been revoked. The same answer whichever. Reason `unauthenticated`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The item has 20 links already. Reason `conflict`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a link from an item",
+        "operationId": "removeAutomationLink",
+        "tags": ["Automation"],
+        "x-required-role": "service account (links)",
+        "security": [
+          {
+            "serviceAccount": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The link's address."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item, without the link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/AutomationItem"
+                    }
+                  },
+                  "required": ["item"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "No token, or not one for a service account of this workspace that has not been revoked. The same answer whichever. Reason `unauthenticated`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/automation/items/{itemId}/status": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "itemId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The item's id in the workspace, such as `WORK-12`."
+        }
+      ],
+      "put": {
+        "summary": "Set an item's status",
+        "operationId": "setAutomationStatus",
+        "tags": ["Automation"],
+        "x-required-role": "service account (status)",
+        "security": [
+          {
+            "serviceAccount": []
+          }
+        ],
+        "description": "Sets the status to the one named, which must be one the workspace's owners allow automation to set. The store infers nothing from a pull request: the pipeline says which status. The change is recorded in the item's history under the account's name.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "description": "A status's id."
+                  }
+                },
+                "required": ["status"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The item, with its status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/AutomationItem"
+                    }
+                  },
+                  "required": ["item"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "No token, or not one for a service account of this workspace that has not been revoked. The same answer whichever. Reason `unauthenticated`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3643,6 +4895,11 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "sd_session"
+      },
+      "serviceAccount": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A service account's token, as its workspace's owner was given it once when the account was made. It opens only the routes under `/v2/workspaces/{workspaceId}/automation/items`, for that workspace."
       }
     },
     "parameters": {
@@ -3908,6 +5165,10 @@
               "type": "string"
             },
             "description": "The store ids of the people the comment mentions, each once, from `/v2/documents/{docId}/people`. Each one other than the author gets a notification."
+          },
+          "docId": {
+            "type": "string",
+            "description": "Only for a comment on a workspace item: the document it is written from, which the people mentioned are taken to."
           }
         },
         "required": ["text"]
@@ -3982,7 +5243,12 @@
         "type": "object",
         "properties": {
           "docId": {
-            "type": "string"
+            "type": "string",
+            "description": "The document, for a document's comments."
+          },
+          "workspaceId": {
+            "type": "string",
+            "description": "The workspace, for the comments it keeps about its own items."
           },
           "version": {
             "type": "integer",
@@ -3995,7 +5261,7 @@
             }
           }
         },
-        "required": ["docId", "version", "items"]
+        "required": ["version", "items"]
       },
       "PresentationPosition": {
         "type": "object",
@@ -4610,6 +5876,169 @@
           }
         },
         "required": ["unread", "items"]
+      },
+      "WorkHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "description": "The item's id in the workspace."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When, by the store's clock."
+          },
+          "field": {
+            "type": "string",
+            "enum": ["created", "status", "sprint", "points"]
+          },
+          "from": {
+            "type": ["string", "number"],
+            "description": "What it was. Absent when it had none."
+          },
+          "to": {
+            "type": ["string", "number"],
+            "description": "What it became. Absent when it now has none."
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["bug", "dependency", "new-request", "carried-over", "other"],
+            "description": "Why an item joined a sprint that had begun, when someone has said."
+          },
+          "by": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "name"],
+            "description": "Whoever sent the change."
+          }
+        },
+        "required": ["id", "itemId", "at", "field", "by"]
+      },
+      "WorkHistory": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up with every entry. 0 before any."
+          },
+          "items": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/WorkHistoryEntry"
+            }
+          }
+        },
+        "required": ["workspaceId", "version", "items"]
+      },
+      "ServiceAccount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["links", "status"]
+            },
+            "description": "What it may do: `links` adds and removes links on items; `status` sets an item to a status the workspace allows."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "name"]
+          },
+          "revokedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When it was revoked. Its token stopped working then."
+          }
+        },
+        "required": ["id", "name", "actions", "createdAt", "createdBy", "revokedAt"]
+      },
+      "Automation": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceAccount"
+            }
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the statuses a service account may set."
+          }
+        },
+        "required": ["workspaceId", "accounts", "statuses"]
+      },
+      "AutomationItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": ["string", "null"]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "url"]
+            }
+          }
+        },
+        "required": ["id", "title", "status", "links"]
       }
     }
   }

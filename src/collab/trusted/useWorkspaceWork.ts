@@ -19,6 +19,14 @@ import type { MilestonesStore } from '../stores/milestonesStore.ts';
 import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
 import type { RequirementsStore } from '../stores/requirementsStore.ts';
 import type { PlanOrigin } from '../stores/planSource.ts';
+import type { WorkspaceItemsSource } from '../stores/workspaceItemsStore.ts';
+import {
+  createWorkspaceItem,
+  promoteItems,
+  referenceWorkspaceItems,
+  refreshWorkspaceCopies,
+} from '../stores/workspacePromotion.ts';
+import type { Promotion } from '../../domain/requirements/workspaceItems.ts';
 import { readOnlyStore, undoableStore, undoControllerFor } from '../stores/undoManager.ts';
 import type { ToastType } from '../../common/components/toast/Toast';
 import type { ProgramIncrement } from '../../domain/timeline/programIncrements.ts';
@@ -36,6 +44,8 @@ import {
 export interface UseWorkspaceWorkOptions {
   /** Null when there is no trusted store: the document's own schedule. */
   storeUrl: string | null;
+  /** The open document's id in the store. */
+  docId: string;
   /** From useWorkspaceTeam: the workspace the document is taken to be in. */
   workspace: { workspaceId: string; name: string; readOnly: boolean; confirmed: boolean } | null;
   doc: Y.Doc;
@@ -63,7 +73,25 @@ export interface SchedulePlacing {
   finish(placed: Record<string, string | null>): void;
 }
 
+/** What a document can do with its workspace's tickets and epics. */
+export interface WorkspaceTickets {
+  workspaceName: string;
+  /** Whether they can be changed now: not by a viewer, nor out of reach
+   * of the store. */
+  editable: boolean;
+  /** Everything the workspace has, to choose from. */
+  items: RequirementsStore;
+  /** Moves the document's items to the workspace. Old and new id of each. */
+  promote(ids: string[]): Promise<Promotion[]>;
+  /** Gives the document a copy of workspace items, to plan and link to. */
+  reference(ids: string[]): string[];
+  /** A new item of the workspace's, which the document then has a copy of. */
+  create(typeId: string, title?: string): Promise<string | null>;
+}
+
 const ANNOUNCE_EVERY_MS = 6000;
+/** How long after a change the document's copies are brought up to date. */
+const COPY_REFRESH_MS = 1500;
 /** Runs what it is given, unless it ran something less than `ms` ago. */
 function atMostEvery(ms: number): (run: () => void) => void {
   let last = 0;
@@ -81,6 +109,7 @@ const no = () => false;
 export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
   const {
     storeUrl,
+    docId,
     workspace,
     doc,
     documentReady,
@@ -104,6 +133,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
     const held = acquireWorkspaceWork({
       workspaceId,
       log: client.workspaceWorkLog(workspaceId),
+      history: client.workspaceWorkHistory(workspaceId),
       readOnly,
     });
     let canceled = false;
@@ -228,10 +258,14 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
 
   const usesWorkspace = work !== null && adopted;
   const editable = usesWorkspace && !readOnly && synced;
-  const scheduleUndo = useMemo(
-    () => (work && editable ? undoControllerFor(work.doc) : null),
-    [work, editable],
+  // The workspace's work can be changed - its items whether or not this
+  // document plans against its schedule yet.
+  const workEditable = work !== null && !readOnly && synced;
+  const workUndo = useMemo(
+    () => (work && workEditable ? undoControllerFor(work.doc) : null),
+    [work, workEditable],
   );
+  const scheduleUndo = editable ? workUndo : null;
   const [sparingly] = useState(() => atMostEvery(ANNOUNCE_EVERY_MS));
   const refused = useCallback(
     () =>
@@ -299,8 +333,163 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
     announce,
   ]);
 
+  // --- The workspace's own tickets and epics --------------------------------
+  const refusedItem = useCallback(
+    () =>
+      sparingly(() =>
+        readOnly
+          ? showToast(
+              'This ticket is view only',
+              'info',
+              `It belongs to ${workspaceName ?? 'the workspace'}, where you can view but not change things. An owner of the workspace can make you an editor.`,
+            )
+          : showToast(
+              'This ticket cannot be changed right now',
+              'info',
+              `It belongs to ${workspaceName ?? 'the workspace'}, whose store cannot be reached. What you see is what this document last knew of it.`,
+            ),
+      ),
+    [sparingly, readOnly, workspaceName, showToast],
+  );
+  const workspaceItems = useMemo<WorkspaceItemsSource>(
+    () => ({
+      store: work
+        ? workUndo
+          ? undoableStore(work.requirements, workUndo)
+          : work.requirements
+        : null,
+      current: synced,
+      editable: workEditable,
+      onRefused: refusedItem,
+    }),
+    [work, workUndo, synced, workEditable, refusedItem],
+  );
+
+  // The document's copies are kept to what the workspace says, so that
+  // what it shows without the store is what was last known. A moment after
+  // a change, and only where a copy is behind.
+  useEffect(() => {
+    if (!work || !workEditable || !documentSynced) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const soon = () => {
+      if (timer !== null) return;
+      timer = setTimeout(
+        () => {
+          timer = null;
+          refreshWorkspaceCopies(rawDocumentRequirementsStore, work.requirements);
+        },
+        COPY_REFRESH_MS + Math.random() * COPY_REFRESH_MS,
+      );
+    };
+    soon();
+    const stop = work.requirements.subscribe(soon);
+    return () => {
+      stop();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [work, workEditable, documentSynced, rawDocumentRequirementsStore]);
+
+  const takeIds = useCallback(
+    (count: number) => {
+      if (!client || !workspaceId) return Promise.reject(new Error('No workspace.'));
+      return client.takeWorkIds(workspaceId, count);
+    },
+    [client, workspaceId],
+  );
+  const workspaceTickets = useMemo<WorkspaceTickets | null>(() => {
+    if (!work || !client || !workspaceId || !workspaceName) return null;
+    const unreachable = (what: string) =>
+      showToast(
+        what,
+        'error',
+        `The store of ${workspaceName} could not be reached. Nothing was changed; try again.`,
+      );
+    return {
+      workspaceName,
+      editable: workEditable,
+      items: work.requirements,
+      async promote(ids) {
+        if (!workEditable) {
+          refusedItem();
+          return [];
+        }
+        try {
+          const promoted = await promoteItems({
+            ids,
+            document: rawDocumentRequirementsStore,
+            work: work.requirements,
+            takeIds,
+            // What was said about them goes first: if it cannot, they stay.
+            beforeCommit: async (planned) => {
+              await client.moveCommentsToWorkspace(workspaceId, docId, [...planned]);
+            },
+          });
+          // Comments kept in the document itself follow the copy.
+          for (const { from, to } of promoted) rawDocumentRequirementsStore.moveComments(from, to);
+          if (promoted.length === 1) {
+            showToast(
+              `${promoted[0].from} is now ${promoted[0].to}`,
+              'success',
+              `It belongs to ${workspaceName}, and any document there can plan it.`,
+            );
+          } else if (promoted.length > 1) {
+            showToast(
+              `${promoted.length} items moved to ${workspaceName}`,
+              'success',
+              `They have new ids, ${promoted[0].to} to ${promoted[promoted.length - 1].to}. Their old ids still find them.`,
+            );
+          }
+          return promoted;
+        } catch {
+          unreachable('Nothing was moved to the workspace');
+          return [];
+        }
+      },
+      reference(ids) {
+        return referenceWorkspaceItems(ids, rawDocumentRequirementsStore, work.requirements);
+      },
+      async create(typeId, title) {
+        if (!workEditable) {
+          refusedItem();
+          return null;
+        }
+        try {
+          const id = await createWorkspaceItem({
+            work: work.requirements,
+            typeId,
+            title,
+            takeIds,
+          });
+          if (id) referenceWorkspaceItems([id], rawDocumentRequirementsStore, work.requirements);
+          return id;
+        } catch {
+          unreachable('The ticket was not created');
+          return null;
+        }
+      },
+    };
+  }, [
+    work,
+    client,
+    workspaceId,
+    workspaceName,
+    workEditable,
+    docId,
+    rawDocumentRequirementsStore,
+    takeIds,
+    refusedItem,
+    showToast,
+  ]);
+
   const scheduleOrigin: PlanOrigin = usesWorkspace ? 'workspace' : 'document';
   return {
+    /** The workspace's own items, to lay over the document's copies. */
+    workspaceItems,
+    /** Promoting, adding and creating workspace items; null outside a
+     * workspace. */
+    workspaceTickets,
+    /** Undo for anything changed in the workspace's work. */
+    workUndo,
     programIncrementsStore,
     milestonesStore,
     scheduleOrigin,

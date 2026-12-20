@@ -1,0 +1,185 @@
+/**
+ * A workspace's own work, opened for the workspace view: its tickets and
+ * epics, its schedule and its team, with no document involved
+ * (docs/workspace-ticketing.md).
+ *
+ * The same work and team a document in the workspace uses
+ * (workspaceWork.ts, workspaceTeam.ts), shared with any that is open, so a
+ * change made here shows there at once. It can be changed by an editor once
+ * the store has answered, and by nobody before.
+ */
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { ToastType } from '../../common/components/toast/Toast';
+import { EMPTY_TEAM_DOCUMENT, type TeamDocument } from '../../domain/timeline/teamTypes.ts';
+import type { MilestonesStore } from '../stores/milestonesStore.ts';
+import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
+import type { RequirementsStore } from '../stores/requirementsStore.ts';
+import {
+  readOnlyStore,
+  type UndoButtons,
+  undoableStore,
+  undoControllerFor,
+} from '../stores/undoManager.ts';
+import {
+  createIdPool,
+  type IdPool,
+  onlyWorkTypes,
+  workspaceOwnItems,
+} from '../stores/workspaceOwnStore.ts';
+import { createTrustedStoreClient, type TrustedStoreClient } from './trustedStoreClient.ts';
+import { acquireWorkspaceTeam, type WorkspaceTeam } from './workspaceTeam.ts';
+import { acquireWorkspaceWork, type WorkspaceWork } from './workspaceWork.ts';
+
+export interface UseWorkspacePageOptions {
+  storeUrl: string;
+  workspaceId: string;
+  /** May see the workspace and not change it: a viewer, or it is archived. */
+  readOnly: boolean;
+  /** Must be stable. */
+  showToast: (message: string, type?: ToastType, description?: string) => void;
+  client?: TrustedStoreClient;
+}
+
+export interface WorkspacePageWork {
+  /** `opening` until the store has answered; `unavailable` when it has no
+   * work to give (an older store, or no longer a member). */
+  status: 'opening' | 'ready' | 'unavailable';
+  editable: boolean;
+  requirements: RequirementsStore | null;
+  programIncrements: ProgramIncrementsStore | null;
+  milestones: MilestonesStore | null;
+  team: TeamDocument;
+  undo: UndoButtons | null;
+  client: TrustedStoreClient;
+}
+
+const neverChanges = () => () => {};
+const no = () => false;
+const noTeam = () => EMPTY_TEAM_DOCUMENT;
+
+export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePageWork {
+  const { storeUrl, workspaceId, readOnly, showToast } = options;
+  const [client] = useState<TrustedStoreClient>(
+    () => options.client ?? createTrustedStoreClient({ baseUrl: storeUrl }),
+  );
+
+  const [opened, setOpened] = useState<{ work: WorkspaceWork; team: WorkspaceTeam } | null>(null);
+  useEffect(() => {
+    const work = acquireWorkspaceWork({
+      workspaceId,
+      log: client.workspaceWorkLog(workspaceId),
+      history: client.workspaceWorkHistory(workspaceId),
+      readOnly,
+    });
+    const team = acquireWorkspaceTeam({
+      workspaceId,
+      log: client.workspaceTeamLog(workspaceId),
+      readOnly,
+    });
+    let canceled = false;
+    void Promise.resolve().then(() => {
+      if (!canceled) setOpened({ work: work.work, team: team.team });
+    });
+    return () => {
+      canceled = true;
+      setOpened(null);
+      work.release();
+      team.release();
+    };
+  }, [client, workspaceId, readOnly]);
+
+  const work = opened?.work ?? null;
+  const unavailable = useSyncExternalStore(
+    work ? work.subscribe : neverChanges,
+    work ? work.isUnavailable : no,
+  );
+  const synced = useSyncExternalStore(
+    work ? work.subscribe : neverChanges,
+    work ? work.isSynced : no,
+  );
+  const team = useSyncExternalStore(
+    opened ? opened.team.store.subscribe : neverChanges,
+    opened ? opened.team.store.getSnapshot : noTeam,
+  );
+
+  useEffect(() => {
+    if (!work) return;
+    const leaving = () => work.flushOnExit();
+    globalThis.addEventListener?.('pagehide', leaving);
+    return () => globalThis.removeEventListener?.('pagehide', leaving);
+  }, [work]);
+
+  const editable = work !== null && !unavailable && synced && !readOnly;
+
+  // Ids for what is created here, taken a few ahead (workspaceOwnStore.ts).
+  const [pool, setPool] = useState<IdPool | null>(null);
+  useEffect(() => {
+    if (!editable) return;
+    const made = createIdPool((count) => client.takeWorkIds(workspaceId, count));
+    let canceled = false;
+    void Promise.resolve().then(() => {
+      if (!canceled) setPool(made);
+    });
+    return () => {
+      canceled = true;
+      setPool(null);
+      made.close();
+    };
+  }, [editable, client, workspaceId]);
+
+  const refused = useCallback(
+    () =>
+      readOnly
+        ? showToast(
+            'This workspace is view only for you',
+            'info',
+            'You can see its tickets and plan but not change them. An owner can make you an editor.',
+          )
+        : showToast(
+            'Nothing can be changed right now',
+            'info',
+            "The workspace's store has not answered yet. It can be changed once it has.",
+          ),
+    [readOnly, showToast],
+  );
+  const noId = useCallback(
+    () =>
+      showToast(
+        'Not created yet',
+        'info',
+        'The store has not handed over the next ticket id. Try again in a moment.',
+      ),
+    [showToast],
+  );
+
+  const undo = useMemo(
+    () => (work && editable ? undoControllerFor(work.doc) : null),
+    [work, editable],
+  );
+  const stores = useMemo(() => {
+    if (!work || unavailable) return null;
+    if (!undo || !pool) {
+      return {
+        requirements: readOnlyStore(onlyWorkTypes(work.requirements), refused),
+        programIncrements: readOnlyStore(work.programIncrements, refused),
+        milestones: readOnlyStore(work.milestones, refused),
+      };
+    }
+    return {
+      requirements: undoableStore(workspaceOwnItems(work.requirements, pool, noId), undo),
+      programIncrements: undoableStore(work.programIncrements, undo),
+      milestones: undoableStore(work.milestones, undo),
+    };
+  }, [work, unavailable, undo, pool, refused, noId]);
+
+  return {
+    status: unavailable ? 'unavailable' : work && synced ? 'ready' : 'opening',
+    editable: editable && pool !== null,
+    requirements: stores?.requirements ?? null,
+    programIncrements: stores?.programIncrements ?? null,
+    milestones: stores?.milestones ?? null,
+    team,
+    undo,
+    client,
+  };
+}

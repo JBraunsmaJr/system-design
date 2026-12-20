@@ -349,7 +349,7 @@ export function TimelineView({
   // bar that can be dismissed. The answer can also be given later (Retro).
   const [latePrompt, setLatePrompt] = useState<{
     itemId: string;
-    entryId: string;
+    sprintId: string;
     sprintName: string;
   } | null>(null);
   const moveToSprint = (itemId: string, patch: Partial<RequirementItem>) => {
@@ -357,14 +357,27 @@ export function TimelineView({
     requirementsStore.updateItem(itemId, patch);
     if (!patch.sprintId || before?.sprintId === patch.sprintId) return;
     const sprint = lateAdditionSprint(programIncrements, patch.sprintId, Date.now());
+    // Only when it did move: a change can be refused.
     const after = requirementsStore.getSnapshot().items.find((i) => i.id === itemId);
-    const entry = sprint && after ? latestSprintEntry(after) : undefined;
-    if (sprint && entry) setLatePrompt({ itemId, entryId: entry.id, sprintName: sprint.name });
+    if (sprint && after?.sprintId === patch.sprintId) {
+      setLatePrompt({ itemId, sprintId: patch.sprintId, sprintName: sprint.name });
+    }
   };
   const answerLatePrompt = (reason: LateReason) => {
-    if (latePrompt)
-      requirementsStore.setItemHistoryReason(latePrompt.itemId, latePrompt.entryId, reason);
+    const asked = latePrompt;
     setLatePrompt(null);
+    if (!asked) return;
+    // The entry the reason goes on is there at once for a document's own
+    // ticket, and a moment later for a workspace's, whose history the
+    // store records.
+    const attempt = (left: number) => {
+      const item = requirementsStore.getSnapshot().items.find((i) => i.id === asked.itemId);
+      if (!item || item.sprintId !== asked.sprintId) return;
+      const entry = latestSprintEntry(item);
+      if (entry) requirementsStore.setItemHistoryReason(asked.itemId, entry.id, reason);
+      else if (left > 0) setTimeout(() => attempt(left - 1), 300);
+    };
+    attempt(15);
   };
 
   const onUpdateItem = (id: string, patch: Partial<RequirementItem>) => {
@@ -911,6 +924,7 @@ export function TimelineView({
           onDeleteMilestone={onDeleteMilestone}
           onNavigateToRequirement={onNavigateToRequirement}
           onSelectItem={(id) => setSelectedItemId(id)}
+          onUpdateItems={(updates) => requirementsStore.updateItems(updates)}
         />
       )}
 

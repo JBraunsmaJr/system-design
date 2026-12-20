@@ -1,0 +1,638 @@
+/**
+ * Tickets that belong to a workspace, in a real browser against a real
+ * store:
+ *
+ *  - a document's ticket is moved to the workspace: it gets an id of the
+ *    workspace's, its old id still finds it, and what was said about it
+ *    moves to the workspace's comments;
+ *  - another document adds it, and a change made there shows in the first;
+ *  - a new ticket is made in the workspace from a document;
+ *  - someone who may only view sees it and is not offered the move;
+ *  - an owner chooses what the workspace's ids start with;
+ *  - the workspace's own view shows all of it, makes tickets with no
+ *    document, and can be where the notebook opens.
+ *
+ * Run with: npx tsx scripts/verify-workspace-tickets-browser.ts
+ * TICKETS_OUT names a directory to save screenshots in.
+ */
+import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
+import type { AddressInfo } from 'net';
+import { join, resolve } from 'node:path';
+import { type DevServers, startDevServers } from './lib/devServers';
+import {
+  createWorkspace,
+  openLocationMenu,
+  openWorkspaceSettings,
+  showWorkspace,
+} from './lib/locationMenu';
+import { startTestOidcProvider } from './lib/testIdentityProviders';
+import { createMemoryBlobStore, type MemoryTx } from '../store/src/blobStore';
+import { createDocumentService } from '../store/src/documentService';
+import { createHttpService, type StoreBackend } from '../store/src/httpService';
+import { createMemoryUserDirectory } from '../store/src/userDirectory';
+import { createSessionStore } from '../store/src/auth/sessions';
+import { createProvider } from '../store/src/auth/providers';
+import { createMemoryWorkspaceStore } from '../store/src/workspaces';
+import { createMemoryDocumentCatalog } from '../store/src/documentCatalog';
+import { createV2Api } from '../store/src/v2/api';
+
+let failures = 0;
+function check(condition: boolean, message: string) {
+  if (condition) console.log(`  ✓ ${message}`);
+  else {
+    failures++;
+    console.error(`  FAIL: ${message}`);
+  }
+}
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+async function eventually(test: () => Promise<boolean>, timeoutMs = 20000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (await test().catch(() => false)) return true;
+    if (Date.now() > deadline) return false;
+    await sleep(150);
+  }
+}
+
+const ADMIN_GROUP = 'notebook-admin';
+const RELAY_SECRET = 'workspace-tickets-suite-secret-0123456789abcdef';
+const OUT = process.env.TICKETS_OUT;
+const SHOWCASE = resolve('northwind-showcase.json');
+
+async function startStore(appOrigin: string) {
+  const blobs = createMemoryBlobStore();
+  const documents = createDocumentService<MemoryTx>({
+    blobs,
+    begin: () => blobs.begin(),
+    commit: (tx) => blobs.commit(tx),
+    rollback: (tx) => blobs.rollback(tx),
+  });
+  const directory = createMemoryUserDirectory();
+  const workspaces = createMemoryWorkspaceStore({
+    userExists: (userId) =>
+      directory.getUser(userId).then(
+        () => true,
+        () => false,
+      ),
+  });
+  const catalog = createMemoryDocumentCatalog({
+    workspaceExists: async (id) => (await workspaces.getWorkspace(id)) !== null,
+  });
+  const idp = await startTestOidcProvider({ subject: 'ada' });
+  let origin = '';
+  const server = createHttpService({
+    directory,
+    sessions: createSessionStore(),
+    providers: [
+      createProvider({
+        id: 'oidc',
+        kind: 'oidc',
+        issuer: idp.issuer,
+        clientId: idp.clientId,
+        clientSecret: idp.clientSecret,
+      }),
+    ],
+    publicUrl: () => origin,
+    afterLoginUrl: `${appOrigin}/system-design/`,
+    allowedOrigins: [appOrigin],
+    relayTokenSecret: RELAY_SECRET,
+    v2: createV2Api({
+      relayTokenSecret: RELAY_SECRET,
+      workspaces,
+      catalog,
+      documents: documents as unknown as StoreBackend,
+      directory,
+      isAdmin: ({ groups }) => groups.includes(ADMIN_GROUP),
+      workspaceCreation: 'admins',
+      publicUrl: () => origin,
+      allowedOrigins: [appOrigin],
+    }),
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    origin,
+    idp,
+    documents,
+    workspaces,
+    catalog,
+    async stop() {
+      await new Promise<void>((done) => server.close(() => done()));
+      await idp.close();
+    },
+  };
+}
+
+async function run() {
+  let servers: DevServers | undefined;
+  let browser: Browser | undefined;
+  const contexts: BrowserContext[] = [];
+  let store: Awaited<ReturnType<typeof startStore>> | undefined;
+
+  try {
+    servers = await startDevServers({ vitePort: 5247, signalingPort: 14533, quiet: true });
+    browser = await chromium.launch({ headless: true });
+    const appOrigin = servers.appUrl;
+    store = await startStore(appOrigin);
+    const theStore = store;
+
+    const ready = (page: Page) =>
+      page.waitForFunction("typeof window.__PERF__?.loadFixture === 'function'", null, {
+        timeout: 20000,
+      });
+    const openBrowser = async (): Promise<Page> => {
+      const context = await browser!.newContext({ viewport: { width: 1440, height: 900 } });
+      await context.addInitScript({
+        content: `window.__APP_CONFIG__ = Object.assign({}, window.__APP_CONFIG__, { STORE_URL: ${JSON.stringify(theStore.origin)}, RELAY: ${JSON.stringify(servers!.relayUrl)} });`,
+      });
+      contexts.push(context);
+      const page = await context.newPage();
+      page.on('pageerror', (error) => check(false, `page threw: ${error.message}`));
+      await page.goto(`${appOrigin}/system-design/`);
+      await ready(page);
+      return page;
+    };
+    const signInAs = async (page: Page, subject: string, groups: string[]) => {
+      theStore.idp.setSubject(subject, subject[0].toUpperCase() + subject.slice(1));
+      theStore.idp.setClaims({ groups });
+      await openLocationMenu(page);
+      await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__sign-in')]);
+      await ready(page);
+    };
+    const addToWorkspace = async (page: Page, file: string) => {
+      await page.setInputFiles('input[type="file"][accept="application/json"]', file);
+      await page.waitForSelector('.react-flow__node');
+      await showWorkspace(page, 'Platform Team');
+      await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__add')]);
+      await ready(page);
+    };
+    const toRequirements = async (page: Page) => {
+      await page.click('button:has-text("Requirements")');
+      await page.waitForSelector('.requirements-view__search-input');
+    };
+    /** One card per item, with its fields on it. */
+    const asCards = (page: Page) => page.click('button:has(span:text-is("Cards"))');
+    const search = async (page: Page, text: string) => {
+      await page.fill('.requirements-view__search-input', text);
+      await sleep(400);
+    };
+    const cardIds = (page: Page) =>
+      page.$$eval('[data-requirement-id]', (cards) => [
+        ...new Set(cards.map((card) => card.getAttribute('data-requirement-id') ?? '')),
+      ]);
+    const card = (page: Page, id: string) => page.locator(`[data-requirement-id="${id}"]`).first();
+    const shot = async (page: Page, name: string) => {
+      if (OUT) await page.screenshot({ path: join(OUT, `tickets-${name}.png`) });
+    };
+    const api = <T>(page: Page, method: string, path: string, body?: unknown) =>
+      page.evaluate(
+        async ([url, verb, sent]) => {
+          const response = await fetch(url as string, {
+            method: verb as string,
+            credentials: 'include',
+            headers: sent === undefined ? {} : { 'content-type': 'application/json' },
+            body: sent === undefined ? undefined : JSON.stringify(sent),
+          });
+          return response.json();
+        },
+        [`${theStore.origin}/v2${path}`, method, body] as const,
+      ) as Promise<T>;
+    type Comments = { comments: { items: { itemId: string; text: string }[] } };
+
+    // --- Promotion ---------------------------------------------------------------
+    console.log('=== A ticket is moved to the workspace ===');
+    const ada = await openBrowser();
+    ada.on('dialog', (dialog) => void dialog.accept());
+    await signInAs(ada, 'ada', [ADMIN_GROUP]);
+    await createWorkspace(ada, 'Platform Team');
+    await ada.keyboard.press('Escape');
+    await addToWorkspace(ada, SHOWCASE);
+    const workspace = (await theStore.workspaces.listWorkspaces())[0];
+    const W = workspace.workspaceId;
+    const documents = await api<{ documents: { docId: string }[] }>(
+      ada,
+      'GET',
+      `/workspaces/${W}/documents`,
+    );
+    const D = documents.documents[0].docId;
+    await api(ada, 'POST', `/documents/${D}/comments`, {
+      itemId: 'TICKET-2',
+      text: 'Is the relay idempotent?',
+      kind: 'needs-resolution',
+    });
+    await toRequirements(ada);
+    await asCards(ada);
+    await search(ada, 'TICKET-2');
+    await ada.click('button[aria-pressed]:has-text("Select")');
+    await ada.click('[aria-label="Select TICKET-2"]');
+    const move = ada.locator('.bulk-edit-bar button:has-text("Move to workspace")');
+    check(
+      await eventually(async () => (await move.count()) === 1 && (await move.isEnabled())),
+      'with a ticket selected, it can be moved to the workspace',
+    );
+    await move.click();
+    check(
+      await eventually(async () => (await cardIds(ada)).includes('WORK-1')),
+      'it gets the next id of the workspace, and its old id still finds it',
+    );
+    check(!(await cardIds(ada)).includes('TICKET-2'), 'under its old id it is gone');
+    check(
+      (await card(ada, 'WORK-1')
+        .locator('.workspace-badge[data-workspace-item="live"]')
+        .count()) === 1,
+      'and it is marked as the workspace\u2019s',
+    );
+    check(
+      /Outbox table/.test((await card(ada, 'WORK-1').textContent()) ?? ''),
+      'with the title it had',
+    );
+    await shot(ada, '01-promoted');
+    check(
+      await eventually(async () => {
+        const there = await api<Comments>(ada, 'GET', `/workspaces/${W}/work/comments`);
+        const here = await api<Comments>(ada, 'GET', `/documents/${D}/comments`);
+        return (
+          there.comments.items.some(
+            (c) => c.itemId === 'WORK-1' && c.text === 'Is the relay idempotent?',
+          ) && here.comments.items.every((c) => c.itemId !== 'TICKET-2')
+        );
+      }),
+      'what was said about it moved to the workspace\u2019s comments',
+    );
+    await ada.click('button[aria-pressed]:has-text("Select")');
+
+    // --- Another document --------------------------------------------------------
+    console.log('\n=== Another document uses it ===');
+    const second = await openBrowser();
+    await signInAs(second, 'ada', [ADMIN_GROUP]);
+    await addToWorkspace(second, SHOWCASE);
+    await toRequirements(second);
+    await asCards(second);
+    await second.click('[aria-label="Add tickets from the workspace"]');
+    await second.waitForSelector('.workspace-items');
+    check(
+      await eventually(
+        async () => (await second.locator('.workspace-items__row').count()) === 1,
+        30000,
+      ),
+      'the workspace\u2019s ticket is offered to a document that does not have it',
+    );
+    await shot(second, '02-picker');
+    await second.click('.workspace-items__row input[type="checkbox"]');
+    await second.click('.workspace-items button:has-text("Add 1 to this document")');
+    await search(second, 'WORK-1');
+    check(
+      await eventually(
+        async () =>
+          (await card(second, 'WORK-1')
+            .locator('.workspace-badge[data-workspace-item="live"]')
+            .count()) === 1,
+      ),
+      'added, it shows there as the workspace\u2019s, beside the document\u2019s own TICKET-2',
+    );
+    await card(second, 'WORK-1').locator('.status-picker__trigger').first().click();
+    await second.click('.status-picker__option:has-text("In Progress")');
+    await search(ada, 'WORK-1');
+    check(
+      await eventually(
+        async () =>
+          /In Progress/.test(
+            (await card(ada, 'WORK-1').locator('.status-picker__trigger').first().textContent()) ??
+              '',
+          ),
+        30000,
+      ),
+      'a change of status made there shows in the first document',
+    );
+    type Recorded = {
+      history: { items: { itemId: string; field: string; to?: string; by: { name: string } }[] };
+    };
+    check(
+      await eventually(async () =>
+        (await api<Recorded>(second, 'GET', `/workspaces/${W}/work/history`)).history.items.some(
+          (entry) =>
+            entry.itemId === 'WORK-1' &&
+            entry.field === 'status' &&
+            entry.to === 'in-progress' &&
+            entry.by.name.length > 0,
+        ),
+      ),
+      'and the store has recorded it, with who made it',
+    );
+
+    console.log('\n=== A new ticket of the workspace ===');
+    await second.click('[aria-label="Add tickets from the workspace"]');
+    await second.waitForSelector('.workspace-items');
+    await second.fill('[aria-label="Title of a new workspace ticket"]', 'Rotate the signing keys');
+    await second.click('.workspace-items__new button[type="submit"]');
+    await search(second, 'WORK-2');
+    check(
+      await eventually(async () =>
+        /Rotate the signing keys/.test((await card(second, 'WORK-2').textContent()) ?? ''),
+      ),
+      'made from a document, it has the workspace\u2019s next id and is in that document',
+    );
+    await search(ada, 'WORK-2');
+    check((await cardIds(ada)).length === 0, 'and not in a document that did not ask for it');
+
+    // --- A viewer ----------------------------------------------------------------
+    console.log('\n=== Someone who may only view ===');
+    await theStore.workspaces.putGroupMapping({
+      workspaceId: W,
+      group: '/auditors',
+      role: 'viewer',
+      addedBy: null,
+    });
+    const vic = await openBrowser();
+    await signInAs(vic, 'vic', ['/auditors']);
+    await openLocationMenu(vic);
+    await openWorkspaceSettings(vic, 'Platform Team');
+    await vic.waitForSelector('.trusted-workspace__open');
+    check(
+      /WORK-3/.test((await vic.textContent('.workspace-settings')) ?? '') &&
+        (await vic.locator('#workspace-ticket-prefix').count()) === 0,
+      'is told the next id, and is not offered the prefix',
+    );
+    await Promise.all([vic.waitForNavigation(), vic.click('.trusted-workspace__open')]);
+    await ready(vic);
+    await toRequirements(vic);
+    await asCards(vic);
+    await search(vic, 'WORK-');
+    check(
+      await eventually(
+        async () => (await card(vic, 'WORK-1').locator('.workspace-badge').count()) === 1,
+      ),
+      'sees the workspace\u2019s ticket',
+    );
+    await vic.click('button[aria-pressed]:has-text("Select")');
+    check(
+      (await vic.locator('.bulk-edit-bar button:has-text("Move to workspace")').count()) === 0,
+      'and is not offered moving anything there',
+    );
+
+    // --- The prefix --------------------------------------------------------------
+    console.log('\n=== The ids\u2019 prefix ===');
+    await openLocationMenu(ada);
+    await openWorkspaceSettings(ada, 'Platform Team');
+    await ada.waitForSelector('#workspace-ticket-prefix');
+    await ada.fill('#workspace-ticket-prefix', 'plat');
+    await ada.click('form:has(#workspace-ticket-prefix) button[type="submit"]');
+    check(
+      await eventually(async () =>
+        /PLAT-3/.test((await ada.textContent('.workspace-settings')) ?? ''),
+      ),
+      'an owner changes it, and the next ticket will be PLAT-3',
+    );
+    await shot(ada, '03-prefix');
+
+    // --- An epic and what is under it ---------------------------------------------
+    console.log('\n=== An epic takes its tickets along ===');
+    await ada.keyboard.press('Escape');
+    await search(ada, 'EPIC-2');
+    await ada.click('button[aria-pressed]:has-text("Select")');
+    await ada.click('[aria-label="Select EPIC-2"]');
+    // Both questions are answered yes: the epic, and the tickets under it.
+    await ada.click('.bulk-edit-bar button:has-text("Move to workspace")');
+    await ada.click('button[aria-pressed]:has-text("Select")');
+    await search(ada, 'PLAT-');
+    check(
+      await eventually(async () => (await cardIds(ada)).includes('PLAT-3')),
+      'the epic gets an id with the new prefix',
+    );
+    const movedAlong = (await cardIds(ada)).filter((id) => id.startsWith('PLAT-')).length;
+    check(movedAlong > 1, `and the work items under it went with it (${movedAlong - 1})`);
+    check(
+      (await card(ada, 'PLAT-3').locator('.workspace-badge__left').count()) === 0,
+      'so none of them is left behind in the document',
+    );
+
+    // --- The workspace's own view --------------------------------------------------
+    console.log('\n=== The workspace view ===');
+    const openWorkspacePage = async (page: Page) => {
+      await showWorkspace(page, 'Platform Team');
+      await page.click('.location-menu__workspace-page');
+      await page.waitForSelector('.workspace-page');
+    };
+    const pageIds = (page: Page) =>
+      page.$$eval('.workspace-page [data-requirement-id]', (rows) => [
+        ...new Set(rows.map((row) => row.getAttribute('data-requirement-id') ?? '')),
+      ]);
+    await openWorkspacePage(ada);
+    check(
+      await eventually(async () => {
+        const ids = await pageIds(ada);
+        return ids.includes('WORK-1') && ids.includes('WORK-2') && ids.includes('PLAT-3');
+      }),
+      'shows every ticket the workspace has, whichever document uses it',
+    );
+    check(
+      (await pageIds(ada)).every((id) => /^(WORK|PLAT)-\d+$/.test(id)),
+      "and nothing of a document's own",
+    );
+    const before = (await pageIds(ada)).length;
+    check(
+      /New Ticket/.test(
+        (await ada.textContent('.workspace-page .add-item-dropdown__primary-label')) ?? '',
+      ),
+      'what can be made there is work and epics',
+    );
+    // One click makes one ticket: the row is waited for before trying again,
+    // which is only needed while no id has arrived from the store yet.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await ada.click('.workspace-page .add-item-dropdown__primary-btn');
+      let shown = false;
+      for (let waited = 0; waited < 20 && !shown; waited += 1) {
+        await sleep(250);
+        shown = (await pageIds(ada)).length > before;
+      }
+      if (shown) break;
+    }
+    const made = (await pageIds(ada)).filter((id) => id.startsWith('PLAT-')).length;
+    check(
+      (await pageIds(ada)).length === before + 1 && made > 0,
+      "a ticket made there takes the workspace's next id, with no document",
+    );
+    await shot(ada, '04-workspace-tickets');
+    await ada.click('.workspace-page .store-admin__tab:has-text("Board")');
+    check(
+      await eventually(
+        async () =>
+          (await ada.locator('.workspace-page .pi-board-column .pi-board-item').count()) > 0,
+      ),
+      "its board has the workspace's sprints with its tickets in them",
+    );
+    await shot(ada, '05-workspace-board');
+    await ada.click('.workspace-page .store-admin__tab:has-text("Documents")');
+    check(
+      await eventually(async () => (await ada.locator('.workspace-page__document').count()) === 2),
+      'and lists its documents',
+    );
+    await ada.click('.workspace-page__landing input');
+    await ada.reload();
+    await ready(ada);
+    check(
+      await eventually(async () => (await ada.locator('.workspace-page').count()) === 1),
+      'chosen to, the notebook opens on the workspace view',
+    );
+    await ada.click('.workspace-page__landing input');
+    await ada.click('.workspace-page__close');
+    check(
+      (await ada.locator('.workspace-page').count()) === 0,
+      'which closes back to the document',
+    );
+    await ada.reload();
+    await ready(ada);
+    await sleep(1500);
+    check(
+      (await ada.locator('.workspace-page').count()) === 0,
+      'unchosen, it opens on the document again',
+    );
+
+    await vic.click('button[aria-pressed]:has-text("Select")');
+    await openWorkspacePage(vic);
+    check(
+      await eventually(async () => (await pageIds(vic)).includes('WORK-1')),
+      'someone who may only view sees it too',
+    );
+    check(
+      await eventually(async () =>
+        /View only/.test((await vic.textContent('.workspace-page header')) ?? ''),
+      ),
+      'and is told it is view only',
+    );
+    const seenByVic = (await pageIds(vic)).length;
+    await vic.click('.workspace-page .add-item-dropdown__primary-btn');
+    await sleep(600);
+    check((await pageIds(vic)).length === seenByVic, 'and cannot add to it');
+
+    // --- Automation ---------------------------------------------------------------
+    console.log('\n=== A service account ===');
+    check(
+      (await vic.locator('.workspace-automation').count()) === 0,
+      'someone who may only view is shown no service accounts',
+    );
+    await openLocationMenu(ada);
+    await openWorkspaceSettings(ada, 'Platform Team');
+    await ada.waitForSelector('.workspace-automation');
+    await ada.fill('#service-account-name', 'CI');
+    await ada.check('form:has(#service-account-name) label:has-text("Set status") input');
+    await ada.click('form:has(#service-account-name) button[type="submit"]');
+    await ada.waitForSelector('.workspace-automation__token-value');
+    const token = ((await ada.textContent('.workspace-automation__token-value')) ?? '').trim();
+    check(
+      /^nbk_[0-9a-f]{12}_/.test(token),
+      'an owner makes a service account and is shown its token',
+    );
+    await shot(ada, '06-automation');
+    await ada.click('.workspace-automation__token button:has-text("Done")');
+    check(
+      !((await ada.textContent('.workspace-settings')) ?? '').includes(token),
+      'which is not shown again',
+    );
+    // Saved to the store first, then shown as chosen.
+    const allowDone = ada.locator(
+      '[aria-label="Statuses automation may set"] label:has-text("Done") input',
+    );
+    await allowDone.click();
+    check(await eventually(() => allowDone.isChecked()), 'and chooses a status automation may set');
+    const asPipeline = async (method: string, path: string, body?: unknown) => {
+      const response = await fetch(
+        `${theStore.origin}/v2/workspaces/${W}/automation/items/${path}`,
+        {
+          method,
+          headers: {
+            authorization: `Bearer ${token}`,
+            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        },
+      );
+      return response.status;
+    };
+    check(
+      await eventually(
+        async () => (await asPipeline('PUT', 'WORK-1/status', { status: 'done' })) === 200,
+      ),
+      'a pipeline carrying the token sets a ticket to a status the workspace allows',
+    );
+    check(
+      (await asPipeline('PUT', 'WORK-1/status', { status: 'todo' })) === 403,
+      'and to no other',
+    );
+    check(
+      (await asPipeline('POST', 'WORK-1/links', {
+        url: 'https://github.com/acme/api/pull/7',
+      })) === 201,
+      'and adds a pull request link',
+    );
+    await ada.keyboard.press('Escape');
+    await ada.waitForSelector('.workspace-settings', { state: 'detached' });
+    await toRequirements(ada);
+    await asCards(ada);
+    await search(ada, 'WORK-1');
+    check(
+      await eventually(
+        async () =>
+          /Done/.test(
+            (await card(ada, 'WORK-1').locator('.status-picker__trigger').first().textContent()) ??
+              '',
+          ),
+        30000,
+      ),
+      'the status shows in the editor without anyone reloading',
+    );
+    check(
+      await eventually(async () =>
+        (await api<Recorded>(ada, 'GET', `/workspaces/${W}/work/history`)).history.items.some(
+          (entry) =>
+            entry.itemId === 'WORK-1' && entry.to === 'done' && entry.by.name === 'CI (automation)',
+        ),
+      ),
+      'and the history says the service account made the change',
+    );
+    await ada.click('button:has-text("Plan")');
+    await ada.waitForSelector('.pi-board-column');
+    await ada.locator('.pi-board-item:has-text("WORK-1")').first().click();
+    await ada.waitForSelector('.requirement-detail-modal');
+    check(
+      await eventually(async () =>
+        /acme\/api #7/.test((await ada.textContent('.requirement-detail-modal .item-links')) ?? ''),
+      ),
+      'the pull request shows on the ticket',
+    );
+    await shot(ada, '07-linked');
+    await ada.keyboard.press('Escape');
+    await openLocationMenu(ada);
+    await openWorkspaceSettings(ada, 'Platform Team');
+    await ada.waitForSelector('.workspace-automation');
+    await ada.click('[aria-label="Revoke CI"]');
+    await ada.click('.workspace-automation button:has-text("Revoke CI")');
+    check(
+      await eventually(async () => (await asPipeline('GET', 'WORK-1')) === 401),
+      'revoked, its token opens nothing',
+    );
+    check(
+      await eventually(async () =>
+        /Revoked: CI/.test((await ada.textContent('.workspace-automation')) ?? ''),
+      ),
+      'and the account is listed as revoked',
+    );
+  } finally {
+    for (const context of contexts) await context.close().catch(() => {});
+    await browser?.close();
+    await store?.stop();
+    servers?.stop();
+  }
+
+  if (failures > 0) {
+    console.error(`\n${failures} check(s) failed.`);
+    process.exit(1);
+  }
+  console.log('\nAll workspace ticket checks passed.');
+  process.exit(0);
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

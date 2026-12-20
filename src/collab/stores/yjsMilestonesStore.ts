@@ -1,3 +1,4 @@
+import { parseReleaseDemoNotes, parseShippedAt } from '../../domain/timeline/releases.ts';
 import * as Y from 'yjs';
 import { orderIdSet, pushIfAbsent } from '../sync/seedGuards.ts';
 import type { Milestone } from '../../domain/timeline/milestones';
@@ -23,6 +24,9 @@ export function seedYjsMilestonesDoc(doc: Y.Doc, initial: Milestone[]): void {
       mM.set('name', m.name);
       mM.set('scheduledAt', m.scheduledAt);
       if (m.version !== undefined) mM.set('version', m.version);
+      if (parseShippedAt(m.shippedAt)) mM.set('shippedAt', m.shippedAt);
+      if (parseReleaseDemoNotes(m.demoNotes))
+        mM.set('demoNotes', parseReleaseDemoNotes(m.demoNotes));
       if (m.description !== undefined) mM.set('description', m.description);
       if (m.color !== undefined) mM.set('color', m.color);
       if (m.icon !== undefined) mM.set('icon', m.icon);
@@ -55,6 +59,10 @@ export function createYjsMilestonesStore(doc: Y.Doc): MilestonesStore {
       name: (m.get('name') as string) || '',
       scheduledAt: (m.get('scheduledAt') as string) || '',
       version: m.get('version') as string | undefined,
+      ...(parseShippedAt(m.get('shippedAt')) ? { shippedAt: m.get('shippedAt') as string } : {}),
+      ...(parseReleaseDemoNotes(m.get('demoNotes'))
+        ? { demoNotes: parseReleaseDemoNotes(m.get('demoNotes')) }
+        : {}),
       description: m.get('description') as string | undefined,
       color: m.get('color') as string | undefined,
       icon: m.get('icon') as string | undefined,
@@ -118,6 +126,10 @@ export function createYjsMilestonesStore(doc: Y.Doc): MilestonesStore {
         mM.set('name', name);
         mM.set('scheduledAt', milestone.scheduledAt);
         if (milestone.version !== undefined) mM.set('version', milestone.version);
+        if (parseShippedAt(milestone.shippedAt)) mM.set('shippedAt', milestone.shippedAt);
+        if (parseReleaseDemoNotes(milestone.demoNotes)) {
+          mM.set('demoNotes', parseReleaseDemoNotes(milestone.demoNotes));
+        }
         if (milestone.description !== undefined) mM.set('description', milestone.description);
         if (milestone.color !== undefined) mM.set('color', milestone.color);
         if (milestone.icon !== undefined) mM.set('icon', milestone.icon);
@@ -146,6 +158,16 @@ export function createYjsMilestonesStore(doc: Y.Doc): MilestonesStore {
         if (patch.type !== undefined) mM.set('type', patch.type);
         if (patch.scheduledAt !== undefined) mM.set('scheduledAt', patch.scheduledAt);
         if (patch.version !== undefined) mM.set('version', patch.version);
+        if ('demoNotes' in patch) {
+          const notes = parseReleaseDemoNotes(patch.demoNotes);
+          if (notes) mM.set('demoNotes', notes);
+          else mM.delete('demoNotes');
+        }
+        // Named in the patch at all: undefined says it has not shipped after all.
+        if ('shippedAt' in patch) {
+          if (parseShippedAt(patch.shippedAt)) mM.set('shippedAt', patch.shippedAt);
+          else mM.delete('shippedAt');
+        }
         if (patch.description !== undefined) mM.set('description', patch.description);
         if (patch.color !== undefined) mM.set('color', patch.color);
         if (patch.icon !== undefined) mM.set('icon', patch.icon);

@@ -9,6 +9,9 @@
  *   GET    /v2/workspaces/:id/work/ids             the prefix, and the next number
  *   PUT    /v2/workspaces/:id/work/ids             set the prefix
  *   POST   /v2/workspaces/:id/work/ids             take the next ids
+ *   ...    /v2/workspaces/:id/work/comments        what is said about them: see commentRoutes.ts
+ *   POST   /v2/workspaces/:id/work/comment-moves   take a promoted item's comments from a document
+ *   ...    /v2/workspaces/:id/work/history         what happened to them: see workHistory.ts
  *
  * The work is kept as the team is (teamRoutes.ts): a log of CRDT updates
  * the editor follows, so two people changing one ticket merge. The same
@@ -25,7 +28,9 @@
 import { StoreError } from '../documentService.ts';
 import { workspaceWorkIdsLogId, workspaceWorkLogId } from '../documentCatalog.ts';
 import { fail, methodNotAllowed, workspaceFor, type V2Context } from './context.ts';
+import { moveCommentsToWorkspace, workspaceComments } from './commentRoutes.ts';
 import { workspaceLog } from './teamRoutes.ts';
+import { inTurn, recordWorkChange, workspaceWorkHistory } from './workHistory.ts';
 
 /** What ids start with until a workspace chooses. */
 export const DEFAULT_ID_PREFIX = 'WORK';
@@ -136,10 +141,18 @@ async function changeIds<T>(
 
 /** Everything under /v2/workspaces/:id/work. */
 export async function workspaceWork(context: V2Context, workspaceId: string): Promise<void> {
+  if (context.parts[3] === 'comments') return workspaceComments(context, workspaceId);
+  if (context.parts[3] === 'comment-moves' && context.parts.length === 4) {
+    return moveCommentsToWorkspace(context, workspaceId);
+  }
+  if (context.parts[3] === 'history') return workspaceWorkHistory(context, workspaceId);
   if (context.parts[3] !== 'ids') {
     return workspaceLog(context, workspaceId, {
       name: 'work',
       logId: workspaceWorkLogId(workspaceId),
+      // What each change does to the items is recorded (workHistory.ts).
+      inTurn: (work) => inTurn(workspaceId, work),
+      onChanged: (version) => recordWorkChange(context, workspaceId, version),
     });
   }
   if (context.parts.length > 4) fail(404, 'unsupported', `No route for ${context.url.pathname}.`);

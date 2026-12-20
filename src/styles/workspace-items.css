@@ -1,0 +1,108 @@
+/* ---------- Tickets that belong to the workspace ---------- */
+
+.workspace-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: var(--text-xs);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.workspace-badge--stale {
+  border-color: var(--chrome-border);
+  border-style: dashed;
+  background: transparent;
+  color: var(--chrome-text-dim);
+}
+
+.workspace-items__lead,
+.workspace-items__empty {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+}
+
+.workspace-items__empty {
+  padding: 16px 0;
+}
+
+.workspace-items__search {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 12px 0 8px;
+  padding: 6px 9px;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
+}
+
+.workspace-items__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+}
+
+.workspace-items__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
+  cursor: pointer;
+}
+
+.workspace-items__list li + li {
+  border-top: 1px solid var(--chrome-border);
+}
+
+.workspace-items__row:hover {
+  background: var(--chrome-bg-raised);
+}
+
+.workspace-items__id {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.workspace-items__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-items__type {
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.workspace-items__new {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--chrome-border);
+}
+
+.workspace-badge__left {
+  padding-left: 5px;
+  margin-left: 2px;
+  border-left: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}

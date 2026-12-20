@@ -83,6 +83,46 @@ Milestones represent critical temporal events, releases, regulatory checkpoints,
 
 Milestones appear as distinctive colored point-in-time indicators on sprint headers and Gantt chart timelines.
 
+### Releases
+
+A marker of the **Release** type is a release: something work ships in. Open
+it to see its **Release** section.
+
+- **What ships in it.** A ticket is in at most one release. Choose it with the
+  **Release** menu on the ticket, or for many tickets at once with **Select**
+  in the Requirements tab. If the marker already has associated items, **Add
+  the associated items to this release** puts them in.
+- **Epics.** An epic names a **Target release**. The tickets under it take
+  that release unless they name their own, or **No release**. This is how an
+  epic ships in pieces: it shows how many of its tickets have shipped, reads
+  **Complete** when all its tickets are closed, and **Delivered** when all of
+  those that have a release have shipped.
+- **Done, with no release.** The release lists done tickets that name no
+  release. Select some and add them, or choose **No release** to say they
+  ship in none; either way they leave the list.
+- **Shipping.** **Mark as shipped** sets the shipped date to today; change the
+  date if it shipped earlier, or choose **Not shipped** to undo it. A done
+  ticket in a shipped release is **Delivered**. Delivered is not a status:
+  nobody sets it.
+- **Open work.** A ticket still open when its release ships is flagged in the
+  release and reads **Missed** on the ticket. Move it to another release
+  there, one at a time or all at once.
+- **How long done work waited.** A shipped release reports the days between
+  each ticket being done and the release shipping: the typical wait and the
+  longest. It counts the tickets whose history says when they were done.
+- **Found in.** A ticket can name the release it was **found in**, apart from
+  the release its fix ships in. Each release lists what was found in it.
+
+- **Demo outline.** **Demo outline** on a release lays out its demo: for each
+  epic with work in the release, what shipped, what slipped and what is next,
+  then the work under no epic. It is generated from the plan each time it is
+  opened. You add a note per epic and, in a document that has
+  [demos](/guide/demos), a demo to show for it, which **Open** takes you to.
+  **Copy as Markdown** copies the outline for notes or an announcement.
+
+In a [workspace](/guide/workspaces), releases belong to the workspace with
+the rest of its schedule, so every document in it sees the same ones.
+
 ---
 
 ## 3. Workable Item Assignment & Scheduling

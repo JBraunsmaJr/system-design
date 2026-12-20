@@ -33,3 +33,6 @@
 @import './styles/toasts.css'; /* Toast notifications */
 @import './styles/durability.css'; /* Durability indicator */
 @import './styles/administration.css'; /* Store administration page */
+@import './styles/workspace-items.css'; /* Tickets that belong to the workspace */
+@import './styles/releases.css'; /* Releases: shipped, delivered, found in */
+@import './styles/workspace-page.css'; /* A workspace's own view */

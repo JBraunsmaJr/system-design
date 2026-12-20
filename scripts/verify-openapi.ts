@@ -16,6 +16,7 @@
  *
  * Run with: npx tsx scripts/verify-openapi.ts
  */
+import * as Y from 'yjs';
 import { readFileSync } from 'fs';
 import type { AddressInfo } from 'net';
 import { createMemoryBlobStore, type MemoryTx } from '../store/src/blobStore.ts';
@@ -125,6 +126,8 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/documentRoutes.ts',
     'store/src/v2/teamRoutes.ts',
     'store/src/v2/workRoutes.ts',
+    'store/src/v2/workHistory.ts',
+    'store/src/v2/automationRoutes.ts',
     'store/src/v2/presentationRoutes.ts',
     'store/src/v2/pokerRoutes.ts',
     'store/src/v2/feedbackRoutes.ts',
@@ -253,11 +256,19 @@ console.log('\n=== A running store answers as described ===');
   await new Promise<void>((resolveListening) => server.listen(0, '127.0.0.1', resolveListening));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  const call = async (method: string, path: string, body?: unknown) => {
+  const call = async (
+    method: string,
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) => {
     const response = await fetch(`${origin}${path}`, {
       method: method.toUpperCase(),
       redirect: 'manual',
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...headers,
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await response.text();
@@ -278,13 +289,17 @@ console.log('\n=== A running store answers as described ===');
       path.replace(/\{([^}]+)\}/g, (_all, name: string) =>
         encodeURIComponent((ids as Record<string, string>)[name] ?? name),
       );
-    const run = async (operationId: string, options: { query?: string; body?: unknown } = {}) => {
+    const run = async (
+      operationId: string,
+      options: { query?: string; body?: unknown; headers?: Record<string, string> } = {},
+    ) => {
       const entry = operations.find((candidate) => candidate.operation.operationId === operationId);
       if (!entry) throw new Error(`The description has no operation ${operationId}.`);
       const reply = await call(
         entry.method,
         `${fill(entry.path)}${options.query ?? ''}`,
         options.body,
+        options.headers,
       );
       seen.set(operationId, reply);
       return reply;
@@ -387,6 +402,64 @@ console.log('\n=== A running store answers as described ===');
     await run('readWorkIds');
     await run('setWorkIdPrefix', { body: { prefix: 'PLAT' } });
     await run('takeWorkIds', { body: { count: 2 } });
+    const workCommented = await run('addWorkComment', {
+      body: { itemId: 'PLAT-1', text: 'Ship this first?', kind: 'needs-resolution' },
+    });
+    (ids as Record<string, string>).commentId =
+      (
+        (workCommented.body?.comments as Json | undefined)?.items as { id: string }[] | undefined
+      )?.[0]?.id ?? '';
+    await run('readWorkComments');
+    await run('updateWorkComment', { body: { status: 'resolved' } });
+    await run('removeWorkComment');
+    await run('moveWorkItemComments', { query: '?itemId=PLAT-1', body: { itemId: 'PLAT-2' } });
+    await run('removeWorkItemComments', { query: '?itemId=PLAT-2' });
+    // Something has to have happened for there to be an entry to give a reason.
+    {
+      const browser = new Y.Doc();
+      const made = new Y.Map<unknown>();
+      browser.getMap<Y.Map<unknown>>('items').set('k1', made);
+      made.set('id', 'PLAT-9');
+      const post = (bytes: Uint8Array) =>
+        call('post', `/v2/workspaces/${ids.workspaceId}/work/updates`, {
+          bytes: Buffer.from(bytes).toString('base64'),
+        });
+      await post(Y.encodeStateAsUpdate(browser));
+      const vector = Y.encodeStateVector(browser);
+      made.set('sprintId', 's1');
+      await post(Y.encodeStateAsUpdate(browser, vector));
+    }
+    const happened = await run('readWorkHistory');
+    (ids as Record<string, string>).entryId =
+      (
+        (happened.body?.history as Json | undefined)?.items as
+          { id: string; field: string }[] | undefined
+      )?.find((entry) => entry.field === 'sprint')?.id ?? '';
+    await run('setWorkHistoryReason', { body: { reason: 'bug' } });
+    // A service account, and what it does with its token to PLAT-9.
+    await run('readAutomation');
+    await run('setAutomationStatuses', { body: { statuses: ['in-review'] } });
+    const account = await run('createServiceAccount', {
+      body: { name: 'CI', actions: ['links', 'status'] },
+    });
+    const asAccount = { authorization: `Bearer ${String(account.body?.token)}` };
+    (ids as Record<string, string>).accountId = (account.body?.account as Json).id as string;
+    (ids as Record<string, string>).itemId = 'PLAT-9';
+    await run('updateServiceAccount', { body: { name: 'Pipeline' } });
+    await run('readAutomationItem', { headers: asAccount });
+    await run('addAutomationLink', {
+      headers: asAccount,
+      body: { url: 'https://github.com/acme/api/pull/7', title: 'Cart endpoints' },
+    });
+    await run('setAutomationStatus', { headers: asAccount, body: { status: 'in-review' } });
+    await run('removeAutomationLink', {
+      headers: asAccount,
+      query: `?url=${encodeURIComponent('https://github.com/acme/api/pull/7')}`,
+    });
+    await run('revokeServiceAccount');
+    await run('moveCommentsToWorkspace', {
+      body: { docId: ids.docId, moves: [{ from: 'REQ-1', to: 'PLAT-3' }] },
+    });
     await run('listDocuments', { query: '?deleted=true' });
     await run('deleteDocument');
     await run('placeHold', { body: { reason: 'Review' } });

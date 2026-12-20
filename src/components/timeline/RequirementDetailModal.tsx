@@ -1,3 +1,7 @@
+import { ItemReleaseFields } from '../requirements/ItemReleaseFields';
+import { WorkspaceBadge } from '../requirements/WorkspaceBadge';
+import { promoteAfterAsking, useWorkspaceTickets } from '../requirements/workspaceTicketsContext';
+import { canPromote } from '../../domain/requirements/workspaceItems';
 import { ItemLinksSection } from '../requirements/ItemLinksSection';
 import { formatRetroDays, itemStatusTime } from '../../domain/timeline/retrospective';
 import { EMPTY_TEAM_DOCUMENT } from '../../domain/timeline/teamTypes';
@@ -16,6 +20,7 @@ import {
   ClipboardCheck,
   Rocket,
   Snowflake,
+  Building2,
 } from 'lucide-react';
 import { getItemType, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import { findLinkedNodes, type DiagramPath } from '../../domain/canvas/subDiagramTree';
@@ -107,6 +112,7 @@ export function RequirementDetailModal({
   comments,
 }: RequirementDetailModalProps) {
   const workflow = useWorkflow();
+  const workspaceTickets = useWorkspaceTickets();
   const [openedAt] = useState(() => Date.now());
   const spent = itemStatusTime(item, team ?? EMPTY_TEAM_DOCUMENT, openedAt);
   const [isEditing, setIsEditing] = useState(false);
@@ -218,6 +224,7 @@ export function RequirementDetailModal({
           >
             {item.id}
           </span>
+          <WorkspaceBadge item={item} doc={doc} />
           {onUpdateItem ? (
             <TypePicker
               doc={doc}
@@ -280,6 +287,8 @@ export function RequirementDetailModal({
             />
           )}
 
+          <ItemReleaseFields doc={doc} item={item} onUpdateItem={onUpdateItem} />
+
           {team && onUpdateItem && isItemWorkable(doc, item) && (
             <MemberPicker
               team={team}
@@ -325,6 +334,20 @@ export function RequirementDetailModal({
               aria-label="Open in Requirements view"
             >
               <ExternalLink size={14} />
+            </button>
+          )}
+          {workspaceTickets?.editable && canPromote(item, type) && (
+            <button
+              type="button"
+              className="requirement-detail-modal__action-btn"
+              onClick={() => {
+                promoteAfterAsking(workspaceTickets, doc, [item.id]);
+                onClose();
+              }}
+              title={`Move ${item.id} to ${workspaceTickets.workspaceName}`}
+              aria-label={`Move ${item.id} to the workspace`}
+            >
+              <Building2 size={14} />
             </button>
           )}
           {onDeleteItem && (

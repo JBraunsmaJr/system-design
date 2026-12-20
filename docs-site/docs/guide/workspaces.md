@@ -190,6 +190,92 @@ A document keeps the schedule it came with, and goes back to it if it is
 ever opened outside a workspace. Saving a workspace document to a file
 writes the workspace's schedule into the file.
 
+## Tickets that belong to the workspace
+
+A ticket or an epic can belong to the workspace instead of one document, so
+that several documents plan the same piece of work and see the same status.
+
+- **Move one there.** In the Requirements tab, choose **Select**, select the
+  work items or epics, and choose **Move to workspace**; or use the building
+  button in a ticket's dialog. Each gets an id from the workspace's own
+  numbering (`WORK-12`). References to the old id in the document are
+  rewritten, the old id still finds it in search, and its history and
+  comments go with it. Moving is one way.
+- **An epic and its tickets.** Moving an epic offers to move the work items
+  under it too. If you leave some behind they stay under the epic and still
+  count toward it; the epic's **Workspace** mark says how many were not
+  moved.
+- **Use one in another document.** The building button in the Requirements
+  toolbar lists the workspace's tickets this document does not have. Add the
+  ones it plans or links to; you can also create a new workspace ticket
+  there. A document shows only the workspace tickets it has added.
+- **One ticket, everywhere.** A workspace ticket is marked **Workspace**. A
+  change to it from any document shows in every document that uses it.
+  Deleting it from a document only stops that document using it.
+- **Links.** A link between two workspace tickets is the workspace's. A link
+  between a workspace ticket and one of the document's own, such as an epic
+  and a ticket under it that was not moved, stays in the document.
+- **Types.** The workspace has one list of item types. A document's type is
+  matched to it by name, and added to the workspace when it has none by that
+  name.
+- **Without the store.** Each document keeps the id, title, status, points,
+  sprint and assignee of the workspace tickets it uses. When the store
+  cannot be reached they show as **Workspace, not current** and cannot be
+  changed until it can.
+- **History.** What happens to a workspace ticket - each change of status,
+  sprint or estimate - is recorded by the store, with when and who, and
+  cannot be edited. The retrospective and a ticket's time in each status are
+  worked out from that record. A ticket moved from a document keeps what the
+  document had recorded.
+- **Viewers** see workspace tickets and can comment on them, and cannot
+  change or move them.
+
+### The workspace's own view
+
+A document shows the workspace tickets it uses. To see all of them, open the
+document switcher, choose the workspace, and choose the board button beside
+its settings. The view that opens has:
+
+- **Tickets**: every ticket and epic the workspace has. New ones made here
+  belong to the workspace from the start and need no document.
+- **Board**, **Gantt** and **Retro**: the workspace's plan across all of its
+  documents, as on a document's [Plan](/guide/timeline) tab.
+- **Documents**: the documents in the workspace, to open one.
+
+Deleting a ticket here deletes it from the workspace. Documents that used it
+show it as **Removed from workspace**, as they last knew it, until it is
+deleted there too.
+
+**Open here when I start** makes this browser open on the workspace's view
+instead of the last document. **Back to the document** closes it.
+
+An owner chooses what the ids start with under **Ticket ids** in the
+workspace's settings. A new prefix applies to new tickets; existing ones
+keep their ids, and no number is ever used twice.
+
+## Automation
+
+A pipeline can set pull request links and statuses on the workspace's tickets
+through the store's API. It does so as a **service account**, which an owner
+makes under **Automation** in the workspace's settings.
+
+- **Create one.** Give it a name, such as `CI`, and choose what it may do:
+  **Set links**, **Set status**, or both. Its token is shown once. Copy it
+  into your pipeline's secrets; it cannot be shown again.
+- **Links.** A service account with **Set links** adds and removes links on a
+  ticket. A link never changes a status.
+- **Statuses.** A service account with **Set status** sets a ticket's status
+  only when the pipeline names the status, and only to one you have chosen
+  under **Statuses automation may set**. With none chosen it sets no status.
+- **Its name in history.** What a service account changes is recorded in the
+  ticket's history as made by it, such as "CI (automation)".
+- **Revoke.** The bin beside a service account revokes it. Its token stops
+  working at once. To replace a token, revoke the account and make a new one.
+
+A service account can act only on this workspace's tickets. It cannot open
+documents, see members, or do anything else. Your administrator has the
+addresses to call in the store's API description.
+
 ## Deleting, and getting a document back
 
 An editor can delete a document from a workspace with the bin beside it in

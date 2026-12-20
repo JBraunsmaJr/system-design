@@ -26,7 +26,10 @@
  */
 import type { RequirementItem } from './requirementsTypes.ts';
 
-export type HistoryField = 'created' | 'status' | 'sprint' | 'points';
+/** `promoted`: the item moved from a document to its workspace, `from` its
+ * old id `to` its new one. What precedes it was recorded by the editor, in
+ * the document. */
+export type HistoryField = 'created' | 'status' | 'sprint' | 'points' | 'promoted';
 
 /** Why work was added to a sprint that had already started. */
 export type LateReason = 'bug' | 'dependency' | 'new-request' | 'carried-over' | 'other';
@@ -67,6 +70,12 @@ export interface ItemHistoryEntry {
   /** For a sprint entry: why, when it was added after the sprint began.
    * Asked for, never required. */
   reason?: LateReason;
+  /**
+   * Who made the change, on an entry the trusted store recorded for a
+   * workspace's item. An entry without one was recorded by the editor, in
+   * the document.
+   */
+  by?: { id?: string; name: string };
 }
 
 type Recorded = 'status' | 'sprint' | 'points';
@@ -106,6 +115,15 @@ const valueOf = (value: unknown): string | number | undefined =>
     : typeof value === 'number' && Number.isFinite(value)
       ? value
       : undefined;
+
+/** The entry for an item moving from a document to its workspace. */
+export function promotedEntry(
+  from: string,
+  to: string,
+  at: string = historyNow(),
+): ItemHistoryEntry {
+  return { id: newHistoryEntryId(), at, field: 'promoted', from, to };
+}
 
 /** The entry for an item coming into being. */
 export function createdEntry(at: string = historyNow()): ItemHistoryEntry {
@@ -164,6 +182,9 @@ export function withHistory<T extends RequirementItem>(
 ): T {
   const { history: _ignored, ...rest } = patch;
   void _ignored;
+  // A document's copy of a workspace item has no history of its own: what
+  // happened to the item is recorded in the workspace.
+  if (item.workspace) return { ...item, ...rest };
   const entries = entriesForChange(item, rest, at);
   const next = { ...item, ...rest };
   return entries.length > 0 ? { ...next, history: appendHistory(item.history, entries) } : next;
@@ -183,20 +204,30 @@ export function withHistoryReason(
   });
 }
 
-const FIELDS: readonly HistoryField[] = ['created', 'status', 'sprint', 'points'];
+const FIELDS: readonly HistoryField[] = ['created', 'status', 'sprint', 'points', 'promoted'];
 
 /**
  * A history read from a file or a peer: entries that are not entries
  * dropped, the rest in the order things happened. Undefined when there is
  * nothing, so an item with no history has no `history` key at all.
  */
+/** Who an entry says made the change, when it says. */
+function whoOf(raw: unknown): { by?: { id?: string; name: string } } {
+  if (!raw || typeof raw !== 'object') return {};
+  const { id, name } = raw as Record<string, unknown>;
+  const known = typeof id === 'string' && id !== '';
+  if (typeof name === 'string' && name !== '') return { by: { ...(known ? { id } : {}), name } };
+  // Someone the store has no name for is still someone.
+  return known ? { by: { id, name: 'Someone' } } : {};
+}
+
 export function parseItemHistory(raw: unknown): ItemHistoryEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const out: ItemHistoryEntry[] = [];
   const seen = new Set<string>();
   for (const value of raw) {
     if (!value || typeof value !== 'object') continue;
-    const { id, at, field, from, to, reason } = value as Record<string, unknown>;
+    const { id, at, field, from, to, reason, by } = value as Record<string, unknown>;
     if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
     if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) continue;
     if (!FIELDS.includes(field as HistoryField)) continue;
@@ -210,6 +241,7 @@ export function parseItemHistory(raw: unknown): ItemHistoryEntry[] | undefined {
       ...(cleanFrom !== undefined ? { from: cleanFrom } : {}),
       ...(cleanTo !== undefined ? { to: cleanTo } : {}),
       ...(isLateReason(reason) ? { reason } : {}),
+      ...whoOf(by),
     });
   }
   if (out.length === 0) return undefined;

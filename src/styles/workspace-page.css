@@ -1,0 +1,85 @@
+/* ---------- A workspace's own view ---------- */
+
+.workspace-page {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-fullscreen);
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas-bg);
+  color: var(--chrome-text);
+  font-size: var(--text-base);
+}
+
+.workspace-page__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-page__landing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+  cursor: pointer;
+}
+
+.workspace-page__note {
+  margin: 0;
+  padding: 24px;
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+}
+
+.workspace-page__documents {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 24px;
+}
+
+.workspace-page__document-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.workspace-page__document {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace-page__document:hover {
+  border-color: var(--accent);
+}
+
+.workspace-page__document-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-page__document-when {
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}

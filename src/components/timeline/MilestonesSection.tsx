@@ -1,3 +1,5 @@
+import { PackageCheck } from 'lucide-react';
+import { isShipped } from '../../domain/timeline/releases';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Diamond } from 'lucide-react';
 import type { Milestone } from '../../domain/timeline/milestones';
@@ -67,9 +69,16 @@ export function MilestonesSection({
                 className="milestones-section__chip"
                 style={{ borderColor: `color-mix(in srgb, ${color} 55%, transparent)` }}
                 onClick={() => onSelectMilestone(m.id)}
-                title={`${typeLabel}: ${m.name} \u2022 Scheduled: ${m.scheduledAt}${relatedCount > 0 ? ` \u2022 ${relatedCount} related work item${relatedCount === 1 ? '' : 's'}` : ''}`}
+                title={`${typeLabel}: ${m.name} \u2022 ${isShipped(m) ? `Shipped: ${m.shippedAt}` : `Scheduled: ${m.scheduledAt}`}${relatedCount > 0 ? ` \u2022 ${relatedCount} related work item${relatedCount === 1 ? '' : 's'}` : ''}`}
               >
-                <span className="milestones-section__chip-date">{m.scheduledAt}</span>
+                <span className="milestones-section__chip-date">
+                  {isShipped(m) ? m.shippedAt : m.scheduledAt}
+                </span>
+                {isShipped(m) && (
+                  <span className="milestones-section__chip-shipped" title="Shipped">
+                    <PackageCheck size={12} aria-label="Shipped" />
+                  </span>
+                )}
                 <span className="milestones-section__chip-type" style={{ color }}>
                   {typeLabel}
                 </span>

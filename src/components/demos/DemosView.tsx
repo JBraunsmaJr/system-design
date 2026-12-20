@@ -81,6 +81,8 @@ const DemoExportDialog = lazy(() => import('./export/DemoExportDialog'));
 export interface DemosViewProps {
   demosStore: DemosStore;
   demos: DemosDocument;
+  /** The demo to show first, when the view was opened for one. */
+  initialDemoId?: string | null;
   scenarios: Scenario[];
   /** The document's plan, which plan segments show as it stands. */
   plan: PlanSources;
@@ -108,6 +110,7 @@ const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 12)}
 export default function DemosView({
   demosStore,
   demos,
+  initialDemoId,
   scenarios,
   plan,
   diagramSnapshot,
@@ -141,7 +144,7 @@ export default function DemosView({
     maxShare: 0.55,
     handleOn: 'left',
   });
-  const [activeDemoId, setActiveDemoId] = useState<string | null>(null);
+  const [activeDemoId, setActiveDemoId] = useState<string | null>(initialDemoId ?? null);
   const [isPresenting, setIsPresenting] = useState(false);
   // Presenting live: asked for, then confirmed once the channel says the
   // presentation is this browser's.

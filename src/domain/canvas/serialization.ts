@@ -1,3 +1,4 @@
+import { parseReleaseDemoNotes, parseShippedAt } from '../timeline/releases.ts';
 import type { Edge, Node } from '@xyflow/react';
 import type { ArchEdgeData, ArchNodeData, Scenario } from './types.ts';
 import type { RequirementsDocument } from '../requirements/requirementsTypes.ts';
@@ -33,6 +34,7 @@ import type { FeedbackItem } from '../demos/feedback.ts';
 import { parseItemComments } from '../requirements/comments.ts';
 import { parseItemHistory } from '../requirements/itemHistory.ts';
 import { parseItemLinks } from '../requirements/itemLinks.ts';
+import { parseFormerIds, parseWorkspaceCopy } from '../requirements/workspaceItems.ts';
 
 export const SCHEMA_VERSION = '0.10';
 
@@ -115,11 +117,35 @@ function collectAssetFallbacks(nodes: Node<ArchNodeData>[]): {
 /** `item` with its history and links validated, each left out when there
  * is none. */
 function withParsedHistory<T extends { history?: unknown; links?: unknown }>(item: T): T {
-  if (!item || typeof item !== 'object' || !('history' in item || 'links' in item)) return item;
+  if (
+    !item ||
+    typeof item !== 'object' ||
+    !('history' in item || 'links' in item || 'workspace' in item || 'formerIds' in item)
+  ) {
+    return item;
+  }
   const { history: rawHistory, links: rawLinks, ...rest } = item;
   const history = parseItemHistory(rawHistory);
   const links = parseItemLinks(rawLinks);
-  return { ...rest, ...(history ? { history } : {}), ...(links ? { links } : {}) } as T;
+  // A copy of a workspace item, and earlier ids, are read as carefully.
+  const more: Record<string, unknown> = {};
+  const loose = rest as Record<string, unknown>;
+  if ('workspace' in loose) {
+    const workspace = parseWorkspaceCopy(loose.workspace);
+    delete loose.workspace;
+    if (workspace) more.workspace = workspace;
+  }
+  if ('formerIds' in loose) {
+    const formerIds = parseFormerIds(loose.formerIds);
+    delete loose.formerIds;
+    if (formerIds) more.formerIds = formerIds;
+  }
+  return {
+    ...rest,
+    ...more,
+    ...(history ? { history } : {}),
+    ...(links ? { links } : {}),
+  } as T;
 }
 
 export function toDiagramFile(
@@ -385,6 +411,8 @@ function parseMilestones(raw: unknown): Milestone[] {
       name: m.name.trim(),
       scheduledAt: m.scheduledAt,
       version: typeof m.version === 'string' ? m.version : undefined,
+      shippedAt: parseShippedAt(m.shippedAt),
+      demoNotes: parseReleaseDemoNotes(m.demoNotes),
       description: typeof m.description === 'string' ? m.description : undefined,
       color: typeof m.color === 'string' ? m.color : undefined,
       icon: typeof m.icon === 'string' ? m.icon : undefined,

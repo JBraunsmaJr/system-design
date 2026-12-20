@@ -1,3 +1,4 @@
+import { type Promotion, withItemsPromoted } from '../../domain/requirements/workspaceItems';
 import {
   createdEntry,
   type LateReason,
@@ -8,6 +9,7 @@ import {
 import type {
   RequirementItem,
   RequirementItemType,
+  RequirementRelationship,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes';
@@ -63,6 +65,21 @@ function reasonSet(
 ): RequirementItem {
   if (item.id !== itemId || !item.history) return item;
   return { ...item, history: withHistoryReason(item.history, entryId, reason) };
+}
+
+/** `doc` with the items and links it does not already have. */
+function withItemsImported(
+  doc: RequirementsDocument,
+  items: RequirementItem[],
+  relationships: RequirementRelationship[],
+): RequirementsDocument {
+  const haveItems = new Set(doc.items.map((item) => item.id));
+  const haveLinks = new Set(doc.relationships.map((r) => r.id));
+  return {
+    ...doc,
+    items: [...doc.items, ...items.filter((item) => !haveItems.has(item.id))],
+    relationships: [...doc.relationships, ...relationships.filter((r) => !haveLinks.has(r.id))],
+  };
 }
 
 export interface RequirementsStore {
@@ -189,6 +206,24 @@ export interface RequirementsStore {
    * not an undo step of its own meaning.
    */
   remapSprints(map: Readonly<Record<string, string | null>>): void;
+
+  /**
+   * Adds whole items, under the ids they already have, with links between
+   * them. Items and links whose id is already here are skipped. How an item
+   * arrives in a workspace when it is promoted, and how a document takes a
+   * copy of a workspace item (workspaceItems.ts). Not an undo step.
+   */
+  importItems(items: RequirementItem[], relationships?: RequirementRelationship[]): void;
+  /**
+   * Replaces promoted items by their copies under their new ids, rewriting
+   * what referred to the old ones (withItemsPromoted). Not an undo step:
+   * promotion is one way.
+   */
+  markPromoted(
+    promotions: readonly Promotion[],
+    takenAt: string,
+    movedRelationshipIds?: readonly string[],
+  ): void;
 
   /*
    * Comments kept in the document (comments.ts). None of these is an undo
@@ -501,6 +536,16 @@ export function createLocalRequirementsStore(
       notify();
     },
 
+    importItems: (items, relationships = []) => {
+      doc = withItemsImported(doc, items, relationships);
+      notify();
+    },
+
+    markPromoted: (promotions, takenAt, movedRelationshipIds) => {
+      doc = withItemsPromoted(doc, promotions, takenAt, movedRelationshipIds);
+      notify();
+    },
+
     addComment: (comment) => change(withCommentAdded(doc, comment)),
     updateComment: (id, patch) => change(withCommentChanged(doc, id, patch)),
     removeComments: (ids) => change(withCommentsRemoved(doc, ids)),
@@ -810,6 +855,14 @@ export function createAdapterRequirementsStore(
         ...prev,
         items: prev.items.map((item) => withSprintsRemapped(item, map)),
       }));
+    },
+
+    importItems: (items, relationships = []) => {
+      setSnapshot((prev) => withItemsImported(prev, items, relationships));
+    },
+
+    markPromoted: (promotions, takenAt, movedRelationshipIds) => {
+      setSnapshot((prev) => withItemsPromoted(prev, promotions, takenAt, movedRelationshipIds));
     },
 
     addComment: (comment) => setSnapshot((prev) => withCommentAdded(prev, comment)),

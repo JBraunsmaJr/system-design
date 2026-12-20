@@ -1,3 +1,5 @@
+import { WorkspaceItemsModal } from './WorkspaceItemsModal';
+import { useWorkspaceTickets } from './workspaceTicketsContext';
 import { resolveStatus } from '../../domain/requirements/workflow';
 import { useWorkflow } from './workflowContext';
 import {
@@ -11,6 +13,7 @@ import {
 } from 'react';
 import {
   ArrowLeft,
+  Building2,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
@@ -330,6 +333,8 @@ export function RequirementsView({
   const [selectedCardKey, setSelectedCardKey] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [isManagingTypes, setIsManagingTypes] = useState(false);
+  const workspaceTickets = useWorkspaceTickets();
+  const [isAddingFromWorkspace, setIsAddingFromWorkspace] = useState(false);
   const [isManagingRelationshipTypes, setIsManagingRelationshipTypes] = useState(false);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -1443,6 +1448,16 @@ export function RequirementsView({
             >
               <Waypoints size={13} />
             </button>
+            {workspaceTickets && (
+              <button
+                type="button"
+                onClick={() => setIsAddingFromWorkspace(true)}
+                title={`Add tickets of ${workspaceTickets.workspaceName} to this document`}
+                aria-label="Add tickets from the workspace"
+              >
+                <Building2 size={13} />
+              </button>
+            )}
           </div>
           <AddItemDropdown
             itemTypes={doc.itemTypes}
@@ -1484,6 +1499,16 @@ export function RequirementsView({
           allTags={allTags}
           shownCount={visibleUniqueItems.length}
           totalCount={doc.items.length}
+        />
+      )}
+      {isAddingFromWorkspace && workspaceTickets && (
+        <WorkspaceItemsModal
+          tickets={workspaceTickets}
+          doc={doc}
+          onAdded={(ids) => {
+            if (ids.length > 0) flash(ids[0]);
+          }}
+          onClose={() => setIsAddingFromWorkspace(false)}
         />
       )}
       {isSelectMode && (

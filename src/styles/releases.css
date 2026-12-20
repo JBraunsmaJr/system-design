@@ -1,0 +1,187 @@
+/* Releases: the release section of a marker's dialog, and the marks that
+ * say work is delivered. */
+
+.release-section__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+}
+
+.release-section__state--shipped {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.release-section__flag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--chrome-text);
+  font-size: var(--text-sm);
+}
+
+.release-section__flag > svg {
+  color: var(--warning);
+  flex-shrink: 0;
+}
+
+.release-section__flag > span {
+  flex: 1;
+  min-width: 200px;
+}
+
+.release-section__from-epic {
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.release-section__subtitle {
+  margin: 14px 0 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--chrome-text);
+}
+
+.release-section__unassigned-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.release-section__unassigned-actions,
+.release-section__adopt {
+  margin-top: 8px;
+}
+
+.release-section__unassigned-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.release-section__unassigned-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.delivered-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--success) 45%, transparent);
+  border-radius: var(--radius-pill);
+  color: var(--success);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.delivered-badge--waiting {
+  border-color: var(--chrome-border);
+  color: var(--chrome-text-dim);
+}
+
+.milestones-section__chip-shipped {
+  display: inline-flex;
+  align-items: center;
+  color: var(--success);
+}
+
+/* ---------- The release demo outline ---------- */
+
+.release-demo__summary {
+  margin: 0 0 12px;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
+}
+
+.release-demo__section {
+  padding: 12px 0;
+  border-top: 1px solid var(--chrome-border);
+}
+
+.release-demo__section > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.release-demo__section h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--chrome-text);
+}
+
+.release-demo__id {
+  margin-right: 8px;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.release-demo__progress {
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.release-demo__note {
+  width: 100%;
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  color: var(--chrome-text);
+  font-size: var(--text-sm);
+}
+
+.release-demo__note-text {
+  margin: 0;
+  color: var(--chrome-text);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
+.release-demo__link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.release-demo__list h4 {
+  margin: 10px 0 4px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--chrome-text-dim);
+}
+
+.release-demo__list h4 span {
+  font-weight: 500;
+}
+
+.release-demo__list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.release-demo__list li {
+  padding: 2px 0;
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
+}

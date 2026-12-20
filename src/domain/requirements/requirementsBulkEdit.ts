@@ -1,3 +1,4 @@
+import { isEpicItem } from './requirementsHierarchy.ts';
 import { DEFAULT_WORKFLOW, resolveStatus, type Workflow } from './workflow';
 import type { RequirementItem, RequirementsDocument } from './requirementsTypes';
 import { isItemWorkable } from './requirementsRegistry';
@@ -47,6 +48,17 @@ export const bulkPatches = {
     return items
       .filter((i) => hasWorkPriority(doc, i) && priorityIdOf(i) !== workPriorityId)
       .map((i) => ({ id: i.id, patch: priorityPatch(workPriorityId) }));
+  },
+  /** The release work ships in, or an epic targets: a release's id, `none`
+   * for no release, or undefined for not chosen. */
+  release(
+    doc: RequirementsDocument,
+    items: RequirementItem[],
+    releaseId: string | undefined,
+  ): BulkItemUpdate[] {
+    return items
+      .filter((i) => (isItemWorkable(doc, i) || isEpicItem(doc, i)) && i.releaseId !== releaseId)
+      .map((i) => ({ id: i.id, patch: { releaseId } }));
   },
   assignee(
     doc: RequirementsDocument,

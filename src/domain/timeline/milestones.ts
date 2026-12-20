@@ -68,6 +68,10 @@ export interface Milestone {
   scheduledAt: string;
   /** Optional version metadata string (FR-001, FR-012) */
   version?: string;
+  /** For a release: the day it shipped (YYYY-MM-DD). Absent until it has. See releases.ts. */
+  shippedAt?: string;
+  /** For a release: what its demo says about each epic, by epic id. See releases.ts. */
+  demoNotes?: Record<string, { note?: string; demoId?: string }>;
   /** Optional markdown description (FR-001) */
   description?: string;
   /** Optional custom color override (FR-001) */

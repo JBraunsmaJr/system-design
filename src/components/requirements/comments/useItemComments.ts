@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StoreClientError } from '../../../collab/access/storeErrors';
 import type { RequirementsStore } from '../../../collab/stores/requirementsStore';
 import {
+  type CommentsOf,
   createTrustedStoreClient,
   type TrustedComments,
+  type TrustedStoreClient,
 } from '../../../collab/trusted/trustedStoreClient';
 import {
   cleanCommentText,
@@ -26,7 +28,9 @@ import type { DemoFeedback, FeedbackEntry } from '../../demos/feedback/useDemoFe
 export interface CommentEntry extends ItemComment {
   /** The store keeps a workspace document's comments; without one they are
    * in the document. */
-  source: 'store' | 'document';
+  /** Where it is kept: with the document in the store, in the document
+   * itself, or with the workspace, when it is about a workspace item. */
+  source: 'store' | 'document' | 'workspace';
   /** This person wrote it. Only known through the store. */
   mine: boolean;
 }
@@ -92,6 +96,9 @@ export interface ItemCommentsOptions {
   storeUrl: string | null;
   docId: string;
   inWorkspace: boolean;
+  /** The workspace the document is in: what is said about the items that
+   * belong to it is kept there. */
+  workspaceId?: string | null;
   /** May read the workspace document but not change it. */
   readOnly: boolean;
   /** The document's own store, unguarded. */
@@ -130,31 +137,20 @@ const NO_PEOPLE: readonly CommentMention[] = [];
 const idsOf = (mentions: readonly CommentMention[] | undefined) =>
   mentions && mentions.length > 0 ? { mentions: mentions.map((m) => m.id) } : {};
 
-export function useItemComments(options: ItemCommentsOptions): {
-  comments: ItemComments;
-  /**
-   * `requirementsStore` with an item's comments kept in step with the item:
-   * deleting one that has comments asks first and then deletes them with
-   * it, and converting one to another type (which gives it a new id) takes
-   * them along. Hand this to the views in place of the store itself.
-   */
-  guardedStore: RequirementsStore;
-} {
-  const { storeUrl, docId, requirementsStore, authorName, readOnly, feedback } = options;
-  const documentComments = options.documentComments ?? NO_COMMENTS;
-  const viaStore = options.inWorkspace && !!storeUrl;
-  const client = useMemo(
-    () => (viaStore && storeUrl ? createTrustedStoreClient({ baseUrl: storeUrl }) : null),
-    [viaStore, storeUrl],
-  );
-
-  const [held, setHeld] = useState<StoreState>({ docId, items: [] });
-  // Another document's comments are not this one's.
-  const storeItems = held.docId === docId ? held.items : (NO_COMMENTS as CommentEntry[]);
-  const [error, setError] = useState<string | null>(null);
-  const [watchers, setWatchers] = useState(0);
-  const watching = watchers > 0;
-
+/**
+ * The comments the store keeps for a document or a workspace. Read once
+ * when it opens, so the counts are known. While comments are on screen the
+ * store is then asked to hold each read until there is something new, so a
+ * reply arrives without asking every few seconds.
+ */
+function useFollowedComments(
+  client: TrustedStoreClient | null,
+  of: CommentsOf | null,
+  key: string,
+  source: CommentEntry['source'],
+  watching: boolean,
+): { items: CommentEntry[]; accept(reply: TrustedComments): void } {
+  const [held, setHeld] = useState<StoreState>({ docId: key, items: [] });
   const versionRef = useRef<number | null>(null);
   const accept = useCallback(
     (reply: TrustedComments) => {
@@ -165,24 +161,16 @@ export function useItemComments(options: ItemCommentsOptions): {
       for (const raw of reply.items) {
         const comment = parseItemComment(raw);
         if (comment) {
-          items.push({
-            ...comment,
-            source: 'store',
-            mine: (raw as { mine?: unknown }).mine === true,
-          });
+          items.push({ ...comment, source, mine: (raw as { mine?: unknown }).mine === true });
         }
       }
-      setHeld({ docId, items });
+      setHeld({ docId: key, items });
     },
-    [docId],
+    [key, source],
   );
 
-  // Read once when the document opens, so the counts are known. While
-  // comments are on screen the store is then asked to hold each read until
-  // there is something new, so a reply arrives without asking every few
-  // seconds.
   useEffect(() => {
-    if (!client) return;
+    if (!client || !of) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | null = null;
     versionRef.current = null;
@@ -192,7 +180,7 @@ export function useItemComments(options: ItemCommentsOptions): {
         try {
           accept(
             await client.comments(
-              docId,
+              of,
               since === null
                 ? { signal: controller.signal }
                 : { since, waitSeconds: WAIT_SECONDS, signal: controller.signal },
@@ -224,7 +212,54 @@ export function useItemComments(options: ItemCommentsOptions): {
       controller.abort();
       if (timer !== null) clearTimeout(timer);
     };
-  }, [client, docId, watching, accept]);
+  }, [client, of, watching, accept]);
+
+  // Another document's comments are not this one's.
+  return {
+    items: client && of && held.docId === key ? held.items : (NO_COMMENTS as CommentEntry[]),
+    accept,
+  };
+}
+
+export function useItemComments(options: ItemCommentsOptions): {
+  comments: ItemComments;
+  /**
+   * `requirementsStore` with an item's comments kept in step with the item:
+   * deleting one that has comments asks first and then deletes them with
+   * it, and converting one to another type (which gives it a new id) takes
+   * them along. Hand this to the views in place of the store itself.
+   */
+  guardedStore: RequirementsStore;
+} {
+  const { storeUrl, docId, requirementsStore, authorName, readOnly, feedback } = options;
+  const documentComments = options.documentComments ?? NO_COMMENTS;
+  const viaStore = options.inWorkspace && !!storeUrl;
+  const client = useMemo(
+    () => (viaStore && storeUrl ? createTrustedStoreClient({ baseUrl: storeUrl }) : null),
+    [viaStore, storeUrl],
+  );
+
+  const [error, setError] = useState<string | null>(null);
+  const [watchers, setWatchers] = useState(0);
+  const watching = watchers > 0;
+
+  const workspaceId = (client && options.workspaceId) || null;
+  const ofWorkspace = useMemo<CommentsOf | null>(
+    () => (workspaceId ? { workspaceId } : null),
+    [workspaceId],
+  );
+  const ofDocument = useFollowedComments(client, docId, docId, 'store', watching);
+  const ofWork = useFollowedComments(
+    client,
+    ofWorkspace,
+    `workspace:${workspaceId ?? ''}`,
+    'workspace',
+    watching,
+  );
+  const storeItems = ofDocument.items;
+  const workItems = ofWork.items;
+  const accept = ofDocument.accept;
+  const acceptWork = ofWork.accept;
 
   // Who can be mentioned, asked for when comments come on screen: it only
   // matters to someone about to write one.
@@ -258,8 +293,10 @@ export function useItemComments(options: ItemCommentsOptions): {
       source: 'document',
       mine: false,
     }));
-    return withoutStrayReplies(client ? [...storeItems, ...viaDocument] : viaDocument);
-  }, [client, storeItems, documentComments]);
+    return withoutStrayReplies(
+      client ? [...storeItems, ...workItems, ...viaDocument] : viaDocument,
+    );
+  }, [client, storeItems, workItems, documentComments]);
   const threads = useMemo(() => threadsByItem(all), [all]);
 
   const feedbackByItem = useMemo(() => {
@@ -287,9 +324,12 @@ export function useItemComments(options: ItemCommentsOptions): {
 
   /** Sends a change to the store and shows where that leaves things. */
   const send = useCallback(
-    async (work: () => Promise<TrustedComments>): Promise<boolean> => {
+    async (
+      work: () => Promise<TrustedComments>,
+      source: CommentEntry['source'] = 'store',
+    ): Promise<boolean> => {
       try {
-        accept(await work());
+        (source === 'workspace' ? acceptWork : accept)(await work());
         setError(null);
         return true;
       } catch (failure) {
@@ -297,7 +337,13 @@ export function useItemComments(options: ItemCommentsOptions): {
         return false;
       }
     },
-    [accept],
+    [accept, acceptWork],
+  );
+  /** Whose comments one kept in the store is among. */
+  const whose = useCallback(
+    (source: CommentEntry['source']): CommentsOf =>
+      source === 'workspace' && ofWorkspace ? ofWorkspace : docId,
+    [ofWorkspace, docId],
   );
 
   const author = useMemo(() => ({ name: authorName.trim() || 'Someone' }), [authorName]);
@@ -307,13 +353,21 @@ export function useItemComments(options: ItemCommentsOptions): {
       const text = cleanCommentText(draft.text);
       if (!text) return false;
       if (client) {
-        return send(() =>
-          client.addComment(docId, {
-            itemId: draft.itemId,
-            text,
-            kind: draft.kind,
-            ...idsOf(draft.mentions),
-          }),
+        // What is said about a workspace item is kept by the workspace.
+        const about = requirementsStore
+          .getSnapshot()
+          .items.find((item) => item.id === draft.itemId);
+        const source = ofWorkspace && about?.workspace ? 'workspace' : 'store';
+        return send(
+          () =>
+            client.addComment(whose(source), {
+              itemId: draft.itemId,
+              text,
+              kind: draft.kind,
+              ...idsOf(draft.mentions),
+              ...(source === 'workspace' ? { docId } : {}),
+            }),
+          source,
         );
       }
       requirementsStore.addComment({
@@ -327,17 +381,24 @@ export function useItemComments(options: ItemCommentsOptions): {
       });
       return true;
     },
-    [client, send, docId, requirementsStore, author],
+    [client, send, docId, requirementsStore, author, ofWorkspace, whose],
   );
 
   const reply = useCallback<ItemComments['reply']>(
     async (thread, raw, mentions) => {
       const text = cleanCommentText(raw);
       if (!text) return false;
-      if (thread.source === 'store') {
+      if (thread.source !== 'document') {
         if (!client) return false;
-        return send(() =>
-          client.addComment(docId, { parentId: thread.id, text, ...idsOf(mentions) }),
+        return send(
+          () =>
+            client.addComment(whose(thread.source), {
+              parentId: thread.id,
+              text,
+              ...idsOf(mentions),
+              ...(thread.source === 'workspace' ? { docId } : {}),
+            }),
+          thread.source,
         );
       }
       requirementsStore.addComment({
@@ -350,24 +411,34 @@ export function useItemComments(options: ItemCommentsOptions): {
       });
       return true;
     },
-    [client, send, docId, requirementsStore, author],
+    [client, send, docId, requirementsStore, author, whose],
   );
 
   const setStatus = useCallback<ItemComments['setStatus']>(
     (thread, status) => {
-      if (thread.source === 'store') {
-        if (client) void send(() => client.updateComment(docId, thread.id, { status }));
+      if (thread.source !== 'document') {
+        if (client) {
+          void send(
+            () => client.updateComment(whose(thread.source), thread.id, { status }),
+            thread.source,
+          );
+        }
       } else requirementsStore.updateComment(thread.id, { status });
     },
-    [client, send, docId, requirementsStore],
+    [client, send, whose, requirementsStore],
   );
   const setKind = useCallback<ItemComments['setKind']>(
     (thread, kind) => {
-      if (thread.source === 'store') {
-        if (client) void send(() => client.updateComment(docId, thread.id, { kind }));
+      if (thread.source !== 'document') {
+        if (client) {
+          void send(
+            () => client.updateComment(whose(thread.source), thread.id, { kind }),
+            thread.source,
+          );
+        }
       } else requirementsStore.updateComment(thread.id, { kind });
     },
-    [client, send, docId, requirementsStore],
+    [client, send, whose, requirementsStore],
   );
 
   const allRef = useRef(all);
@@ -379,13 +450,15 @@ export function useItemComments(options: ItemCommentsOptions): {
 
   const remove = useCallback<ItemComments['remove']>(
     (comment) => {
-      if (comment.source === 'store') {
-        if (client) void send(() => client.removeComment(docId, comment.id));
+      if (comment.source !== 'document') {
+        if (client) {
+          void send(() => client.removeComment(whose(comment.source), comment.id), comment.source);
+        }
       } else {
         requirementsStore.removeComments(commentIdsRemovedWith(allRef.current, comment.id));
       }
     },
-    [client, send, docId, requirementsStore],
+    [client, send, whose, requirementsStore],
   );
 
   const canModerate = !readOnly;
@@ -403,7 +476,9 @@ export function useItemComments(options: ItemCommentsOptions): {
     /** Takes an item's comments to its new id, wherever they are kept. */
     const move = (fromItemId: string, toItemId: string) => {
       if (fromItemId === toItemId) return;
-      const moved = allRef.current.filter((c) => c.itemId === fromItemId);
+      const moved = allRef.current.filter(
+        (c) => c.itemId === fromItemId && c.source !== 'workspace',
+      );
       if (moved.length === 0) return;
       if (moved.some((c) => c.source === 'document')) {
         requirementsStore.moveComments(fromItemId, toItemId);
@@ -415,7 +490,9 @@ export function useItemComments(options: ItemCommentsOptions): {
     return {
       ...requirementsStore,
       deleteItem: (id) => {
-        const about = allRef.current.filter((c) => c.itemId === id);
+        // What the workspace keeps about an item of its own stays: deleting
+        // one here removes only this document's copy of it.
+        const about = allRef.current.filter((c) => c.itemId === id && c.source !== 'workspace');
         if (about.length === 0) {
           requirementsStore.deleteItem(id);
           return;

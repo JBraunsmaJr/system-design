@@ -1,3 +1,5 @@
+import { ItemReleaseFields } from './ItemReleaseFields';
+import { WorkspaceBadge } from './WorkspaceBadge';
 import { ItemCommentsPanel } from './comments/ItemCommentsPanel';
 import type { ItemComments } from './comments/useItemComments';
 import { commentCount } from '../../domain/requirements/comments';
@@ -310,6 +312,7 @@ function RequirementCardImpl({
           >
             <HighlightedText text={item.id} search={searchQuery} />
           </span>
+          <WorkspaceBadge item={item} doc={doc} />
           <TypePicker
             doc={doc}
             typeId={item.typeId}
@@ -378,6 +381,7 @@ function RequirementCardImpl({
               onClear={() => onUpdateItem(item.id, { sprintId: undefined })}
             />
           )}
+          <ItemReleaseFields doc={doc} item={item} onUpdateItem={onUpdateItem} />
           {team && isItemWorkable(doc, item) && (
             <MemberPicker
               team={team}

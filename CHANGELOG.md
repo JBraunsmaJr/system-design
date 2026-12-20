@@ -20,6 +20,29 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Tickets that belong to a workspace.** Move a document's tickets and epics to its workspace (**Select**,
+  then **Move to workspace**) so several documents can plan the same work. Each gets an id from the workspace's own
+  numbering, whose prefix an owner sets in the workspace's settings; the old id still finds it, and its history and
+  comments move with it. Other documents add it from the workspace's list, where new workspace tickets can also be
+  created, and a change made from one document shows in all of them. Without the store, a document shows what it
+  last knew of them, read-only. Self-hosted stores need this version of the store.
+- [MINOR] **Releases.** A Release marker now says what ships in it. Tickets name a release, epics a target release
+  that their tickets take by default, and a release can be marked as shipped in one action. A done ticket in a
+  shipped release reads **Delivered**; one still open is flagged to be moved. A shipped release reports how long done
+  work waited to ship, and tickets can name the release they were found in.
+- [MINOR] **Service accounts for automation.** An owner can create service accounts in a workspace's settings. A
+  pipeline carrying one's token can add pull request links to the workspace's tickets through the store's API and,
+  if allowed, set a ticket to a status the owner has chosen. Tokens are shown once and can be revoked. Changes are
+  recorded under the service account's name. Self-hosted stores need this version of the store.
+- [MINOR] **Release demo outline.** A release lays out its own demo: per epic, what shipped, what slipped and what is
+  next, generated from the plan. Add a note and one of the document's demos to each epic, and copy the outline as
+  Markdown.
+- [MINOR] **History of workspace tickets is recorded by the store.** Each change to a workspace ticket's status,
+  sprint or estimate is written down by the store, with when and who made it, and cannot be edited afterward. The
+  retrospective and time in each status use that record. Self-hosted stores need this version of the store.
+- [MINOR] **A view of the whole workspace.** From the document switcher, open a workspace's own view: every ticket
+  and epic it has, and its board, Gantt and retrospective across all of its documents. Tickets can be created there
+  without a document. **Open here when I start** makes a browser open on it.
 - [MINOR] **Pull request links on tickets.** Paste a pull request, merge request or any other link into a ticket's
   dialog. Pull requests on GitHub, GitLab, Bitbucket and Azure DevOps are named the way their host names them
   (`acme/api #7`). A link never changes a ticket's status.

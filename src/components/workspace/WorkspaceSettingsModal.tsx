@@ -12,6 +12,9 @@
  *   - rename it (owners),
  *   - as a store administrator, archive it and bring it back.
  */
+import { WorkspaceTicketIds } from './WorkspaceTicketIds';
+import { WorkspaceAutomation } from './WorkspaceAutomation';
+import { useWorkflow } from '../requirements/workflowContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
@@ -64,6 +67,7 @@ export function WorkspaceSettingsModal(props: WorkspaceSettingsModalProps) {
     currentDocId,
   );
   const selected = workspaces.find((w) => w.workspaceId === workspaceId) ?? null;
+  const workflow = useWorkflow();
 
   const [documents, setDocuments] = useState<TrustedDocument[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -314,6 +318,21 @@ export function WorkspaceSettingsModal(props: WorkspaceSettingsModalProps) {
                   Cancel
                 </Button>
               </form>
+            )}
+
+            <WorkspaceTicketIds
+              client={client}
+              workspaceId={selected.workspaceId}
+              canChange={selected.role === 'owner' && !selected.archivedAt}
+            />
+
+            {selected.role === 'owner' && (
+              <WorkspaceAutomation
+                client={client}
+                workspaceId={selected.workspaceId}
+                canChange={!selected.archivedAt}
+                workflow={currentIn?.workspaceId === workspaceId ? workflow : null}
+              />
             )}
 
             <h3 className="workspace-settings__heading">Members</h3>

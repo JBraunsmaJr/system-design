@@ -65,6 +65,9 @@ with it.
 | Automation, status  | A service account sets a status only when told which, and only one the workspace allows automation to set. The store infers nothing from a pull request: a draft is not a review, and the pipeline knows the difference.                                                                                                                                |
 | History, when       | Sooner: recorded first for the tickets documents have today, so the first team has a retrospective before workspace items exist. Part of it is built again when items move to the workspace.                                                                                                                                                            |
 | History, by whom    | Until items live in the workspace, the editor records history in the document, in the same edit as the change: it works for a standalone file, and is only as trustworthy as the document's editors. For workspace items the store records it. What a document recorded goes with its tickets when they are promoted, marked as recorded by the editor. |
+| Comments, promoted  | What was said about a ticket moves with it on promotion, into a comment log the workspace keeps.                                                                                                                                                                                                                                                        |
+| Item types          | One list of item types per workspace. On promotion a document's type is matched to the workspace's by name, and added when the workspace has none by that name.                                                                                                                                                                                         |
+| Links across        | A link between a workspace item and an item still in a document is kept in the document. The workspace holds only links between workspace items.                                                                                                                                                                                                        |
 
 ### Not planned
 
@@ -150,17 +153,62 @@ Three things that pattern does not give, which the store must add:
    for its size.
 4. **One plan source.** Done. The Plan tab and the Requirements view are handed one `PlanSource` (`planSource.ts`),
    built in one place, which says whose the work, the schedule and the team are. Nothing visible changes.
-5. **Workspace items.** In progress.
-   - Done: the store keeps a workspace's work in a log of its own and hands out its ids (`workRoutes.ts`): `PREFIX-n`,
-     a prefix an owner sets, numbers never reused. The workspace schedule (`workspaceWork.ts`,
-     `useWorkspaceWork.ts`): program increments, sprints and markers are the workspace's; a document's own move in
-     when it has none, and a document that joins later is walked through placing its tickets
+5. **Workspace items.** Done.
+   - The store keeps a workspace's work in a log of its own and hands out its ids (`workRoutes.ts`): `PREFIX-n`, a
+     prefix an owner sets in the workspace's settings, numbers never reused. The workspace schedule
+     (`workspaceWork.ts`, `useWorkspaceWork.ts`): program increments, sprints and markers are the workspace's; a
+     document's own move in when it has none, and a document that joins later is walked through placing its tickets
      (`scheduleAdoption.ts`).
-   - Not yet: creating tickets and epics in the workspace, referencing them from documents with a snapshot,
-     promotion, setting the prefix from the editor.
-6. **Workspace view.** Documents, plan, and the landing preference.
-7. **History by the store** for workspace items, carrying over what documents recorded.
-8. **Releases**, delivered, and "found in".
-9. **Release demo.**
-10. **Pull request links.** By hand: done, for any ticket (`itemLinks.ts`), in a document or - once they exist - in
-    the workspace. A link never moves a status. Not yet: service accounts and setting links through the store's API.
+   - A document that uses a workspace item keeps a small copy of it among its own items (`workspaceItems.ts`): id,
+     type, title, status, points, sprint, assignee. While the store answers, the workspace's own item is laid over
+     the copy and edits go to the workspace (`workspaceItemsStore.ts`); otherwise the copy shows, marked as possibly
+     out of date, and cannot be changed. Copies are brought up to date as the workspace changes. So a link from a
+     document item to a workspace item is an ordinary link in the document, and the Plan tab shows exactly the
+     workspace items the document has taken.
+   - Promotion (`workspacePromotion.ts`) is one way: the item gets a workspace id, arrives there with its history
+     followed by a `promoted` entry, and is replaced in the document by its copy, with links and `#ID` references
+     rewritten in the same edit. Its former id is kept and searched. Links among the items promoted together go
+     with them; every other link stays in the document. A document's type is matched to the workspace's by name and
+     added when missing. Comments move first, in the store, to the workspace's comment log (`commentRoutes.ts`,
+     `/work/comments`, `/work/comment-moves`); if that fails nothing is promoted.
+   - Tickets and epics can also be made in the workspace from a document, and added to a document from the
+     workspace's list (`WorkspaceItemsModal.tsx`).
+   - Known limits: an export or SRD made from a document describes a workspace item by its copy (no description);
+     a workspace item's type is not converted from a document; deleting one from a document removes only the copy,
+     and nothing yet deletes it from the workspace (that belongs to the workspace view).
+6. **Workspace view.** Done. A page over the document (`WorkspacePage.tsx`), opened from the document switcher:
+   every ticket and epic the workspace has (Tickets), its plan across all documents (Board, Gantt, Retro) and its
+   documents. It is the Requirements and Plan views handed the workspace's stores (`useWorkspacePage.ts`), opened by
+   workspace id with no document. Items made there take ids the store handed out ahead of time
+   (`workspaceOwnStore.ts`); only work types and epics are offered. Deleting an item there shows it as removed in
+   the documents that used it. A browser can be set to open on a workspace's view (`landing.ts`).
+   - Not yet: comments in the workspace view (they show in documents), a workspace item's links to items inside
+     documents ("in _document name_"), and columns of the ticket table that only mean something in a document.
+7. **History by the store.** Done. The store applies each change to a workspace's work to its own copy and records
+   what it did to every item's status, sprint and estimate, and each item made there: when by its clock, and who sent
+   it (`store/src/v2/workHistory.ts`, `GET /v2/workspaces/:id/work/history`). The editor follows that record and lays
+   it over the items (`src/collab/trusted/workHistory.ts`), after whatever history a promoted item brought from its
+   document, so the retrospective and time in each status read one list. Where the store keeps the record the editor
+   writes none; with a store that predates this it goes on recording in the item. The reason for a late addition is
+   the one thing a person adds (`PATCH .../history/:entryId`).
+   - Known limits: a change made while the store is out of reach is recorded when it arrives, at that time. Who made
+     a change is recorded and not yet shown anywhere in the editor.
+8. **Releases**, delivered, and "found in". Done. A release is a marker of the Release type with a shipped date
+   (`Milestone.shippedAt`); markers are already the workspace's schedule, so releases are too. An item names its
+   release (`releaseId`, `none` for no release) and the one it was found in (`foundInReleaseId`); work under an epic
+   takes the epic's target unless it names its own. The rules are in `src/domain/timeline/releases.ts`; the release's
+   section of the marker dialog is `ReleaseSection.tsx`, and an item's release controls are `ItemReleaseFields.tsx`.
+   - Known limits: no filter or table column for release yet. The wait from done to shipped is in calendar days and
+     needs the ticket's history to say when it was done. "Found in" is offered on all work, since there is no built-in
+     bug type. A marker's older "associated items" list remains beside the release's own.
+9. **Release demo.** Done. `releaseOutline` in `releases.ts` generates it from the plan; `ReleaseDemoModal.tsx` shows
+   it, opened from the release's section of the marker dialog. The note and linked demo per epic are kept on the
+   release marker (`Milestone.demoNotes`). A linked demo is one of the open document's; the workspace's own view has
+   no document, so it offers notes and no demo link.
+10. **Pull request links.** Done. By hand, for any ticket (`itemLinks.ts`), in a document or in the workspace; and
+    through the store's API by a service account (`store/src/v2/automationRoutes.ts`), which a workspace's owners
+    create, limit to named actions (`links`, `status`) and revoke, under **Automation** in the workspace's settings
+    (`WorkspaceAutomation.tsx`). A link never moves a status. A service account sets a status only when told which,
+    and only one the owners have listed. Its changes are recorded in history and the audit trail under its name.
+    - Known limits: a token does not expire on its own and has no rate limit of its own. Service accounts act on the
+      workspace's items only, not on a document's own tickets.

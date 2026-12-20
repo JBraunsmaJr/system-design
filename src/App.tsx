@@ -38,6 +38,8 @@ import { LeaveGuardDialog } from './components/workspace/LeaveGuardDialog';
 import { LocationSwitcher } from './components/workspace/LocationSwitcher';
 import { WorkspaceSettingsModal } from './components/workspace/WorkspaceSettingsModal';
 import { StoreAdministrationHost } from './components/workspace/StoreAdministrationHost';
+import { WorkspacePageHost } from './components/workspace/WorkspacePageHost';
+import { readLanding, writeLanding } from './app/landing';
 import { useTrustedWorkspaceSync } from './collab/trusted/useTrustedWorkspaceSync';
 import { useLivePresentation } from './components/demos/live/useLivePresentation';
 import { LiveBanner } from './components/demos/live/LiveBanner';
@@ -59,6 +61,7 @@ import {
 import { type PlanSources, planToday } from './domain/demos/planViews';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { documentPlanSource } from './collab/stores/planSource';
+import { withWorkspaceItems } from './collab/stores/workspaceItemsStore';
 import { useWorkspaceWork } from './collab/trusted/useWorkspaceWork';
 import { SchedulePlacementModal } from './components/timeline/SchedulePlacementModal';
 import { usePlanSnapshot } from './collab/stores/usePlanSnapshot';
@@ -138,6 +141,12 @@ function App() {
   const [isLocationMenuOpen, setIsLocationMenuOpen] = useState(false);
   const [workspaceSettingsId, setWorkspaceSettingsId] = useState<string | null>(null);
   const [isAdministering, setIsAdministering] = useState(false);
+  // A workspace's own view (WorkspacePage), over the document. This browser
+  // can be set to open on one (landing.ts).
+  const [landing, setLanding] = useState(readLanding);
+  const [workspacePageId, setWorkspacePageId] = useState<string | null>(
+    () => readLanding()?.workspaceId ?? null,
+  );
   /** The file this document is continuously saved to, if any (WS13-R1). */
   const fileSaving = useFileSaving(openDocId);
   /** Where the workspace is, if this deployment has one. Absent means the
@@ -314,6 +323,7 @@ function App() {
     docId: openDocId,
     inWorkspace: workspaceSync.active && workspaceSync.workspace !== null,
     readOnly: workspaceSync.readOnly,
+    workspaceId: workspaceSync.workspace?.workspaceId ?? null,
     requirementsStore,
     documentComments: requirementsSnapshot.comments,
     authorName: presenceName,
@@ -374,25 +384,39 @@ ${liveOther.position.demoId}`
   // The schedule: likewise the workspace's - its program increments,
   // sprints and markers, which every document in it plans against - or the
   // document's own.
-  const { programIncrementsStore, milestonesStore, scheduleOrigin, scheduleUndo, schedulePlacing } =
-    useWorkspaceWork({
-      storeUrl: trustedStoreUrl,
-      workspace: teamWorkspace,
-      doc: openDoc.doc,
-      documentReady: openDoc.ready,
-      documentSynced: workspaceSync.status === 'saved',
-      documentProgramIncrementsStore,
-      documentMilestonesStore,
-      rawDocumentRequirementsStore: openDoc.stores.requirements,
-      showToast,
-    });
+  const {
+    programIncrementsStore,
+    milestonesStore,
+    scheduleOrigin,
+    schedulePlacing,
+    workUndo,
+    workspaceItems,
+    workspaceTickets,
+  } = useWorkspaceWork({
+    storeUrl: trustedStoreUrl,
+    docId: openDocId,
+    workspace: teamWorkspace,
+    doc: openDoc.doc,
+    documentReady: openDoc.ready,
+    documentSynced: workspaceSync.status === 'saved',
+    documentProgramIncrementsStore,
+    documentMilestonesStore,
+    rawDocumentRequirementsStore: openDoc.stores.requirements,
+    showToast,
+  });
 
   // Where the plan comes from (planSource.ts): what the Plan tab and the
   // Requirements view read and write, decided here and nowhere else.
+  // The document's items, with the workspace's own laid over the copies
+  // the document keeps of them (workspaceItemsStore.ts).
+  const planRequirements = useMemo(
+    () => withWorkspaceItems(guardedRequirementsStore, workspaceItems),
+    [guardedRequirementsStore, workspaceItems],
+  );
   const plan = useMemo(
     () =>
       documentPlanSource({
-        requirements: guardedRequirementsStore,
+        requirements: planRequirements,
         programIncrements: programIncrementsStore,
         milestones: milestonesStore,
         team: teamStore,
@@ -400,7 +424,7 @@ ${liveOther.position.demoId}`
         scheduleOrigin,
       }),
     [
-      guardedRequirementsStore,
+      planRequirements,
       programIncrementsStore,
       milestonesStore,
       teamStore,
@@ -624,8 +648,8 @@ ${liveOther.position.demoId}`
 
   // One pair of buttons over the document and, in a workspace, its team.
   const undoButtons = useMemo(
-    () => combineUndo(undo, teamUndo, scheduleUndo),
-    [undo, teamUndo, scheduleUndo],
+    () => combineUndo(undo, teamUndo, workUndo),
+    [undo, teamUndo, workUndo],
   );
 
   // What a demo's plan segments show: the plan as it stands, never a copy.
@@ -658,7 +682,8 @@ ${liveOther.position.demoId}`
 
   useKeyboardShortcuts({
     isPresenting,
-    viewMode,
+    // The diagram's keys are not for a page shown over it.
+    viewMode: workspacePageId ? 'requirements' : viewMode,
     selectedNodeIds,
     selectedEdgeIds,
     onDeleteSelection,
@@ -927,14 +952,42 @@ ${liveOther.position.demoId}`
   const openDocumentManager = useCallback(() => setIsDocumentManagerOpen(true), []);
   const openAdministration = useCallback(() => setIsAdministering(true), []);
   const closeAdministration = useCallback(() => setIsAdministering(false), []);
+  const closeWorkspacePage = useCallback(() => setWorkspacePageId(null), []);
+  const chooseLanding = useCallback(
+    (opensHere: boolean, name: string) => {
+      const next = opensHere && workspacePageId ? { workspaceId: workspacePageId, name } : null;
+      writeLanding(next);
+      setLanding(next);
+    },
+    [workspacePageId],
+  );
   const closeWorkspaceSettings = useCallback(() => setWorkspaceSettingsId(null), []);
 
   const planSection = planSectionFor(viewMode, planChartMode);
   // The team's statuses, for everything that shows one (workflowContext.ts).
   const workflow = useMemo(() => workflowOf(teamSnapshot.settings), [teamSnapshot.settings]);
 
+  // A release's demo outline links to the document's demos, and opens one.
+  const [demoToOpen, setDemoToOpen] = useState<string | null>(null);
+  const documentDemos = useMemo(
+    () => ({
+      demos: demosSnapshot.demos.map((demo) => ({ id: demo.id, title: demo.title })),
+      open(demoId: string) {
+        setDemoToOpen(demoId);
+        setViewMode('demos');
+      },
+    }),
+    [demosSnapshot.demos, setViewMode],
+  );
+
   return (
-    <TeamProviders myMemberId={myMemberId} workflow={workflow}>
+    <TeamProviders
+      myMemberId={myMemberId}
+      workflow={workflow}
+      workspaceTickets={workspaceTickets}
+      markers={planNow.milestones}
+      demos={documentDemos}
+    >
       <div className="app">
         {appVersion && <div className="app-version">{appVersion}</div>}
         {!isPresenting && (
@@ -1014,6 +1067,7 @@ ${liveOther.position.demoId}`
                 onSignIn={!storeIdentity && isOidcAvailable ? handleLoginOidc : undefined}
                 onOpenStorage={openDocumentManager}
                 onOpenWorkspaceSettings={setWorkspaceSettingsId}
+                onOpenWorkspacePage={setWorkspacePageId}
                 onOpenAdministration={openAdministration}
               />
             }
@@ -1270,6 +1324,7 @@ ${liveOther.position.demoId}`
               <DemosView
                 demosStore={demosStore}
                 demos={demosSnapshot}
+                initialDemoId={demoToOpen}
                 scenarios={scenarios}
                 plan={demoPlan}
                 diagramSnapshot={diagramSnapshot}
@@ -1336,6 +1391,18 @@ ${liveOther.position.demoId}`
             currentDocId={openDocId}
             onOpenDocument={handleOpenWorkspaceDocument}
             onClose={closeWorkspaceSettings}
+          />
+        )}
+        {trustedStoreUrl && workspacePageId && (
+          <WorkspacePageHost
+            storeUrl={trustedStoreUrl}
+            workspaceId={workspacePageId}
+            currentDocId={openDocId}
+            opensHere={landing?.workspaceId === workspacePageId}
+            onOpensHereChange={chooseLanding}
+            onOpenDocument={handleOpenWorkspaceDocument}
+            onClose={closeWorkspacePage}
+            showToast={showToast}
           />
         )}
         {trustedStoreUrl && isAdministering && (

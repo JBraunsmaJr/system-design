@@ -14,6 +14,7 @@
  *
  * Memory always; PostgreSQL when DATABASE_URL is set.
  */
+import * as Y from 'yjs';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
 import { createMemoryBlobStore, type MemoryTx } from '../store/src/blobStore.ts';
@@ -405,6 +406,31 @@ async function run(label: string, backend: Backend) {
       },
       { method: 'GET', path: `/workspaces/${A}/work/ids`, needs: 'viewer' },
       { method: 'POST', path: `/workspaces/${A}/work/ids`, body: {}, needs: 'editor' },
+      { method: 'GET', path: `/workspaces/${A}/work/history`, needs: 'viewer' },
+      {
+        method: 'PATCH',
+        path: `/workspaces/${A}/work/history/no-such-entry`,
+        body: { reason: 'bug' },
+        needs: 'editor',
+      },
+      { method: 'GET', path: `/workspaces/${A}/work/comments`, needs: 'viewer' },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/work/comments`,
+        body: { itemId: 'WORK-1', text: 'tamper' },
+        needs: 'viewer',
+      },
+      {
+        method: 'DELETE',
+        path: `/workspaces/${A}/work/comments/no-such-comment`,
+        needs: 'editor',
+      },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/work/comment-moves`,
+        body: { docId: D1, moves: [{ from: 'REQ-1', to: 'WORK-1' }] },
+        needs: 'editor',
+      },
       { method: 'PUT', path: `/documents/${D1}/hold`, body: { reason: 'x' }, needs: 'admin' },
       { method: 'DELETE', path: `/documents/${D1}/hold`, needs: 'admin' },
       { method: 'POST', path: `/documents/${D1}/purge`, needs: 'admin' },
@@ -1195,6 +1221,480 @@ async function run(label: string, backend: Backend) {
         title: 'Not work',
       });
       check(claimed.status === 400, "a document cannot be given the work's id");
+    }
+
+    // --- What happened to a workspace's items, recorded by the store ----------------------------
+    {
+      const createdH = await call(admin, 'POST', '/workspaces', { name: 'V2W History' });
+      const H = (createdH.body.workspace as { workspaceId: string }).workspaceId;
+      await member(H, ed, 'editor');
+      await member(H, vic, 'viewer');
+      const updates = `/workspaces/${H}/work/updates`;
+      const history = `/workspaces/${H}/work/history`;
+      interface Entry {
+        id: string;
+        itemId: string;
+        at: string;
+        field: string;
+        from?: string | number;
+        to?: string | number;
+        reason?: string;
+        by: { id: string; name: string | null };
+      }
+      type History = { version: number; items: Entry[] | null };
+      const recorded = async (actor: Actor = vic) =>
+        ((await call(actor, 'GET', history)).body.history as History).items!;
+
+      // The work as an editor's browser holds it, sent as that browser would.
+      const browser = new Y.Doc();
+      const items = browser.getMap<Y.Map<unknown>>('items');
+      let sent = Y.encodeStateVector(new Y.Doc());
+      const send = async (actor: Actor) => {
+        const update = Y.encodeStateAsUpdate(browser, sent);
+        sent = Y.encodeStateVector(browser);
+        return call(actor, 'POST', updates, { bytes: Buffer.from(update).toString('base64') });
+      };
+      const item = (key: string, fields: Record<string, unknown>) => {
+        const map = new Y.Map<unknown>();
+        for (const [name, value] of Object.entries(fields)) map.set(name, value);
+        items.set(key, map);
+        return map;
+      };
+
+      check(
+        (await recorded()).length === 0,
+        'before anything has happened to its items a workspace has no history',
+      );
+      const started = Date.now();
+      const first = item('k1', {
+        id: 'PLAT-1',
+        typeId: 'ticket',
+        title: 'Cart API',
+        status: 'todo',
+      });
+      const made = await send(ed);
+      const [created] = await recorded();
+      check(
+        made.status === 201 &&
+          created.itemId === 'PLAT-1' &&
+          created.field === 'created' &&
+          created.by.id === ed.userId &&
+          created.by.name === 'Ed' &&
+          Date.parse(created.at) >= started - 1000,
+        'an item made in the workspace is recorded: when by the store’s clock, and who sent it',
+      );
+
+      browser.transact(() => {
+        first.set('status', 'in-progress');
+        first.set('points', 3);
+        first.set('sprintId', 's1');
+        first.set('title', 'Cart API v2');
+      });
+      await send(ed);
+      const afterEdit = (await recorded()).slice(1);
+      const say = (entry: Entry) => `${entry.field}:${entry.from ?? ''}>${entry.to ?? ''}`;
+      check(
+        afterEdit.map(say).sort().join() === 'points:>3,sprint:>s1,status:todo>in-progress',
+        `a change of status, sprint and estimate is recorded, and a change of title is not (${afterEdit.map(say).join()})`,
+      );
+      first.set('status', 'done');
+      await send(admin);
+      const finished = (await recorded()).at(-1)!;
+      check(
+        say(finished) === 'status:in-progress>done' && finished.by.name === 'Admin',
+        'each change is put down to whoever sent it',
+      );
+      first.set('status', 'done');
+      first.set('title', 'Cart API v3');
+      const count = (await recorded()).length;
+      await send(ed);
+      check((await recorded()).length === count, 'a change that changes none of them adds nothing');
+
+      // One promoted from a document brings what the document recorded.
+      const promoted = item('k2', {
+        id: 'PLAT-2',
+        typeId: 'ticket',
+        title: 'Promoted',
+        status: 'done',
+      });
+      const own = new Y.Array<unknown>();
+      promoted.set('history', own);
+      own.push([
+        { id: 'h1', at: '2026-03-02T09:00:00.000Z', field: 'created' },
+        {
+          id: 'h2',
+          at: '2026-03-03T09:00:00.000Z',
+          field: 'promoted',
+          from: 'TICKET-1',
+          to: 'PLAT-2',
+        },
+      ]);
+      await send(ed);
+      check(
+        !(await recorded()).some((entry) => entry.itemId === 'PLAT-2'),
+        'an item that arrives with a history of its own is not given a second beginning',
+      );
+      promoted.set('sprintId', 's2');
+      await send(ed);
+      const joined = (await recorded()).find((entry) => entry.itemId === 'PLAT-2')!;
+      check(say(joined) === 'sprint:>s2', 'what happens to it from then on is recorded');
+
+      const garbage = await call(ed, 'POST', updates, { bytes: b64('not an update') });
+      check(
+        garbage.status === 201 && (await recorded()).length === count + 1,
+        'something that is not a change the store can read is stored and records nothing',
+      );
+
+      // The reason an item joined a sprint late is the one thing a person adds.
+      const reasoned = await call(ed, 'PATCH', `${history}/${joined.id}`, { reason: 'bug' });
+      check(
+        reasoned.status === 200 &&
+          (reasoned.body.history as History).items!.find((e) => e.id === joined.id)?.reason ===
+            'bug',
+        'an editor says why an item joined a sprint',
+      );
+      const cleared = await call(ed, 'PATCH', `${history}/${joined.id}`, { reason: null });
+      check(
+        (cleared.body.history as History).items!.find((e) => e.id === joined.id)?.reason ===
+          undefined,
+        'or takes the reason back',
+      );
+      check(
+        (await call(vic, 'PATCH', `${history}/${joined.id}`, { reason: 'bug' })).status === 403 &&
+          (await call(ed, 'PATCH', `${history}/${joined.id}`, { reason: 'because' })).status ===
+            400 &&
+          (await call(ed, 'PATCH', `${history}/${finished.id}`, { reason: 'bug' })).status ===
+            409 &&
+          (await call(ed, 'PATCH', `${history}/no-such-entry`, { reason: 'bug' })).status === 404 &&
+          (await call(ed, 'POST', history, {})).status === 405 &&
+          (await call(ed, 'DELETE', `${history}/${joined.id}`)).status === 405,
+        'a viewer does not, a reason is one of those offered, only joining a sprint has one, and nothing else about the record can be changed',
+      );
+
+      const held = (await call(vic, 'GET', history)).body.history as History;
+      const unchanged = (await call(vic, 'GET', `${history}?since=${held.version}`)).body
+        .history as History;
+      check(unchanged.items === null, 'asked with the version held, nothing is sent again');
+      const waiting = call(vic, 'GET', `${history}?since=${held.version}&wait=10`);
+      first.set('points', 5);
+      await send(ed);
+      const woken = (await waiting).body.history as History;
+      check(
+        woken.items !== null && say(woken.items.at(-1)!) === 'points:3>5',
+        'a read held open is answered as soon as something happens',
+      );
+
+      // Compacting the work is a change like any other.
+      first.set('status', 'in-progress');
+      const snapshot = Y.encodeStateAsUpdate(browser);
+      sent = Y.encodeStateVector(browser);
+      const version = (
+        (await call(ed, 'GET', `/workspaces/${H}/work`)).body.work as { version: number }
+      ).version;
+      const compacted = await call(ed, 'POST', `/workspaces/${H}/work/compact`, {
+        bytes: Buffer.from(snapshot).toString('base64'),
+        expectedVersion: version,
+      });
+      check(
+        compacted.status === 200 && say((await recorded()).at(-1)!) === 'status:done>in-progress',
+        'what a snapshot of the work changes is recorded too, going backward included',
+      );
+
+      check(
+        (await call(out, 'GET', history)).status === 404 &&
+          (await call(null, 'GET', history)).status === 401,
+        'to an outsider there is no history, and none to someone not signed in',
+      );
+      const claimed = await call(ed, 'POST', `/workspaces/${H}/documents`, {
+        docId: `work-history:workspace-work:${H}`,
+        title: 'Not history',
+      });
+      check(claimed.status === 400, "a document cannot be given the history's id");
+      const trail = audit.all().filter((entry) => entry.operation === 'work.history.reason');
+      check(
+        trail.some((entry) => entry.outcome === 'ok'),
+        'saying why is in the audit trail',
+      );
+    }
+
+    // --- Service accounts, and what they may do to a workspace's items -------------------------
+    {
+      const createdS = await call(admin, 'POST', '/workspaces', { name: 'V2W Automation' });
+      const S = (createdS.body.workspace as { workspaceId: string }).workspaceId;
+      const createdO = await call(admin, 'POST', '/workspaces', { name: 'V2W Automation Other' });
+      const O = (createdO.body.workspace as { workspaceId: string }).workspaceId;
+      await member(S, ed, 'editor');
+      await member(S, vic, 'viewer');
+      const automation = `/workspaces/${S}/automation`;
+      interface Account {
+        id: string;
+        name: string;
+        actions: string[];
+        revokedAt: string | null;
+        createdBy: { id: string; name: string | null };
+      }
+      type Automation = { accounts: Account[]; statuses: string[] };
+      type Item = {
+        id: string;
+        title: string;
+        status: string | null;
+        links: { id: string; url: string; title?: string }[];
+      };
+      const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+      const as = (token: string, method: string, path: string, body?: unknown) =>
+        call(null, method, `${automation}/items/${path}`, body, bearer(token));
+
+      // Work for it to act on, as an editor's browser would have sent it.
+      const browser = new Y.Doc();
+      const ticket = new Y.Map<unknown>();
+      browser.getMap<Y.Map<unknown>>('items').set('k1', ticket);
+      ticket.set('id', 'PLAT-1');
+      ticket.set('title', 'Cart API');
+      ticket.set('status', 'in-progress');
+      await call(ed, 'POST', `/workspaces/${S}/work/updates`, {
+        bytes: Buffer.from(Y.encodeStateAsUpdate(browser)).toString('base64'),
+      });
+
+      const empty = await call(admin, 'GET', automation);
+      check(
+        empty.status === 200 &&
+          (empty.body.automation as Automation).accounts.length === 0 &&
+          (empty.body.automation as Automation).statuses.length === 0,
+        'a workspace starts with no service accounts, and no status automation may set',
+      );
+      check(
+        (await call(ed, 'GET', automation)).status === 403 &&
+          (await call(ed, 'POST', `${automation}/accounts`, { name: 'CI', actions: ['links'] }))
+            .status === 403 &&
+          (await call(out, 'GET', automation)).status === 404,
+        'only its owners see or make them: not an editor, and to an outsider there is nothing',
+      );
+      check(
+        (await call(admin, 'POST', `${automation}/accounts`, { name: '', actions: ['links'] }))
+          .status === 400 &&
+          (await call(admin, 'POST', `${automation}/accounts`, { name: 'CI', actions: [] }))
+            .status === 400 &&
+          (await call(admin, 'POST', `${automation}/accounts`, { name: 'CI', actions: ['delete'] }))
+            .status === 400,
+        'one needs a name and at least one action the store knows',
+      );
+      const made = await call(admin, 'POST', `${automation}/accounts`, {
+        name: 'CI',
+        actions: ['links'],
+      });
+      const ci = made.body.account as Account;
+      const token = made.body.token as string;
+      check(
+        made.status === 201 &&
+          /^nbk_[0-9a-f]{12}_[\w-]{40,}$/.test(token) &&
+          ci.name === 'CI' &&
+          ci.actions.join() === 'links' &&
+          ci.createdBy.name === 'Admin',
+        'an owner makes one, and is given its token',
+      );
+      const listed = await call(admin, 'GET', automation);
+      check(
+        !JSON.stringify(listed.body).includes(token.split('_')[2]) &&
+          !/tokenHash/.test(JSON.stringify(listed.body)),
+        'the token is never sent again, nor anything it could be worked out from',
+      );
+      check(
+        (await call(admin, 'POST', `${automation}/accounts`, { name: 'ci', actions: ['links'] }))
+          .status === 409,
+        'two of them cannot have the same name',
+      );
+
+      const seen = await as(token, 'GET', 'PLAT-1');
+      check(
+        seen.status === 200 &&
+          (seen.body.item as Item).title === 'Cart API' &&
+          (seen.body.item as Item).status === 'in-progress' &&
+          (seen.body.item as Item).links.length === 0,
+        'carrying its token, it reads an item of the workspace',
+      );
+      const linked = await as(token, 'POST', 'PLAT-1/links', {
+        url: 'github.com/acme/api/pull/7',
+        title: 'Cart endpoints',
+      });
+      check(
+        linked.status === 201 &&
+          (linked.body.item as Item).links[0].url === 'https://github.com/acme/api/pull/7' &&
+          (linked.body.item as Item).links[0].title === 'Cart endpoints' &&
+          (linked.body.item as Item).status === 'in-progress',
+        'and adds a link to it, which moves no status',
+      );
+      const again = await as(token, 'POST', 'PLAT-1/links', {
+        url: 'https://github.com/acme/api/pull/7',
+      });
+      check(
+        again.status === 200 && (again.body.item as Item).links.length === 1,
+        'the same link sent again is not added twice',
+      );
+      // What the editor then reads is the work with the link in it.
+      const work = await call(ed, 'GET', `/workspaces/${S}/work`);
+      const reader = new Y.Doc();
+      for (const blob of work.body.blobs as { bytes: string }[]) {
+        Y.applyUpdate(reader, Buffer.from(blob.bytes, 'base64'));
+      }
+      const read = [...reader.getMap<Y.Map<unknown>>('items').values()][0];
+      check(
+        (read.get('links') as { url: string }[])[0].url === 'https://github.com/acme/api/pull/7' &&
+          read.get('title') === 'Cart API',
+        'the link is in the work everyone reads, beside what was already there',
+      );
+      check(
+        (await as(token, 'POST', 'PLAT-1/links', { url: 'javascript:alert(1)' })).status === 400 &&
+          (await as(token, 'POST', 'PLAT-1/links', { url: 'https://a.example', title: 5 }))
+            .status === 400 &&
+          (await as(token, 'GET', 'PLAT-99')).status === 404,
+        'a link is an http or https address, on an item the workspace has',
+      );
+
+      // Setting a status: only with the action, and only one the owners listed.
+      check(
+        (await as(token, 'PUT', 'PLAT-1/status', { status: 'done' })).status === 403,
+        'an account without the status action sets none',
+      );
+      const widened = await call(admin, 'PATCH', `${automation}/accounts/${ci.id}`, {
+        actions: ['links', 'status'],
+      });
+      check(
+        widened.status === 200 &&
+          (widened.body.automation as Automation).accounts[0].actions.join() === 'links,status',
+        'an owner changes what an account may do',
+      );
+      const refused = await as(token, 'PUT', 'PLAT-1/status', { status: 'done' });
+      check(
+        refused.status === 403 && /does not let automation set/.test(refused.message),
+        'with the action, it still sets only a status the workspace allows',
+      );
+      check(
+        (await call(ed, 'PUT', `${automation}/statuses`, { statuses: ['in-review'] })).status ===
+          403 &&
+          (await call(admin, 'PUT', `${automation}/statuses`, { statuses: 'in-review' })).status ===
+            400,
+        'which statuses is the owners’ to say',
+      );
+      const allowed = await call(admin, 'PUT', `${automation}/statuses`, {
+        statuses: ['in-review', 'in-review'],
+      });
+      check(
+        (allowed.body.automation as Automation).statuses.join() === 'in-review',
+        'an owner lists the statuses automation may set',
+      );
+      const moved = await as(token, 'PUT', 'PLAT-1/status', { status: 'in-review' });
+      check(
+        moved.status === 200 && (moved.body.item as Item).status === 'in-review',
+        'and the account sets one of them, when told which',
+      );
+      check(
+        (await as(token, 'PUT', 'PLAT-1/status', { status: 'done' })).status === 403 &&
+          (await as(token, 'PUT', 'PLAT-1/status', {})).status === 400,
+        'and no other',
+      );
+      const history = (
+        (await call(vic, 'GET', `/workspaces/${S}/work/history`)).body.history as {
+          items: { itemId: string; field: string; to?: string; by: { id: string; name: string } }[];
+        }
+      ).items;
+      const entry = history.find((candidate) => candidate.to === 'in-review');
+      check(
+        entry?.by.name === 'CI (automation)' && entry.by.id === `service:${ci.id}`,
+        'the change is in the item’s history under the account’s own name',
+      );
+      check(
+        history.filter((candidate) => candidate.field === 'status').length === 1,
+        'and a link added no history of its own',
+      );
+
+      const unlinked = await as(
+        token,
+        'DELETE',
+        `PLAT-1/links?url=${encodeURIComponent('https://github.com/acme/api/pull/7')}`,
+      );
+      check(
+        unlinked.status === 200 && (unlinked.body.item as Item).links.length === 0,
+        'it removes a link by its address',
+      );
+
+      // Whose token, and for where.
+      check(
+        (await call(null, 'GET', `${automation}/items/PLAT-1`)).status === 401 &&
+          (await call(admin, 'GET', `${automation}/items/PLAT-1`)).status === 401 &&
+          (await as(`${token}x`, 'GET', 'PLAT-1')).status === 401 &&
+          (await as('nbk_000000000000_nothing', 'GET', 'PLAT-1')).status === 401 &&
+          (
+            await call(
+              null,
+              'GET',
+              `/workspaces/${O}/automation/items/PLAT-1`,
+              undefined,
+              bearer(token),
+            )
+          ).status === 401,
+        'no token, a session, a wrong token or another workspace’s is refused, all alike',
+      );
+      check(
+        (await call(null, 'GET', `/workspaces/${S}/work`, undefined, bearer(token))).status ===
+          401 &&
+          (await call(null, 'GET', automation, undefined, bearer(token))).status === 401 &&
+          (await call(null, 'GET', '/me', undefined, bearer(token))).status === 401,
+        'a token opens nothing but the items: not the work, the accounts, or anything else',
+      );
+      check(
+        (await as(token, 'POST', 'PLAT-1', {})).status === 405 &&
+          (await as(token, 'GET', 'PLAT-1/links')).status === 405 &&
+          (await as(token, 'GET', 'PLAT-1/elsewhere')).status === 404,
+        'and only the routes there are',
+      );
+
+      const renamed = await call(admin, 'PATCH', `${automation}/accounts/${ci.id}`, {
+        name: 'Pipeline',
+      });
+      check(
+        (renamed.body.automation as Automation).accounts[0].name === 'Pipeline' &&
+          (await as(token, 'GET', 'PLAT-1')).status === 200,
+        'renaming an account leaves its token working',
+      );
+      const revoked = await call(admin, 'DELETE', `${automation}/accounts/${ci.id}`);
+      check(
+        revoked.status === 200 &&
+          (revoked.body.automation as Automation).accounts[0].revokedAt !== null &&
+          (await as(token, 'GET', 'PLAT-1')).status === 401 &&
+          (await as(token, 'POST', 'PLAT-1/links', { url: 'https://a.example/1' })).status === 401,
+        'revoking it ends its token at once, and it stays listed as revoked',
+      );
+      check(
+        (await call(admin, 'PATCH', `${automation}/accounts/${ci.id}`, { name: 'Back' })).status ===
+          409 &&
+          (await call(admin, 'DELETE', `${automation}/accounts/no-such`)).status === 404 &&
+          (
+            await call(admin, 'POST', `${automation}/accounts`, {
+              name: 'Pipeline',
+              actions: ['links'],
+            })
+          ).status === 201,
+        'a revoked account cannot be changed, and its name is free again',
+      );
+      const claimed = await call(ed, 'POST', `/workspaces/${S}/documents`, {
+        docId: `workspace-automation:${S}`,
+        title: 'Not accounts',
+      });
+      check(claimed.status === 400, "a document cannot be given the accounts' id");
+      const trail = audit.all().filter((entry) => entry.operation.startsWith('automation.'));
+      check(
+        trail.some(
+          (entry) =>
+            entry.operation === 'automation.status' &&
+            entry.subject === `service:${S}/${ci.id}` &&
+            entry.outcome === 'ok',
+        ) &&
+          trail.some((entry) => entry.operation === 'automation.account.revoke') &&
+          trail.some(
+            (entry) => entry.operation === 'automation.item' && entry.outcome === 'denied',
+          ),
+        'what an account did, who made and revoked it, and each refusal are in the audit trail',
+      );
     }
 
     // --- Following a presentation ------------------------------------------------------------
@@ -2266,9 +2766,148 @@ async function run(label: string, backend: Backend) {
         'commenting, resolving and removing are in the audit trail, without what was said',
       );
 
+      // What is said about the workspace's own items, and a promoted item's
+      // comments following it there.
+      {
+        const wat = `/workspaces/${C}/work/comments`;
+        // A document of another workspace, which the same people can change.
+        const other = await call(admin, 'POST', '/workspaces', { name: 'V2T Elsewhere' });
+        const E = (other.body.workspace as { workspaceId: string }).workspaceId;
+        await member(E, ed, 'editor');
+        const DE = 'v2t-elsewhere';
+        await call(ed, 'POST', `/workspaces/${E}/documents`, { docId: DE, title: 'Elsewhere' });
+        const moves = `/workspaces/${C}/work/comment-moves`;
+        const itemsAt = async (actor: Actor, path: string) =>
+          ((await call(actor, 'GET', path)).body.comments as Comments).items!;
+        const empty = (await call(vic, 'GET', wat)).body.comments as Comments & {
+          workspaceId?: string;
+        };
+        check(
+          empty.items?.length === 0 && empty.workspaceId === C,
+          'a workspace has comments of its own, about its own items: none to begin with',
+        );
+        const said = await call(vic, 'POST', wat, {
+          itemId: 'PLAT-1',
+          text: '@Ed should this ship first?',
+          mentions: [ed.userId],
+          docId: DC,
+        });
+        const [wsThread] = itemsOf(said);
+        const edNotices = await notices(ed);
+        const told = edNotices.items.find((n) => n.commentId === wsThread.id);
+        check(
+          said.status === 201 &&
+            wsThread.itemId === 'PLAT-1' &&
+            wsThread.mine &&
+            told?.docId === DC &&
+            told.itemId === 'PLAT-1',
+          'a viewer comments on a workspace item; someone mentioned is taken to the document it was written from',
+        );
+        const elsewhere = await call(vic, 'POST', wat, {
+          itemId: 'PLAT-1',
+          text: '@Ed again',
+          mentions: [ed.userId],
+          docId: DE,
+        });
+        check(
+          elsewhere.status === 201 &&
+            !(await notices(ed)).items.some(
+              (n) => n.commentId === itemsOf(elsewhere).find((c) => c.text === '@Ed again')!.id,
+            ),
+          'a document of another workspace is not one a mention can open',
+        );
+        const wsReply = await call(ed, 'POST', wat, { parentId: wsThread.id, text: 'Yes.' });
+        check(
+          wsReply.status === 201 &&
+            (await call(vic, 'DELETE', `${wat}/${wsThread.id}`)).status === 403 &&
+            (await call(olive, 'GET', wat)).status === 404 &&
+            (await call(null, 'GET', wat)).status === 401 &&
+            (await itemsAt(vic, at)).every((c) => c.itemId !== 'PLAT-1'),
+          'replies, roles and outsiders are as for a document, and the document has none of it',
+        );
+
+        // Promotion: TICKET-7 of the document becomes PLAT-2.
+        const before = await call(vic, 'POST', at, {
+          itemId: 'TICKET-7',
+          text: '@Ed is this sized?',
+          kind: 'needs-resolution',
+          mentions: [ed.userId],
+        });
+        const old = itemsOf(before).find((c) => c.itemId === 'TICKET-7')!;
+        await call(ed, 'POST', at, { parentId: old.id, text: 'Five points.' });
+        await call(mo, 'POST', at, { itemId: 'TICKET-8', text: 'Stays here.' });
+        check(
+          (
+            await call(vic, 'POST', moves, {
+              docId: DC,
+              moves: [{ from: 'TICKET-7', to: 'PLAT-2' }],
+            })
+          ).status === 403 &&
+            (await call(ed, 'POST', moves, { docId: DC, moves: [] })).status === 400 &&
+            (await call(ed, 'POST', moves, { docId: DC })).status === 400 &&
+            (await call(ed, 'POST', moves, { docId: DE, moves: [{ from: 'a', to: 'b' }] }))
+              .status === 400 &&
+            (await call(ed, 'GET', moves)).status === 405,
+          'moving comments to the workspace is for its editors, and for a document of that workspace',
+        );
+        const moved = await call(ed, 'POST', moves, {
+          docId: DC,
+          moves: [{ from: 'TICKET-7', to: 'PLAT-2' }],
+        });
+        const there = itemsOf(moved).filter((c) => c.itemId === 'PLAT-2');
+        const left = await itemsAt(vic, at);
+        check(
+          moved.status === 200 &&
+            moved.body.moved === 2 &&
+            there.length === 2 &&
+            there[0].id === old.id &&
+            there[0].author.id === vic.userId &&
+            there[0].kind === 'needs-resolution' &&
+            there[1].parentId === old.id &&
+            there[1].author.id === ed.userId,
+          'a promoted item’s comments arrive under its new id, each still its author’s, threads intact',
+        );
+        check(
+          left.every((c) => c.itemId !== 'TICKET-7') && left.some((c) => c.itemId === 'TICKET-8'),
+          'and are gone from the document, which keeps what was said about its other items',
+        );
+        check(
+          (await notices(ed)).items.find((n) => n.commentId === old.id)?.itemId === 'PLAT-2',
+          'what someone was told about it opens the item under its new id',
+        );
+        const again = await call(ed, 'POST', moves, {
+          docId: DC,
+          moves: [{ from: 'TICKET-7', to: 'PLAT-2' }],
+        });
+        check(
+          again.status === 200 &&
+            again.body.moved === 0 &&
+            itemsOf(again).filter((c) => c.itemId === 'PLAT-2').length === 2,
+          'asked twice, nothing is moved twice',
+        );
+        await call(ed, 'DELETE', `${wat}/${old.id}`);
+        check(
+          !(await itemsAt(vic, wat)).some((c) => c.itemId === 'PLAT-2') &&
+            !(await notices(ed)).items.some((n) => n.commentId === old.id),
+          'an editor removes a thread there, and nobody is still told about it',
+        );
+        const wsTrail = audit.all().filter((entry) => entry.operation === 'work.comments.move');
+        check(
+          wsTrail.some((e) => e.outcome === 'ok' && e.docId === DC) &&
+            !JSON.stringify(wsTrail).includes('sized'),
+          'the move is in the audit trail, without what was said',
+        );
+      }
+
       await call(admin, 'POST', `/workspaces/${C}/archive`);
       check(
-        (await call(admin, 'POST', at, { itemId: 'REQ-1', text: 'Late' })).status === 403 &&
+        (
+          await call(admin, 'POST', `/workspaces/${C}/work/comments`, {
+            itemId: 'PLAT-1',
+            text: 'Late',
+          })
+        ).status === 403 &&
+          (await call(admin, 'POST', at, { itemId: 'REQ-1', text: 'Late' })).status === 403 &&
           (await call(admin, 'GET', at)).status === 200,
         'in an archived workspace comments can be read by an administrator and not added to',
       );

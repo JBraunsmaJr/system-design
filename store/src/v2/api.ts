@@ -26,6 +26,7 @@ import {
   type V2Context,
   type V2Dependencies,
 } from './context.ts';
+import { automationItems, isAutomationItemsRequest } from './automationRoutes.ts';
 import { documentRoutes } from './documentRoutes.ts';
 import { meNotifications } from './notificationRoutes.ts';
 import { workspaceRoutes } from './workspaceRoutes.ts';
@@ -46,6 +47,10 @@ export function createV2Api(deps: V2Dependencies): V2Handler {
         workspaceCreation: deps.workspaceCreation,
       });
     }
+
+    // A service account is known by its token, not by a session, and is not
+    // a browser: it is answered before either is asked about.
+    if (isAutomationItemsRequest(request.parts)) return automationItems(request, deps);
 
     // Before anything is read or changed: where the request came from, then
     // who sent it.

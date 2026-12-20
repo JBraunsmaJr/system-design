@@ -1,3 +1,4 @@
+import type { WorkspaceCopy } from './workspaceItems.ts';
 import type { ItemLink } from './itemLinks.ts';
 import type { ItemHistoryEntry } from './itemHistory.ts';
 import type { ItemComment } from './comments.ts';
@@ -149,6 +150,14 @@ export interface RequirementItem {
    * has been recorded for.
    */
   history?: ItemHistoryEntry[];
+  /**
+   * Set on a document's copy of an item that belongs to its workspace
+   * (workspaceItems.ts). Such an item is changed in the workspace, not here.
+   */
+  workspace?: WorkspaceCopy;
+  /** The ids this item had before it was promoted to the workspace, so it
+   * is still found by the one people remember. */
+  formerIds?: string[];
   /** Pull requests and other links, added by hand (itemLinks.ts). Written
    * as one value. Absent when there are none. */
   links?: ItemLink[];
@@ -213,6 +222,14 @@ export interface RequirementItem {
   ownerName?: string;
   /** The milestone this is due for. */
   targetMilestoneId?: string;
+  /**
+   * The release this work ships in: a release marker's id, or `none` for
+   * work said to ship in no release. On an epic, the target release that
+   * the work under it takes unless it names its own. See releases.ts.
+   */
+  releaseId?: string;
+  /** The release this was found in, apart from the one its fix ships in. */
+  foundInReleaseId?: string;
 
   /**
    * The item's priority: the id of one of the team's priority levels (see

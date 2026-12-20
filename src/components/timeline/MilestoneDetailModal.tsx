@@ -1,3 +1,7 @@
+import { ReleaseDemoModal } from './ReleaseDemoModal';
+import { isRelease } from '../../domain/timeline/releases';
+import { useMarkers } from '../requirements/releasesContext';
+import { ReleaseSection } from './ReleaseSection';
 import { useWorkflow } from '../requirements/workflowContext';
 import { isDone, isUnderWay, resolveStatus } from '../../domain/requirements/workflow';
 import { useState, useEffect, useMemo } from 'react';
@@ -23,7 +27,10 @@ import {
   getMilestoneTypeLabel,
   validateMilestone,
 } from '../../domain/timeline/milestones';
-import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
+import type {
+  RequirementItem,
+  RequirementsDocument,
+} from '../../domain/requirements/requirementsTypes';
 import { getItemType, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import {
   computeSprintDateRanges,
@@ -58,6 +65,8 @@ interface MilestoneDetailModalProps {
   onDeleteMilestone: (id: string) => void;
   onNavigateToRequirement?: (itemId: string) => void;
   onSelectItem?: (itemId: string) => void;
+  /** Changes several items at once: for putting work in a release. */
+  onUpdateItems?: (updates: { id: string; patch: Partial<RequirementItem> }[]) => void;
 }
 
 export function MilestoneDetailModal({
@@ -69,8 +78,10 @@ export function MilestoneDetailModal({
   onDeleteMilestone,
   onNavigateToRequirement,
   onSelectItem,
+  onUpdateItems,
 }: MilestoneDetailModalProps) {
   const workflow = useWorkflow();
+  const markers = useMarkers();
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(milestone.name);
   const [scheduledAt, setScheduledAt] = useState(milestone.scheduledAt);
@@ -81,6 +92,7 @@ export function MilestoneDetailModal({
   const [workableSearch, setWorkableSearch] = useState('');
   const [isAddingWork, setIsAddingWork] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [showDemo, setShowDemo] = useState(false);
 
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all');
 
@@ -98,7 +110,9 @@ export function MilestoneDetailModal({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isAddingWork) {
+        if (showDemo) {
+          setShowDemo(false);
+        } else if (isAddingWork) {
           setIsAddingWork(false);
           setWorkableSearch('');
         } else if (isEditing) {
@@ -110,7 +124,7 @@ export function MilestoneDetailModal({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, isEditing, isAddingWork]);
+  }, [onClose, isEditing, isAddingWork, showDemo]);
 
   const effectiveColor = getMilestoneColor(
     isEditing ? { ...milestone, color: color || undefined, type } : milestone,
@@ -245,7 +259,7 @@ export function MilestoneDetailModal({
       ariaLabel={`${typeLabel}: ${milestone.name}`}
       className="milestone-detail-modal"
       padding={0}
-      closeOnEscape={!isAddingWork && !isEditing}
+      closeOnEscape={!isAddingWork && !isEditing && !showDemo}
     >
       <div className="milestone-detail-modal__header" style={{ borderTopColor: effectiveColor }}>
         <div className="milestone-detail-modal__title-row">
@@ -404,6 +418,26 @@ export function MilestoneDetailModal({
             />
           )}
         </div>
+
+        {/* A release: whether it shipped, and the work that ships in it */}
+        {!isEditing && isRelease(milestone) && (
+          <ReleaseSection
+            release={milestone}
+            markers={markers}
+            doc={doc}
+            onUpdateMilestone={onUpdateMilestone}
+            onUpdateItems={onUpdateItems}
+            onOpenDemo={() => setShowDemo(true)}
+            onSelectItem={
+              onSelectItem
+                ? (id) => {
+                    onClose();
+                    onSelectItem(id);
+                  }
+                : undefined
+            }
+          />
+        )}
 
         {/* Associated Items section (FR-005, FR-007, AC-005, DR-005, DR-006) */}
         <div className="milestone-detail-modal__section">
@@ -610,6 +644,16 @@ export function MilestoneDetailModal({
           )}
         </div>
       </div>
+
+      {showDemo && (
+        <ReleaseDemoModal
+          release={milestone}
+          markers={markers}
+          doc={doc}
+          onUpdateMilestone={onUpdateMilestone}
+          onClose={() => setShowDemo(false)}
+        />
+      )}
 
       {/* Footer / Delete actions */}
       <div className="milestone-detail-modal__footer">
