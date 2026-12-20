@@ -462,6 +462,25 @@ async function run() {
       "its board has the workspace's sprints with its tickets in them",
     );
     await shot(ada, '05-workspace-board');
+    await ada.click('.workspace-page .store-admin__tab:has-text("Team")');
+    await ada.waitForSelector('.workspace-page .team-view');
+    await ada.click('.workspace-page .team-view__header-action');
+    await ada.fill(
+      '.workspace-page .member-form-card input[placeholder="e.g. Alex Smith"]',
+      'Wren Shared',
+    );
+    await ada.click('.workspace-page .member-form-card button[type="submit"]');
+    check(
+      await eventually(async () =>
+        (
+          await ada.$$eval('.workspace-page .team-member-card__name-input', (inputs) =>
+            inputs.map((input) => (input as HTMLInputElement).value),
+          )
+        ).includes('Wren Shared'),
+      ),
+      'its Team tab holds the workspace team, and a member can be added there',
+    );
+    await shot(ada, '05-workspace-team');
     await ada.click('.workspace-page .store-admin__tab:has-text("Documents")');
     check(
       await eventually(async () => (await ada.locator('.workspace-page__document').count()) === 2),
@@ -479,6 +498,18 @@ async function run() {
     check(
       (await ada.locator('.workspace-page').count()) === 0,
       'which closes back to the document',
+    );
+    await ada.click('button[title^="Plan"]');
+    await ada.click('.plan-nav__item:has-text("Team")');
+    check(
+      await eventually(async () =>
+        (
+          await ada.$$eval('.team-member-card__name-input', (inputs) =>
+            inputs.map((input) => (input as HTMLInputElement).value),
+          )
+        ).includes('Wren Shared'),
+      ),
+      "and the document's Team page shows the member added in the workspace view",
     );
     await ada.reload();
     await ready(ada);
@@ -590,7 +621,7 @@ async function run() {
       ),
       'and the history says the service account made the change',
     );
-    await ada.click('button:has-text("Plan")');
+    await ada.click('button[title^="Plan"]');
     await ada.waitForSelector('.pi-board-column');
     await ada.locator('.pi-board-item:has-text("WORK-1")').first().click();
     await ada.waitForSelector('.requirement-detail-modal');

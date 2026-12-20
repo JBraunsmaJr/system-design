@@ -246,6 +246,9 @@ its settings. The view that opens has:
   belong to the workspace from the start and need no document.
 - **Board**, **Gantt** and **Retro**: the workspace's plan across all of its
   documents, as on a document's [Plan](/guide/timeline) tab.
+- **Team**: the workspace's members, their time off and the working-day
+  settings. It is the same team every document in the workspace shows on its
+  Team page, so time off entered in either place counts everywhere.
 - **Documents**: the documents in the workspace, to open one.
 
 Deleting a ticket here deletes it from the workspace. Documents that used it

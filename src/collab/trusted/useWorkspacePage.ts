@@ -14,7 +14,9 @@ import { EMPTY_TEAM_DOCUMENT, type TeamDocument } from '../../domain/timeline/te
 import type { MilestonesStore } from '../stores/milestonesStore.ts';
 import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
 import type { RequirementsStore } from '../stores/requirementsStore.ts';
+import type { TeamStore } from '../stores/teamStore.ts';
 import {
+  combineUndo,
   readOnlyStore,
   type UndoButtons,
   undoableStore,
@@ -49,6 +51,12 @@ export interface WorkspacePageWork {
   programIncrements: ProgramIncrementsStore | null;
   milestones: MilestonesStore | null;
   team: TeamDocument;
+  /**
+   * The workspace's team to change: its members, their time off and its
+   * settings, the same one every document in the workspace uses. Null
+   * until it is open, or where the store keeps none.
+   */
+  teamStore: TeamStore | null;
   undo: UndoButtons | null;
   client: TrustedStoreClient;
 }
@@ -156,6 +164,41 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
     () => (work && editable ? undoControllerFor(work.doc) : null),
     [work, editable],
   );
+
+  // The team is a document of its own (workspaceTeam.ts), so it has its own
+  // history, and can be changed only once what the store holds has arrived.
+  const openedTeam = opened?.team ?? null;
+  const teamSynced = useSyncExternalStore(
+    openedTeam ? openedTeam.subscribe : neverChanges,
+    openedTeam ? openedTeam.isSynced : no,
+  );
+  const teamUnavailable = useSyncExternalStore(
+    openedTeam ? openedTeam.subscribe : neverChanges,
+    openedTeam ? openedTeam.isUnavailable : no,
+  );
+  useEffect(() => {
+    if (!openedTeam) return;
+    const leaving = () => openedTeam.flushOnExit();
+    globalThis.addEventListener?.('pagehide', leaving);
+    return () => globalThis.removeEventListener?.('pagehide', leaving);
+  }, [openedTeam]);
+  const teamUndo = useMemo(
+    () =>
+      openedTeam && teamSynced && !teamUnavailable && !readOnly
+        ? undoControllerFor(openedTeam.doc)
+        : null,
+    [openedTeam, teamSynced, teamUnavailable, readOnly],
+  );
+  const teamStore = useMemo<TeamStore | null>(() => {
+    if (!openedTeam || teamUnavailable) return null;
+    return teamUndo
+      ? undoableStore(openedTeam.store, teamUndo)
+      : readOnlyStore(openedTeam.store, refused);
+  }, [openedTeam, teamUnavailable, teamUndo, refused]);
+  const buttons = useMemo<UndoButtons | null>(
+    () => (undo ? combineUndo(undo, teamUndo) : teamUndo),
+    [undo, teamUndo],
+  );
   const stores = useMemo(() => {
     if (!work || unavailable) return null;
     if (!undo || !pool) {
@@ -179,7 +222,8 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
     programIncrements: stores?.programIncrements ?? null,
     milestones: stores?.milestones ?? null,
     team,
-    undo,
+    teamStore,
+    undo: buttons,
     client,
   };
 }

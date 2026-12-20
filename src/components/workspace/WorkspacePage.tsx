@@ -1,3 +1,4 @@
+import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { FileText, Loader2, Redo2, Undo2, X } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
@@ -8,14 +9,20 @@ import type { UndoButtons } from '../../collab/stores/undoManager';
 import { workflowOf } from '../../domain/requirements/workflow';
 import { RequirementsView } from '../requirements/RequirementsView';
 import { TeamProviders } from '../team/TeamProviders';
+import { TeamView } from '../team/TeamView';
 import { TimelineView } from '../timeline/TimelineView';
 
-type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'documents';
+type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'team' | 'documents';
 const TABS: readonly { id: Tab; label: string; hint: string }[] = [
   { id: 'tickets', label: 'Tickets', hint: 'Every ticket and epic the workspace has' },
   { id: 'board', label: 'Board', hint: 'Sprints and the backlog, across every document' },
   { id: 'gantt', label: 'Gantt', hint: 'Work laid out across sprints' },
   { id: 'retro', label: 'Retro', hint: 'How a sprint or a program increment went' },
+  {
+    id: 'team',
+    label: 'Team',
+    hint: 'Members, time off and capacity: one team for every document in the workspace',
+  },
   { id: 'documents', label: 'Documents', hint: 'The documents in this workspace' },
 ];
 
@@ -101,6 +108,10 @@ export function WorkspacePage({
   const milestones = useSyncExternalStore(
     page.milestones ? page.milestones.subscribe : neverChanges,
     page.milestones ? page.milestones.getSnapshot : none,
+  );
+  const requirements = useSyncExternalStore(
+    page.requirements ? page.requirements.subscribe : neverChanges,
+    page.requirements ? page.requirements.getSnapshot : noRequirements,
   );
 
   const [documents, setDocuments] = useState<TrustedDocument[] | null>(null);
@@ -219,7 +230,20 @@ export function WorkspacePage({
           <p className="workspace-page__note">Opening the workspace...</p>
         ) : (
           <TeamProviders myMemberId={null} workflow={workflow} markers={milestones}>
-            {tab === 'tickets' ? (
+            {tab === 'team' ? (
+              page.teamStore ? (
+                <TeamView
+                  teamStore={page.teamStore}
+                  programIncrementsStore={page.programIncrements}
+                  requirements={requirements}
+                  scope={{ workspaceName: name, readOnly }}
+                />
+              ) : (
+                <p className="workspace-page__note">
+                  This workspace's team cannot be shown: its store does not keep one yet.
+                </p>
+              )
+            ) : tab === 'tickets' ? (
               <RequirementsView
                 requirementsStore={page.requirements}
                 programIncrements={programIncrements}
@@ -245,5 +269,6 @@ export function WorkspacePage({
   );
 }
 
+const noRequirements = () => EMPTY_REQUIREMENTS_DOCUMENT;
 const NONE: never[] = [];
 const none = () => NONE;

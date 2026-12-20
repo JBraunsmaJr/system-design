@@ -30,6 +30,8 @@ American English.
   that their tickets take by default, and a release can be marked as shipped in one action. A done ticket in a
   shipped release reads **Delivered**; one still open is flagged to be moved. A shipped release reports how long done
   work waited to ship, and tickets can name the release they were found in.
+- [MINOR] **Team in the workspace view.** The workspace's own view has a **Team** tab for its members, time off and
+  working-day settings: the same team every document in the workspace uses.
 - [MINOR] **Promote a whole document to its workspace.** **Promote this document**, in the document
   switcher under the document's workspace, moves every ticket and epic the document has in one step. The workspace
   tickets dialog offers the same as **Move all to the workspace**.
