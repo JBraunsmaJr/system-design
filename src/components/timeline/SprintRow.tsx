@@ -1,3 +1,4 @@
+import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Target, Trash2 } from 'lucide-react';
 import type { PlanningDetailsPatch, Sprint } from '../../domain/timeline/programIncrements';
@@ -44,9 +45,10 @@ export function SprintRow({
   onMoveUp,
   onMoveDown,
 }: SprintRowProps) {
+  const workflow = useWorkflow();
   const sprintSummary = useMemo(() => {
-    return computeSprintMilestoneSummary(sprint, range, milestones, requirements);
-  }, [sprint, range, milestones, requirements]);
+    return computeSprintMilestoneSummary(sprint, range, milestones, requirements, workflow);
+  }, [sprint, range, milestones, requirements, workflow]);
   const hasDetails = Boolean(sprint.goal || sprint.notes);
   const [showDetails, setShowDetails] = useState(false);
 

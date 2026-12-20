@@ -395,6 +395,16 @@ async function run(label: string, backend: Backend) {
         body: { bytes: b64('tamper') },
         needs: 'editor',
       },
+      { method: 'GET', path: `/workspaces/${A}/work`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/work/updates?since=0`, needs: 'viewer' },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/work/updates`,
+        body: { bytes: b64('tamper') },
+        needs: 'editor',
+      },
+      { method: 'GET', path: `/workspaces/${A}/work/ids`, needs: 'viewer' },
+      { method: 'POST', path: `/workspaces/${A}/work/ids`, body: {}, needs: 'editor' },
       { method: 'PUT', path: `/documents/${D1}/hold`, body: { reason: 'x' }, needs: 'admin' },
       { method: 'DELETE', path: `/documents/${D1}/hold`, needs: 'admin' },
       { method: 'POST', path: `/documents/${D1}/purge`, needs: 'admin' },
@@ -1092,6 +1102,99 @@ async function run(label: string, backend: Backend) {
         title: 'Not a team',
       });
       check(claimed.status === 400, "nor can a document be given a team's id");
+    }
+
+    // --- The work that belongs to a workspace ---------------------------------------------------
+    {
+      const createdW = await call(admin, 'POST', '/workspaces', { name: 'V2W Work' });
+      const W = (createdW.body.workspace as { workspaceId: string }).workspaceId;
+      await member(W, ed, 'editor');
+      await member(W, vic, 'viewer');
+      const work = `/workspaces/${W}/work`;
+
+      const before = await call(vic, 'GET', work);
+      check(
+        before.status === 200 &&
+          (before.body.work as { version: number }).version === 0 &&
+          (before.body.blobs as unknown[]).length === 0,
+        'a viewer is shown empty work, at version 0, before anyone has written any',
+      );
+      check(
+        (await call(vic, 'POST', `${work}/updates`, { bytes: b64('nope') })).status === 403,
+        'and cannot write any',
+      );
+      const opened = await call(ed, 'GET', work);
+      const appended = await call(ed, 'POST', `${work}/updates`, {
+        bytes: b64('ticket'),
+        expectedVersion: Number(opened.version),
+      });
+      const followed = await call(vic, 'GET', `${work}/updates?since=${opened.version}`);
+      check(
+        appended.status === 201 &&
+          (followed.body.blobs as { bytes: string }[])[0]?.bytes === b64('ticket'),
+        'an editor appends to the work, and a viewer follows it',
+      );
+      check(
+        ((await call(ed, 'GET', `/workspaces/${W}/team`)).body.blobs as unknown[]).length === 0,
+        "the work is not the workspace's team",
+      );
+
+      const ids = `${work}/ids`;
+      const start = await call(vic, 'GET', ids);
+      const startIds = start.body.ids as { prefix: string; next: number };
+      check(
+        start.status === 200 && startIds.prefix === 'WORK' && startIds.next === 1,
+        'ids start at WORK-1 until the workspace chooses a prefix',
+      );
+      check((await call(vic, 'POST', ids, {})).status === 403, 'a viewer cannot take an id');
+      const first = await call(ed, 'POST', ids, {});
+      check(
+        first.status === 201 && (first.body.taken as string[]).join() === 'WORK-1',
+        'an editor takes the next id',
+      );
+      check(
+        (await call(ed, 'PUT', ids, { prefix: 'PLAT' })).status === 403,
+        'an editor cannot change the prefix',
+      );
+      check(
+        (await call(admin, 'PUT', ids, { prefix: 'no good' })).status === 400 &&
+          (await call(admin, 'PUT', ids, { prefix: '9X' })).status === 400,
+        'a prefix has to be letters and digits, starting with a letter',
+      );
+      const renamed = await call(admin, 'PUT', ids, { prefix: 'plat' });
+      check(
+        renamed.status === 200 && (renamed.body.ids as { prefix: string }).prefix === 'PLAT',
+        'an owner sets the prefix',
+      );
+      const several = await call(ed, 'POST', ids, { count: 3 });
+      check(
+        (several.body.taken as string[]).join() === 'PLAT-2,PLAT-3,PLAT-4',
+        'the numbers carry on under the new prefix: none is given twice',
+      );
+      check(
+        (await call(ed, 'POST', ids, { count: 0 })).status === 400 &&
+          (await call(ed, 'POST', ids, { count: 1000 })).status === 400,
+        'a request takes a sensible number of ids',
+      );
+      // Twenty requests at once: twenty different ids.
+      const together = await Promise.all(
+        Array.from({ length: 20 }, () => call(ed, 'POST', ids, {})),
+      );
+      const all = together.flatMap((reply) => (reply.body.taken as string[] | undefined) ?? []);
+      check(
+        together.every((reply) => reply.status === 201) && new Set(all).size === 20,
+        `requests made at the same moment each get an id of their own (${new Set(all).size} of 20)`,
+      );
+      const after = (await call(vic, 'GET', ids)).body.ids as { next: number };
+      check(after.next === 25, `and the next number is past all of them (${after.next})`);
+
+      check((await call(out, 'GET', work)).status === 404, 'to an outsider there is no work');
+      check((await call(out, 'POST', ids, {})).status === 404, 'nor ids to take');
+      const claimed = await call(ed, 'POST', `/workspaces/${W}/documents`, {
+        docId: `workspace-work:${W}`,
+        title: 'Not work',
+      });
+      check(claimed.status === 400, "a document cannot be given the work's id");
     }
 
     // --- Following a presentation ------------------------------------------------------------

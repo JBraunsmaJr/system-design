@@ -79,6 +79,23 @@ export function workspaceTeamLogId(workspaceId: string): string {
 }
 
 /**
+ * Where a workspace's own work is kept - the tickets and epics that belong
+ * to the workspace and not to one document, and its schedule - and beside
+ * it, the numbers its items are given (v2/workRoutes.ts). Logs like the
+ * team's, under ids no document may have.
+ */
+export const WORKSPACE_WORK_LOG_PREFIX = 'workspace-work:';
+export const WORKSPACE_WORK_IDS_LOG_PREFIX = 'workspace-work-ids:';
+
+export function workspaceWorkLogId(workspaceId: string): string {
+  return `${WORKSPACE_WORK_LOG_PREFIX}${workspaceId}`;
+}
+
+export function workspaceWorkIdsLogId(workspaceId: string): string {
+  return `${WORKSPACE_WORK_IDS_LOG_PREFIX}${workspaceId}`;
+}
+
+/**
  * Where a document's live presentation is kept: who is presenting one of
  * its demos and which beat they are on. A log beside the document's own,
  * reached only through the document, so that following a presentation is
@@ -168,6 +185,15 @@ export function requireDocId(docId: unknown): string {
   if (typeof docId === 'string' && docId.startsWith(WORKSPACE_TEAM_LOG_PREFIX)) {
     throw new CatalogError(
       `A document id cannot start with "${WORKSPACE_TEAM_LOG_PREFIX}": those name a workspace's team. Give the document a new id.`,
+      'invalid',
+    );
+  }
+  if (
+    typeof docId === 'string' &&
+    (docId.startsWith(WORKSPACE_WORK_LOG_PREFIX) || docId.startsWith(WORKSPACE_WORK_IDS_LOG_PREFIX))
+  ) {
+    throw new CatalogError(
+      `A document id cannot start with "${WORKSPACE_WORK_LOG_PREFIX}" or "${WORKSPACE_WORK_IDS_LOG_PREFIX}": those name a workspace's work. Give the document a new id.`,
       'invalid',
     );
   }

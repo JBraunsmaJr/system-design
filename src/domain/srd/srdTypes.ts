@@ -16,7 +16,12 @@ export interface RequirementItemViewModel {
   /** How soon work is due (the team's level), or how much a requirement
    * matters (must, should, could) - whichever the item has. */
   priorityLabel?: string;
+  /** The id of the status the item is in, as the team names it... */
   status?: RequirementStatus;
+  /** ...what the team calls it... */
+  statusLabel?: string;
+  /** ...and which of the three tones every template has it is drawn in. */
+  statusTone?: 'todo' | 'in-progress' | 'done';
   linkedNodeIds?: string[];
   linkedNodeLabels?: string[];
   contextSnapshotBase64?: string;

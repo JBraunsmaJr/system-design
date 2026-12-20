@@ -78,6 +78,35 @@ Navigate to the **Settings** tab to manage organization defaults:
   - Includes standard observance rules (Saturday holidays observed on Friday, Sunday holidays observed on Monday).
   - Click **View preview** to inspect the full list of holidays calculated for the active year (e.g., _New Year's Day_, _MLK Day_, _Memorial Day_, _Juneteenth_, _Independence Day_, _Labor Day_, _Thanksgiving_, _Christmas_).
 
+### Statuses
+
+**Statuses** lists the statuses a ticket moves through, in order. A team starts with _To Do_, _In Progress_ and _Done_
+and can make the list its own - _In review_, _Testing_, _Cancelled_, whatever it works by.
+
+- Click a name to rename it, or the color swatch to recolor it. Tickets in that status follow.
+- Drag a status by its handle to reorder the list, or focus the handle and press **Alt+Up** / **Alt+Down**. The order
+  is the order the status menus offer.
+- Type a name, choose what it **Means**, and click **Add Status**. Then drag it into place.
+- Click the trash icon to remove a status. Tickets that were in it show as not started; nothing else about them
+  changes.
+
+**Means** tells the notebook how to count a status, since it cannot tell from a name:
+
+| Means           | What it is                                             | How it is counted                                                                                                     |
+| --------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Not started     | Queued. Nobody is working on it yet.                   | Left to do. New tickets start in the first of these.                                                                  |
+| In progress     | Someone is building it.                                | Under way.                                                                                                            |
+| In verification | Built, and waiting on someone else: review, testing.   | Under way.                                                                                                            |
+| Done            | The team's work is finished.                           | Completed: in a feature's progress, a sprint's done points, an epic's count.                                          |
+| Dropped         | Closed without being finished: cancelled, a duplicate. | Nothing. It leaves the sprint's capacity, the feature's totals and the planning poker queue, and nothing waits on it. |
+
+Several statuses can mean the same thing: _In review_ and _Testing_ are both _In verification_. There is always at
+least one status that means _Not started_ and one that means _Done_; the last of either cannot be removed or changed
+to mean something else until another is added.
+
+Like the rest of the team's settings, statuses belong to the [workspace](./workspaces) when the document is in one, so
+every document in it works by the same list.
+
 ### Priorities
 
 **Priorities** lists the priorities a requirement, a ticket or an epic can be given, most urgent first. The order is what

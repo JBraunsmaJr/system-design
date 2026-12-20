@@ -1,13 +1,11 @@
+import { useWorkflow } from './workflowContext';
 import { useId, useState } from 'react';
 import { CheckSquare, Square, Tag, X } from 'lucide-react';
 import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
-import {
-  isItemWorkable,
-  REQUIREMENT_STATUSES,
-} from '../../domain/requirements/requirementsRegistry';
+import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import { collectTags, normalizeTag } from '../../domain/requirements/requirementTags';
 import { MenuPicker } from './MenuPicker';
 import { type BulkItemUpdate, bulkPatches } from '../../domain/requirements/requirementsBulkEdit';
@@ -55,6 +53,7 @@ export function BulkEditBar({
   onApply,
   onExit,
 }: BulkEditBarProps) {
+  const workflow = useWorkflow();
   const [tagDraft, setTagDraft] = useState('');
   const tagListId = useId();
   const count = selectedItems.length;
@@ -109,11 +108,13 @@ export function BulkEditBar({
           label="Set status of selected items"
           value=""
           placeholder="Status"
-          options={REQUIREMENT_STATUSES}
+          options={workflow}
           disabled={nothing || noWork}
           title={workTitle}
           onChange={(id) =>
-            onApply(bulkPatches.status(doc, selectedItems, id as RequirementItem['status']))
+            onApply(
+              bulkPatches.status(doc, selectedItems, id as RequirementItem['status'], workflow),
+            )
           }
         />
 

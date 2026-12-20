@@ -1,3 +1,4 @@
+import { useWorkflow } from '../../requirements/workflowContext';
 import { useMemo, useState } from 'react';
 import {
   Check,
@@ -267,6 +268,7 @@ export function PlanningPokerModal({
   onOpenItem,
   onClose,
 }: PlanningPokerModalProps) {
+  const workflow = useWorkflow();
   const { state, canTakePart } = poker;
   const [isBrowsing, setIsBrowsing] = useState(false);
   /** A queue chosen here and not yet shared: it is when the next item is. */
@@ -287,10 +289,13 @@ export function PlanningPokerModal({
   const scopeId = chosenScope ?? state.scopeId ?? defaultScope;
   const scope = scopes.find((candidate) => candidate.id === scopeId) ?? scopes[scopes.length - 1];
   const ordered = useMemo(
-    () => itemsInScope(requirements, programIncrements, scope.id),
-    [requirements, programIncrements, scope.id],
+    () => itemsInScope(requirements, programIncrements, scope.id, workflow),
+    [requirements, programIncrements, scope.id, workflow],
   );
-  const queue = useMemo(() => estimationQueue(ordered, state.itemId), [ordered, state.itemId]);
+  const queue = useMemo(
+    () => estimationQueue(ordered, state.itemId, workflow),
+    [ordered, state.itemId, workflow],
+  );
 
   const item = state.itemId
     ? (requirements.items.find((candidate) => candidate.id === state.itemId) ?? null)

@@ -6,13 +6,14 @@ The **Timeline** module provides a collaborative Program Increment (PI) planning
 
 Planning lives under the **Plan** tab, which has five sections:
 
-| Section          | What it is for                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------- |
-| **Board**        | Program increments, sprint columns and the backlog. This page.                                    |
-| **Gantt**        | The same work laid out across sprints. See [Board and Gantt](#_5-board-and-gantt).                |
-| **Features**     | Where each epic stands, and who champions it. See [Features & Champions](#_7-features-champions). |
-| **Dependencies** | Which items are done, ready or blocked. See [Dependencies](#_6-dependencies-blockers).            |
-| **Team**         | People, time off and capacity. See [Team & Capacity](/guide/team).                                |
+| Section          | What it is for                                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| **Board**        | Program increments, sprint columns and the backlog. This page.                                        |
+| **Gantt**        | The same work laid out across sprints. See [Board and Gantt](#_5-board-and-gantt).                    |
+| **Retro**        | What happened in a sprint: what was added, carried over, and where time went. See [Retro](#_8-retro). |
+| **Features**     | Where each epic stands, and who champions it. See [Features & Champions](#_7-features-champions).     |
+| **Dependencies** | Which items are done, ready or blocked. See [Dependencies](#_6-dependencies-blockers).                |
+| **Team**         | People, time off and capacity. See [Team & Capacity](/guide/team).                                    |
 
 The Plan tab reopens on whichever section you last used.
 
@@ -328,7 +329,48 @@ with a one-line note saying why.
 
 ---
 
-## 8. Collaborative PI Planning
+## 8. Retro
+
+**Plan > Retro** looks back over a sprint or a whole program increment: what the team committed to, what changed
+along the way, and where the time went. It opens on the sprint in progress; **Looking at** switches to any other
+sprint or program increment.
+
+| It shows                  | Meaning                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| **Committed**             | In the sprint by the end of its first day. Planning on the first morning still counts.    |
+| **Added after the start** | Came in after the first day, each with the reason given for it.                           |
+| **Removed**               | Taken out before the end.                                                                 |
+| **Done**, **Dropped**     | Finished, and closed without being finished.                                              |
+| **Carried over**          | Still open when the sprint ended. While it is running this reads **Still open**.          |
+| **Points**                | The points at the start against the points at the end, and how many were re-estimated.    |
+| **Where time went**       | Working days in each status, for every ticket and in total, and how often work went back. |
+
+Work added and finished within the sprint, and work started before it began, are called out as the good signs they are.
+
+- **Working days.** Weekends, holidays and team days off are not counted. Time spent building also leaves out the
+  assignee's time off; time waiting on review or testing does not, since anyone could have picked it up.
+- **Late additions.** Adding a ticket to a sprint that has already started asks why: _Bug_, _Dependency_, _New
+  request_, _Carried over_ or _Other_. **Skip** leaves it for later. The reason can be given, or changed, on the Retro
+  at any time, and is never required; work with none is counted as _No reason given_.
+- **Each ticket.** A ticket's dialog shows its time in each status, and on the Gantt its bar is marked along the lower
+  edge with the same.
+- **Pull requests.** A ticket's dialog takes links: paste a pull request, a merge request or anything else worth a
+  click, and press Enter. Pull and merge requests are named the way their host names them (`acme/api #7`,
+  `platform/web !45`). A link is only a link: it never changes the ticket's status, since an open pull request may
+  still be a draft.
+- **About the work, not the people.** The Retro reports per sprint, per status and per ticket. It never ranks or
+  totals by person.
+
+::: info What is recorded
+Each ticket keeps a history of its status, sprint and estimate changes, written as part of the change itself, so
+undoing a change takes its entry back. It is saved with the document. Recording starts with this version: work that
+was already in a sprint counts as committed, and no time is shown for a ticket until its status next changes. The
+history is kept by the editor in the document, so it is as reliable as the people who can edit the document.
+:::
+
+---
+
+## 9. Collaborative PI Planning
 
 During team-wide PI planning sessions, multiple engineers, architects, and product managers can work on the timeline simultaneously:
 

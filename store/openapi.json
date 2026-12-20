@@ -28,6 +28,10 @@
       "name": "Team"
     },
     {
+      "name": "Work",
+      "description": "The tickets and epics that belong to a workspace, its schedule, and the ids its items are given."
+    },
+    {
       "name": "Documents"
     },
     {
@@ -1575,6 +1579,457 @@
                 "required": ["bytes"]
               }
             }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The workspace's work and every update",
+        "operationId": "readWork",
+        "tags": ["Work"],
+        "x-required-role": "viewer",
+        "description": "The work that belongs to the workspace and not to one document - its tickets and epics, and its schedule - as a log of Yjs updates. The log is made the first time an editor asks for it; until then a viewer is told it is empty, at version 0.",
+        "responses": {
+          "200": {
+            "description": "The work and its whole update log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "work": {
+                      "$ref": "#/components/schemas/Work"
+                    },
+                    "blobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Blob"
+                      }
+                    }
+                  },
+                  "required": ["work", "blobs"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfDocumentVersion"
+          }
+        ]
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/updates": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "Team updates after a version",
+        "operationId": "readWorkUpdates",
+        "tags": ["Work"],
+        "x-required-role": "viewer",
+        "responses": {
+          "200": {
+            "description": "Updates with a version greater than `since`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "work": {
+                      "$ref": "#/components/schemas/Work"
+                    },
+                    "blobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Blob"
+                      }
+                    }
+                  },
+                  "required": ["work", "blobs"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "description": "Hold the request open for up to this many seconds (at most 25) until there is a version after `since`. The reply is the same either way.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25,
+              "default": 0
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfDocumentVersion"
+          }
+        ]
+      },
+      "post": {
+        "summary": "Append a work update",
+        "operationId": "appendWorkUpdate",
+        "tags": ["Work"],
+        "x-required-role": "editor",
+        "responses": {
+          "201": {
+            "description": "Appended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "work": {
+                      "$ref": "#/components/schemas/Work"
+                    }
+                  },
+                  "required": ["work"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "description": "An update is a Yjs update, base64-encoded. The store keeps it as sent and does not parse it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bytes": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "default": "update"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Refused with 409 if the work is no longer at this version."
+                  }
+                },
+                "required": ["bytes"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/compact": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Replace the work's update log with one snapshot",
+        "operationId": "compactWork",
+        "tags": ["Work"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "Compacted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "work": {
+                      "$ref": "#/components/schemas/Work"
+                    }
+                  },
+                  "required": ["work"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "description": "Send `expectedVersion`: without it, a snapshot made a moment ago would erase an update someone else appended since.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bytes": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "default": "snapshot"
+                  },
+                  "expectedVersion": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["bytes"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/ids": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The prefix of the workspace's ids, and the next number",
+        "operationId": "readWorkIds",
+        "tags": ["Work"],
+        "x-required-role": "viewer",
+        "description": "A workspace's items have ids of the form `PREFIX-number`. The store hands the numbers out, so that two browsers never give two items the same id.",
+        "responses": {
+          "200": {
+            "description": "Where the numbering stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ids": {
+                      "$ref": "#/components/schemas/WorkIds"
+                    }
+                  },
+                  "required": ["ids"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Set the prefix of the workspace's ids",
+        "operationId": "setWorkIdPrefix",
+        "tags": ["Work"],
+        "x-required-role": "owner",
+        "description": "Changes what new ids start with. Items that already have an id keep it, and the numbers carry on: none is ever given twice.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "prefix": {
+                    "type": "string",
+                    "description": "2 to 10 letters and digits, starting with a letter. Stored in upper case.",
+                    "examples": ["PLAT"]
+                  }
+                },
+                "required": ["prefix"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The numbering, with the new prefix.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ids": {
+                      "$ref": "#/components/schemas/WorkIds"
+                    }
+                  },
+                  "required": ["ids"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "post": {
+        "summary": "Take the next ids",
+        "operationId": "takeWorkIds",
+        "tags": ["Work"],
+        "x-required-role": "editor",
+        "description": "Takes the next id, or the next `count` of them, for items about to be created. Requests made at the same moment each get ids of their own. An id that is taken and never used is simply skipped.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The ids taken, and where the numbering now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ids": {
+                      "$ref": "#/components/schemas/WorkIds"
+                    },
+                    "taken": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "examples": [["PLAT-12", "PLAT-13"]]
+                    }
+                  },
+                  "required": ["ids", "taken"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }
@@ -4033,6 +4488,40 @@
         },
         "required": ["workspaceId", "version", "updatedAt"],
         "description": "Where a workspace's team log stands."
+      },
+      "Work": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Increases on every accepted write. 0 while the workspace has no work log yet."
+          },
+          "updatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "required": ["workspaceId", "version", "updatedAt"],
+        "description": "Where a workspace's work log stands."
+      },
+      "WorkIds": {
+        "type": "object",
+        "properties": {
+          "prefix": {
+            "type": "string",
+            "description": "What the workspace's ids start with. `WORK` until it chooses.",
+            "examples": ["PLAT"]
+          },
+          "next": {
+            "type": "integer",
+            "description": "The number the next id will have."
+          }
+        },
+        "required": ["prefix", "next"],
+        "description": "How a workspace's items are numbered."
       },
       "Notification": {
         "type": "object",

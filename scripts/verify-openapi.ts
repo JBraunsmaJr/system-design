@@ -124,6 +124,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/workspaceRoutes.ts',
     'store/src/v2/documentRoutes.ts',
     'store/src/v2/teamRoutes.ts',
+    'store/src/v2/workRoutes.ts',
     'store/src/v2/presentationRoutes.ts',
     'store/src/v2/pokerRoutes.ts',
     'store/src/v2/feedbackRoutes.ts',
@@ -379,6 +380,13 @@ console.log('\n=== A running store answers as described ===');
     await run('appendTeamUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readTeamUpdates', { query: '?since=1' });
     await run('compactTeam', { body: { bytes: b64('all'), expectedVersion: 2 } });
+    await run('readWork');
+    await run('appendWorkUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
+    await run('readWorkUpdates', { query: '?since=1' });
+    await run('compactWork', { body: { bytes: b64('all'), expectedVersion: 2 } });
+    await run('readWorkIds');
+    await run('setWorkIdPrefix', { body: { prefix: 'PLAT' } });
+    await run('takeWorkIds', { body: { count: 2 } });
     await run('listDocuments', { query: '?deleted=true' });
     await run('deleteDocument');
     await run('placeHold', { body: { reason: 'Review' } });

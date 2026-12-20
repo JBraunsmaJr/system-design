@@ -1,3 +1,4 @@
+import { DEFAULT_WORKFLOW, isDone, isDropped, type Workflow } from '../requirements/workflow.ts';
 import type { RequirementsDocument, RequirementItem } from '../requirements/requirementsTypes.ts';
 import type { Sprint, SprintDateRange, ProgramIncrement } from './programIncrements.ts';
 import type { Milestone } from './milestones.ts';
@@ -50,6 +51,7 @@ export function computeSprintMilestoneSummary(
   sprintRange: { startDate: string; endDate: string } | undefined,
   milestones: Milestone[] = [],
   requirementsDoc: RequirementsDocument,
+  workflow: Workflow = DEFAULT_WORKFLOW,
 ): SprintMilestoneSummary {
   const startDate = sprintRange?.startDate ?? '';
   const endDate = sprintRange?.endDate ?? '';
@@ -69,7 +71,10 @@ export function computeSprintMilestoneSummary(
   const impactedMilestoneIds = new Set<string>();
 
   for (const milestone of milestones) {
-    const allRelatedItems = getMilestoneItems(milestone, requirementsDoc);
+    // Dropped work is not waited on: it counts toward neither side.
+    const allRelatedItems = getMilestoneItems(milestone, requirementsDoc).filter(
+      (item) => !isDropped(workflow, item),
+    );
     if (allRelatedItems.length === 0) continue;
 
     const relatedInSprint = allRelatedItems.filter((item) => itemsInSprintIds.has(item.id));
@@ -77,7 +82,7 @@ export function computeSprintMilestoneSummary(
       impactedMilestoneIds.add(milestone.id);
       const totalCount = allRelatedItems.length;
       const scheduledCount = allRelatedItems.filter((i) => !!i.sprintId).length;
-      const completedCount = allRelatedItems.filter((i) => i.status === 'done').length;
+      const completedCount = allRelatedItems.filter((i) => isDone(workflow, i)).length;
       const isFullyContainedInSprint = totalCount > 0 && relatedInSprint.length === totalCount;
       const completionPercentage =
         totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
@@ -112,13 +117,15 @@ export function computeSprintMilestoneSummary(
 
   for (const epic of epics) {
     const children = getChildItemsForParent(epic.id, requirementsDoc);
-    const workableChildren = children.filter((c) => isItemWorkable(requirementsDoc, c));
+    const workableChildren = children.filter(
+      (c) => isItemWorkable(requirementsDoc, c) && !isDropped(workflow, c),
+    );
     const itemsInSprintForEpic = workableChildren.filter((c) => itemsInSprintIds.has(c.id));
 
     if (itemsInSprintForEpic.length > 0) {
       const totalCount = workableChildren.length;
       const scheduledCount = workableChildren.filter((c) => !!c.sprintId).length;
-      const completedCount = workableChildren.filter((c) => c.status === 'done').length;
+      const completedCount = workableChildren.filter((c) => isDone(workflow, c)).length;
       const completionPercentage =
         totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 

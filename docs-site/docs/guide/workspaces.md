@@ -164,6 +164,32 @@ else.
 
 A document that is not in a workspace keeps a team of its own.
 
+## The schedule
+
+A workspace also has one schedule: its program increments, their sprints and
+the markers on the [Plan](/guide/timeline) tab. Every document in the
+workspace plans against the same ones, so a sprint means the same two weeks
+in each of them, and a change made from one document shows in the others.
+
+- **The first document brings its schedule.** When a workspace has no
+  program increments yet, the first document an editor opens there gives it
+  its own. Nothing about that document's plan changes.
+- **A document that joins later uses the workspace's.** Its markers are
+  added to the workspace's. A sprint with the same dates as one of the
+  workspace's is taken to be that sprint. For any other sprint that holds
+  tickets, you are asked once where those tickets go: choose a sprint of the
+  workspace, or leave them unscheduled in the backlog. **Not now** keeps the
+  document on its own schedule until it is next opened.
+- **A sprint deleted from the workspace** puts its tickets back in the
+  backlog, in every document.
+- **Viewers** see the schedule and cannot change it. Nobody can change it
+  until the store has answered: unlike a document, the workspace's schedule
+  is not edited while the store is out of reach.
+
+A document keeps the schedule it came with, and goes back to it if it is
+ever opened outside a workspace. Saving a workspace document to a file
+writes the workspace's schedule into the file.
+
 ## Deleting, and getting a document back
 
 An editor can delete a document from a workspace with the bin beside it in

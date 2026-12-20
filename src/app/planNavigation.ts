@@ -12,8 +12,8 @@
  */
 import type { ViewMode } from './hooks/useViewNavigation';
 
-export type PlanChartMode = 'board' | 'gantt';
-export type PlanSection = 'board' | 'gantt' | 'features' | 'dependencies' | 'team';
+export type PlanChartMode = 'board' | 'gantt' | 'retro';
+export type PlanSection = 'board' | 'gantt' | 'retro' | 'features' | 'dependencies' | 'team';
 
 export interface PlanSectionInfo {
   id: PlanSection;
@@ -26,6 +26,11 @@ export interface PlanSectionInfo {
 export const PLAN_SECTIONS: readonly PlanSectionInfo[] = [
   { id: 'board', label: 'Board', hint: 'Sprints and the backlog' },
   { id: 'gantt', label: 'Gantt', hint: 'Work laid out across sprints' },
+  {
+    id: 'retro',
+    label: 'Retro',
+    hint: 'What happened in a sprint: what was added, carried over, and where time went',
+  },
   {
     id: 'features',
     label: 'Features',
@@ -71,6 +76,8 @@ export function planTargetFor(section: PlanSection): {
       return { viewMode: 'timeline', chartMode: 'board' };
     case 'gantt':
       return { viewMode: 'timeline', chartMode: 'gantt' };
+    case 'retro':
+      return { viewMode: 'timeline', chartMode: 'retro' };
     case 'dependencies':
       return { viewMode: 'dependencies' };
     case 'features':

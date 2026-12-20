@@ -241,7 +241,11 @@ function RequirementCard({
           <View style={slots.pillRow}>
             <Pill variant="type">{item.typeLabel}</Pill>
             {item.priorityLabel && <Pill variant="priority">{item.priorityLabel}</Pill>}
-            {item.status && <Pill variant={`status-${item.status}`}>{item.status}</Pill>}
+            {item.status && (
+              <Pill variant={`status-${item.statusTone ?? 'todo'}`}>
+                {item.statusLabel ?? item.status}
+              </Pill>
+            )}
             {item.points != null && <Pill variant="points">{item.points} pts</Pill>}
             {item.sprintName && <Pill variant="sprint">{item.sprintName}</Pill>}
             {item.assigneeName && <Pill variant="assignee">{item.assigneeName}</Pill>}
@@ -333,7 +337,11 @@ function Requirements({ lead, data, config }: SectionProps) {
                 { header: 'Title', weight: 3, cell: (item) => <Strong>{item.title}</Strong> },
                 { header: 'Type', weight: 1.2, cell: (item) => item.typeLabel },
                 { header: 'Priority', weight: 1.1, cell: (item) => dash(item.priorityLabel) },
-                { header: 'Status', weight: 1.1, cell: (item) => dash(item.status) },
+                {
+                  header: 'Status',
+                  weight: 1.1,
+                  cell: (item) => dash(item.statusLabel ?? item.status),
+                },
                 {
                   header: 'Effort',
                   weight: 0.9,

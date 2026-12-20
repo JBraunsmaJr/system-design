@@ -6,6 +6,7 @@ import type {
 import type { ProgramIncrement, SprintDateRange } from './programIncrements.ts';
 import { computeSprintDateRanges, parseISODate, formatISODate } from './programIncrements.ts';
 import { isItemWorkable } from '../requirements/requirementsRegistry.ts';
+import { DEFAULT_WORKFLOW, isDone, isDropped, type Workflow } from '../requirements/workflow.ts';
 import type { Milestone } from './milestones.ts';
 import { getMilestoneRelatedItemIds } from './milestones.ts';
 
@@ -37,10 +38,15 @@ export function computeEpicInferredSchedule(
   doc: RequirementsDocument,
   programIncrements: ProgramIncrement[],
   milestones: Milestone[] = [],
+  workflow: Workflow = DEFAULT_WORKFLOW,
 ): EpicInferredSchedule {
   const childItems = getChildItemsForParent(epicId, doc);
   const childItemIds = childItems.map((item) => item.id);
-  const workableChildren = childItems.filter((item) => isItemWorkable(doc, item));
+  // Dropped work is no longer part of the epic: it is neither left to
+  // schedule nor counted as completed.
+  const workableChildren = childItems.filter(
+    (item) => isItemWorkable(doc, item) && !isDropped(workflow, item),
+  );
 
   // 1. Build fast sprintId -> SprintDateRange lookup
   const sprintRanges = new Map<string, SprintDateRange>();
@@ -61,7 +67,7 @@ export function computeEpicInferredSchedule(
     if (typeof child.points === 'number' && !isNaN(child.points)) {
       totalPoints += child.points;
     }
-    if (child.status === 'done') {
+    if (isDone(workflow, child)) {
       completedCount++;
     }
 
@@ -148,11 +154,12 @@ export function getAllEpicsWithInferredSchedule(
   doc: RequirementsDocument,
   programIncrements: ProgramIncrement[],
   milestones: Milestone[] = [],
+  workflow: Workflow = DEFAULT_WORKFLOW,
 ): Array<{ epic: RequirementItem; schedule: EpicInferredSchedule }> {
   return doc.items
     .filter((item) => item.typeId === 'epic' || item.typeId.toLowerCase().includes('epic'))
     .map((epic) => ({
       epic,
-      schedule: computeEpicInferredSchedule(epic.id, doc, programIncrements, milestones),
+      schedule: computeEpicInferredSchedule(epic.id, doc, programIncrements, milestones, workflow),
     }));
 }

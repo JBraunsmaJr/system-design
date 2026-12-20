@@ -1,3 +1,11 @@
+import {
+  DEFAULT_WORKFLOW,
+  isDone,
+  isDropped,
+  isOpen,
+  isUnderWay,
+  type Workflow,
+} from '../requirements/workflow.ts';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes';
 import { getBlockingEdges } from '../requirements/requirementsRegistry';
 
@@ -65,9 +73,15 @@ export interface DependencyGraph {
  * non-workable blockers, custom blocking types, cycles in legacy data)
  * before this was ever wired into any UI.
  */
-export function computeDependencyGraph(doc: RequirementsDocument): DependencyGraph {
+export function computeDependencyGraph(
+  doc: RequirementsDocument,
+  workflow: Workflow = DEFAULT_WORKFLOW,
+): DependencyGraph {
   const workableTypeIds = new Set(doc.itemTypes.filter((t) => t.isWorkable).map((t) => t.id));
-  const workableItems = doc.items.filter((i) => workableTypeIds.has(i.typeId));
+  // Dropped work is left out: nothing waits on it and it waits on nothing.
+  const workableItems = doc.items.filter(
+    (i) => workableTypeIds.has(i.typeId) && !isDropped(workflow, i),
+  );
   const workableIds = new Set(workableItems.map((i) => i.id));
   const blockedBy = new Map<string, string[]>(workableItems.map((i) => [i.id, []]));
   const blocks = new Map<string, string[]>(workableItems.map((i) => [i.id, []]));
@@ -113,11 +127,14 @@ export function computeDependencyGraph(doc: RequirementsDocument): DependencyGra
     const inCycle = !processed.has(item.id);
     const itemRank = inCycle ? maxProcessedRank + 1 : (rank.get(item.id) ?? 0);
     const blockerIds = blockedBy.get(item.id)!;
-    const hasUndoneBlocker = blockerIds.some((bid) => itemById.get(bid)?.status !== 'done');
+    const hasUndoneBlocker = blockerIds.some((bid) => {
+      const blocker = itemById.get(bid);
+      return !blocker || isOpen(workflow, blocker);
+    });
 
     let state: DependencyNodeState;
-    if (item.status === 'done') state = 'done';
-    else if (item.status === 'in-progress') state = 'in-progress';
+    if (isDone(workflow, item)) state = 'done';
+    else if (isUnderWay(workflow, item)) state = 'in-progress';
     else if (hasUndoneBlocker) state = 'locked';
     else state = 'unlocked';
 
@@ -125,7 +142,7 @@ export function computeDependencyGraph(doc: RequirementsDocument): DependencyGra
       item,
       rank: itemRank,
       state,
-      isBlockedDespiteProgress: item.status === 'in-progress' && hasUndoneBlocker,
+      isBlockedDespiteProgress: isUnderWay(workflow, item) && hasUndoneBlocker,
       blockerIds,
       inCycle,
     };

@@ -26,6 +26,7 @@
 @import './styles/plan.css'; /* Plan tab: section links, board filter, backlog column */
 @import './styles/features.css'; /* Plan > Features */
 @import './styles/poker.css'; /* Plan: planning poker */
+@import './styles/retro.css'; /* Plan > Retro */
 @import './styles/collab.css'; /* Collaborative session panel */
 @import './styles/milestones.css'; /* Milestones board and modals */
 @import './styles/documentation.css'; /* Diagram hover documentation */

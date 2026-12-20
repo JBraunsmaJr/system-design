@@ -1,3 +1,5 @@
+import { useWorkflow } from '../requirements/workflowContext';
+import { isDone, isUnderWay, resolveStatus } from '../../domain/requirements/workflow';
 import { useState, useEffect, useMemo } from 'react';
 import {
   X,
@@ -68,6 +70,7 @@ export function MilestoneDetailModal({
   onNavigateToRequirement,
   onSelectItem,
 }: MilestoneDetailModalProps) {
+  const workflow = useWorkflow();
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(milestone.name);
   const [scheduledAt, setScheduledAt] = useState(milestone.scheduledAt);
@@ -550,9 +553,15 @@ export function MilestoneDetailModal({
                       </span>
                       {item.status && (
                         <span
-                          className={`milestone-detail-modal__status-pill milestone-detail-modal__status-pill--${item.status}`}
+                          className={`milestone-detail-modal__status-pill${
+                            isDone(workflow, item)
+                              ? ' milestone-detail-modal__status-pill--done'
+                              : isUnderWay(workflow, item)
+                                ? ' milestone-detail-modal__status-pill--in_progress'
+                                : ''
+                          }`}
                         >
-                          {item.status}
+                          {resolveStatus(workflow, item.status).label}
                         </span>
                       )}
                       {sprintSchedule && (

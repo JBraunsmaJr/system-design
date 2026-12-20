@@ -1,0 +1,350 @@
+/* ---------- Plan > Retro: what happened to a sprint's work ---------- */
+/* Layout, rows and pills are the Features view's (features.css). */
+
+.retro__dates {
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+}
+
+.retro__body {
+  max-width: 980px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.retro__note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-bg-raised);
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
+}
+
+.retro-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.retro-tile {
+  --tone: var(--chrome-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--chrome-border);
+  border-left: 3px solid var(--tone);
+  border-radius: var(--radius-sm);
+}
+
+.retro-tile--good {
+  --tone: var(--success);
+}
+
+.retro-tile--watch {
+  --tone: var(--warning);
+}
+
+.retro-tile__value {
+  font-size: var(--text-xl-plus);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--chrome-text);
+}
+
+.retro-tile__label {
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
+}
+
+.retro-tile__points {
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.retro__line,
+.retro__reasons {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+}
+
+.retro__line strong {
+  color: var(--chrome-text);
+}
+
+.retro__line--good {
+  color: var(--success);
+}
+
+.retro-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.retro-section__count {
+  font-weight: 500;
+}
+
+.retro-section__hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.retro-list {
+  max-width: none;
+  margin: 0;
+}
+
+.retro-row__status {
+  --status: var(--chrome-text-dim);
+}
+
+.retro-row__returns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+}
+
+/* Working days per status, as one bar. */
+.retro-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.retro-time__bar {
+  display: flex;
+  flex: 0 0 120px;
+  height: 6px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--chrome-border);
+}
+
+.retro-time__bar > span {
+  flex-basis: 0;
+  min-width: 2px;
+}
+
+.retro-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.retro-stage {
+  display: grid;
+  grid-template-columns: 160px 1fr 80px;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
+}
+
+.retro-stage__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.retro-stage__track {
+  height: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--chrome-border);
+  overflow: hidden;
+}
+
+.retro-stage__fill {
+  display: block;
+  height: 100%;
+}
+
+.retro-stage__days {
+  text-align: right;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-xs);
+}
+
+/* Asked when work is added to a sprint that has already started. */
+.late-prompt {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: color-mix(in srgb, var(--warning) 10%, var(--chrome-bg));
+  border-bottom: 1px solid var(--chrome-border);
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
+}
+
+.late-prompt__text {
+  margin-right: 4px;
+}
+
+/* An item's own history, in its dialog. */
+.item-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+}
+
+/* The board and Gantt toolbar does not apply to the Retro. */
+.timeline-view__toolbar[hidden] {
+  display: none;
+}
+
+/* A Gantt bar's time so far, by status, along its lower edge. */
+.gantt-chart__bar-time {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  display: flex;
+}
+
+.gantt-chart__bar-time > span {
+  flex-basis: 0;
+}
+
+/* ---------- A document's sprints meeting its workspace's ---------- */
+
+.schedule-placement__lead,
+.schedule-placement__note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+}
+
+.schedule-placement__list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.schedule-placement__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+}
+
+.schedule-placement__from {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
+}
+
+.schedule-placement__from span {
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+/* ---------- A work item's links ---------- */
+
+.item-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.item-links__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.item-links__link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--chrome-text-dim);
+}
+
+.item-links__link a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.item-links__link a:hover {
+  text-decoration: underline;
+}
+
+.item-links__remove {
+  flex-shrink: 0;
+  display: inline-flex;
+  padding: 2px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-xs);
+  color: var(--chrome-text-dim);
+  cursor: pointer;
+}
+
+.item-links__remove:hover {
+  color: var(--danger);
+}
+
+.item-links__add {
+  display: flex;
+  gap: 8px;
+}
+
+.item-links__input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  color: var(--chrome-text);
+  font-size: var(--text-sm);
+}
+
+.item-links__input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.item-links__error {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--danger);
+}

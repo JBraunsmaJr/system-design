@@ -1,3 +1,5 @@
+import { resolveStatus } from '../../domain/requirements/workflow';
+import { useWorkflow } from './workflowContext';
 import {
   useCallback,
   useEffect,
@@ -72,7 +74,7 @@ import {
   type RequirementsTableRow,
   type RequirementsTableSection,
 } from './RequirementsTable';
-import { getStatusMeta, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
+import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import {
   computeCoverage,
   type RequirementsCoverage,
@@ -260,6 +262,7 @@ export function RequirementsView({
   initialLayout,
   comments,
 }: RequirementsViewProps) {
+  const workflow = useWorkflow();
   const doc = useSyncExternalStore(
     requirementsStore.subscribe,
     requirementsStore.getSnapshot,
@@ -538,7 +541,10 @@ export function RequirementsView({
 
   const isNarrowed = Boolean(search.trim()) || filterActive;
 
-  const coverage = useMemo(() => computeCoverage(doc, linkedItemIds), [doc, linkedItemIds]);
+  const coverage = useMemo(
+    () => computeCoverage(doc, linkedItemIds, workflow),
+    [doc, linkedItemIds, workflow],
+  );
   const onToggleGap = useCallback(
     (gap: RequirementGap) => setFilter((prev) => toggleFilterValue(prev, 'gaps', gap)),
     [],
@@ -1101,7 +1107,7 @@ export function RequirementsView({
                 {children.map((child) => {
                   const childType = doc.itemTypes.find((t) => t.id === child.typeId);
                   const childStatus = isItemWorkable(doc, child)
-                    ? getStatusMeta(child.status)
+                    ? resolveStatus(workflow, child.status)
                     : undefined;
                   return (
                     <li key={child.id}>

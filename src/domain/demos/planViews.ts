@@ -18,11 +18,7 @@ import {
   realizedBusinessValueOf,
   summarizeObjectives,
 } from '../requirements/objectives.ts';
-import {
-  getItemType,
-  getStatusMeta,
-  isItemWorkable,
-} from '../requirements/requirementsRegistry.ts';
+import { getItemType, isItemWorkable } from '../requirements/requirementsRegistry.ts';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes.ts';
 import {
   getAllEpicsWithInferredSchedule,
@@ -41,6 +37,14 @@ import {
   type ProgramIncrement,
   type Sprint,
 } from '../timeline/programIncrements.ts';
+import {
+  isDone,
+  isDropped,
+  isNotStarted,
+  isUnderWay,
+  resolveStatus,
+  workflowOf,
+} from '../requirements/workflow.ts';
 import { computeSprintCapacity } from '../timeline/teamCapacity.ts';
 import {
   computeFeatureHealth,
@@ -345,6 +349,7 @@ function sharedLeadingWords(names: string[]): number {
 }
 
 function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUnavailable {
+  const workflow = workflowOf(sources.team.settings);
   const { requirements, programIncrements, milestones } = sources;
   const all = datedSprints(programIncrements);
   const dated = milestones.filter((m) => ISO_DATE.test(m.scheduledAt ?? ''));
@@ -466,10 +471,10 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
       id: item.id,
       kind: 'item',
       title: itemTitle(item),
-      color: getStatusMeta(item.status).color,
+      color: resolveStatus(workflow, item.status).color,
       ...span(sprint.startDate, sprint.endDate),
       openEnded: false,
-      done: item.status === 'done' ? 1 : 0,
+      done: isDone(workflow, item) ? 1 : 0,
       total: 1,
       sprintIds: [sprint.sprint.id],
     };
@@ -486,10 +491,11 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
       requirements,
       [...programIncrements],
       [...milestones],
+      workflow,
     );
     const isEpic = new Set(epics.map(({ epic: item }) => item.id));
     const work = requirements.items.filter(
-      (i) => !isEpic.has(i.id) && isItemWorkable(requirements, i),
+      (i) => !isEpic.has(i.id) && isItemWorkable(requirements, i) && !isDropped(workflow, i),
     );
     if (epics.length > 0 && segment.rows !== 'items') {
       rowNoun = 'epic';
@@ -564,6 +570,7 @@ function ganttOf(segment: PlanSegment, sources: PlanSources): PlanGantt | PlanUn
 /** What a sprint was planned to take, has room for and has finished. */
 function loadOf(s: DatedSprint, sources: PlanSources): PlanLoad {
   const { requirements, team } = sources;
+  const workflow = workflowOf(team.settings);
   const capacity = computeSprintCapacity(
     s.sprint,
     { startDate: s.startDate, endDate: s.endDate },
@@ -573,7 +580,7 @@ function loadOf(s: DatedSprint, sources: PlanSources): PlanLoad {
   );
   let done = 0;
   for (const item of requirements.items) {
-    if (item.sprintId === s.sprint.id && item.status === 'done') done += pointsOf(item);
+    if (item.sprintId === s.sprint.id && isDone(workflow, item)) done += pointsOf(item);
   }
   return {
     id: s.sprint.id,
@@ -642,6 +649,7 @@ function sprintSummaryOf(
   sources: PlanSources,
 ): PlanSprintSummary | PlanUnavailable {
   const { requirements, programIncrements } = sources;
+  const workflow = workflowOf(sources.team.settings);
   if (!segment.sprintId) return unavailable('No sprint chosen yet');
   const found = datedSprints(programIncrements).find((s) => s.sprint.id === segment.sprintId);
   if (!found) {
@@ -651,7 +659,8 @@ function sprintSummaryOf(
       : unavailable('This sprint no longer exists', true);
   }
   const items = requirements.items.filter(
-    (i) => i.sprintId === found.sprint.id && isItemWorkable(requirements, i),
+    (i) =>
+      i.sprintId === found.sprint.id && isItemWorkable(requirements, i) && !isDropped(workflow, i),
   );
   const line = (item: RequirementItem): PlanSummaryLine => {
     const points = pointsOf(item);
@@ -659,19 +668,19 @@ function sprintSummaryOf(
       id: item.id,
       title: itemTitle(item),
       note: [
-        item.status === 'done' ? '' : getStatusMeta(item.status).label,
+        isDone(workflow, item) ? '' : resolveStatus(workflow, item.status).label,
         points ? `${points} ${points === 1 ? 'pt' : 'pts'}` : '',
       ]
         .filter(Boolean)
         .join(' · '),
-      color: getStatusMeta(item.status).color,
+      color: resolveStatus(workflow, item.status).color,
     };
   };
-  const done = items.filter((i) => i.status === 'done').map(line);
+  const done = items.filter((i) => isDone(workflow, i)).map(line);
   // What is under way is said before what has not been started.
   const remaining = [
-    ...items.filter((i) => i.status === 'in-progress'),
-    ...items.filter((i) => i.status !== 'done' && i.status !== 'in-progress'),
+    ...items.filter((i) => isUnderWay(workflow, i)),
+    ...items.filter((i) => isNotStarted(workflow, i)),
   ].map(line);
 
   return {
@@ -735,7 +744,7 @@ function featureRowOf(
           severity: reason.severity,
           label,
           facts: [
-            getStatusMeta(item.status).label,
+            resolveStatus(workflowOf(team.settings), item.status).label,
             assignee ?? 'Unassigned',
             ...(points > 0 ? [`${points} ${points === 1 ? 'pt' : 'pts'}`] : []),
             sprint ?? 'Not in a sprint',

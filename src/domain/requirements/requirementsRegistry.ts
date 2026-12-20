@@ -1,3 +1,4 @@
+import { createdEntry } from './itemHistory.ts';
 import type {
   RelationshipType,
   RequirementCategory,
@@ -103,20 +104,6 @@ export const BUILT_IN_ITEM_TYPES: RequirementItemType[] = [
     isWorkable: false,
   },
 ];
-
-/** Status is fixed and not user-extensible (see RequirementStatus's own
- * doc comment) - this is just display metadata (label/color) for the
- * three values, not a registry of addable entries like item/relationship
- * types. */
-export const REQUIREMENT_STATUSES: { id: RequirementStatus; label: string; color: string }[] = [
-  { id: 'todo', label: 'To Do', color: '#8b90a0' },
-  { id: 'in-progress', label: 'In Progress', color: '#F2994A' },
-  { id: 'done', label: 'Done', color: '#0FA36B' },
-];
-
-export function getStatusMeta(status: RequirementStatus | undefined) {
-  return REQUIREMENT_STATUSES.find((s) => s.id === status) ?? REQUIREMENT_STATUSES[0];
-}
 
 /** The starting status for a newly-created item of the given type -
  * "todo" for a workable type (a Ticket, or any custom type marked
@@ -869,7 +856,14 @@ export function buildChildItemParts(
   if (!getItemType(doc, typeId)) return null;
   const { id, nextSequence } = generateItemId(doc, typeId);
   return {
-    item: { id, typeId, title, body: '', status: defaultStatusForType(doc, typeId) },
+    item: {
+      id,
+      typeId,
+      title,
+      body: '',
+      status: defaultStatusForType(doc, typeId),
+      history: [createdEntry()],
+    },
     relationship: {
       id: generateRelationshipId(),
       typeId: PARENT_OF_RELATIONSHIP_TYPE_ID,

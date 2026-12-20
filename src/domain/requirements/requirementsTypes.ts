@@ -1,3 +1,5 @@
+import type { ItemLink } from './itemLinks.ts';
+import type { ItemHistoryEntry } from './itemHistory.ts';
 import type { ItemComment } from './comments.ts';
 
 /** A "kind" of requirements-doc item - Requirement, Goal, Constraint, etc.,
@@ -82,12 +84,11 @@ export interface RequirementRelationship {
   toItemId: string;
 }
 
-/** Fixed, non-extensible - unlike item/relationship types, this isn't
- * meant to be a user-configurable workflow (no custom columns, no
- * reordering). A simple three-state model is enough to drive "is this
- * done, in flight, or not started" without taking on the complexity of a
- * fully custom workflow engine, which this app doesn't need yet. */
-export type RequirementStatus = 'todo' | 'in-progress' | 'done';
+/** The id of one of the team's workflow statuses (workflow.ts). Which
+ * statuses there are, and what each means, is the team's setting; an item
+ * only names one. Read it through resolveStatus and the category helpers
+ * there, never by comparing it with a literal. */
+export type RequirementStatus = string;
 
 /** Lifecycle of an architecture decision record. Fixed for the same reason
  * RequirementStatus is: these are the states the ADR convention itself
@@ -141,6 +142,16 @@ export interface RequirementItem {
    * field existed doesn't need a migration to remain valid - display code
    * treats a missing status on a workable item as "todo". */
   status?: RequirementStatus;
+  /**
+   * What happened to this item and when: created, moved between statuses
+   * and sprints, re-estimated (itemHistory.ts). Added to by the stores as
+   * part of each change, never written directly. Absent on an item nothing
+   * has been recorded for.
+   */
+  history?: ItemHistoryEntry[];
+  /** Pull requests and other links, added by hand (itemLinks.ts). Written
+   * as one value. Absent when there are none. */
+  links?: ItemLink[];
   /** Free-form labels ("security", "tech-debt", "q3") for filtering -
    * orthogonal to both type and category, and any number per item. Kept
    * normalized (trimmed, no duplicates ignoring case) by

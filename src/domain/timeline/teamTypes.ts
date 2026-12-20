@@ -1,5 +1,6 @@
 import type { CapacityReservation } from './programIncrements';
 import type { WorkPriorityLevel } from '../requirements/workPriority';
+import type { WorkflowStatus } from '../requirements/workflow';
 
 export type HalfDayType = 'full' | 'morning' | 'afternoon';
 
@@ -44,6 +45,12 @@ export interface TeamSettings {
    * the defaults - read it through workPrioritiesOf, never directly.
    */
   priorities?: WorkPriorityLevel[];
+  /**
+   * The statuses the team's work moves through, in order (see workflow.ts).
+   * Left out until the team changes them, which reads as the defaults - read
+   * it through workflowOf, never directly.
+   */
+  statuses?: WorkflowStatus[];
   /**
    * How many champions a feature may have (see champions.ts). Left out
    * until the team changes it, which reads as the default - read it through

@@ -1532,6 +1532,20 @@
   color: var(--chrome-text-dim);
 }
 
+/* A status's row: the priority row, plus what the status means. */
+.status-level__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.status-level__pinned {
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+  cursor: help;
+}
+
 .priority-level-add {
   display: flex;
   align-items: center;

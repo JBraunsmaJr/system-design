@@ -1,3 +1,10 @@
+import {
+  createdEntry,
+  type LateReason,
+  withHistory,
+  withHistoryReason,
+  withSprintsRemapped,
+} from '../../domain/requirements/itemHistory';
 import type {
   RequirementItem,
   RequirementItemType,
@@ -46,6 +53,18 @@ export function mergedPatches(
  * behind it without any consuming code needing to change.
  *
  */
+/** `item` with the reason on one of its history entries set, when it is the
+ * item meant. */
+function reasonSet(
+  item: RequirementItem,
+  itemId: string,
+  entryId: string,
+  reason: LateReason | undefined,
+): RequirementItem {
+  if (item.id !== itemId || !item.history) return item;
+  return { ...item, history: withHistoryReason(item.history, entryId, reason) };
+}
+
 export interface RequirementsStore {
   /**
    * Detaches every observer this store attached to the document (WS1 Step 1).
@@ -83,6 +102,12 @@ export interface RequirementsStore {
   updateItems(
     updates: { id: string; patch: Partial<Omit<RequirementItem, 'id' | 'typeId'>> }[],
   ): void;
+  /**
+   * Says why an item was added to a sprint that had already begun: sets, or
+   * with no reason clears, the reason on one of its sprint history entries
+   * (itemHistory.ts). The one way a history entry is ever changed.
+   */
+  setItemHistoryReason(itemId: string, entryId: string, reason: LateReason | undefined): void;
   /** Converts an existing item to a different type, adjusting its ID and workable fields as needed, retroactively updating all references */
   convertItemType(id: string, newTypeId: string): string | undefined;
   /** Converts all items using fromTypeId to toTypeId, regenerating their IDs and updating references, and returns the count of converted items */
@@ -157,6 +182,13 @@ export interface RequirementsStore {
    * PI (every sprint id it contained), matching TimelineView's existing
    * onDeleteSprint / onDeletePI cleanup. */
   unassignItemsFromSprints(sprintIds: string[]): void;
+  /**
+   * Gives items' sprints their new ids, or none where `map` says null, when
+   * a document's schedule becomes its workspace's (scheduleAdoption.ts).
+   * Not a change to the work: nothing is added to any history, and it is
+   * not an undo step of its own meaning.
+   */
+  remapSprints(map: Readonly<Record<string, string | null>>): void;
 
   /*
    * Comments kept in the document (comments.ts). None of these is an undo
@@ -216,6 +248,7 @@ export function createLocalRequirementsStore(
         title: '',
         body: '',
         status: defaultStatusForType(doc, typeId),
+        history: [createdEntry()],
       };
       doc = { ...doc, items: [...doc.items, newItem], nextSequence };
       notify();
@@ -236,7 +269,12 @@ export function createLocalRequirementsStore(
     },
 
     updateItem: (id, patch) => {
-      doc = { ...doc, items: doc.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) };
+      doc = { ...doc, items: doc.items.map((i) => (i.id === id ? withHistory(i, patch) : i)) };
+      notify();
+    },
+
+    setItemHistoryReason: (itemId, entryId, reason) => {
+      doc = { ...doc, items: doc.items.map((i) => reasonSet(i, itemId, entryId, reason)) };
       notify();
     },
 
@@ -247,7 +285,7 @@ export function createLocalRequirementsStore(
         ...doc,
         items: doc.items.map((i) => {
           const patch = patchById.get(i.id);
-          return patch ? { ...i, ...patch } : i;
+          return patch ? withHistory(i, patch) : i;
         }),
       };
       notify();
@@ -450,9 +488,16 @@ export function createLocalRequirementsStore(
       doc = {
         ...doc,
         items: doc.items.map((item) =>
-          item.sprintId && sprintIdSet.has(item.sprintId) ? { ...item, sprintId: undefined } : item,
+          item.sprintId && sprintIdSet.has(item.sprintId)
+            ? withHistory(item, { sprintId: undefined })
+            : item,
         ),
       };
+      notify();
+    },
+
+    remapSprints: (map) => {
+      doc = { ...doc, items: doc.items.map((item) => withSprintsRemapped(item, map)) };
       notify();
     },
 
@@ -496,6 +541,7 @@ export function createAdapterRequirementsStore(
         title: '',
         body: '',
         status: defaultStatusForType(getSnapshot(), typeId),
+        history: [createdEntry()],
       };
       setSnapshot((prev) => ({ ...prev, items: [...prev.items, newItem], nextSequence }));
       return id;
@@ -518,7 +564,14 @@ export function createAdapterRequirementsStore(
     updateItem: (id, patch) => {
       setSnapshot((prev) => ({
         ...prev,
-        items: prev.items.map((i) => (i.id === id ? { ...i, ...patch } : i)),
+        items: prev.items.map((i) => (i.id === id ? withHistory(i, patch) : i)),
+      }));
+    },
+
+    setItemHistoryReason: (itemId, entryId, reason) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        items: prev.items.map((i) => reasonSet(i, itemId, entryId, reason)),
       }));
     },
 
@@ -530,7 +583,7 @@ export function createAdapterRequirementsStore(
         ...prev,
         items: prev.items.map((i) => {
           const patch = patchById.get(i.id);
-          return patch ? { ...i, ...patch } : i;
+          return patch ? withHistory(i, patch) : i;
         }),
       }));
     },
@@ -745,8 +798,17 @@ export function createAdapterRequirementsStore(
       setSnapshot((prev) => ({
         ...prev,
         items: prev.items.map((item) =>
-          item.sprintId && sprintIdSet.has(item.sprintId) ? { ...item, sprintId: undefined } : item,
+          item.sprintId && sprintIdSet.has(item.sprintId)
+            ? withHistory(item, { sprintId: undefined })
+            : item,
         ),
+      }));
+    },
+
+    remapSprints: (map) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        items: prev.items.map((item) => withSprintsRemapped(item, map)),
       }));
     },
 

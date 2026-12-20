@@ -293,7 +293,9 @@ console.log('=== Filter matching ===');
     extra: 1,
   });
   assert(
-    JSON.stringify(restored) === JSON.stringify({ statuses: ['done'], sprintIds: ['sp-1'] }),
+    // A status is any id: which ones exist is the team's setting.
+    JSON.stringify(restored) ===
+      JSON.stringify({ statuses: ['done', 'bogus'], sprintIds: ['sp-1'] }),
     'a stored filter is validated field by field',
   );
   assert(JSON.stringify(normalizeFilter(null)) === '{}', 'garbage reads as no filter');

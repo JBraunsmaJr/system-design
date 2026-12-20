@@ -67,8 +67,8 @@ function assert(condition: boolean, message: string) {
   );
   assert(
     new Set(PLAN_SECTIONS.map((s) => s.id)).size === PLAN_SECTIONS.length &&
-      PLAN_SECTIONS.length === 5,
-    'five distinct sections',
+      PLAN_SECTIONS.length === 6,
+    'six distinct sections',
   );
 }
 

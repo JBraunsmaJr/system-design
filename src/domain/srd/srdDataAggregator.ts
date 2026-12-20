@@ -1,9 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
-import type {
-  RequirementItem,
-  RequirementsDocument,
-  RequirementStatus,
-} from '../requirements/requirementsTypes';
+import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes';
 import type { Milestone } from '../timeline/milestones';
 import type { ProgramIncrement } from '../timeline/programIncrements';
 import { computeSprintDateRanges } from '../timeline/programIncrements';
@@ -24,6 +20,22 @@ import {
   workPrioritiesOf,
 } from '../requirements/workPriority';
 import { getAllEpicsWithInferredSchedule } from '../timeline/epicScheduling';
+import {
+  isUnderWay,
+  resolveStatus,
+  type StatusCategory,
+  workflowOf,
+} from '../requirements/workflow';
+
+/** How a status is drawn in a document: the three tones every template
+ * has, whatever a team calls its statuses. */
+const STATUS_TONE: Readonly<Record<StatusCategory, 'todo' | 'in-progress' | 'done'>> = {
+  'not-started': 'todo',
+  'in-progress': 'in-progress',
+  'in-verification': 'in-progress',
+  done: 'done',
+  dropped: 'todo',
+};
 import { buildPortIndex, parsePortId, resolvePortPeer } from '../canvas/boundaryPorts';
 import type { ArchEdgeData, ArchNodeData } from '../canvas/types';
 import type {
@@ -242,6 +254,7 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
   }
 
   const priorityLevels = workPrioritiesOf(teamDoc?.settings);
+  const workflow = workflowOf(teamDoc?.settings);
   const memberMap = new Map<string, string>();
   if (teamDoc?.members) {
     for (const m of teamDoc.members) {
@@ -275,21 +288,21 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
 
   for (const item of doc.items) {
     const workable = isItemWorkable(doc, item);
-    const itemStatus: RequirementStatus | undefined = workable
-      ? (item.status ?? 'todo')
-      : undefined;
+    const itemStatus = workable ? resolveStatus(workflow, item.status) : undefined;
+    // Dropped work counts toward nothing: not the total, not what was done.
+    const dropped = itemStatus?.category === 'dropped';
 
     if (workable) {
-      if (itemStatus === 'done') {
+      if (itemStatus?.category === 'done') {
         completed++;
-      } else if (itemStatus === 'in-progress') {
+      } else if (isUnderWay(workflow, item)) {
         inProgress++;
       }
     }
 
     const points = typeof item.points === 'number' && !isNaN(item.points) ? item.points : 0;
-    totalPoints += points;
-    if (itemStatus === 'done') {
+    if (!dropped) totalPoints += points;
+    if (itemStatus?.category === 'done') {
       completedPoints += points;
     }
 
@@ -322,7 +335,9 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
       assigneeName,
       points: item.points,
       priorityLabel,
-      status: itemStatus,
+      status: itemStatus?.id,
+      statusLabel: itemStatus?.label,
+      statusTone: itemStatus ? STATUS_TONE[itemStatus.category] : undefined,
       linkedNodeIds: linkedNodes.map((n) => n.id),
       linkedNodeLabels: linkedNodes.map((n) => n.label),
       contextSnapshotBase64: params.itemSnapshots?.[item.id],
@@ -484,7 +499,12 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
     }
   }
 
-  const allEpicSchedules = getAllEpicsWithInferredSchedule(doc, programIncrements, milestones);
+  const allEpicSchedules = getAllEpicsWithInferredSchedule(
+    doc,
+    programIncrements,
+    milestones,
+    workflow,
+  );
   const epicSchedules = allEpicSchedules.map(({ epic, schedule }) => ({
     ...schedule,
     epicTitle: epic.title,

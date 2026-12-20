@@ -20,6 +20,24 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Pull request links on tickets.** Paste a pull request, merge request or any other link into a ticket's
+  dialog. Pull requests on GitHub, GitLab, Bitbucket and Azure DevOps are named the way their host names them
+  (`acme/api #7`). A link never changes a ticket's status.
+- [MINOR] **One schedule per workspace.** A workspace's documents now share their program increments, sprints and
+  markers, as they already share a team. The first document in a workspace brings its schedule; one that joins later
+  is asked where the tickets of its own sprints go. A change made from one document shows in the others. Self-hosted
+  stores need this version of the store; with an older one, documents keep their own schedules.
+- [MINOR] **Retrospectives.** **Plan > Retro** looks back over a sprint or a program increment: what was committed
+  to, what was added after it started and why, what was removed, finished, dropped and carried over, the points at the
+  start against the end, and the working days spent in each status. Adding a ticket to a sprint that is already
+  running asks for a reason, which can be skipped and given later. A ticket's dialog and its Gantt bar show its time
+  in each status. Tickets now keep a history of their status, sprint and estimate changes, saved with the document;
+  it starts with this version, so earlier changes are not shown. Reports are about the work, never per person.
+- [MINOR] **Your team's own statuses.** **Team > Settings > Statuses** lets a team name the statuses its tickets move
+  through - _In review_, _Testing_, _Cancelled_ - in place of the fixed To Do, In Progress and Done. Each status says
+  what it means (not started, in progress, in verification, done or dropped), which is how progress, capacity and
+  feature status count it: only done work counts as completed, and dropped work counts toward nothing. In a workspace
+  the statuses are shared by every document in it.
 - [MINOR] **Edit on the diagram with the Inspector closed.** Right-click a node or boundary and choose **Rename**, or
   select it and press **F2**, to type its name where it sits. **Tags** in the same menu tags every node you
   right-clicked. **Edit details** opens the Inspector on what you right-clicked; if you keep the Inspector closed, it

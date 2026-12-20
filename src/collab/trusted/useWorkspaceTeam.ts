@@ -321,5 +321,21 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
     [team, people, teamSnapshot, enrolledTimes],
   );
 
-  return { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId };
+  // The workspace the document is taken to be in, for what else the
+  // workspace shares (useWorkspaceWork). `confirmed` once the store has said
+  // so, rather than this browser remembering it.
+  const teamWorkspace = useMemo(
+    () =>
+      workspaceId && workspaceName !== null
+        ? {
+            workspaceId,
+            name: workspaceName,
+            readOnly,
+            confirmed: confirmedWorkspaceId === workspaceId,
+          }
+        : null,
+    [workspaceId, workspaceName, readOnly, confirmedWorkspaceId],
+  );
+
+  return { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId, teamWorkspace };
 }

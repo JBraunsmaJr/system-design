@@ -1,3 +1,5 @@
+import { resolveStatus } from '../../domain/requirements/workflow';
+import { useWorkflow } from './workflowContext';
 import { Fragment, memo, type ReactNode } from 'react';
 import {
   Check,
@@ -14,7 +16,7 @@ import type {
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
 import type { DiagramPath, LinkedNodeRef } from '../../domain/canvas/subDiagramTree';
-import { getStatusMeta, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
+import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import { HighlightedText } from '../../common/components/highlight/HighlightText';
 import {
   type AcceptanceCriteria,
@@ -347,6 +349,7 @@ export function RequirementsTable({
   bulkSelectedIds,
   onToggleBulkSelected,
 }: RequirementsTableProps) {
+  const workflow = useWorkflow();
   const typeById = new Map(doc.itemTypes.map((t) => [t.id, t]));
   return (
     <div className="requirements-table" role="table" aria-label="Requirements">
@@ -391,7 +394,7 @@ export function RequirementsTable({
               const type = typeById.get(item.typeId);
               const workable = isItemWorkable(doc, item);
               const status = workable
-                ? getStatusMeta(item.status)
+                ? resolveStatus(workflow, item.status)
                 : isDecisionItem(item)
                   ? getDecisionStatusMeta(item.decisionStatus)
                   : isVerifiable(doc, item)

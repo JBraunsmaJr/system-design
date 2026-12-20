@@ -1,44 +1,35 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, Circle, CircleDot, ChevronDown } from 'lucide-react';
-import {
-  REQUIREMENT_STATUSES,
-  getStatusMeta,
-} from '../../domain/requirements/requirementsRegistry';
+import { ChevronDown } from 'lucide-react';
+import { resolveStatus } from '../../domain/requirements/workflow';
 import type { RequirementStatus } from '../../domain/requirements/requirementsTypes';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
+import { StatusIcon } from './StatusIcon';
+import { useWorkflow } from './workflowContext';
 
 interface StatusPickerProps {
   status: RequirementStatus | undefined;
   onChange: (status: RequirementStatus) => void;
 }
 
-const DROPDOWN_WIDTH = 150;
-
-function StatusIcon({ status, size }: { status: RequirementStatus; size: number }) {
-  if (status === 'done') return <CheckCircle2 size={size} />;
-  if (status === 'in-progress') return <CircleDot size={size} />;
-  return <Circle size={size} />;
-}
+const DROPDOWN_WIDTH = 170;
 
 /**
  * Same portal + flip-positioning approach as every other picker in this
- * app (see CategoryPicker for the full reasoning) - simpler than most of
- * them since status is a fixed three-value set, not a searchable or
- * user-extensible list, so there's no search input or "create new"
- * affordance here. A missing status (item.status undefined, which every
- * workable item created before this field existed will have) displays
- * and behaves identically to "todo" - see defaultStatusForType's doc
- * comment for why that's a display-time fallback rather than a stored
- * default.
+ * app (see CategoryPicker for the full reasoning). The statuses offered are
+ * the team's own, in the team's order (workflow.ts); the icon says which
+ * category each is in, so "Testing" and "In review" look alike and "Done"
+ * looks finished whatever a team calls it. An item with no status, or one
+ * the team no longer has, shows and behaves as resolveStatus says.
  */
 export function StatusPicker({ status, onChange }: StatusPickerProps) {
+  const workflow = useWorkflow();
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const meta = getStatusMeta(status);
+  const meta = resolveStatus(workflow, status);
 
   const { position: dropdownPos } = usePositionedDropdown({
     triggerRef,
@@ -62,7 +53,7 @@ export function StatusPicker({ status, onChange }: StatusPickerProps) {
         onClick={() => setIsOpen((prev) => !prev)}
         title={`Status: ${meta.label}`}
       >
-        <StatusIcon status={meta.id} size={11} />
+        <StatusIcon category={meta.category} size={11} />
         <span>{meta.label}</span>
         <ChevronDown size={10} className="status-picker__chevron" />
       </button>
@@ -80,7 +71,7 @@ export function StatusPicker({ status, onChange }: StatusPickerProps) {
               width: DROPDOWN_WIDTH,
             }}
           >
-            {REQUIREMENT_STATUSES.map((s) => (
+            {workflow.map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -91,7 +82,7 @@ export function StatusPicker({ status, onChange }: StatusPickerProps) {
                   setIsOpen(false);
                 }}
               >
-                <StatusIcon status={s.id} size={13} />
+                <StatusIcon category={s.category} size={13} />
                 {s.label}
               </button>
             ))}

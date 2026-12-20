@@ -1,3 +1,12 @@
+import { parseItemLinks } from '../../domain/requirements/itemLinks';
+import {
+  createdEntry,
+  entriesForChange,
+  type ItemHistoryEntry,
+  MAX_HISTORY_ENTRIES,
+  parseItemHistory,
+  withHistoryReason,
+} from '../../domain/requirements/itemHistory';
 import * as Y from 'yjs';
 import { orderIdSet, pushIfAbsent } from '../sync/seedGuards.ts';
 import type {
@@ -164,6 +173,10 @@ export function seedYjsRequirementsDoc(doc: Y.Doc, initial: RequirementsDocument
       if (item.championIds && item.championIds.length > 0) {
         m.set('championIds', [...item.championIds]);
       }
+      const history = parseItemHistory(item.history);
+      if (history) m.set(HISTORY_KEY, Y.Array.from(history));
+      const links = parseItemLinks(item.links);
+      if (links) m.set('links', links);
       itemsMap.set(storageKey, m);
       itemOrder.push([storageKey]);
       seenItemIds.add(item.id);
@@ -316,6 +329,41 @@ export function seedBuiltInTypesIfEmpty(doc: Y.Doc): void {
  *  - "relationships": plain values, no order array - same reasoning.
  *  - "nextSequence": Y.Map<string, number> keyed by item-type id.
  */
+/** The key of an item's history: a Y.Array of entries (itemHistory.ts), so
+ * that two people changing the same item at the same moment each add their
+ * entry rather than one replacing the other's. */
+const HISTORY_KEY = 'history';
+
+/**
+ * Inside a transaction: writes `patch` to an item field by field, and adds
+ * to its history what the patch changes of its status, sprint and points.
+ * A `history` in the patch is not written: the history is only added to.
+ */
+function applyPatch(m: Y.Map<unknown>, patch: Partial<RequirementItem>): void {
+  const entries = entriesForChange(
+    {
+      status: m.get('status') as RequirementItem['status'],
+      sprintId: m.get('sprintId') as string | undefined,
+      points: m.get('points') as number | undefined,
+    },
+    patch,
+  );
+  for (const [key, value] of Object.entries(patch)) {
+    if (key !== HISTORY_KEY) m.set(key, value);
+  }
+  if (entries.length === 0) return;
+  let recorded = m.get(HISTORY_KEY);
+  if (!(recorded instanceof Y.Array)) {
+    recorded = new Y.Array<ItemHistoryEntry>();
+    m.set(HISTORY_KEY, recorded);
+  }
+  const array = recorded as Y.Array<ItemHistoryEntry>;
+  array.push(entries);
+  const excess = array.length - MAX_HISTORY_ENTRIES;
+  // The oldest go, the creation entry excepted (appendHistory).
+  if (excess > 0) array.delete(array.get(0)?.field === 'created' ? 1 : 0, excess);
+}
+
 export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
   const itemTypeOrder = doc.getArray<string>('itemTypeOrder');
   const itemTypes = doc.getMap<Y.Map<unknown>>('itemTypes');
@@ -406,6 +454,13 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
     // arrive from peers and files like everything else.
     const tags = normalizeTags(m.get('tags'));
     if (tags) item.tags = tags;
+    // What happened to it (itemHistory.ts), only when something is recorded.
+    const recorded = m.get(HISTORY_KEY);
+    const history = parseItemHistory(recorded instanceof Y.Array ? recorded.toArray() : recorded);
+    if (history) item.history = history;
+    // Its links (itemLinks.ts), only when it has some.
+    const links = parseItemLinks(m.get('links'));
+    if (links) item.links = links;
     // A stated feature status, only when one is set (see featureHealth.ts).
     const featureStatus = statedFeatureStatus(m.get('featureStatus'));
     if (featureStatus) {
@@ -801,6 +856,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
         m.set('title', '');
         m.set('body', '');
         m.set('status', defaultStatusForType(cached, typeId));
+        m.set(HISTORY_KEY, Y.Array.from([createdEntry()]));
         items.set(storageKey, m);
         itemOrder.push([storageKey]);
         nextSequence.set(typeId, sequence + 1);
@@ -843,6 +899,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
         m.set('title', title);
         m.set('body', '');
         m.set('status', defaultStatusForType(cached, typeId));
+        m.set(HISTORY_KEY, Y.Array.from([createdEntry()]));
         items.set(storageKey, m);
         itemOrder.push([storageKey]);
         nextSequence.set(typeId, sequence + 1);
@@ -855,10 +912,22 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
       const storageKey = displayIdToStorageKey.get(id);
       const m = storageKey ? items.get(storageKey) : undefined;
       if (!m) return;
+      doc.transact(() => applyPatch(m, patch));
+    },
+
+    setItemHistoryReason: (itemId, entryId, reason) => {
+      const storageKey = displayIdToStorageKey.get(itemId);
+      const m = storageKey ? items.get(storageKey) : undefined;
+      const recorded = m?.get(HISTORY_KEY);
+      if (!(recorded instanceof Y.Array)) return;
+      const entries = recorded.toArray() as ItemHistoryEntry[];
+      const index = entries.findIndex((entry) => entry?.id === entryId);
+      if (index === -1) return;
+      const [next] = withHistoryReason([entries[index]], entryId, reason);
+      // An entry is a plain value: replaced where it is, in one step.
       doc.transact(() => {
-        for (const [key, value] of Object.entries(patch)) {
-          m.set(key, value);
-        }
+        recorded.delete(index, 1);
+        recorded.insert(index, [next]);
       });
     },
 
@@ -874,9 +943,7 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
           const storageKey = displayIdToStorageKey.get(id);
           const m = storageKey ? items.get(storageKey) : undefined;
           if (!m) continue;
-          for (const [key, value] of Object.entries(patch)) {
-            m.set(key, value);
-          }
+          applyPatch(m, patch);
         }
       });
     },
@@ -1235,8 +1302,40 @@ export function createYjsRequirementsStore(doc: Y.Doc): RequirementsStore {
           const m = items.get(storageKey);
           const currentSprintId = m?.get('sprintId') as string | undefined;
           if (m && currentSprintId && sprintIdSet.has(currentSprintId)) {
-            m.set('sprintId', undefined);
+            applyPatch(m, { sprintId: undefined });
           }
+        }
+      });
+    },
+
+    remapSprints: (map) => {
+      const renamed = (value: unknown) =>
+        typeof value === 'string' && value in map ? (map[value] ?? undefined) : value;
+      doc.transact(() => {
+        for (const storageKey of itemOrder.toArray()) {
+          const m = items.get(storageKey);
+          if (!m) continue;
+          const sprintId = m.get('sprintId');
+          if (renamed(sprintId) !== sprintId) m.set('sprintId', renamed(sprintId));
+          const recorded = m.get(HISTORY_KEY);
+          if (!(recorded instanceof Y.Array)) continue;
+          (recorded.toArray() as ItemHistoryEntry[]).forEach((entry, index) => {
+            if (entry?.field !== 'sprint') return;
+            const from = renamed(entry.from) as string | undefined;
+            const to = renamed(entry.to) as string | undefined;
+            if (from === entry.from && to === entry.to) return;
+            const { from: _from, to: _to, ...rest } = entry;
+            void _from;
+            void _to;
+            recorded.delete(index, 1);
+            recorded.insert(index, [
+              {
+                ...rest,
+                ...(from !== undefined ? { from } : {}),
+                ...(to !== undefined ? { to } : {}),
+              },
+            ]);
+          });
         }
       });
     },

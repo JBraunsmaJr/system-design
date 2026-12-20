@@ -13,11 +13,25 @@ import {
   type WorkPriorityLevel,
   withWorkPrioritiesReordered,
 } from '../../domain/requirements/workPriority';
+import {
+  cleanStatusLabel,
+  DEFAULT_WORKFLOW,
+  isStatusCategory,
+  isUsableWorkflow,
+  STATUS_CATEGORY_COLORS,
+  type WorkflowStatus,
+  withStatusesReordered,
+  withStatusRemoved,
+  withStatusSaved,
+} from '../../domain/requirements/workflow';
 
 /** The Y.Map of the team's priority levels - see the schema below. */
 export const PRIORITY_LEVELS_MAP = 'priorityLevels';
 /** The key in "settings" that says the team has levels of its own. */
 export const PRIORITIES_CUSTOMIZED_KEY = 'prioritiesCustomized';
+/** The Y.Map of the team's workflow statuses - kept as the priority levels are. */
+export const WORKFLOW_STATUSES_MAP = 'workflowStatuses';
+export const STATUSES_CUSTOMIZED_KEY = 'statusesCustomized';
 
 /**
  * Yjs-backed TeamStore. See teamStore.ts for why the operations are
@@ -65,6 +79,12 @@ export const PRIORITIES_CUSTOMIZED_KEY = 'prioritiesCustomized';
  *    stored and the snapshot leaves `priorities` out, for the reason
  *    writeDefaults below gives: defaults written by every browser that opens
  *    the team would be concurrent with a real change.
+ *  - "workflowStatuses": Y.Map<string, Y.Map> - the team's statuses, keyed
+ *    by id, each a nested Y.Map of label, color, category and rank. Kept
+ *    exactly as "priorityLevels" is, for the same reasons, with
+ *    `statusesCustomized` in "settings". A set of statuses work could not be
+ *    done with (two people each removing a different one of the last two
+ *    finishing statuses, say) reads as the defaults rather than as broken.
  *
  * ptoSpans themselves are a Y.Array of plain objects (not further nested
  * per-span Y.Maps) because, like extraDaysOff, no operation ever patches
@@ -138,6 +158,69 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
     return [...DEFAULT_WORK_PRIORITIES];
   }
 
+  const workflowStatuses = doc.getMap<Y.Map<unknown>>(WORKFLOW_STATUSES_MAP);
+
+  /** The team's own statuses in rank order, or undefined when it has never
+   * changed them. */
+  function readStatuses(): WorkflowStatus[] | undefined {
+    if (settings.get(STATUSES_CUSTOMIZED_KEY) !== true && workflowStatuses.size === 0) {
+      return undefined;
+    }
+    const ranked: { status: WorkflowStatus; rank: number }[] = [];
+    for (const [id, m] of workflowStatuses.entries()) {
+      const label = m.get('label');
+      const category = m.get('category');
+      if (typeof label !== 'string' || cleanStatusLabel(label) === '') continue;
+      if (!isStatusCategory(category)) continue;
+      const color = m.get('color');
+      const rank = m.get('rank');
+      ranked.push({
+        status: {
+          id,
+          label: cleanStatusLabel(label),
+          color:
+            typeof color === 'string' && color !== '' ? color : STATUS_CATEGORY_COLORS[category],
+          category,
+        },
+        rank: typeof rank === 'number' && Number.isFinite(rank) ? rank : Number.MAX_SAFE_INTEGER,
+      });
+    }
+    ranked.sort((a, b) => a.rank - b.rank || a.status.id.localeCompare(b.status.id));
+    return ranked.map((entry) => entry.status);
+  }
+
+  function writeStatus(status: WorkflowStatus, rank: number): void {
+    let m = workflowStatuses.get(status.id);
+    if (!m) {
+      m = new Y.Map<unknown>();
+      workflowStatuses.set(status.id, m);
+    }
+    if (m.get('label') !== status.label) m.set('label', status.label);
+    if (m.get('color') !== status.color) m.set('color', status.color);
+    if (m.get('category') !== status.category) m.set('category', status.category);
+    if (m.get('rank') !== rank) m.set('rank', rank);
+  }
+
+  /** Inside a transaction: makes the statuses the team's own, writing out
+   * the defaults if it had none, and returns them. */
+  function ownStatuses(): WorkflowStatus[] {
+    const existing = readStatuses();
+    if (existing && isUsableWorkflow(existing)) return existing;
+    settings.set(STATUSES_CUSTOMIZED_KEY, true);
+    for (const id of [...workflowStatuses.keys()]) workflowStatuses.delete(id);
+    DEFAULT_WORKFLOW.forEach((status, index) => writeStatus(status, index));
+    return [...DEFAULT_WORKFLOW];
+  }
+
+  /** Inside a transaction: makes the stored statuses exactly `next`. */
+  function writeStatuses(next: readonly WorkflowStatus[]): void {
+    const keep = new Set(next.map((status) => status.id));
+    for (const id of [...workflowStatuses.keys()]) {
+      if (!keep.has(id)) workflowStatuses.delete(id);
+    }
+    next.forEach((status, index) => writeStatus(status, index));
+  }
+
   // One-time defaults, matching DEFAULT_TEAM_SETTINGS, if this is a
   // brand-new doc with nothing in it yet. Guarded by a key check so
   // joining an ALREADY-populated doc (the normal case - syncing to an
@@ -167,6 +250,7 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
     // it is listed once, where it first appears.
     const listed = new Set<string>();
     const priorities = readPriorities();
+    const statuses = readStatuses();
     // Only when the team has set it, so a team that has not keeps exactly
     // the keys it always had.
     const maxChampions = settings.get('maxChampions');
@@ -189,6 +273,7 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
           DEFAULT_TEAM_SETTINGS.excludeUsHolidays,
         extraDaysOff: Array.from(extraDaysOff.values()),
         ...(priorities ? { priorities } : {}),
+        ...(statuses ? { statuses } : {}),
         ...(typeof maxChampions === 'number' ? { maxChampions } : {}),
       },
     };
@@ -213,7 +298,7 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
   // not only ones made through this store's own methods.
   /** Kept so destroy() can detach exactly what was attached - listing them
    * again by hand would drift the moment a collection is added. */
-  const observed = [memberOrder, members, extraDaysOff, settings, priorityLevels];
+  const observed = [memberOrder, members, extraDaysOff, settings, priorityLevels, workflowStatuses];
   for (const target of observed) target.observeDeep(recomputeAndNotify);
   let destroyed = false;
 
@@ -330,6 +415,25 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
           if (!keep.has(id)) priorityLevels.delete(id);
         }
         levels.forEach((level, index) => writeLevel(level, index));
+      });
+    },
+
+    saveStatus: (status) => {
+      doc.transact(() => writeStatuses(withStatusSaved(ownStatuses(), status)));
+    },
+
+    deleteStatus: (statusId) => {
+      doc.transact(() => writeStatuses(withStatusRemoved(ownStatuses(), statusId)));
+    },
+
+    reorderStatuses: (orderedIds) => {
+      doc.transact(() => writeStatuses(withStatusesReordered(ownStatuses(), orderedIds)));
+    },
+
+    setStatuses: (statuses) => {
+      doc.transact(() => {
+        settings.set(STATUSES_CUSTOMIZED_KEY, true);
+        writeStatuses(statuses);
       });
     },
   };

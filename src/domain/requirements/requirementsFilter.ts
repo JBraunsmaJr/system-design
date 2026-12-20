@@ -1,3 +1,4 @@
+import { DEFAULT_WORKFLOW, resolveStatus, type Workflow } from './workflow';
 import type { ItemChampions } from './champions';
 import { isObjectiveItem } from './objectives';
 import type { RequirementItem, RequirementsDocument, RequirementStatus } from './requirementsTypes';
@@ -84,8 +85,6 @@ export const EMPTY_REQUIREMENTS_FILTER: RequirementsFilter = {};
 
 export type RequirementsFilterKey = keyof RequirementsFilter;
 
-const STATUS_VALUES: readonly RequirementStatus[] = ['todo', 'in-progress', 'done'];
-
 export function isFilterActive(filter: RequirementsFilter): boolean {
   return (
     (filter.statuses?.length ?? 0) > 0 ||
@@ -126,6 +125,9 @@ export interface FilterContext {
    * counts as having no priority, as its picker shows it. Left out, every
    * item counts as having none. */
   priorityLevels?: readonly WorkPriorityLevel[];
+  /** The team's statuses. An item in one that is not among them counts as
+   * being in the one its picker shows. Left out, the built-in three. */
+  workflow?: Workflow;
   /** Every item id with something said about it that is waiting to be
    * resolved. Left out, no item counts as having any. */
   openCommentItemIds?: ReadonlySet<string>;
@@ -182,8 +184,9 @@ export function itemMatchesFilter(
   }
 
   if (statuses.length > 0) {
-    // A workable item with no stored status reads as "todo" everywhere.
-    const status = item.status ?? 'todo';
+    // The status its picker shows: one with none stored, or with one the
+    // team no longer has, reads as not started everywhere.
+    const status = resolveStatus(context.workflow ?? DEFAULT_WORKFLOW, item.status).id;
     if (!statuses.includes(status)) return false;
   }
 
@@ -259,9 +262,9 @@ export function normalizeFilter(value: unknown): RequirementsFilter {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const raw = value as Record<string, unknown>;
   const filter: RequirementsFilter = {};
-  const statuses = stringArray(raw.statuses)?.filter((s): s is RequirementStatus =>
-    STATUS_VALUES.includes(s as RequirementStatus),
-  );
+  // Any id: which statuses exist is the team's to say, and one that no
+  // longer does simply matches nothing.
+  const statuses = stringArray(raw.statuses);
   if (statuses && statuses.length > 0) filter.statuses = statuses;
   const priorityIds = stringArray(raw.priorityIds);
   if (priorityIds) filter.priorityIds = priorityIds;

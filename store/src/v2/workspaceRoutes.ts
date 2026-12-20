@@ -31,6 +31,7 @@ import {
 } from './context.ts';
 import { workspaceDocuments } from './documentRoutes.ts';
 import { workspaceTeam } from './teamRoutes.ts';
+import { workspaceWork } from './workRoutes.ts';
 
 /** How many people a search returns at most. */
 const PEOPLE_LIMIT = 20;
@@ -237,6 +238,11 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
   // /v2/workspaces/:id/team, and what is under it
   if (section === 'team') {
     return workspaceTeam(context, workspaceId);
+  }
+
+  // /v2/workspaces/:id/work, and what is under it
+  if (section === 'work') {
+    return workspaceWork(context, workspaceId);
   }
 
   fail(404, 'unsupported', `No route for ${context.url.pathname}.`);

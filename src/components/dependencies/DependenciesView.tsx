@@ -1,3 +1,4 @@
+import { useWorkflow } from '../requirements/workflowContext';
 import type { ItemComments } from '../requirements/comments/useItemComments';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, CheckCircle2, CircleDot, Lock, Unlock } from 'lucide-react';
@@ -87,13 +88,17 @@ export function DependenciesView({
   onNavigateToRequirement,
   comments,
 }: DependenciesViewProps) {
+  const workflow = useWorkflow();
   const requirements = useSyncExternalStore(
     requirementsStore.subscribe,
     requirementsStore.getSnapshot,
   );
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
 
-  const tree = useMemo(() => computeDependencyGraph(requirements), [requirements]);
+  const tree = useMemo(
+    () => computeDependencyGraph(requirements, workflow),
+    [requirements, workflow],
+  );
   const { positions, totalWidth, totalHeight } = useDependencyLayout(tree.nodes);
   // Edge rendering below needs to look up the blocked-side node's state for
   // every edge (to color the path). Without this, tree.nodes.find(...)

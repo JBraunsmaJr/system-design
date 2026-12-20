@@ -1,3 +1,7 @@
+import { ItemLinksSection } from '../requirements/ItemLinksSection';
+import { formatRetroDays, itemStatusTime } from '../../domain/timeline/retrospective';
+import { EMPTY_TEAM_DOCUMENT } from '../../domain/timeline/teamTypes';
+import { useWorkflow } from '../requirements/workflowContext';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   X,
@@ -102,6 +106,9 @@ export function RequirementDetailModal({
   onDeleteRelationship,
   comments,
 }: RequirementDetailModalProps) {
+  const workflow = useWorkflow();
+  const [openedAt] = useState(() => Date.now());
+  const spent = itemStatusTime(item, team ?? EMPTY_TEAM_DOCUMENT, openedAt);
   const [isEditing, setIsEditing] = useState(false);
 
   // Close edit mode on Escape
@@ -132,8 +139,8 @@ export function RequirementDetailModal({
     return found?.inherited ? found : null;
   }, [doc, item.id]);
   const epicSchedule = useMemo(() => {
-    return computeEpicInferredSchedule(item.id, doc, programIncrements, milestones);
-  }, [item.id, doc, programIncrements, milestones]);
+    return computeEpicInferredSchedule(item.id, doc, programIncrements, milestones, workflow);
+  }, [item.id, doc, programIncrements, milestones, workflow]);
 
   const linkedMilestones = useMemo(() => {
     return findMilestonesForItem(milestones, item.id);
@@ -523,6 +530,33 @@ export function RequirementDetailModal({
                   </button>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {isItemWorkable(doc, item) && (
+          <div className="requirement-detail-modal__section" style={{ marginTop: '16px' }}>
+            <span className="requirement-detail-modal__desc-label">Pull requests and links</span>
+            <ItemLinksSection
+              itemId={item.id}
+              links={item.links}
+              onChange={onUpdateItem ? (links) => onUpdateItem(item.id, { links }) : undefined}
+            />
+          </div>
+        )}
+
+        {spent.time.length > 0 && (
+          <div className="requirement-detail-modal__section" style={{ marginTop: '16px' }}>
+            <span className="requirement-detail-modal__desc-label">Time in each status</span>
+            <div className="item-history">
+              <span>
+                {spent.time
+                  .map((entry) => `${entry.status.label} ${formatRetroDays(entry.days)}d`)
+                  .join(' · ')}
+                {spent.returns > 0 &&
+                  ` · sent back ${spent.returns === 1 ? 'once' : `${spent.returns} times`}`}
+              </span>
+              <span>Working days, since changes to this item began being recorded.</span>
             </div>
           </div>
         )}

@@ -156,6 +156,12 @@ const KNOWN_REASONS: readonly StoreClientErrorReason[] = [
   'forbidden',
 ];
 
+/** How a workspace's items are numbered: ids are `prefix-number`. */
+export interface WorkIds {
+  prefix: string;
+  next: number;
+}
+
 export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
   const call =
     options.fetch ??
@@ -671,10 +677,46 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
     workspaceTeamLog(workspaceId: string): DocumentLog {
       return logAt(`/workspaces/${id(workspaceId)}/team`, 'team');
     },
+
+    /**
+     * The update log of a workspace's work: the tickets and epics that
+     * belong to the workspace and not to one document, and its schedule.
+     */
+    workspaceWorkLog(workspaceId: string): DocumentLog {
+      return logAt(`/workspaces/${id(workspaceId)}/work`, 'work');
+    },
+
+    /** What the workspace's ids start with, and the next number. */
+    async workIds(workspaceId: string): Promise<WorkIds> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/work/ids`);
+      return body.ids as WorkIds;
+    },
+
+    /** Sets what the workspace's new ids start with. An owner's to do. */
+    async setWorkIdPrefix(workspaceId: string, prefix: string): Promise<WorkIds> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/work/ids`, {
+        method: 'PUT',
+        body: { prefix },
+      });
+      return body.ids as WorkIds;
+    },
+
+    /**
+     * Takes the next `count` ids for items about to be created in the
+     * workspace. The store hands them out so that no two browsers ever give
+     * two items the same one.
+     */
+    async takeWorkIds(workspaceId: string, count = 1): Promise<string[]> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/work/ids`, {
+        method: 'POST',
+        body: { count },
+      });
+      return body.taken as string[];
+    },
   };
 
   /** A log of updates at `path`, whose replies describe it under `key`. */
-  function logAt(path: string, key: 'document' | 'team'): DocumentLog {
+  function logAt(path: string, key: 'document' | 'team' | 'work'): DocumentLog {
     type Blob = { kind: string; bytes: string };
     type Described = { version: number };
     return {

@@ -64,6 +64,8 @@ const TRACKED_MAPS = [
   'settings',
   // The team's priority levels (yjsTeamStore.ts).
   'priorityLevels',
+  // The team's workflow statuses (yjsTeamStore.ts).
+  'workflowStatuses',
   // Title and scenarios (yjsDocumentMetaStore.ts).
   'meta',
   // SRD settings and snapshot framing (yjsSrdStore.ts).
@@ -252,6 +254,8 @@ export function createUndoController(
  * It still changes the document, so it is refused when that is read-only.
  */
 const NOT_EDITS = new Set(['getSnapshot', 'subscribe', 'destroy', 'replaceAll']);
+/** What reads and does not write. */
+const READS = new Set(['getSnapshot', 'subscribe', 'destroy']);
 /**
  * The writes that are not undo steps. Comments on requirement items are
  * among them (comments.ts): one is not taken back with Ctrl+Z, and removing
@@ -311,24 +315,50 @@ export type UndoButtons = Pick<
  * most recently, so the buttons go back through the person's own steps in
  * the order they made them, whichever document each landed in.
  */
-export function combineUndo(first: UndoController, second: UndoController | null): UndoButtons {
-  if (!second) return first;
+export function combineUndo(
+  first: UndoController,
+  ...others: (UndoController | null)[]
+): UndoButtons {
+  const rest = others.filter((other): other is UndoController => other !== null);
+  if (rest.length === 0) return first;
+  const all = [first, ...rest];
+  // The one changed most recently among those with something to take back;
+  // the document itself when none has.
+  const latest = (can: (c: UndoController) => boolean, at: (c: UndoController) => number) =>
+    all.reduce(
+      (best, candidate) => (can(candidate) && at(candidate) > at(best) ? candidate : best),
+      first,
+    );
   return {
     undo: () =>
-      (second.canUndo() && second.undoTopAt() > first.undoTopAt() ? second : first).undo(),
+      latest(
+        (c) => c.canUndo(),
+        (c) => c.undoTopAt(),
+      ).undo(),
     redo: () =>
-      (second.canRedo() && second.redoTopAt() > first.redoTopAt() ? second : first).redo(),
-    canUndo: () => first.canUndo() || second.canUndo(),
-    canRedo: () => first.canRedo() || second.canRedo(),
+      latest(
+        (c) => c.canRedo(),
+        (c) => c.redoTopAt(),
+      ).redo(),
+    canUndo: () => all.some((c) => c.canUndo()),
+    canRedo: () => all.some((c) => c.canRedo()),
     subscribe(listener) {
-      const offFirst = first.subscribe(listener);
-      const offSecond = second.subscribe(listener);
-      return () => {
-        offFirst();
-        offSecond();
-      };
+      const offs = all.map((c) => c.subscribe(listener));
+      return () => offs.forEach((off) => off());
     },
   };
+}
+
+/**
+ * `store` for someone who may read it and not change it: what reads still
+ * reads, and anything that would write calls `onRefused` and does nothing.
+ */
+export function readOnlyStore<S extends object>(store: S, onRefused: () => void): S {
+  const wrapped = {} as Record<string, unknown>;
+  for (const [key, value] of Object.entries(store)) {
+    wrapped[key] = typeof value !== 'function' || READS.has(key) ? value : () => void onRefused();
+  }
+  return wrapped as S;
 }
 
 const controllers = new WeakMap<Y.Doc, UndoController>();

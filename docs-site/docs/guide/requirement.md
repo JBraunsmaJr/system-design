@@ -23,7 +23,8 @@ The requirements engine distinguishes between two fundamental classes of artifac
 
 - **Descriptive Artifacts** (_Requirements_, _Goals_, _Constraints_, _Assumptions_, _Risks_, _Epics_): Focus on documenting intent, design constraints, and technical scope.
 - **Workable Artifacts** (_Tickets_ or custom workable types): Represent actionable work items. These surface additional planning controls:
-  - **Status Picker**: Track progress across `To Do`, `In Progress`, and `Done`.
+  - **Status Picker**: Track progress across `To Do`, `In Progress`, and `Done` - or across
+    [your team's own statuses](./team#statuses).
   - **Story Points**: Estimate effort using point values.
   - **Sprint / Program Increment**: Schedule work into active team sprints.
   - **Assignee**: Assign team members directly from the project team roster.

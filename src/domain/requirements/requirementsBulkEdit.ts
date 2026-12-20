@@ -1,3 +1,4 @@
+import { DEFAULT_WORKFLOW, resolveStatus, type Workflow } from './workflow';
 import type { RequirementItem, RequirementsDocument } from './requirementsTypes';
 import { isItemWorkable } from './requirementsRegistry';
 import { withTagAdded, withTagRemoved } from './requirementTags';
@@ -23,9 +24,10 @@ export const bulkPatches = {
     doc: RequirementsDocument,
     items: RequirementItem[],
     status: RequirementItem['status'],
+    workflow: Workflow = DEFAULT_WORKFLOW,
   ): BulkItemUpdate[] {
     return items
-      .filter((i) => isItemWorkable(doc, i) && (i.status ?? 'todo') !== status)
+      .filter((i) => isItemWorkable(doc, i) && resolveStatus(workflow, i.status).id !== status)
       .map((i) => ({ id: i.id, patch: { status } }));
   },
   sprint(

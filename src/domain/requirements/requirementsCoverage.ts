@@ -1,3 +1,4 @@
+import { DEFAULT_WORKFLOW, isDone, isDropped, type Workflow } from './workflow';
 import type { RequirementsDocument } from './requirementsTypes';
 import { isItemWorkable } from './requirementsRegistry';
 import { isExpectedOnDiagram, itemHasGap } from './requirementsFilter';
@@ -30,6 +31,7 @@ export interface RequirementsCoverage {
 export function computeCoverage(
   doc: RequirementsDocument,
   linkedItemIds: ReadonlySet<string>,
+  workflow: Workflow = DEFAULT_WORKFLOW,
 ): RequirementsCoverage {
   const coverage: RequirementsCoverage = {
     total: doc.items.length,
@@ -45,9 +47,10 @@ export function computeCoverage(
   const context = { doc, linkedItemIds };
   for (const item of doc.items) {
     if (!itemHasGap(item, 'no-description', context)) coverage.described += 1;
-    if (isItemWorkable(doc, item)) {
+    // Dropped work is not waiting to be done, and was not done.
+    if (isItemWorkable(doc, item) && !isDropped(workflow, item)) {
       coverage.workable += 1;
-      if (item.status === 'done') coverage.done += 1;
+      if (isDone(workflow, item)) coverage.done += 1;
     }
     if (isVerifiable(doc, item)) {
       coverage.verifiable += 1;

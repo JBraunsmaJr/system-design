@@ -1,3 +1,4 @@
+import { useWorkflow } from './workflowContext';
 import { FilterX } from 'lucide-react';
 import { FilterMenu } from './FilterMenu';
 import {
@@ -46,6 +47,7 @@ export function RequirementsFilterBar({
   shownCount,
   totalCount,
 }: RequirementsFilterBarProps) {
+  const workflow = useWorkflow();
   const toggle = (key: RequirementsFilterKey) => (value: string) =>
     onChange(toggleFilterValue(filter, key, value));
   const clear = (key: RequirementsFilterKey) => () => onChange(clearFilterKey(filter, key));
@@ -54,7 +56,7 @@ export function RequirementsFilterBar({
     <div className="requirements-filter-bar" role="toolbar" aria-label="Filters">
       <FilterMenu
         label="Status"
-        options={statusOptions()}
+        options={statusOptions(workflow)}
         selected={filter.statuses ?? []}
         onToggle={toggle('statuses')}
         onClear={clear('statuses')}

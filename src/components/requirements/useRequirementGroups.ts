@@ -1,3 +1,4 @@
+import { useWorkflow } from './workflowContext';
 import { useMemo } from 'react';
 import type {
   RequirementItem,
@@ -107,6 +108,7 @@ export function useRequirementGroups({
   priorityLevels = DEFAULT_WORK_PRIORITIES,
   openCommentItemIds,
 }: UseRequirementGroupsOptions) {
+  const workflow = useWorkflow();
   const filterActive = isFilterActive(filter);
   /**
    * Computed once for every item here, rather than each RequirementCard
@@ -154,6 +156,7 @@ export function useRequirementGroups({
       existingMemberIds,
       linkedItemIds,
       priorityLevels,
+      workflow,
       openCommentItemIds,
     };
     const textMatches = (item: RequirementItem) => {
@@ -178,6 +181,7 @@ export function useRequirementGroups({
     existingMemberIds,
     linkedItemIds,
     priorityLevels,
+    workflow,
     openCommentItemIds,
     championsByItemId,
   ]);

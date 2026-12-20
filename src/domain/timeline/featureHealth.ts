@@ -45,6 +45,15 @@ import {
   isWeekend,
   parseISODate,
 } from './teamCapacity.ts';
+import {
+  isClosed,
+  isDone,
+  isDropped,
+  isNotStarted,
+  isOpen,
+  isUnderWay,
+  workflowOf,
+} from '../requirements/workflow.ts';
 import type { TeamDocument, TeamMember } from './teamTypes.ts';
 
 export type FeatureStatus = 'off-track' | 'at-risk' | 'on-track' | 'done' | 'no-work';
@@ -145,7 +154,6 @@ interface SprintInfo {
 
 const pointsOf = (item: RequirementItem) =>
   typeof item.points === 'number' && !isNaN(item.points) ? item.points : 0;
-const statusOf = (item: RequirementItem) => item.status ?? 'todo';
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 /** "1.5", "2": working days and points, without a trailing ".0". */
@@ -212,13 +220,14 @@ export function unstartedWorkAtRisk(
   sprints: ReadonlyMap<string, SprintInfo> = sprintInfoById(sources.programIncrements),
 ): Map<string, string> {
   const { requirements, team, today } = sources;
+  const workflow = workflowOf(team.settings);
   const memberById = new Map(team.members.map((m) => [m.id, m]));
   const atRisk = new Map<string, string>();
   // sprintId -> assigneeId ('' for nobody) -> unstarted items with points.
   const groups = new Map<string, Map<string, RequirementItem[]>>();
   for (const item of requirements.items) {
     if (!item.sprintId || !isItemWorkable(requirements, item)) continue;
-    if (statusOf(item) !== 'todo' || pointsOf(item) <= 0) continue;
+    if (!isNotStarted(workflow, item) || pointsOf(item) <= 0) continue;
     const sprint = sprints.get(item.sprintId);
     if (!sprint || sprint.startDate > today || sprint.endDate < today) continue;
     const member = item.assigneeId ? memberById.get(item.assigneeId) : undefined;
@@ -310,6 +319,7 @@ const shortDate = (iso: string) => SHORT_DATE.format(new Date(`${iso}T00:00:00Z`
  */
 export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHealth[] {
   const { requirements, milestones, today } = sources;
+  const workflow = workflowOf(sources.team.settings);
   const index = buildHierarchyIndex(requirements);
   const champions = resolveChampions(requirements, index);
   const itemById = new Map(requirements.items.map((i) => [i.id, i]));
@@ -327,7 +337,7 @@ export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHeal
     requirements.relationshipTypes,
     requirements.itemTypes,
     ranges,
-  ).filter((c) => c.severity === 'blocked' && statusOf(c.blocker) !== 'done');
+  ).filter((c) => c.severity === 'blocked' && isOpen(workflow, c.blocker));
 
   const isEpic = (item: RequirementItem) => isEpicItem(requirements, item);
   const features = requirements.items.filter((item) => {
@@ -351,8 +361,13 @@ export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHeal
     const scopeIds = new Set([epic.id, ...descendantIdsOf(epic.id, index)]);
     const work = [...scopeIds]
       .map((id) => itemById.get(id))
-      .filter((i): i is RequirementItem => !!i && !isEpic(i) && isItemWorkable(requirements, i));
-    const open = work.filter((i) => statusOf(i) !== 'done');
+      .filter(
+        (i): i is RequirementItem =>
+          // Dropped work is not part of the feature any more: it counts
+          // toward neither what there is to do nor what was done.
+          !!i && !isEpic(i) && isItemWorkable(requirements, i) && !isDropped(workflow, i),
+      );
+    const open = work.filter((i) => isOpen(workflow, i));
     const reasons: FeatureReason[] = [];
 
     // Unfinished in a sprint that has ended, a sprint at a time.
@@ -444,7 +459,7 @@ export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHeal
     }
 
     for (const conflict of conflicts) {
-      if (!scopeIds.has(conflict.item.id) || statusOf(conflict.item) === 'done') continue;
+      if (!scopeIds.has(conflict.item.id) || isClosed(workflow, conflict.item)) continue;
       reasons.push({
         kind: 'blocked',
         severity: 'at-risk',
@@ -488,10 +503,10 @@ export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHeal
       reasons,
       total: work.length,
       done,
-      inProgress: open.filter((i) => statusOf(i) === 'in-progress').length,
-      todo: open.filter((i) => statusOf(i) === 'todo').length,
+      inProgress: open.filter((i) => isUnderWay(workflow, i)).length,
+      todo: open.filter((i) => isNotStarted(workflow, i)).length,
       points: work.reduce((sum, i) => sum + pointsOf(i), 0),
-      donePoints: work.filter((i) => statusOf(i) === 'done').reduce((s, i) => s + pointsOf(i), 0),
+      donePoints: work.filter((i) => isDone(workflow, i)).reduce((s, i) => s + pointsOf(i), 0),
       unscheduled: open.filter((i) => !i.sprintId || !sprints.has(i.sprintId)).length,
       nextMarker,
     };

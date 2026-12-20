@@ -9,6 +9,7 @@
  * hidden until the reveal (store/src/v2/pokerRoutes.ts). This module is
  * what the editor makes of the store's replies.
  */
+import { isOpen, type Workflow } from '../requirements/workflow';
 import { getBlockingEdges, isItemWorkable } from '../requirements/requirementsRegistry';
 import { buildEpicTree, flattenEpicTreeMatches } from '../requirements/requirementsHierarchy';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes';
@@ -182,8 +183,8 @@ export const everyoneVoted = (people: readonly PokerPerson[]): boolean =>
 const hasPoints = (item: RequirementItem) => item.points !== undefined && !isNaN(item.points);
 
 /** Whether an item still needs an estimate: open work with no points. */
-export const needsEstimate = (item: RequirementItem): boolean =>
-  item.status !== 'done' && !hasPoints(item);
+export const needsEstimate = (item: RequirementItem, workflow: Workflow): boolean =>
+  isOpen(workflow, item) && !hasPoints(item);
 
 /**
  * A set of work to go through in one sitting: one program increment, what
@@ -267,8 +268,9 @@ export function itemsInScope(
   doc: RequirementsDocument,
   programIncrements: readonly ProgramIncrement[],
   scopeId: string,
+  workflow: Workflow,
 ): RequirementItem[] {
-  let open = doc.items.filter((item) => isItemWorkable(doc, item) && item.status !== 'done');
+  let open = doc.items.filter((item) => isItemWorkable(doc, item) && isOpen(workflow, item));
   if (scopeId === BACKLOG_SCOPE) {
     open = open.filter((item) => !item.sprintId);
   } else if (scopeId.startsWith(PI_SCOPE_PREFIX)) {
@@ -297,13 +299,15 @@ export interface EstimationQueue {
 export function estimationQueue(
   ordered: readonly RequirementItem[],
   currentId: string | null,
+  workflow: Workflow,
 ): EstimationQueue {
+  const waiting = (item: RequirementItem) => needsEstimate(item, workflow);
   // With nothing on the table, or something from outside this scope,
   // "next" is where the queue starts.
   const index = currentId === null ? -1 : ordered.findIndex((item) => item.id === currentId);
   return {
     previous: index > 0 ? ordered[index - 1] : null,
-    next: ordered.slice(index + 1).find(needsEstimate) ?? null,
-    remaining: ordered.filter(needsEstimate).length,
+    next: ordered.slice(index + 1).find(waiting) ?? null,
+    remaining: ordered.filter(waiting).length,
   };
 }

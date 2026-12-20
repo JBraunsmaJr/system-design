@@ -200,7 +200,7 @@ export function generateSrdMarkdown(
               const metaParts: string[] = [];
               metaParts.push(`**Type:** ${item.typeLabel}`);
               if (item.priorityLabel) metaParts.push(`**Priority:** ${item.priorityLabel}`);
-              if (item.status) metaParts.push(`**Status:** ${item.status}`);
+              if (item.status) metaParts.push(`**Status:** ${item.statusLabel ?? item.status}`);
               if (item.points != null) metaParts.push(`**Points:** ${item.points}`);
               if (item.sprintName) metaParts.push(`**Sprint:** ${item.sprintName}`);
               if (item.assigneeName) metaParts.push(`**Assignee:** ${item.assigneeName}`);

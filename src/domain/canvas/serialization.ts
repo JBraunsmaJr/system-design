@@ -12,6 +12,7 @@ import type { TeamDocument } from '../timeline/teamTypes.ts';
 import { DEFAULT_TEAM_SETTINGS, EMPTY_TEAM_DOCUMENT } from '../timeline/teamTypes.ts';
 import type { Milestone } from '../timeline/milestones.ts';
 import { parseWorkPriorities } from '../requirements/workPriority.ts';
+import { parseWorkflow } from '../requirements/workflow';
 import { sanitizeRelatedItemIds, validateMilestone } from '../timeline/milestones.ts';
 import { globalShapeRegistry, type ShapeDefinition } from './shapeRegistry.ts';
 import { globalIconRegistry, type IconDefinition } from './iconRegistry.ts';
@@ -30,6 +31,8 @@ import {
 } from '../demos/demoTypes.ts';
 import type { FeedbackItem } from '../demos/feedback.ts';
 import { parseItemComments } from '../requirements/comments.ts';
+import { parseItemHistory } from '../requirements/itemHistory.ts';
+import { parseItemLinks } from '../requirements/itemLinks.ts';
 
 export const SCHEMA_VERSION = '0.10';
 
@@ -107,6 +110,16 @@ function collectAssetFallbacks(nodes: Node<ArchNodeData>[]): {
   }
 
   return { shapeFallbacks, iconFallbacks };
+}
+
+/** `item` with its history and links validated, each left out when there
+ * is none. */
+function withParsedHistory<T extends { history?: unknown; links?: unknown }>(item: T): T {
+  if (!item || typeof item !== 'object' || !('history' in item || 'links' in item)) return item;
+  const { history: rawHistory, links: rawLinks, ...rest } = item;
+  const history = parseItemHistory(rawHistory);
+  const links = parseItemLinks(rawLinks);
+  return { ...rest, ...(history ? { history } : {}), ...(links ? { links } : {}) } as T;
 }
 
 export function toDiagramFile(
@@ -196,7 +209,8 @@ function parseRequirementsDocument(raw: unknown): RequirementsDocument {
   return {
     itemTypes,
     categories: Array.isArray(r.categories) ? r.categories : [],
-    items: Array.isArray(r.items) ? r.items : [],
+    // A history is read like everything else a file says (itemHistory.ts).
+    items: Array.isArray(r.items) ? r.items.map(withParsedHistory) : [],
     relationshipTypes,
     relationships: Array.isArray(r.relationships) ? r.relationships : [],
     nextSequence: r.nextSequence && typeof r.nextSequence === 'object' ? r.nextSequence : {},
@@ -314,6 +328,8 @@ function parseTeamDocument(raw: unknown): TeamDocument {
   // Left out unless the file has a list: no list means the defaults.
   const priorities = parseWorkPriorities(t.settings?.priorities);
   if (priorities) settings.priorities = priorities;
+  const statuses = parseWorkflow(t.settings?.statuses);
+  if (statuses) settings.statuses = statuses;
   // Left out unless the file sets it: no value means the default.
   if (typeof t.settings?.maxChampions === 'number' && !isNaN(t.settings.maxChampions)) {
     settings.maxChampions = t.settings.maxChampions;

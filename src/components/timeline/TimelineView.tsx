@@ -1,3 +1,4 @@
+import { useWorkflow } from '../requirements/workflowContext';
 import type { ItemComments } from '../requirements/comments/useItemComments';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Diamond, FilterX, Flag, Maximize2, Minimize2, Plus, Spade, User } from 'lucide-react';
@@ -53,6 +54,10 @@ import { RequirementDetailModal } from './RequirementDetailModal';
 import { MilestoneDetailModal } from './MilestoneDetailModal';
 import { AddMilestoneModal } from './AddMilestoneModal';
 import { GanttChart } from './GanttChart';
+import { RetroView } from './RetroView';
+import { LATE_REASONS, type LateReason } from '../../domain/requirements/itemHistory';
+import { lateAdditionSprint, latestSprintEntry } from '../../domain/timeline/retrospective';
+import { Button } from '../../common/components/button/Button';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { MilestonesSection } from './MilestonesSection';
 import { BacklogPanel } from './BacklogPanel';
@@ -107,6 +112,7 @@ export function TimelineView({
   comments,
   pokerSource = null,
 }: TimelineViewProps) {
+  const workflow = useWorkflow();
   // Estimating together (see poker/). Followed while the Plan tab is open,
   // so the toolbar can say when the team has started without this person.
   const poker = usePlanningPoker(pokerSource);
@@ -236,8 +242,8 @@ export function TimelineView({
   }, [draggedItemId]);
 
   const epicsWithSchedule = useMemo(() => {
-    return getAllEpicsWithInferredSchedule(requirements, programIncrements, milestones);
-  }, [requirements, programIncrements, milestones]);
+    return getAllEpicsWithInferredSchedule(requirements, programIncrements, milestones, workflow);
+  }, [requirements, programIncrements, milestones, workflow]);
 
   const parentEpicByItemId = useMemo(() => {
     const map = new Map<string, RequirementItem>();
@@ -339,8 +345,30 @@ export function TimelineView({
     programIncrementsStore.moveSprint(piId, sprintId, direction);
   };
 
+  // Work added to a sprint that has already started: asked why, once, in a
+  // bar that can be dismissed. The answer can also be given later (Retro).
+  const [latePrompt, setLatePrompt] = useState<{
+    itemId: string;
+    entryId: string;
+    sprintName: string;
+  } | null>(null);
+  const moveToSprint = (itemId: string, patch: Partial<RequirementItem>) => {
+    const before = requirementsStore.getSnapshot().items.find((i) => i.id === itemId);
+    requirementsStore.updateItem(itemId, patch);
+    if (!patch.sprintId || before?.sprintId === patch.sprintId) return;
+    const sprint = lateAdditionSprint(programIncrements, patch.sprintId, Date.now());
+    const after = requirementsStore.getSnapshot().items.find((i) => i.id === itemId);
+    const entry = sprint && after ? latestSprintEntry(after) : undefined;
+    if (sprint && entry) setLatePrompt({ itemId, entryId: entry.id, sprintName: sprint.name });
+  };
+  const answerLatePrompt = (reason: LateReason) => {
+    if (latePrompt)
+      requirementsStore.setItemHistoryReason(latePrompt.itemId, latePrompt.entryId, reason);
+    setLatePrompt(null);
+  };
+
   const onUpdateItem = (id: string, patch: Partial<RequirementItem>) => {
-    requirementsStore.updateItem(id, patch);
+    moveToSprint(id, patch);
   };
 
   const onConvertItemType = (id: string, newTypeId: string) => {
@@ -395,7 +423,7 @@ export function TimelineView({
           : `Can't schedule here - blocked by ${conflict.blocker.id}, which isn't scheduled yet.`;
       }
     }
-    requirementsStore.updateItem(itemId, { sprintId: targetSprintId });
+    moveToSprint(itemId, { sprintId: targetSprintId });
     return null;
   };
 
@@ -453,8 +481,12 @@ export function TimelineView({
   // this board - there was no way to see them or drag them into a sprint
   // without leaving for the Requirements view first. Surfacing them here
   // as a dedicated, always-a-valid-drop-target section closes that gap.
+  // So is an item whose sprint is no longer in the schedule: in a workspace
+  // the sprints are shared, and one can be deleted from another document.
+  const knownSprintIds = new Set(programIncrements.flatMap((pi) => pi.sprints.map((s) => s.id)));
   const unscheduledItems = requirements.items.filter(
-    (item) => !item.sprintId && isItemWorkable(requirements, item),
+    (item) =>
+      (!item.sprintId || !knownSprintIds.has(item.sprintId)) && isItemWorkable(requirements, item),
   );
   const backlogItems = sortByPriority
     ? sortByWorkPriority(unscheduledItems, priorityLevels)
@@ -565,7 +597,7 @@ export function TimelineView({
 
   return (
     <div className={`timeline-view${isFocused ? ' timeline-view--focus' : ''}`}>
-      <div className="timeline-view__toolbar">
+      <div className="timeline-view__toolbar" hidden={chartMode === 'retro'}>
         {!isFocused && (
           <>
             <button type="button" className="timeline-view__add-pi" onClick={onAddPI}>
@@ -702,11 +734,48 @@ export function TimelineView({
         <PresenceAvatarStack peers={peers} requirements={requirements} />
       </div>
 
-      {chartMode === 'gantt' ? (
+      {latePrompt && (
+        <div className="late-prompt" role="status">
+          <span className="late-prompt__text">
+            <strong>{latePrompt.itemId}</strong> was added to {latePrompt.sprintName} after it
+            started. Why?
+          </span>
+          {LATE_REASONS.map((reason) => (
+            <Button
+              key={reason.id}
+              variant="secondary"
+              size="sm"
+              title={reason.description}
+              onClick={() => answerLatePrompt(reason.id)}
+            >
+              {reason.label}
+            </Button>
+          ))}
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Leave it for now. The reason can be given later on the Retro."
+            onClick={() => setLatePrompt(null)}
+          >
+            Skip
+          </Button>
+        </div>
+      )}
+
+      {chartMode === 'retro' ? (
+        <RetroView
+          programIncrements={programIncrements}
+          requirements={requirements}
+          team={team}
+          onSelectItem={(id) => setSelectedItemId(id)}
+          onSetReason={requirementsStore.setItemHistoryReason}
+        />
+      ) : chartMode === 'gantt' ? (
         <GanttChart
           programIncrements={programIncrements}
           requirements={requirements}
           milestones={milestones}
+          team={team}
           filterEpicId={filterEpicId}
           filteredChildItemIds={filteredChildItemIds}
           onSelectItem={(id) => setSelectedItemId(id)}

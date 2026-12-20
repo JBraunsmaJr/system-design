@@ -1,3 +1,4 @@
+import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useRef, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
 import { AlertTriangle, Target } from 'lucide-react';
@@ -80,14 +81,15 @@ export function SprintBoardColumn({
   onDropItem,
   onUpdateItem,
 }: SprintBoardColumnProps) {
+  const workflow = useWorkflow();
   const dragOver = useDragOverState(draggedItemId);
   const isDragOver = dragOver.isDragOver;
   const [dropError, setDropError] = useState<string | null>(null);
   const dropErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const sprintSummary = useMemo(() => {
-    return computeSprintMilestoneSummary(sprint, range, milestones, requirements);
-  }, [sprint, range, milestones, requirements]);
+    return computeSprintMilestoneSummary(sprint, range, milestones, requirements, workflow);
+  }, [sprint, range, milestones, requirements, workflow]);
 
   const activeSprintReservations = getSprintActiveReservations(reservations, sprint.id);
   const priorityLevels = workPrioritiesOf(team?.settings);

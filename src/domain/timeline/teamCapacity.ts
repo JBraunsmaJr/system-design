@@ -1,3 +1,4 @@
+import { isDropped, workflowOf } from '../requirements/workflow.ts';
 import type {
   TeamDocument,
   TeamMember,
@@ -253,7 +254,11 @@ export function computeSprintCapacity(
   }
 
   // Next, calculate assigned points per member and unassigned in this sprint
-  const sprintItems = items.filter((item) => item.sprintId === sprint.id);
+  // Dropped work takes none of the sprint's capacity.
+  const workflow = workflowOf(team.settings);
+  const sprintItems = items.filter(
+    (item) => item.sprintId === sprint.id && !isDropped(workflow, item),
+  );
   const memberAssignedPoints = new Map<string, number>();
   const memberAssignedCount = new Map<string, number>();
   let unassignedPoints = 0;

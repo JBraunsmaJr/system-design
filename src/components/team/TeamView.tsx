@@ -1,5 +1,6 @@
 import { useState, useMemo, useSyncExternalStore } from 'react';
 import { PrioritySettingsCard } from './PrioritySettingsCard';
+import { StatusSettingsCard } from './StatusSettingsCard';
 import {
   DEFAULT_MAX_CHAMPIONS,
   MAX_CHAMPIONS_LIMIT,
@@ -481,6 +482,8 @@ export function TeamView({
                 </div>
               </div>
             </div>
+
+            <StatusSettingsCard team={team} teamStore={teamStore} requirements={requirements} />
 
             <PrioritySettingsCard team={team} teamStore={teamStore} requirements={requirements} />
 

@@ -1,3 +1,6 @@
+import { formatRetroDays, itemStatusTime } from '../../domain/timeline/retrospective';
+import { EMPTY_TEAM_DOCUMENT, type TeamDocument } from '../../domain/timeline/teamTypes';
+import { useWorkflow } from '../requirements/workflowContext';
 import { type CSSProperties, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -41,6 +44,8 @@ interface GanttChartProps {
   onSelectItem: (itemId: string) => void;
   onSelectMilestone?: (milestoneId: string) => void;
   onNavigateToRequirement?: (itemId: string) => void;
+  /** For each bar's time in status: the team's calendar and time off. */
+  team?: TeamDocument;
 }
 
 export type GanttGroupingMode = 'none' | 'epic' | 'parent' | 'sprint' | 'type';
@@ -74,6 +79,7 @@ function useGanttLayout(
   filterEpicId?: string,
   filteredChildItemIds?: Set<string> | null,
 ) {
+  const workflow = useWorkflow();
   return useMemo(() => {
     const bands: {
       sprintId: string;
@@ -94,7 +100,7 @@ function useGanttLayout(
 
     // Inferred epics schedule
     const epicsWithSchedule = requirements
-      ? getAllEpicsWithInferredSchedule(requirements, programIncrements, milestones)
+      ? getAllEpicsWithInferredSchedule(requirements, programIncrements, milestones, workflow)
       : [];
 
     if (bands.length === 0 && milestones.length === 0 && epicsWithSchedule.length === 0) {
@@ -260,7 +266,7 @@ function useGanttLayout(
       originDays,
       maxStack,
     };
-  }, [programIncrements, milestones, requirements, filterEpicId, filteredChildItemIds]);
+  }, [programIncrements, milestones, requirements, filterEpicId, filteredChildItemIds, workflow]);
 }
 
 /**
@@ -277,7 +283,9 @@ export function GanttChart({
   onSelectItem,
   onSelectMilestone,
   onNavigateToRequirement,
+  team = EMPTY_TEAM_DOCUMENT,
 }: GanttChartProps) {
+  const [now] = useState(() => Date.now());
   // Folded by default: each conflict is also described on its own row, so
   // the full sentences are for reading through, not for finding the rows.
   const [isConflictsCollapsed, setIsConflictsCollapsed] = useState(true);
@@ -1012,6 +1020,11 @@ export function GanttChart({
                         const rowConflict = conflictByItemId.get(item.id);
                         const isConflicted = rowConflict?.severity === 'blocked';
                         const isAtRisk = rowConflict?.severity === 'risk';
+                        // Where its time has gone so far, by status.
+                        const spent = itemStatusTime(item, team, now).time;
+                        const spentText = spent
+                          .map((e) => `${e.status.label} ${formatRetroDays(e.days)}`)
+                          .join(', ');
                         const itemFullTitle = item.title ? `${item.id}: ${item.title}` : item.id;
                         return (
                           <div key={item.id} className="gantt-chart__row">
@@ -1058,9 +1071,22 @@ export function GanttChart({
                                   borderColor: type?.color,
                                 }}
                                 onClick={() => onSelectItem(item.id)}
-                                title={`${item.id}: ${item.title || 'Untitled'} (${pos.startDate} \u2192 ${pos.endDate})`}
+                                title={`${item.id}: ${item.title || 'Untitled'} (${pos.startDate} \u2192 ${pos.endDate})${spentText ? ` - working days: ${spentText}` : ''}`}
                               >
                                 {item.title || item.id}
+                                {spent.length > 0 && (
+                                  <span className="gantt-chart__bar-time" aria-hidden="true">
+                                    {spent.map((entry) => (
+                                      <span
+                                        key={entry.status.id}
+                                        style={{
+                                          flexGrow: entry.days,
+                                          background: entry.status.color,
+                                        }}
+                                      />
+                                    ))}
+                                  </span>
+                                )}
                               </button>
                             </div>
                           </div>

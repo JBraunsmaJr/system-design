@@ -86,11 +86,28 @@ async function ensureLog(context: V2Context, logId: string): Promise<void> {
 }
 
 /** Everything under /v2/workspaces/:id/team. */
-export async function workspaceTeam(context: V2Context, workspaceId: string): Promise<void> {
+export function workspaceTeam(context: V2Context, workspaceId: string): Promise<void> {
+  return workspaceLog(context, workspaceId, {
+    name: 'team',
+    logId: workspaceTeamLogId(workspaceId),
+  });
+}
+
+/**
+ * A log of CRDT updates that belongs to a workspace: read it, follow it,
+ * append to it, compact it. The team is one; the workspace's work
+ * (workRoutes.ts) is another, kept and reached in exactly the same way.
+ * `name` is the path segment, the key the log's version is answered under,
+ * and the prefix of what is written to the audit trail.
+ */
+export async function workspaceLog(
+  context: V2Context,
+  workspaceId: string,
+  { name, logId }: { name: string; logId: string },
+): Promise<void> {
   const { deps, caller, method } = context;
   const tail = context.parts[3];
   if (context.parts.length > 4) fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
-  const logId = workspaceTeamLogId(workspaceId);
   const seenVersion = positiveIntHeader(context.request, 'if-document-version');
   const audit = (operation: string) =>
     context.record({
@@ -117,14 +134,14 @@ export async function workspaceTeam(context: V2Context, workspaceId: string): Pr
       const record = result.record as DocumentRecord;
       return context.send(
         200,
-        { team: teamJson(workspaceId, record), blobs: blobsJson(result.blobs) },
+        { [name]: teamJson(workspaceId, record), blobs: blobsJson(result.blobs) },
         record.version,
       );
     } catch (error) {
       if (!isMissing(error)) throw error;
       return context.send(
         200,
-        { team: teamJson(workspaceId, { version: 0, updatedAt: null }), blobs: [] },
+        { [name]: teamJson(workspaceId, { version: 0, updatedAt: null }), blobs: [] },
         0,
       );
     }
@@ -132,13 +149,13 @@ export async function workspaceTeam(context: V2Context, workspaceId: string): Pr
 
   if (tail === undefined) {
     if (method !== 'GET') methodNotAllowed(context);
-    context.describeForAudit('team.read');
+    context.describeForAudit(`${name}.read`);
     return reading(() => deps.documents.read(logId, { seenVersion }));
   }
 
   if (tail === 'updates') {
     if (method === 'GET') {
-      context.describeForAudit('team.updates');
+      context.describeForAudit(`${name}.updates`);
       const since = positiveInt(context.url.searchParams.get('since'), 'since') ?? 0;
       const wait = Math.min(
         positiveInt(context.url.searchParams.get('wait'), 'wait') ?? 0,
@@ -152,7 +169,7 @@ export async function workspaceTeam(context: V2Context, workspaceId: string): Pr
       return reading(() => deps.documents.updatesSince(logId, since, { seenVersion }));
     }
     if (method === 'POST') {
-      context.describeForAudit('team.append');
+      context.describeForAudit(`${name}.append`);
       await workspaceFor(context, workspaceId, 'document.write');
       const body = await context.readJson();
       await ensureLog(context, logId);
@@ -164,15 +181,15 @@ export async function workspaceTeam(context: V2Context, workspaceId: string): Pr
           typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined,
       });
       teamChanged(logId);
-      await audit('team.append');
-      return context.send(201, { team: teamJson(workspaceId, appended) }, appended.version);
+      await audit(`${name}.append`);
+      return context.send(201, { [name]: teamJson(workspaceId, appended) }, appended.version);
     }
     methodNotAllowed(context);
   }
 
   if (tail === 'compact') {
     if (method !== 'POST') methodNotAllowed(context);
-    context.describeForAudit('team.compact');
+    context.describeForAudit(`${name}.compact`);
     await workspaceFor(context, workspaceId, 'document.write');
     const body = await context.readJson();
     await ensureLog(context, logId);
@@ -184,8 +201,8 @@ export async function workspaceTeam(context: V2Context, workspaceId: string): Pr
       expectedVersion: typeof body.expectedVersion === 'number' ? body.expectedVersion : undefined,
     });
     teamChanged(logId);
-    await audit('team.compact');
-    return context.send(200, { team: teamJson(workspaceId, compacted) }, compacted.version);
+    await audit(`${name}.compact`);
+    return context.send(200, { [name]: teamJson(workspaceId, compacted) }, compacted.version);
   }
 
   fail(404, 'unsupported', `No route for ${context.url.pathname}.`);

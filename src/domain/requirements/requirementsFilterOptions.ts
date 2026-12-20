@@ -1,4 +1,4 @@
-import { REQUIREMENT_STATUSES } from './requirementsRegistry';
+import { DEFAULT_WORKFLOW, type Workflow } from './workflow';
 import type { ProgramIncrement } from '../timeline/programIncrements';
 import type { TeamDocument } from '../timeline/teamTypes';
 import type { WorkPriorityLevel } from './workPriority';
@@ -12,8 +12,8 @@ export interface FilterMenuOption {
   detail?: string;
 }
 
-export function statusOptions(): FilterMenuOption[] {
-  return REQUIREMENT_STATUSES.map((s) => ({ value: s.id, label: s.label, color: s.color }));
+export function statusOptions(workflow: Workflow = DEFAULT_WORKFLOW): FilterMenuOption[] {
+  return workflow.map((s) => ({ value: s.id, label: s.label, color: s.color }));
 }
 
 export function priorityOptions(levels: readonly WorkPriorityLevel[]): FilterMenuOption[] {

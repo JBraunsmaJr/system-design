@@ -1,3 +1,5 @@
+import { resolveStatus } from '../../domain/requirements/workflow';
+import { useWorkflow } from './workflowContext';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { useEffect, useRef } from 'react';
 import {
@@ -8,11 +10,7 @@ import {
   Link2,
   TriangleAlert,
 } from 'lucide-react';
-import {
-  getItemType,
-  getStatusMeta,
-  isItemWorkable,
-} from '../../domain/requirements/requirementsRegistry';
+import { getItemType, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import type { EpicTree, EpicTreeNode } from '../../domain/requirements/requirementsHierarchy';
 import { isExpectedOnDiagram } from '../../domain/requirements/requirementsFilter';
 import { getVerificationStatusMeta, isVerifiable } from '../../domain/requirements/verification';
@@ -147,6 +145,7 @@ export function RequirementsOutline({
   onToggleBulkSelected,
   linkedItemIds,
 }: RequirementsOutlineProps) {
+  const workflow = useWorkflow();
   const listRef = useRef<HTMLDivElement>(null);
   // A filter narrows the outline the same way a search does, so it
   // overrides folds the same way.
@@ -271,7 +270,7 @@ export function RequirementsOutline({
   const renderNode = (node: OutlineNode, stickyTop: number): React.ReactNode => {
     const type = getItemType(doc, node.item.typeId);
     const status = isItemWorkable(doc, node.item)
-      ? getStatusMeta(node.item.status)
+      ? resolveStatus(workflow, node.item.status)
       : isDecisionItem(node.item)
         ? getDecisionStatusMeta(node.item.decisionStatus)
         : isVerifiable(doc, node.item)

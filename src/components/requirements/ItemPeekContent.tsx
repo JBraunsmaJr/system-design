@@ -1,10 +1,11 @@
+import { resolveStatus } from '../../domain/requirements/workflow';
+import { useWorkflow } from './workflowContext';
 import { ArrowRight } from 'lucide-react';
 import {
   getItemType,
   getRelationshipLabelForItem,
   getRelationshipsForItem,
   getRelationshipType,
-  getStatusMeta,
   isItemWorkable,
 } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
@@ -21,6 +22,7 @@ export function ItemPeekContent({
   itemId: string;
   onGoTo: () => void;
 }) {
+  const workflow = useWorkflow();
   const item = doc.items.find((i) => i.id === itemId);
   if (!item) return null;
   const type = getItemType(doc, item.typeId);
@@ -28,7 +30,7 @@ export function ItemPeekContent({
   const status = isDecision
     ? getDecisionStatusMeta(item.decisionStatus)
     : isItemWorkable(doc, item)
-      ? getStatusMeta(item.status)
+      ? resolveStatus(workflow, item.status)
       : null;
   // A decision's peek leads with what was decided - the answer to "why is
   // it built this way" - and falls back to its context until that's written.

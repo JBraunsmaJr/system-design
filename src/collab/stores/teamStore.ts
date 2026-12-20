@@ -14,6 +14,15 @@ import {
   withWorkPrioritySaved,
   workPrioritiesOf,
 } from '../../domain/requirements/workPriority';
+import {
+  sameWorkflow,
+  type Workflow,
+  type WorkflowStatus,
+  withStatusesReordered,
+  withStatusRemoved,
+  withStatusSaved,
+  workflowOf,
+} from '../../domain/requirements/workflow';
 
 /**
  * TeamStore is the seam between "how the team document is stored" and
@@ -101,6 +110,29 @@ export interface TeamStore {
   /** Replaces every level at once - for bringing a whole list across
    * (opening a file, a document joining a workspace), not for editing. */
   setPriorities(levels: readonly WorkPriorityLevel[]): void;
+
+  /*
+   * The statuses the team's work moves through (workflow.ts). Named
+   * operations for the same reason as the priorities. A change that would
+   * leave work with nowhere to start or to finish is not made.
+   */
+  /** Adds `status` at the end, or changes it where it is. */
+  saveStatus(status: WorkflowStatus): void;
+  /** Removes a status. Items in it read as not started. */
+  deleteStatus(statusId: string): void;
+  /** Puts the statuses in this order. */
+  reorderStatuses(orderedIds: readonly string[]): void;
+  /** Replaces every status at once - for bringing a whole list across, not
+   * for editing. */
+  setStatuses(statuses: Workflow): void;
+}
+
+/** `settings` after one of the status operations. */
+function withStatuses(
+  settings: TeamSettings,
+  change: (workflow: Workflow) => WorkflowStatus[],
+): TeamSettings {
+  return { ...settings, statuses: change(workflowOf(settings)) };
 }
 
 /** `settings` after one of the priority operations, for the stores that
@@ -219,6 +251,29 @@ export function createLocalTeamStore(initial: TeamDocument = EMPTY_TEAM_DOCUMENT
 
     setPriorities: (levels) => {
       doc = { ...doc, settings: { ...doc.settings, priorities: [...levels] } };
+      notify();
+    },
+
+    saveStatus: (status) => {
+      doc = { ...doc, settings: withStatuses(doc.settings, (w) => withStatusSaved(w, status)) };
+      notify();
+    },
+
+    deleteStatus: (statusId) => {
+      doc = { ...doc, settings: withStatuses(doc.settings, (w) => withStatusRemoved(w, statusId)) };
+      notify();
+    },
+
+    reorderStatuses: (orderedIds) => {
+      doc = {
+        ...doc,
+        settings: withStatuses(doc.settings, (w) => withStatusesReordered(w, orderedIds)),
+      };
+      notify();
+    },
+
+    setStatuses: (statuses) => {
+      doc = { ...doc, settings: { ...doc.settings, statuses: [...statuses] } };
       notify();
     },
   };
@@ -347,6 +402,31 @@ export function createAdapterTeamStore(
     setPriorities: (levels) => {
       setSnapshot((prev) => ({ ...prev, settings: { ...prev.settings, priorities: [...levels] } }));
     },
+
+    saveStatus: (status) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: withStatuses(prev.settings, (w) => withStatusSaved(w, status)),
+      }));
+    },
+
+    deleteStatus: (statusId) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: withStatuses(prev.settings, (w) => withStatusRemoved(w, statusId)),
+      }));
+    },
+
+    reorderStatuses: (orderedIds) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: withStatuses(prev.settings, (w) => withStatusesReordered(w, orderedIds)),
+      }));
+    },
+
+    setStatuses: (statuses) => {
+      setSnapshot((prev) => ({ ...prev, settings: { ...prev.settings, statuses: [...statuses] } }));
+    },
   };
 }
 
@@ -395,6 +475,9 @@ export function seedTeamStore(store: TeamStore, initial: TeamDocument): void {
   if (initial.settings.priorities && !current.settings.priorities) {
     store.setPriorities(initial.settings.priorities);
   }
+  if (initial.settings.statuses && !current.settings.statuses) {
+    store.setStatuses(initial.settings.statuses);
+  }
 }
 
 /** What adoptTeam brought across. */
@@ -434,7 +517,8 @@ export function adoptTeam(target: TeamStore, source: TeamDocument): AdoptedTeam 
     current.settings.extraDaysOff.length === 0 &&
     current.settings.defaultPointsPerDay === EMPTY_TEAM_DOCUMENT.settings.defaultPointsPerDay &&
     current.settings.excludeUsHolidays === EMPTY_TEAM_DOCUMENT.settings.excludeUsHolidays &&
-    current.settings.priorities === undefined;
+    current.settings.priorities === undefined &&
+    current.settings.statuses === undefined;
   const existingMembers = new Set(current.members.map((m) => m.id));
   const existingExtras = new Set(current.settings.extraDaysOff.map((e) => e.id));
   const adopted: AdoptedTeam = { members: 0, extraDaysOff: 0, settings: false };
@@ -474,6 +558,16 @@ export function adoptTeam(target: TeamStore, source: TeamDocument): AdoptedTeam 
     target.setPriorities(source.settings.priorities);
     adopted.settings = true;
   }
+  // The workflow, on the same condition. Where the workspace's stands, an
+  // item in a status it lacks reads as not started (see workflow.ts).
+  if (
+    untouched &&
+    source.settings.statuses &&
+    !sameWorkflow(source.settings.statuses, workflowOf(current.settings))
+  ) {
+    target.setStatuses(source.settings.statuses);
+    adopted.settings = true;
+  }
   return adopted;
 }
 
@@ -507,5 +601,9 @@ export function readOnlyTeamStore(store: TeamStore, onRefused: () => void): Team
     deletePriority: onRefused,
     reorderPriorities: onRefused,
     setPriorities: onRefused,
+    saveStatus: onRefused,
+    deleteStatus: onRefused,
+    reorderStatuses: onRefused,
+    setStatuses: onRefused,
   };
 }

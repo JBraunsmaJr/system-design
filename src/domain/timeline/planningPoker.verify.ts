@@ -1,6 +1,7 @@
 /**
  * Run with: npx tsx --tsconfig tsconfig.app.json src/domain/timeline/planningPoker.verify.ts
  */
+import { DEFAULT_WORKFLOW } from '../requirements/workflow';
 import {
   ALL_WORK_SCOPE,
   BACKLOG_SCOPE,
@@ -211,21 +212,22 @@ const people = (...votes: (PokerVote | null)[]): PokerPerson[] =>
     'there is a queue for each program increment, for the backlog, and for everything',
   );
 
-  const inPi = itemsInScope(doc, [pi], programIncrementScope('p1'));
+  const inPi = itemsInScope(doc, [pi], programIncrementScope('p1'), DEFAULT_WORKFLOW);
   assert(
     ids(inPi) === 'T-3,T-2,T-1,T-4',
     `a program increment's open work, an epic's together and a blocker before what it blocks (${ids(inPi)})`,
   );
   assert(
-    ids(itemsInScope(doc, [pi], BACKLOG_SCOPE)) === 'T-6',
+    ids(itemsInScope(doc, [pi], BACKLOG_SCOPE, DEFAULT_WORKFLOW)) === 'T-6',
     'the backlog is what is in no sprint',
   );
   assert(
-    ids(itemsInScope(doc, [pi], ALL_WORK_SCOPE)) === 'T-3,T-2,T-1,T-4,T-6,T-7',
+    ids(itemsInScope(doc, [pi], ALL_WORK_SCOPE, DEFAULT_WORKFLOW)) === 'T-3,T-2,T-1,T-4,T-6,T-7',
     'everything: the epics in order, then work under no epic; never finished work or non-work',
   );
   assert(
-    ids(itemsInScope(doc, [pi], 'pi:deleted')) === ids(itemsInScope(doc, [pi], ALL_WORK_SCOPE)),
+    ids(itemsInScope(doc, [pi], 'pi:deleted', DEFAULT_WORKFLOW)) ===
+      ids(itemsInScope(doc, [pi], ALL_WORK_SCOPE, DEFAULT_WORKFLOW)),
     'a program increment that is gone falls back to everything',
   );
 
@@ -239,33 +241,33 @@ const people = (...votes: (PokerVote | null)[]): PokerPerson[] =>
   );
 
   // Stepping through.
-  const start = estimationQueue(inPi, null);
+  const start = estimationQueue(inPi, null, DEFAULT_WORKFLOW);
   assert(
     start.next?.id === 'T-3' && start.previous === null && start.remaining === 3,
     'with nothing on the table, next is the first item with no estimate',
   );
-  const middle = estimationQueue(inPi, 'T-2');
+  const middle = estimationQueue(inPi, 'T-2', DEFAULT_WORKFLOW);
   assert(
     middle.previous?.id === 'T-3' && middle.next?.id === 'T-1',
     'from an item, back and on are its neighbors',
   );
-  const last = estimationQueue(inPi, 'T-1');
+  const last = estimationQueue(inPi, 'T-1', DEFAULT_WORKFLOW);
   assert(last.next === null && last.remaining === 3, 'on skips what already has an estimate');
-  assert(estimationQueue(inPi, 'T-4').previous?.id === 'T-1', 'back does not');
+  assert(estimationQueue(inPi, 'T-4', DEFAULT_WORKFLOW).previous?.id === 'T-1', 'back does not');
   // T-2 has just been given points.
   const pointed = inPi.map((item) => (item.id === 'T-2' ? { ...item, points: 3 } : item));
-  const after = estimationQueue(pointed, 'T-2');
+  const after = estimationQueue(pointed, 'T-2', DEFAULT_WORKFLOW);
   assert(
     after.next?.id === 'T-1' && after.remaining === 2,
     'once the item on the table has its points, next is still the one after it',
   );
   assert(
-    estimationQueue(pointed, 'T-1').previous?.id === 'T-2' &&
-      estimationQueue(pointed, 'T-3').next?.id === 'T-1',
+    estimationQueue(pointed, 'T-1', DEFAULT_WORKFLOW).previous?.id === 'T-2' &&
+      estimationQueue(pointed, 'T-3', DEFAULT_WORKFLOW).next?.id === 'T-1',
     'it can be stepped back to, and is passed over going on',
   );
   assert(
-    estimationQueue(inPi, 'ELSEWHERE').next?.id === 'T-3',
+    estimationQueue(inPi, 'ELSEWHERE', DEFAULT_WORKFLOW).next?.id === 'T-3',
     'an item from outside the queue leads to its start',
   );
 }

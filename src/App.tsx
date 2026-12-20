@@ -1,3 +1,5 @@
+import { TeamProviders } from './components/team/TeamProviders';
+import { workflowOf } from './domain/requirements/workflow';
 import {
   lazy,
   Profiler,
@@ -11,7 +13,6 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { combineUndo } from './collab/stores/undoManager';
-import { MyTeamMemberContext } from './components/team/myTeamMember';
 import { AccountMenu } from './components/workspace/AccountMenu';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -57,6 +58,10 @@ import {
 } from './domain/demos/feedback';
 import { type PlanSources, planToday } from './domain/demos/planViews';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
+import { documentPlanSource } from './collab/stores/planSource';
+import { useWorkspaceWork } from './collab/trusted/useWorkspaceWork';
+import { SchedulePlacementModal } from './components/timeline/SchedulePlacementModal';
+import { usePlanSnapshot } from './collab/stores/usePlanSnapshot';
 import { getStoreMode } from './collab/trusted/storeMode';
 import { StoreConnection } from './components/workspace/StoreConnection';
 import { Toast, type ToastType } from './common/components/toast/Toast';
@@ -221,8 +226,10 @@ function App() {
     // down, once it is known whether the document is in a workspace.
     teamStore: documentTeamStore,
     requirementsStore,
-    programIncrementsStore,
-    milestonesStore,
+    // The document's own schedule. The one the editor uses is decided
+    // further down too: the workspace's, once the document plans against it.
+    programIncrementsStore: documentProgramIncrementsStore,
+    milestonesStore: documentMilestonesStore,
     diagramStore,
     srdStore,
     srdSnapshot,
@@ -234,8 +241,6 @@ function App() {
     setScenarios,
     diagramSnapshot,
     requirementsSnapshot,
-    programIncrementsSnapshot,
-    milestonesSnapshot,
   } = useDocumentStores({ activeSession, openDoc });
 
   const workspaceSync = useTrustedWorkspaceSync({
@@ -352,18 +357,63 @@ ${liveOther.position.demoId}`
   // The team: the workspace's, shared by every document in it, when this
   // document is in one; otherwise the document's own. Everything below -
   // the views, saving to a file, the SRD - reads whichever this gives.
-  const { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId } = useWorkspaceTeam({
-    storeUrl: trustedStoreUrl,
-    docId: openDocId,
-    doc: openDoc.doc,
-    documentReady: openDoc.ready,
-    documentTeamStore,
-    rawDocumentTeamStore: openDoc.stores.team,
-    workspace: workspaceSync.workspace,
-    workspaceChecked: workspaceSync.checked,
-    documentSynced: workspaceSync.status === 'saved',
-    showToast,
-  });
+  const { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId, teamWorkspace } =
+    useWorkspaceTeam({
+      storeUrl: trustedStoreUrl,
+      docId: openDocId,
+      doc: openDoc.doc,
+      documentReady: openDoc.ready,
+      documentTeamStore,
+      rawDocumentTeamStore: openDoc.stores.team,
+      workspace: workspaceSync.workspace,
+      workspaceChecked: workspaceSync.checked,
+      documentSynced: workspaceSync.status === 'saved',
+      showToast,
+    });
+
+  // The schedule: likewise the workspace's - its program increments,
+  // sprints and markers, which every document in it plans against - or the
+  // document's own.
+  const { programIncrementsStore, milestonesStore, scheduleOrigin, scheduleUndo, schedulePlacing } =
+    useWorkspaceWork({
+      storeUrl: trustedStoreUrl,
+      workspace: teamWorkspace,
+      doc: openDoc.doc,
+      documentReady: openDoc.ready,
+      documentSynced: workspaceSync.status === 'saved',
+      documentProgramIncrementsStore,
+      documentMilestonesStore,
+      rawDocumentRequirementsStore: openDoc.stores.requirements,
+      showToast,
+    });
+
+  // Where the plan comes from (planSource.ts): what the Plan tab and the
+  // Requirements view read and write, decided here and nowhere else.
+  const plan = useMemo(
+    () =>
+      documentPlanSource({
+        requirements: guardedRequirementsStore,
+        programIncrements: programIncrementsStore,
+        milestones: milestonesStore,
+        team: teamStore,
+        teamOrigin: teamScope ? 'workspace' : 'document',
+        scheduleOrigin,
+      }),
+    [
+      guardedRequirementsStore,
+      programIncrementsStore,
+      milestonesStore,
+      teamStore,
+      teamScope,
+      scheduleOrigin,
+    ],
+  );
+  const planNow = usePlanSnapshot(plan);
+  // The placement dialog, once closed with "Not now", stays closed until
+  // the document is opened again.
+  const [placingFor, setPlacingFor] = useState<unknown>(null);
+  const programIncrementsSnapshot = planNow.programIncrements;
+  const milestonesSnapshot = planNow.milestones;
 
   const { durabilitySignals, resumableSession, activeDocId } = useDocumentPersistence({
     fileSaving,
@@ -573,7 +623,10 @@ ${liveOther.position.demoId}`
   });
 
   // One pair of buttons over the document and, in a workspace, its team.
-  const undoButtons = useMemo(() => combineUndo(undo, teamUndo), [undo, teamUndo]);
+  const undoButtons = useMemo(
+    () => combineUndo(undo, teamUndo, scheduleUndo),
+    [undo, teamUndo, scheduleUndo],
+  );
 
   // What a demo's plan segments show: the plan as it stands, never a copy.
   const demoPlan = useMemo<PlanSources>(
@@ -877,9 +930,11 @@ ${liveOther.position.demoId}`
   const closeWorkspaceSettings = useCallback(() => setWorkspaceSettingsId(null), []);
 
   const planSection = planSectionFor(viewMode, planChartMode);
+  // The team's statuses, for everything that shows one (workflowContext.ts).
+  const workflow = useMemo(() => workflowOf(teamSnapshot.settings), [teamSnapshot.settings]);
 
   return (
-    <MyTeamMemberContext.Provider value={myMemberId}>
+    <TeamProviders myMemberId={myMemberId} workflow={workflow}>
       <div className="app">
         {appVersion && <div className="app-version">{appVersion}</div>}
         {!isPresenting && (
@@ -1135,11 +1190,11 @@ ${liveOther.position.demoId}`
           )}
           {viewMode === 'requirements' && (
             <RequirementsView
-              requirementsStore={guardedRequirementsStore}
+              requirementsStore={plan.requirements}
               comments={itemComments}
-              programIncrements={programIncrementsSnapshot}
-              team={teamSnapshot}
-              milestones={milestonesSnapshot}
+              programIncrements={planNow.programIncrements}
+              team={planNow.team}
+              milestones={planNow.milestones}
               diagramRoot={diagramTree}
               onNavigateToNode={onNavigateToNode}
               onCreateLinkedNode={onCreateLinkedNode}
@@ -1160,11 +1215,11 @@ ${liveOther.position.demoId}`
               <PlanNav section={planSection} onSelect={openPlanSection} />
               {viewMode === 'timeline' && (
                 <TimelineView
-                  programIncrementsStore={programIncrementsStore}
-                  requirementsStore={guardedRequirementsStore}
+                  programIncrementsStore={plan.programIncrements}
+                  requirementsStore={plan.requirements}
                   comments={itemComments}
-                  milestonesStore={milestonesStore}
-                  team={teamSnapshot}
+                  milestonesStore={plan.milestones}
+                  team={planNow.team}
                   diagramRoot={diagramTree}
                   onNavigateToNode={onNavigateToNode}
                   onCreateLinkedNode={onCreateLinkedNode}
@@ -1180,30 +1235,28 @@ ${liveOther.position.demoId}`
               )}
               {viewMode === 'team' && (
                 <TeamView
-                  teamStore={teamStore}
-                  programIncrementsStore={programIncrementsStore}
-                  requirements={requirementsSnapshot}
+                  teamStore={plan.team}
+                  programIncrementsStore={plan.programIncrements}
+                  requirements={planNow.requirements}
                   scope={teamScope}
                 />
               )}
               {viewMode === 'features' && (
                 <FeaturesView
-                  requirements={requirementsSnapshot}
-                  programIncrements={programIncrementsSnapshot}
-                  milestones={milestonesSnapshot}
-                  team={teamSnapshot}
-                  onUpdateItem={
-                    viewOnlyIn === null ? guardedRequirementsStore.updateItem : undefined
-                  }
+                  requirements={planNow.requirements}
+                  programIncrements={planNow.programIncrements}
+                  milestones={planNow.milestones}
+                  team={planNow.team}
+                  onUpdateItem={viewOnlyIn === null ? plan.requirements.updateItem : undefined}
                   onOpenItem={onNavigateToRequirement}
                 />
               )}
               {viewMode === 'dependencies' && (
                 <DependenciesView
-                  requirementsStore={guardedRequirementsStore}
+                  requirementsStore={plan.requirements}
                   comments={itemComments}
-                  programIncrements={programIncrementsSnapshot}
-                  team={teamSnapshot}
+                  programIncrements={planNow.programIncrements}
+                  team={planNow.team}
                   diagramRoot={diagramTree}
                   onNavigateToNode={onNavigateToNode}
                   onCreateLinkedNode={onCreateLinkedNode}
@@ -1243,6 +1296,12 @@ ${liveOther.position.demoId}`
             </Suspense>
           )}
         </div>
+        {schedulePlacing && placingFor !== schedulePlacing.adoption && (
+          <SchedulePlacementModal
+            placing={schedulePlacing}
+            onClose={() => setPlacingFor(schedulePlacing.adoption)}
+          />
+        )}
         <LeaveGuardDialog
           isOpen={isLeaveGuardOpen}
           onStay={() => setIsLeaveGuardOpen(false)}
@@ -1337,7 +1396,7 @@ ${liveOther.position.demoId}`
           />
         )}
       </div>
-    </MyTeamMemberContext.Provider>
+    </TeamProviders>
   );
 }
 

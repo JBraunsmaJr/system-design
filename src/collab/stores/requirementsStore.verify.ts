@@ -32,8 +32,16 @@ function assert(cond: boolean, msg: string) {
 function canonicalJSON(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(',')}]`;
   if (value !== null && typeof value === 'object') {
-    const keys = Object.keys(value as object)
-      .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+    const record = value as Record<string, unknown>;
+    // A history entry (itemHistory.ts) has an id and a time of its own in
+    // each store: what happened, and in what order, is what is compared.
+    const isHistoryEntry =
+      typeof record.field === 'string' &&
+      typeof record.at === 'string' &&
+      typeof record.id === 'string' &&
+      record.id.startsWith('h-');
+    const keys = Object.keys(record)
+      .filter((k) => record[k] !== undefined && !(isHistoryEntry && (k === 'id' || k === 'at')))
       .sort();
     return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJSON((value as Record<string, unknown>)[k])}`).join(',')}}`;
   }
