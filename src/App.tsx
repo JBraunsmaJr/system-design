@@ -1,3 +1,7 @@
+import {
+  allPromotable,
+  promoteAllAfterAsking,
+} from './components/requirements/workspaceTicketsContext';
 import { TeamProviders } from './components/team/TeamProviders';
 import { workflowOf } from './domain/requirements/workflow';
 import {
@@ -967,6 +971,17 @@ ${liveOther.position.demoId}`
   // The team's statuses, for everything that shows one (workflowContext.ts).
   const workflow = useMemo(() => workflowOf(teamSnapshot.settings), [teamSnapshot.settings]);
 
+  // Promoting the whole document: every ticket and epic it has of its own.
+  const documentPromotion = useMemo(() => {
+    if (!workspaceTickets?.editable) return undefined;
+    return {
+      count: allPromotable(requirementsSnapshot).length,
+      promote: () => {
+        promoteAllAfterAsking(workspaceTickets, requirementsSnapshot);
+      },
+    };
+  }, [workspaceTickets, requirementsSnapshot]);
+
   // A release's demo outline links to the document's demos, and opens one.
   const [demoToOpen, setDemoToOpen] = useState<string | null>(null);
   const documentDemos = useMemo(
@@ -1069,6 +1084,7 @@ ${liveOther.position.demoId}`
                 onOpenWorkspaceSettings={setWorkspaceSettingsId}
                 onOpenWorkspacePage={setWorkspacePageId}
                 onOpenAdministration={openAdministration}
+                promotion={documentPromotion}
               />
             }
             // A workspace session does not lock the document: see

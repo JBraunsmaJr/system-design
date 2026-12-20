@@ -629,8 +629,15 @@ async function run() {
     check(own > 0, `the document still has tickets of its own (${own})`);
     await ada.click('[aria-label="Add tickets from the workspace"]');
     await ada.waitForSelector('.workspace-items__move-all');
-    await shot(ada, '08-move-all');
-    await ada.click('.workspace-items__move-all button');
+    check(true, 'the workspace tickets dialog offers to move them all');
+    await ada.keyboard.press('Escape');
+    await ada.waitForSelector('.workspace-items', { state: 'detached' });
+    // The same, as promoting the document, from the document switcher.
+    await openLocationMenu(ada);
+    await showWorkspace(ada, 'Platform Team');
+    await ada.waitForSelector('.location-menu__promote');
+    await shot(ada, '08-promote-document');
+    await ada.click('.location-menu__promote');
     check(
       await eventually(
         async () =>
@@ -639,13 +646,21 @@ async function run() {
           !(await cardIds(ada)).some((id) => id.startsWith('TICKET-')),
         30000,
       ),
-      'one action moves them all: each is found by its old id, under a workspace id',
+      'promoting the document moves them all: each is found by its old id, under a workspace id',
     );
     await ada.click('[aria-label="Add tickets from the workspace"]');
     await ada.waitForSelector('.workspace-items');
     check(
       (await ada.locator('.workspace-items__move-all').count()) === 0,
       'and with nothing left to move, the action is not offered',
+    );
+    await ada.keyboard.press('Escape');
+    await openLocationMenu(ada);
+    await showWorkspace(ada, 'Platform Team');
+    await ada.waitForSelector('.location-menu__settings');
+    check(
+      (await ada.locator('.location-menu__promote').count()) === 0,
+      'in the dialog or in the document switcher',
     );
   } finally {
     for (const context of contexts) await context.close().catch(() => {});

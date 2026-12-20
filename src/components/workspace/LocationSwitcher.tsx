@@ -27,6 +27,7 @@ import {
   Loader2,
   LogIn,
   Settings2,
+  Building2,
   KanbanSquare,
   ShieldCheck,
   Upload,
@@ -73,6 +74,12 @@ export interface LocationSwitcherProps {
   /** Opens the workspace's own view: its tickets and plan. */
   onOpenWorkspacePage?: (workspaceId: string) => void;
   onOpenAdministration: () => void;
+  /**
+   * Promoting the open document: how many tickets and epics of its own it
+   * has, and moving them all to its workspace. Left out where the document
+   * is in no workspace, or cannot be changed there.
+   */
+  promotion?: { count: number; promote(): void };
   /** Injected for tests. */
   client?: TrustedStoreClient;
 }
@@ -157,6 +164,7 @@ function LocationMenu({
   onOpenWorkspaceSettings,
   onOpenWorkspacePage,
   onOpenAdministration,
+  promotion,
   client: injectedClient,
   close,
 }: LocationSwitcherProps & { close: () => void }) {
@@ -397,6 +405,28 @@ function LocationMenu({
           )}
         </div>
         {problem}
+        {view.kind === 'workspace' &&
+          workspace &&
+          promotion &&
+          promotion.count > 0 &&
+          currentIn?.workspaceId === workspace.workspaceId && (
+            <>
+              <div className="location-menu__divider" />
+              {item(
+                <Building2 size={14} />,
+                'Promote this document',
+                () => {
+                  close();
+                  promotion.promote();
+                },
+                {
+                  className: 'location-menu__promote',
+                  trailing: <span className="location-menu__count">{promotion.count}</span>,
+                  title: `Moves all ${promotion.count} of this document's tickets and epics to ${workspace.name}, so every document there can plan them. Requirements, decisions and the rest stay in the document.`,
+                },
+              )}
+            </>
+          )}
         {view.kind === 'workspace' &&
           workspace &&
           currentIn === null &&

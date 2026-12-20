@@ -891,3 +891,9 @@ option {
     min-width: 50px;
   }
 }
+
+/* How many tickets and epics "Promote this document" would move. */
+.location-menu__count {
+  color: var(--chrome-text-dim);
+  font-size: var(--text-xs);
+}
