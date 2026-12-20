@@ -106,3 +106,15 @@
   margin-left: 2px;
   border-left: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
+
+.workspace-items__move-all {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--chrome-border);
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
+}

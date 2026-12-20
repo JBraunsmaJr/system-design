@@ -201,6 +201,10 @@ that several documents plan the same piece of work and see the same status.
   numbering (`WORK-12`). References to the old id in the document are
   rewritten, the old id still finds it in search, and its history and
   comments go with it. Moving is one way.
+- **Move everything.** To move all of a document's tickets and epics at once,
+  open the building button in the Requirements toolbar and choose **Move all
+  to the workspace**. Requirements, decisions and the rest stay in the
+  document.
 - **An epic and its tickets.** Moving an epic offers to move the work items
   under it too. If you leave some behind they stay under the epic and still
   count toward it; the epic's **Workspace** mark says how many were not

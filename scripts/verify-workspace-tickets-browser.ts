@@ -617,6 +617,36 @@ async function run() {
       ),
       'and the account is listed as revoked',
     );
+
+    // --- Everything at once --------------------------------------------------------
+    console.log('\n=== Moving all of a document’s tickets ===');
+    await ada.keyboard.press('Escape');
+    await ada.waitForSelector('.workspace-settings', { state: 'detached' });
+    await toRequirements(ada);
+    await asCards(ada);
+    await search(ada, 'TICKET-');
+    const own = (await cardIds(ada)).filter((id) => id.startsWith('TICKET-')).length;
+    check(own > 0, `the document still has tickets of its own (${own})`);
+    await ada.click('[aria-label="Add tickets from the workspace"]');
+    await ada.waitForSelector('.workspace-items__move-all');
+    await shot(ada, '08-move-all');
+    await ada.click('.workspace-items__move-all button');
+    check(
+      await eventually(
+        async () =>
+          (await ada.locator('.workspace-items').count()) === 0 &&
+          (await cardIds(ada)).length >= own &&
+          !(await cardIds(ada)).some((id) => id.startsWith('TICKET-')),
+        30000,
+      ),
+      'one action moves them all: each is found by its old id, under a workspace id',
+    );
+    await ada.click('[aria-label="Add tickets from the workspace"]');
+    await ada.waitForSelector('.workspace-items');
+    check(
+      (await ada.locator('.workspace-items__move-all').count()) === 0,
+      'and with nothing left to move, the action is not offered',
+    );
   } finally {
     for (const context of contexts) await context.close().catch(() => {});
     await browser?.close();

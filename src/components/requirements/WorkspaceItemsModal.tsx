@@ -1,5 +1,6 @@
+import { allPromotable, promoteAllAfterAsking } from './workspaceTicketsContext';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { Plus } from 'lucide-react';
+import { Building2, Plus } from 'lucide-react';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import { Button } from '../../common/components/button/Button';
 import type { WorkspaceTickets } from '../../collab/trusted/useWorkspaceWork';
@@ -37,6 +38,7 @@ export function WorkspaceItemsModal({
   const newTypeId =
     typeId ?? creatable.find((type) => type.id === 'ticket')?.id ?? creatable[0]?.id ?? null;
   const [busy, setBusy] = useState(false);
+  const movable = useMemo(() => allPromotable(doc).length, [doc]);
 
   const typeOf = useMemo(
     () => new Map(workspace.itemTypes.map((type) => [type.id, type])),
@@ -114,7 +116,7 @@ export function WorkspaceItemsModal({
       {available.length === 0 ? (
         <p className="workspace-items__empty">
           {workspace.items.length === 0
-            ? 'The workspace has no tickets of its own yet. Create one below, or move this document’s there from the Requirements view: Select, then Move to workspace.'
+            ? 'The workspace has no tickets of its own yet. Create one below, or move this document’s there: all of them with the button below, or some with Select, then Move to workspace.'
             : query.trim() === ''
               ? 'This document already uses every ticket the workspace has.'
               : 'Nothing matches.'}
@@ -172,6 +174,24 @@ export function WorkspaceItemsModal({
             <Plus size={12} /> Create
           </Button>
         </form>
+      )}
+      {tickets.editable && movable > 0 && (
+        <div className="workspace-items__move-all">
+          <span>
+            {movable === 1
+              ? 'This document has 1 ticket or epic of its own.'
+              : `This document has ${movable} tickets and epics of its own.`}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              if (promoteAllAfterAsking(tickets, doc)) onClose();
+            }}
+          >
+            <Building2 size={12} /> Move all to the workspace
+          </Button>
+        </div>
       )}
     </BaseModal>
   );

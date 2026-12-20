@@ -30,6 +30,8 @@ American English.
   that their tickets take by default, and a release can be marked as shipped in one action. A done ticket in a
   shipped release reads **Delivered**; one still open is flagged to be moved. A shipped release reports how long done
   work waited to ship, and tickets can name the release they were found in.
+- [MINOR] **Move all of a document's tickets to the workspace.** The workspace tickets dialog in the Requirements
+  toolbar has **Move all to the workspace**, which moves every ticket and epic the document has in one step.
 - [MINOR] **Service accounts for automation.** An owner can create service accounts in a workspace's settings. A
   pipeline carrying one's token can add pull request links to the workspace's tickets through the store's API and,
   if allowed, set a ticket to a status the owner has chosen. Tokens are shown once and can be revoked. Changes are
