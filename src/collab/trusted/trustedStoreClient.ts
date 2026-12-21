@@ -727,6 +727,11 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
      * the working-day settings every document in the workspace shares. Read
      * and written like a document's log, by the same roles.
      */
+    /** The update log of a workspace's own demos (workspaceDemos.ts). */
+    workspaceDemosLog(workspaceId: string): DocumentLog {
+      return logAt(`/workspaces/${id(workspaceId)}/demos`, 'demos');
+    },
+
     workspaceTeamLog(workspaceId: string): DocumentLog {
       return logAt(`/workspaces/${id(workspaceId)}/team`, 'team');
     },
@@ -855,7 +860,7 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
   };
 
   /** A log of updates at `path`, whose replies describe it under `key`. */
-  function logAt(path: string, key: 'document' | 'team' | 'work'): DocumentLog {
+  function logAt(path: string, key: 'document' | 'team' | 'work' | 'demos'): DocumentLog {
     type Blob = { kind: string; bytes: string };
     type Described = { version: number };
     return {

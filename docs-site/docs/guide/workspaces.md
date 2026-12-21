@@ -249,6 +249,12 @@ its settings. The view that opens has:
 - **Team**: the workspace's members, their time off and the working-day
   settings. It is the same team every document in the workspace shows on its
   Team page, so time off entered in either place counts everywhere.
+- **Demos**: demos that belong to the workspace, to present its plan to
+  stakeholders. They work as a document's [demos](/guide/demos) do, with two
+  differences: plan segments show the workspace's plan, and a scenario
+  segment can be any scenario from any document in the workspace, listed
+  with its document's name and drawn on that document's diagram. A release's
+  demo outline can link to these demos.
 - **Documents**: the documents in the workspace, to open one.
 
 Deleting a ticket here deletes it from the workspace. Documents that used it

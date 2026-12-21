@@ -125,6 +125,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/workspaceRoutes.ts',
     'store/src/v2/documentRoutes.ts',
     'store/src/v2/teamRoutes.ts',
+    'store/src/v2/demoRoutes.ts',
     'store/src/v2/workRoutes.ts',
     'store/src/v2/workHistory.ts',
     'store/src/v2/automationRoutes.ts',
@@ -395,6 +396,10 @@ console.log('\n=== A running store answers as described ===');
     await run('appendTeamUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readTeamUpdates', { query: '?since=1' });
     await run('compactTeam', { body: { bytes: b64('all'), expectedVersion: 2 } });
+    await run('readWorkspaceDemos');
+    await run('appendWorkspaceDemoUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
+    await run('readWorkspaceDemoUpdates', { query: '?since=1' });
+    await run('compactWorkspaceDemos', { body: { bytes: b64('all'), expectedVersion: 2 } });
     await run('readWork');
     await run('appendWorkUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readWorkUpdates', { query: '?since=1' });

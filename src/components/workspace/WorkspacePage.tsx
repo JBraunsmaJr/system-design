@@ -1,3 +1,6 @@
+import { EMPTY_DEMOS_DOCUMENT } from '../../domain/demos/demoTypes';
+import { type PlanSources, planToday } from '../../domain/demos/planViews';
+import { WorkspaceDemosTab } from './WorkspaceDemosTab';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { FileText, Loader2, Redo2, Undo2, X } from 'lucide-react';
@@ -12,7 +15,7 @@ import { TeamProviders } from '../team/TeamProviders';
 import { TeamView } from '../team/TeamView';
 import { TimelineView } from '../timeline/TimelineView';
 
-type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'team' | 'documents';
+type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'team' | 'demos' | 'documents';
 const TABS: readonly { id: Tab; label: string; hint: string }[] = [
   { id: 'tickets', label: 'Tickets', hint: 'Every ticket and epic the workspace has' },
   { id: 'board', label: 'Board', hint: 'Sprints and the backlog, across every document' },
@@ -22,6 +25,11 @@ const TABS: readonly { id: Tab; label: string; hint: string }[] = [
     id: 'team',
     label: 'Team',
     hint: 'Members, time off and capacity: one team for every document in the workspace',
+  },
+  {
+    id: 'demos',
+    label: 'Demos',
+    hint: "Demos of the workspace's plan, with scenarios from any of its documents",
   },
   { id: 'documents', label: 'Documents', hint: 'The documents in this workspace' },
 ];
@@ -100,6 +108,8 @@ export function WorkspacePage({
   const readOnly = workspace.role === 'viewer' || workspace.archivedAt !== null;
   const page = useWorkspacePage({ storeUrl, workspaceId, readOnly, showToast });
   const [tab, setTab] = useState<Tab>('tickets');
+  // A release's demo outline links to the workspace's demos, and opens one.
+  const [demoToOpen, setDemoToOpen] = useState<string | null>(null);
   const workflow = useMemo(() => workflowOf(page.team.settings), [page.team.settings]);
   const programIncrements = useSyncExternalStore(
     page.programIncrements ? page.programIncrements.subscribe : neverChanges,
@@ -131,6 +141,35 @@ export function WorkspacePage({
       canceled = true;
     };
   }, [client, workspaceId, tab]);
+
+  const demos = useSyncExternalStore(
+    page.demosStore ? page.demosStore.subscribe : neverChanges,
+    page.demosStore ? page.demosStore.getSnapshot : noDemos,
+  );
+  const workspaceDemos = useMemo(
+    () =>
+      page.demosStore
+        ? {
+            demos: demos.demos.map((demo) => ({ id: demo.id, title: demo.title })),
+            open: (demoId: string) => {
+              setDemoToOpen(demoId);
+              setTab('demos');
+            },
+          }
+        : null,
+    [page.demosStore, demos.demos],
+  );
+  // What a demo's plan segments show: the workspace's plan as it stands.
+  const demoPlan = useMemo<PlanSources>(
+    () => ({
+      requirements,
+      programIncrements,
+      milestones,
+      team: page.team,
+      today: planToday(),
+    }),
+    [requirements, programIncrements, milestones, page.team],
+  );
 
   const key = `workspace:${workspaceId}`;
   return (
@@ -229,8 +268,30 @@ export function WorkspacePage({
         ) : !page.requirements || !page.programIncrements || !page.milestones ? (
           <p className="workspace-page__note">Opening the workspace...</p>
         ) : (
-          <TeamProviders myMemberId={null} workflow={workflow} markers={milestones}>
-            {tab === 'team' ? (
+          <TeamProviders
+            myMemberId={null}
+            workflow={workflow}
+            markers={milestones}
+            demos={workspaceDemos}
+          >
+            {tab === 'demos' ? (
+              page.demosStore ? (
+                <WorkspaceDemosTab
+                  client={client}
+                  workspaceId={workspaceId}
+                  workspaceName={name}
+                  demosStore={page.demosStore}
+                  plan={demoPlan}
+                  readOnly={readOnly}
+                  initialDemoId={demoToOpen}
+                  showToast={showToast}
+                />
+              ) : (
+                <p className="workspace-page__note">
+                  Opening the workspace's demos. If this stays, its store does not keep them yet.
+                </p>
+              )
+            ) : tab === 'team' ? (
               page.teamStore ? (
                 <TeamView
                   teamStore={page.teamStore}
@@ -270,5 +331,6 @@ export function WorkspacePage({
 }
 
 const noRequirements = () => EMPTY_REQUIREMENTS_DOCUMENT;
+const noDemos = () => EMPTY_DEMOS_DOCUMENT;
 const NONE: never[] = [];
 const none = () => NONE;

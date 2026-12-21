@@ -191,3 +191,10 @@ export function withCodeStateMoved(
     return { ...segment, states };
   });
 }
+
+/** A scenario as a list offers it: with its document, where scenarios of
+ * more than one document are offered together. */
+export function scenarioOptionLabel(title: string, documentTitle?: string | null): string {
+  const name = title || 'Untitled scenario';
+  return documentTitle ? `${documentTitle}: ${name}` : name;
+}

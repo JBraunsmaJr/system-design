@@ -32,6 +32,9 @@
       "description": "The tickets and epics that belong to a workspace, its schedule, and the ids its items are given."
     },
     {
+      "name": "Demos"
+    },
+    {
       "name": "Documents"
     },
     {
@@ -1532,6 +1535,296 @@
                     }
                   },
                   "required": ["team"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "description": "Send `expectedVersion`: without it, a snapshot made a moment ago would erase an update someone else appended since.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bytes": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "default": "snapshot"
+                  },
+                  "expectedVersion": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["bytes"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/demos": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The workspace's demos and every update",
+        "operationId": "readWorkspaceDemos",
+        "tags": ["Demos"],
+        "x-required-role": "viewer",
+        "description": "The demos that belong to the workspace and not to one document, with the images they show, as a log of Yjs updates. The log is made the first time an editor asks for it; until then a viewer is told it is empty, at version 0.",
+        "responses": {
+          "200": {
+            "description": "The demos and their whole update log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "demos": {
+                      "$ref": "#/components/schemas/WorkspaceDemos"
+                    },
+                    "blobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Blob"
+                      }
+                    }
+                  },
+                  "required": ["demos", "blobs"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfDocumentVersion"
+          }
+        ]
+      }
+    },
+    "/v2/workspaces/{workspaceId}/demos/updates": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "Team updates after a version",
+        "operationId": "readWorkspaceDemoUpdates",
+        "tags": ["Demos"],
+        "x-required-role": "viewer",
+        "responses": {
+          "200": {
+            "description": "Updates with a version greater than `since`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "demos": {
+                      "$ref": "#/components/schemas/WorkspaceDemos"
+                    },
+                    "blobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Blob"
+                      }
+                    }
+                  },
+                  "required": ["demos", "blobs"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "description": "Hold the request open for up to this many seconds (at most 25) until there is a version after `since`. The reply is the same either way.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25,
+              "default": 0
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfDocumentVersion"
+          }
+        ]
+      },
+      "post": {
+        "summary": "Append a demos update",
+        "operationId": "appendWorkspaceDemoUpdate",
+        "tags": ["Demos"],
+        "x-required-role": "editor",
+        "responses": {
+          "201": {
+            "description": "Appended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "demos": {
+                      "$ref": "#/components/schemas/WorkspaceDemos"
+                    }
+                  },
+                  "required": ["demos"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "description": "An update is a Yjs update, base64-encoded. The store keeps it as sent and does not parse it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bytes": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "default": "update"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Refused with 409 if the demos are no longer at this version."
+                  }
+                },
+                "required": ["bytes"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/demos/compact": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Replace the demos' update log with one snapshot",
+        "operationId": "compactWorkspaceDemos",
+        "tags": ["Demos"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "Compacted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "demos": {
+                      "$ref": "#/components/schemas/WorkspaceDemos"
+                    }
+                  },
+                  "required": ["demos"]
                 }
               }
             },
@@ -5754,6 +6047,24 @@
         },
         "required": ["workspaceId", "version", "updatedAt"],
         "description": "Where a workspace's team log stands."
+      },
+      "WorkspaceDemos": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Increases on every accepted write. 0 while the workspace has no demos log yet."
+          },
+          "updatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "required": ["workspaceId", "version", "updatedAt"],
+        "description": "Where a workspace's demos log stands."
       },
       "Work": {
         "type": "object",

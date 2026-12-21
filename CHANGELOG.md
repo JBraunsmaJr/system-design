@@ -30,6 +30,9 @@ American English.
   that their tickets take by default, and a release can be marked as shipped in one action. A done ticket in a
   shipped release reads **Delivered**; one still open is flagged to be moved. A shipped release reports how long done
   work waited to ship, and tickets can name the release they were found in.
+- [MINOR] **Demos in the workspace view.** The workspace's own view has a **Demos** tab. A workspace demo shows the
+  workspace's plan and can include scenarios from any document in the workspace, and a release's demo outline there
+  can link to one. Self-hosted stores need this version of the store.
 - [MINOR] **Team in the workspace view.** The workspace's own view has a **Team** tab for its members, time off and
   working-day settings: the same team every document in the workspace uses.
 - [MINOR] **Promote a whole document to its workspace.** **Promote this document**, in the document

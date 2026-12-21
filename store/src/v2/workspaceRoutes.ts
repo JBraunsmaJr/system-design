@@ -18,6 +18,7 @@
  * documents share is in teamRoutes.ts.
  */
 import { workspaceAutomation } from './automationRoutes.ts';
+import { workspaceDemos } from './demoRoutes.ts';
 import { canCreateWorkspace } from '../permissions.ts';
 import { requireRole } from '../workspaces.ts';
 import {
@@ -244,6 +245,11 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
   // /v2/workspaces/:id/work, and what is under it
   if (section === 'work') {
     return workspaceWork(context, workspaceId);
+  }
+
+  // /v2/workspaces/:id/demos, and what is under it
+  if (section === 'demos') {
+    return workspaceDemos(context, workspaceId);
   }
 
   // /v2/workspaces/:id/automation: its service accounts (automationRoutes.ts)

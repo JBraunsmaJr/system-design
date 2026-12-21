@@ -1,3 +1,5 @@
+import { scenarioOptionLabel } from '../../domain/demos/demoEditing';
+import { useWorkspaceScenarios } from './stage/workspaceScenariosContext';
 import { type ChangeEvent, type MouseEvent, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -157,6 +159,7 @@ function ScenarioEditor({
   readOnly: boolean;
   onChange: (update: (s: ScenarioSegment) => ScenarioSegment) => void;
 }) {
+  const elsewhere = useWorkspaceScenarios();
   const scenario = scenarios.find((s) => s.id === segment.scenarioId);
   return (
     <>
@@ -169,7 +172,7 @@ function ScenarioEditor({
           {!scenario && <option value="">Deleted scenario</option>}
           {scenarios.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.title || 'Untitled scenario'}
+              {scenarioOptionLabel(s.title, elsewhere?.documentOf(s.id))}
             </option>
           ))}
         </select>
@@ -177,7 +180,8 @@ function ScenarioEditor({
       {scenario ? (
         <p className="demo-editor__note">
           {scenario.steps.length} {scenario.steps.length === 1 ? 'step' : 'steps'}, each a beat. The
-          demo follows the scenario: edit its steps under Scenarios on the Diagram tab.
+          demo follows the scenario: edit its steps under Scenarios on the Diagram tab
+          {elsewhere ? ' of its document' : ''}.
         </p>
       ) : (
         <p className="demo-editor__warning">

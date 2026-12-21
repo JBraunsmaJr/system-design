@@ -1,3 +1,4 @@
+import { useWorkspaceScenarios } from '../stage/workspaceScenariosContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BaseModal } from '../../../common/components/modal/BaseModal';
 import { Button } from '../../../common/components/button/Button';
@@ -57,15 +58,22 @@ export default function DemoExportDialog({
   // The demo and diagram as they were when the dialog opened: an export in
   // progress is not disturbed by edits arriving from collaborators.
   const [frozen] = useState({ beats, diagram: diagramSnapshot, title: demo.title });
+  const elsewhere = useWorkspaceScenarios();
   const { surface, captureBeats } = useDemoCapture(frozen.diagram);
 
   const plans = useMemo(
     () =>
-      planDemoFrames(frozen.beats, frozen.diagram.nodes, frozen.diagram.edges, (path) => {
-        const labels = getBreadcrumbLabelsFlat(frozen.diagram.nodes, path);
-        return labels.length === 0 ? 'Root' : labels.join(' › ');
-      }),
-    [frozen],
+      planDemoFrames(
+        frozen.beats,
+        frozen.diagram.nodes,
+        frozen.diagram.edges,
+        (path, nodes) => {
+          const labels = getBreadcrumbLabelsFlat(nodes as typeof frozen.diagram.nodes, path);
+          return labels.length === 0 ? 'Root' : labels.join(' › ');
+        },
+        elsewhere ? (id) => elsewhere.diagramOf(id) : undefined,
+      ),
+    [frozen, elsewhere],
   );
   const frames = useMemo(() => plans.map((p) => p.frame), [plans]);
   const summary = useMemo(() => summarizeDemoFrames(plans), [plans]);

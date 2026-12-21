@@ -31,6 +31,8 @@ import {
 import { createTrustedStoreClient, type TrustedStoreClient } from './trustedStoreClient.ts';
 import { acquireWorkspaceTeam, type WorkspaceTeam } from './workspaceTeam.ts';
 import { acquireWorkspaceWork, type WorkspaceWork } from './workspaceWork.ts';
+import { openWorkspaceDemos, type WorkspaceDemos } from './workspaceDemos.ts';
+import type { DemosStore } from '../stores/yjsDemosStore.ts';
 
 export interface UseWorkspacePageOptions {
   storeUrl: string;
@@ -57,6 +59,11 @@ export interface WorkspacePageWork {
    * until it is open, or where the store keeps none.
    */
   teamStore: TeamStore | null;
+  /**
+   * The workspace's own demos (workspaceDemos.ts). Null until the store
+   * has answered, or where it keeps none.
+   */
+  demosStore: DemosStore | null;
   undo: UndoButtons | null;
   client: TrustedStoreClient;
 }
@@ -195,10 +202,49 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
       ? undoableStore(openedTeam.store, teamUndo)
       : readOnlyStore(openedTeam.store, refused);
   }, [openedTeam, teamUnavailable, teamUndo, refused]);
-  const buttons = useMemo<UndoButtons | null>(
-    () => (undo ? combineUndo(undo, teamUndo) : teamUndo),
-    [undo, teamUndo],
+  // The workspace's demos: another document of its own, shown once the
+  // store has answered.
+  const [openedDemos, setOpenedDemos] = useState<WorkspaceDemos | null>(null);
+  useEffect(() => {
+    const demos = openWorkspaceDemos({
+      workspaceId,
+      log: client.workspaceDemosLog(workspaceId),
+      readOnly,
+    });
+    let canceled = false;
+    void Promise.resolve().then(() => {
+      if (!canceled) setOpenedDemos(demos);
+    });
+    const leaving = () => demos.flushOnExit();
+    globalThis.addEventListener?.('pagehide', leaving);
+    return () => {
+      canceled = true;
+      globalThis.removeEventListener?.('pagehide', leaving);
+      setOpenedDemos(null);
+      demos.close();
+    };
+  }, [client, workspaceId, readOnly]);
+  const demosSynced = useSyncExternalStore(
+    openedDemos ? openedDemos.subscribe : neverChanges,
+    openedDemos ? openedDemos.isSynced : no,
   );
+  const demosUndo = useMemo(
+    () => (openedDemos && demosSynced && !readOnly ? undoControllerFor(openedDemos.doc) : null),
+    [openedDemos, demosSynced, readOnly],
+  );
+  const demosStore = useMemo<DemosStore | null>(() => {
+    if (!openedDemos || !demosSynced) return null;
+    return demosUndo
+      ? undoableStore(openedDemos.store, demosUndo)
+      : readOnlyStore(openedDemos.store, refused);
+  }, [openedDemos, demosSynced, demosUndo, refused]);
+
+  const buttons = useMemo<UndoButtons | null>(() => {
+    const [first, ...others] = [undo, teamUndo, demosUndo].filter(
+      (controller) => controller !== null,
+    );
+    return first ? combineUndo(first, ...others) : null;
+  }, [undo, teamUndo, demosUndo]);
   const stores = useMemo(() => {
     if (!work || unavailable) return null;
     if (!undo || !pool) {
@@ -223,6 +269,7 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
     milestones: stores?.milestones ?? null,
     team,
     teamStore,
+    demosStore,
     undo: buttons,
     client,
   };

@@ -396,6 +396,20 @@ async function run(label: string, backend: Backend) {
         body: { bytes: b64('tamper') },
         needs: 'editor',
       },
+      { method: 'GET', path: `/workspaces/${A}/demos`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/demos/updates?since=0`, needs: 'viewer' },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/demos/updates`,
+        body: { bytes: b64('tamper') },
+        needs: 'editor',
+      },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/demos/compact`,
+        body: { bytes: b64('tamper') },
+        needs: 'editor',
+      },
       { method: 'GET', path: `/workspaces/${A}/work`, needs: 'viewer' },
       { method: 'GET', path: `/workspaces/${A}/work/updates?since=0`, needs: 'viewer' },
       {

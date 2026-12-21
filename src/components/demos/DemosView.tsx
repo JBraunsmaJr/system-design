@@ -1,3 +1,5 @@
+import { scenarioOptionLabel } from '../../domain/demos/demoEditing';
+import { useWorkspaceScenarios } from './stage/workspaceScenariosContext';
 import {
   type CSSProperties,
   lazy,
@@ -121,6 +123,7 @@ export default function DemosView({
   onPromoteFeedback,
   showToast,
 }: DemosViewProps) {
+  const elsewhere = useWorkspaceScenarios();
   const [showFeedback, setShowFeedback] = useState(false);
   const openFeedback = openCount(feedback.items);
   // Other people's feedback is looked for while the Demos view is open.
@@ -425,14 +428,18 @@ export default function DemosView({
             aria-label="Add a scenario"
             title={
               scenarios.length === 0
-                ? 'This document has no scenarios yet. Create one on the Diagram tab.'
-                : 'Add a scenario'
+                ? elsewhere
+                  ? 'No document in this workspace has a scenario yet. Create one on a document’s Diagram tab.'
+                  : 'This document has no scenarios yet. Create one on the Diagram tab.'
+                : elsewhere
+                  ? 'Add a scenario from any document in the workspace'
+                  : 'Add a scenario'
             }
           >
             <option value="">Scenario…</option>
             {scenarios.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title || 'Untitled scenario'}
+                {scenarioOptionLabel(s.title, elsewhere?.documentOf(s.id))}
               </option>
             ))}
           </select>

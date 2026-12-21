@@ -11,6 +11,7 @@ import {
 import { SrdCaptureSurface } from '../../srd/capture/SrdCaptureSurface';
 import { DemoStage } from '../stage/DemoStage';
 import type { StageDiagram } from '../stage/ScenarioStage';
+import { useWorkspaceScenarios } from '../stage/workspaceScenariosContext';
 
 /** A beat that never reports rendered is captured anyway rather than
  * stalling the export (the scenario exporter uses the same limit). */
@@ -51,6 +52,7 @@ interface Still {
  */
 export function useDemoCapture(diagram: StageDiagram) {
   const { surfaceProps, captureSteps } = useScenarioStepCapture();
+  const elsewhere = useWorkspaceScenarios();
   const [still, setStill] = useState<Still | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const waiter = useRef<{ token: number; resolve: () => void } | null>(null);
@@ -117,11 +119,23 @@ export function useDemoCapture(diagram: StageDiagram) {
           const plan = plans[i];
           if (plan.source === 'diagram') {
             // A run of scenario beats is captured together, on one canvas.
+            // One diagram's worth: a workspace's demo can go from one
+            // document's scenario to another's.
+            const diagramFor = (p: DemoFramePlan) =>
+              (p.beat.kind === 'scenario' ? elsewhere?.diagramOf(p.beat.scenario.id) : null) ??
+              diagram;
+            const runDiagram = diagramFor(plan);
             let end = i;
-            while (end < plans.length && plans[end].source === 'diagram') end++;
+            while (
+              end < plans.length &&
+              plans[end].source === 'diagram' &&
+              diagramFor(plans[end]) === runDiagram
+            ) {
+              end++;
+            }
             const done = results.length;
             const steps = await captureSteps(
-              diagram,
+              runDiagram,
               plans.slice(i, end).map((p) => p.frame),
               layout,
               { signal, pixelRatio, onProgress: (n) => onProgress?.(done + n, plans.length) },
@@ -162,7 +176,7 @@ export function useDemoCapture(diagram: StageDiagram) {
         waiter.current = null;
       }
     },
-    [captureSteps, diagram, showStill],
+    [captureSteps, diagram, elsewhere, showStill],
   );
 
   const surface = useMemo(

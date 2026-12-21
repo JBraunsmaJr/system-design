@@ -166,6 +166,15 @@ async function run() {
       await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__add')]);
       await ready(page);
     };
+    /** What `read` gives once it gives something, or null if it never does. */
+    const eventuallyValue = async <T>(read: () => Promise<T | null>, ms = 20000) => {
+      const until = Date.now() + ms;
+      for (;;) {
+        const value = await read();
+        if (value !== null || Date.now() > until) return value;
+        await sleep(250);
+      }
+    };
     const toRequirements = async (page: Page) => {
       await page.click('button:has-text("Requirements")');
       await page.waitForSelector('.requirements-view__search-input');
@@ -481,6 +490,31 @@ async function run() {
       'its Team tab holds the workspace team, and a member can be added there',
     );
     await shot(ada, '05-workspace-team');
+    await ada.click('.workspace-page .store-admin__tab:has-text("Demos")');
+    await ada.waitForSelector('.workspace-page button:has-text("New demo")', { timeout: 30000 });
+    await ada.click('.workspace-page button:has-text("New demo")');
+    const scenarioOptions = await eventuallyValue(async () => {
+      const labels = await ada.$$eval(
+        '.workspace-page select[aria-label="Add a scenario"] option',
+        (options) => options.map((option) => option.textContent ?? ''),
+      );
+      return labels.length > 1 ? labels : null;
+    });
+    check(
+      (scenarioOptions ?? []).some((label) => label.startsWith('Northwind Commerce Platform: ')),
+      `its Demos tab offers the scenarios of the workspace's documents (${(scenarioOptions ?? []).length - 1})`,
+    );
+    await ada.selectOption('.workspace-page select[aria-label="Add a scenario"]', { index: 1 });
+    check(
+      await eventually(
+        async () =>
+          (await ada.locator('.workspace-page .demo-scenario .react-flow__node').count()) > 0,
+        20000,
+      ),
+      "and a scenario added to a workspace demo is drawn on its own document's diagram",
+    );
+    await sleep(1500);
+    await shot(ada, '05-workspace-demos');
     await ada.click('.workspace-page .store-admin__tab:has-text("Documents")');
     check(
       await eventually(async () => (await ada.locator('.workspace-page__document').count()) === 2),

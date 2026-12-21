@@ -7,6 +7,7 @@ import type { CodeState, SlideSegment } from '../../../domain/demos/demoTypes';
 import { CodeStage } from './CodeStage';
 import { PlanStage } from './PlanStage';
 import { ScenarioStage, type StageDiagram } from './ScenarioStage';
+import { useWorkspaceScenarios } from './workspaceScenariosContext';
 
 export interface DemoStageProps {
   beat: DemoBeat | null;
@@ -72,6 +73,8 @@ export function DemoStage({
   still = false,
   className = '',
 }: DemoStageProps) {
+  // A workspace's demo draws each scenario on its own document's diagram.
+  const elsewhere = useWorkspaceScenarios();
   let content;
   // Beats of one segment share a content element, so moving between a
   // scenario's steps or a snippet's states does not replay the entrance.
@@ -119,7 +122,11 @@ export function DemoStage({
         break;
       case 'scenario':
         content = (
-          <ScenarioStage scenario={beat.scenario} stepIndex={beat.stepIndex} diagram={diagram} />
+          <ScenarioStage
+            scenario={beat.scenario}
+            stepIndex={beat.stepIndex}
+            diagram={elsewhere?.diagramOf(beat.scenario.id) ?? diagram}
+          />
         );
         break;
       case 'placeholder':

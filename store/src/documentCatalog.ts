@@ -96,6 +96,16 @@ export function workspaceWorkIdsLogId(workspaceId: string): string {
 }
 
 /**
+ * Where a workspace's own demos are kept (v2/demoRoutes.ts): a log like the
+ * team's.
+ */
+export const WORKSPACE_DEMOS_LOG_PREFIX = 'workspace-demos:';
+
+export function workspaceDemosLogId(workspaceId: string): string {
+  return `${WORKSPACE_DEMOS_LOG_PREFIX}${workspaceId}`;
+}
+
+/**
  * Where a workspace's service accounts are kept (v2/automationRoutes.ts).
  */
 export const WORKSPACE_AUTOMATION_LOG_PREFIX = 'workspace-automation:';
@@ -174,6 +184,12 @@ export function requireDocId(docId: unknown): string {
   if (typeof docId === 'string' && docId.startsWith(NOTIFICATIONS_LOG_PREFIX)) {
     throw new CatalogError(
       `A document id cannot start with "${NOTIFICATIONS_LOG_PREFIX}": those name a person's notifications. Give the document a new id.`,
+      'invalid',
+    );
+  }
+  if (typeof docId === 'string' && docId.startsWith(WORKSPACE_DEMOS_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${WORKSPACE_DEMOS_LOG_PREFIX}": those name a workspace's demos. Give the document a new id.`,
       'invalid',
     );
   }

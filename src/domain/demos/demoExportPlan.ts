@@ -27,7 +27,10 @@ export function planDemoFrames(
   beats: readonly DemoBeat[],
   nodes: readonly Node[],
   edges: readonly Edge[],
-  levelLabel: (path: string[]) => string,
+  levelLabel: (path: string[], nodes: readonly Node[]) => string,
+  /** The diagram a scenario is drawn on, where it is not the one given
+   * (a workspace's demo: workspaceScenariosContext.ts). */
+  diagramOf?: (scenarioId: string) => { nodes: readonly Node[]; edges: readonly Edge[] } | null,
 ): DemoFramePlan[] {
   // One pass of the scenario planner per scenario, however many of its
   // steps the demo shows.
@@ -36,7 +39,13 @@ export function planDemoFrames(
     if (beat.kind === 'scenario') {
       let frames = scenarioFrames.get(beat.scenario.id);
       if (!frames) {
-        frames = planScenarioFrames(beat.scenario, nodes, edges, levelLabel);
+        const own = diagramOf?.(beat.scenario.id);
+        frames = planScenarioFrames(
+          beat.scenario,
+          own ? own.nodes : nodes,
+          own ? own.edges : edges,
+          (path) => levelLabel(path, own ? own.nodes : nodes),
+        );
         scenarioFrames.set(beat.scenario.id, frames);
       }
       const step = frames[beat.stepIndex];
