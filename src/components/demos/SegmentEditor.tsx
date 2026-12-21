@@ -602,10 +602,12 @@ function PlanEditor({
         rows: _rows,
         championId: _champion,
         champions: _champions,
+        time: _time,
         ...rest
       } = s;
       if (next === 'gantt') return { ...rest, view: next };
-      if (next === 'features') {
+      // A retrospective starts on the latest sprint, which needs nothing chosen.
+      if (next === 'features' || next === 'retro') {
         const { piId: _pi, ...bare } = rest;
         return { ...bare, view: next };
       }
@@ -639,6 +641,9 @@ function PlanEditor({
           <option value="pi">PI summary - objectives and capacity</option>
           <option value="sprint">Sprint summary - done and still to do</option>
           <option value="features">Feature status - where each epic stands, and why</option>
+          <option value="retro">
+            Retrospective - what was committed, what changed and what carried over
+          </option>
         </select>
       </Field>
 
@@ -811,6 +816,82 @@ function PlanEditor({
             ))}
           </select>
         </Field>
+      )}
+
+      {segment.view === 'retro' && (
+        <>
+          <Field label="Of">
+            <select
+              value={
+                segment.sprintId
+                  ? `sprint:${segment.sprintId}`
+                  : segment.piId
+                    ? `pi:${segment.piId}`
+                    : ''
+              }
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => {
+                  const { piId: _pi, sprintId: _sprint, ...rest } = s;
+                  const value = e.target.value;
+                  if (value.startsWith('sprint:')) return { ...rest, sprintId: value.slice(7) };
+                  if (value.startsWith('pi:')) return { ...rest, piId: value.slice(3) };
+                  return rest;
+                })
+              }
+            >
+              <option value="">The sprint in progress, or the last one finished</option>
+              {segment.sprintId && !sprintExists && (
+                <option value={`sprint:${segment.sprintId}`}>Deleted sprint</option>
+              )}
+              {!segment.sprintId && segment.piId && !pi && (
+                <option value={`pi:${segment.piId}`}>Deleted program increment</option>
+              )}
+              {pis.map((p) => (
+                <optgroup key={p.id} label={p.name}>
+                  <option value={`pi:${p.id}`}>All of {p.name}</option>
+                  {p.sprints.map((s) => (
+                    <option key={s.id} value={`sprint:${s.id}`}>
+                      {s.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Step through"
+            hint="Each list that has anything in it - added after the start, carried over, removed - gets the stage to itself after the figures, and continues on the next beat when it is long."
+          >
+            <select
+              value={segment.stepping === 'changes' ? 'changes' : 'none'}
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => {
+                  const { stepping: _stepping, ...rest } = s;
+                  return e.target.value === 'changes' ? { ...rest, stepping: 'changes' } : rest;
+                })
+              }
+            >
+              <option value="none">Nothing - the figures are one beat</option>
+              <option value="changes">What changed - a list at a time</option>
+            </select>
+          </Field>
+          <label className="demo-check">
+            <input
+              type="checkbox"
+              checked={segment.time === true}
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => {
+                  const { time: _time, ...rest } = s;
+                  return e.target.checked ? { ...rest, time: true } : rest;
+                })
+              }
+            />
+            <span>Show the working days spent in each status</span>
+          </label>
+        </>
       )}
 
       {view.view === null && view.missing ? (

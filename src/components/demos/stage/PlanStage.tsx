@@ -4,15 +4,18 @@ import {
   formatPlanDate,
   formatPlanDateRange,
   MAX_FLAGGED_ITEMS,
+  MAX_RETRO_LINES,
   type PlanFeatureRow,
   type PlanFlaggedItem,
   type PlanFeatures,
   type PlanGantt,
   type PlanLoad,
   type PlanPiSummary,
+  type PlanRetro,
   type PlanSprintSummary,
   type PlanSummaryLine,
   type PlanView,
+  retroListPages,
 } from '../../../domain/demos/planViews';
 
 export interface PlanStageProps {
@@ -571,6 +574,108 @@ function FeaturesStage({
   );
 }
 
+/**
+ * A sprint or a PI looked back over: the figures, what they add up to, and
+ * the tickets whose story is worth telling - added after the start, and
+ * carried over. A beat on one list gives that list the stage, a page at a
+ * time. The Retro tab is where reasons are given; nothing here is changed.
+ */
+function RetroStage({
+  plan,
+  title,
+  focus,
+}: {
+  plan: PlanRetro;
+  title: string;
+  focus: PlanFocus | null;
+}) {
+  const alone = focus?.type === 'list' ? plan.lists.find((l) => l.id === focus.id) : undefined;
+  const pages = alone ? retroListPages(alone) : [];
+  const part = Math.min(focus?.part ?? 0, Math.max(0, pages.length - 1));
+  return (
+    <div className="demo-plan demo-plan--summary demo-plan--retro">
+      <Header title={title} detail={plan.detail} goal={plan.goal} />
+      {plan.empty ? (
+        <p className="demo-plan__empty">{plan.empty}</p>
+      ) : (
+        <>
+          <div className="demo-plan__tiles">
+            {plan.tiles.map((tile) => (
+              <div
+                key={tile.id}
+                className={`demo-plan__tile${tile.tone ? ` demo-plan__tile--${tile.tone}` : ''}`}
+              >
+                <strong>{tile.count}</strong>
+                <span className="demo-plan__tile-label">{tile.label}</span>
+                <span className="demo-plan__tile-points">{plural(tile.points, 'pt')}</span>
+              </div>
+            ))}
+          </div>
+          {alone ? (
+            <section className="demo-plan__section demo-plan__section--alone">
+              <h2 className="demo-plan__section-title">
+                {alone.title} · {alone.lines.length}
+                {pages.length > 1 && ` · Page ${part + 1} of ${pages.length}`}
+              </h2>
+              <ul className="demo-plan__lines">
+                {(pages[part] ?? []).map((line) => (
+                  <li key={line.id} className="demo-plan__line">
+                    <span className="demo-plan__dot" style={{ background: line.color }} />
+                    <span className="demo-plan__id">{line.id}</span>
+                    <span className="demo-plan__name">{line.title}</span>
+                    <span className="demo-plan__line-note">{line.detail}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : (
+            <>
+              <div className="demo-plan__facts">
+                <p>{plan.facts}</p>
+                {plan.good && <p className="demo-plan__facts--good">{plan.good}</p>}
+                {plan.reasons && <p>{plan.reasons}</p>}
+                {plan.note && <p className="demo-plan__facts--dim">{plan.note}</p>}
+              </div>
+              {plan.time.length > 0 && (
+                <div className="demo-plan__time">
+                  <span className="demo-plan__time-bar" aria-hidden="true">
+                    {plan.time.map((entry) => (
+                      <span
+                        key={entry.id}
+                        style={{ flexGrow: entry.share, background: entry.color }}
+                      />
+                    ))}
+                  </span>
+                  <span className="demo-plan__time-legend">
+                    <span>Working days in each status</span>
+                    {plan.time.map((entry) => (
+                      <span key={entry.id}>
+                        <span className="demo-plan__dot" style={{ background: entry.color }} />
+                        {entry.label} <em>{entry.days}</em>
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              )}
+              <div className="demo-plan__columns">
+                {plan.lists.slice(0, 2).map((list) => (
+                  <Lines
+                    key={list.id}
+                    title={list.title}
+                    lines={list.lines.slice(0, MAX_RETRO_LINES)}
+                    hidden={Math.max(0, list.lines.length - MAX_RETRO_LINES)}
+                    empty={list.empty}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Part of the plan, as it stands, drawn for an audience. */
 export function PlanStage({ plan, title, focus, before = null, progress = 1 }: PlanStageProps) {
   if (plan.view === 'features') {
@@ -578,6 +683,7 @@ export function PlanStage({ plan, title, focus, before = null, progress = 1 }: P
       <FeaturesStage plan={plan} title={title} focus={focus} before={before} progress={progress} />
     );
   }
+  if (plan.view === 'retro') return <RetroStage plan={plan} title={title} focus={focus} />;
   if (plan.view === 'pi') return <PiStage plan={plan} title={title} />;
   if (plan.view === 'sprint') return <SprintStage plan={plan} title={title} />;
   return <GanttStage plan={plan} title={title} focus={focus} />;

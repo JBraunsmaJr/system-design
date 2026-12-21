@@ -26,6 +26,7 @@ import {
   planSegmentTitle,
   resolveFeatureGroups,
   resolvePlanView,
+  retroListPages,
 } from './planViews.ts';
 
 interface BeatBase {
@@ -69,14 +70,15 @@ export interface ImageBeat extends BeatBase {
 
 /**
  * What a plan beat draws attention to: one sprint or one row of a chart, a
- * feature alone ('row'), or a feature opened where it is listed to show the
- * work flagged beneath it ('flagged').
+ * feature alone ('row'), a feature opened where it is listed to show the
+ * work flagged beneath it ('flagged'), or one of a retrospective's lists
+ * with the stage to itself ('list').
  */
 export interface PlanFocus {
-  type: 'sprint' | 'row' | 'flagged';
+  type: 'sprint' | 'row' | 'flagged' | 'list';
   id: string;
-  /** 'flagged' only: which run of the flagged work, from 0, when there is
-   * more than fits at once. */
+  /** 'flagged' and 'list' only: which run of the work, from 0, when there
+   * is more than fits at once. */
   part?: number;
 }
 
@@ -300,6 +302,25 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
             ];
           });
         });
+      }
+      // A retrospective is its figures; stepping follows them with each list
+      // that has anything in it - added late, carried over, removed - a
+      // page at a time, saying of the first what the list comes to.
+      if (plan.view === 'retro') {
+        if (segment.stepping !== 'changes') return [whole];
+        return [
+          whole,
+          ...plan.lists.flatMap((list) => {
+            const pages = retroListPages(list);
+            return pages.map((_, part): Unplaced<PlanBeat> => ({
+              ...whole,
+              key: `${segment.id}:list:${list.id}${part > 0 ? `:${part}` : ''}`,
+              focus: { type: 'list', id: list.id, part },
+              title: list.title + (pages.length > 1 ? ` (${part + 1} of ${pages.length})` : ''),
+              narration: part === 0 ? list.said : '',
+            }));
+          }),
+        ];
       }
       if (plan.view !== 'gantt' || !segment.stepping || segment.stepping === 'none') return [whole];
       // The whole chart first, then each sprint or row in turn. A sprint's

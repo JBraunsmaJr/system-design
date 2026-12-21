@@ -70,14 +70,16 @@ export interface ImageSegment extends DemoSegmentBase {
   narration?: string;
 }
 
-export type PlanSegmentView = 'gantt' | 'pi' | 'sprint' | 'features';
+export type PlanSegmentView = 'gantt' | 'pi' | 'sprint' | 'features' | 'retro';
 /** What Next steps through: nothing, a Gantt chart's sprints, its rows (or
- * a feature at a time), or the features that are at risk or off track. */
-export type PlanStepping = 'none' | 'sprint' | 'row' | 'flagged';
+ * a feature at a time), the features that are at risk or off track, or what
+ * changed in a retrospective. */
+export type PlanStepping = 'none' | 'sprint' | 'row' | 'flagged' | 'changes';
 
 /**
  * Part of the plan (planViews.ts): a Gantt chart, a summary of one PI or
- * one sprint, or where the features stand. Like a scenario segment it says what to show and holds none
+ * one sprint, where the features stand, or a retrospective of a sprint or
+ * a PI. Like a scenario segment it says what to show and holds none
  * of it, so the stage shows the plan as it is when the demo is given.
  */
 export interface PlanSegment extends DemoSegmentBase {
@@ -88,7 +90,9 @@ export interface PlanSegment extends DemoSegmentBase {
   piId?: string;
   /** The epic whose work a Gantt chart shows. */
   epicId?: string;
-  /** The sprint summarized. */
+  /** The sprint summarized, or looked back over. A retrospective with
+   * neither this nor a PI is of the sprint in progress, else the one most
+   * recently finished. */
   sprintId?: string;
   /** Feature status only: the team member whose features are shown.
    * Absent shows every feature. */
@@ -101,8 +105,12 @@ export interface PlanSegment extends DemoSegmentBase {
   rows?: 'items';
   /** Gantt ('sprint', 'row') and feature status ('row': a feature at a
    * time; 'flagged': the ones at risk or off track, opened where they are
-   * listed). Absent means 'none'. */
+   * listed) and a retrospective ('changes': what was added late, what
+   * carried over and what was removed, a list at a time). Absent means
+   * 'none'. */
   stepping?: PlanStepping;
+  /** Retrospective only: also show the working days spent in each status. */
+  time?: true;
   narration?: string;
 }
 
@@ -219,13 +227,21 @@ function parseSegment(raw: unknown): DemoSegment | null {
       };
     case 'plan': {
       const view =
-        raw.view === 'pi' || raw.view === 'sprint' || raw.view === 'features' ? raw.view : 'gantt';
+        raw.view === 'pi' ||
+        raw.view === 'sprint' ||
+        raw.view === 'features' ||
+        raw.view === 'retro'
+          ? raw.view
+          : 'gantt';
       const id = (v: unknown) => optionalText(v);
       return {
         ...base,
         kind: 'plan',
         view,
-        ...(view !== 'features' && id(raw.piId) ? { piId: raw.piId as string } : {}),
+        // A retrospective is of a sprint or of a PI, never both.
+        ...(view !== 'features' && id(raw.piId) && !(view === 'retro' && id(raw.sprintId))
+          ? { piId: raw.piId as string }
+          : {}),
         ...(view === 'features' && id(raw.championId)
           ? { championId: raw.championId as string }
           : {}),
@@ -236,7 +252,11 @@ function parseSegment(raw: unknown): DemoSegment | null {
           ? { stepping: raw.stepping }
           : {}),
         ...(view === 'gantt' && id(raw.epicId) ? { epicId: raw.epicId as string } : {}),
-        ...(view === 'sprint' && id(raw.sprintId) ? { sprintId: raw.sprintId as string } : {}),
+        ...((view === 'sprint' || view === 'retro') && id(raw.sprintId)
+          ? { sprintId: raw.sprintId as string }
+          : {}),
+        ...(view === 'retro' && raw.stepping === 'changes' ? { stepping: 'changes' as const } : {}),
+        ...(view === 'retro' && raw.time === true ? { time: true as const } : {}),
         ...(view === 'gantt' && raw.rows === 'items' && !id(raw.epicId) ? { rows: 'items' } : {}),
         ...(view === 'gantt' && (raw.stepping === 'sprint' || raw.stepping === 'row')
           ? { stepping: raw.stepping }

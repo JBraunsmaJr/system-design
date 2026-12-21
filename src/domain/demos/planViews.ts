@@ -2,8 +2,8 @@
  * The plan as a demo shows it (pure).
  *
  * A plan segment puts part of the Plan tab on stage: a Gantt chart of the
- * whole plan, one PI or one epic; a summary of one PI; or a summary of one
- * sprint. It holds only what to show (demoTypes.ts) - never a copy of the
+ * whole plan, one PI or one epic; a summary of one PI or of one sprint;
+ * where the features stand; or a retrospective of a sprint or a PI. It holds only what to show (demoTypes.ts) - never a copy of the
  * plan - so what is on stage is the plan as it stands when it is shown.
  *
  * This works out what there is to draw. Everything is sized as a fraction
@@ -53,6 +53,16 @@ import {
   type FeatureHealth,
   type FeatureStatus,
 } from '../timeline/featureHealth.ts';
+import { lateReasonLabel } from '../requirements/itemHistory.ts';
+import {
+  computeRetrospective,
+  defaultRetroScope,
+  formatRetroDays,
+  type RetroCount,
+  type RetroScope,
+  type RetroTicket,
+  retroScopes,
+} from '../timeline/retrospective.ts';
 import type { TeamDocument } from '../timeline/teamTypes.ts';
 import type { PlanSegment } from './demoTypes.ts';
 
@@ -65,6 +75,9 @@ export interface PlanSources {
   /** ISO date. Draws the "today" line and says whether a sprint is over.
    * Left out, neither is shown. */
   today?: string;
+  /** The instant a retrospective is measured up to. Left out, it is now -
+   * or the end of `today`, when that is another day. */
+  now?: number;
 }
 
 /** Rows a Gantt chart draws; the rest are counted. */
@@ -81,6 +94,12 @@ export const MAX_FEATURE_ROWS = 6;
 /** Flagged work shown beneath a feature that is open, or shown alone; more
  * goes on to a further beat. */
 export const MAX_FLAGGED_ITEMS = 4;
+/** Tickets a retrospective lists in each column beside its figures; the
+ * rest are counted. */
+export const MAX_RETRO_LINES = 4;
+/** Tickets on a beat that shows one of a retrospective's lists alone. More
+ * go on to a further beat: none are left out. */
+export const MAX_RETRO_PAGE = 7;
 /** Marker lanes above the chart; later markers share the last one. */
 const MAX_MARKER_LANES = 3;
 
@@ -292,7 +311,74 @@ export interface PlanFeatures {
   everyRow: PlanFeatureRow[];
 }
 
-export type PlanView = PlanGantt | PlanPiSummary | PlanSprintSummary | PlanFeatures;
+/** One figure of a retrospective: how many tickets, and their points. */
+export interface PlanRetroTile {
+  id: 'committed' | 'added' | 'removed' | 'done' | 'open' | 'dropped';
+  label: string;
+  count: number;
+  points: number;
+  tone?: 'good' | 'watch';
+}
+
+export interface PlanRetroLine extends PlanSummaryLine {
+  /** Said in full where the list has the stage to itself:
+   * "Bug · added Jan 9 · 3 pts · Done". */
+  detail: string;
+}
+
+/** Tickets a retrospective names: the ones whose story is worth telling. */
+export interface PlanRetroList {
+  id: 'added' | 'open' | 'removed';
+  /** "Added after the start", "Carried over". */
+  title: string;
+  /** When there are none: "Nothing was added after the start". */
+  empty: string;
+  /** What is said of the list as a whole, on its own beat. */
+  said: string;
+  /** All of them. */
+  lines: PlanRetroLine[];
+}
+
+export interface PlanRetroTime {
+  id: string;
+  label: string;
+  color: string;
+  /** "3.5 days" */
+  days: string;
+  /** Its share of all the time counted. */
+  share: number;
+}
+
+/**
+ * A sprint, or a program increment, looked back over (retrospective.ts):
+ * what was committed to, what changed after the start and why, and what
+ * was finished or carried over. About the work, never about who did it.
+ */
+export interface PlanRetro {
+  view: 'retro';
+  heading: string;
+  /** "PI 2026.1 · Jan 5 – Jan 18, 2026 · Finished" */
+  detail: string;
+  goal: string;
+  /** No work was planned into it. */
+  empty: string;
+  /** Said when nothing was recorded: the figures are how things stand. */
+  note: string;
+  tiles: PlanRetroTile[];
+  /** "24 pts at the start, 27 pts at the end · 2 tickets re-estimated". */
+  facts: string;
+  /** The good signs, said as such; empty when there are none. */
+  good: string;
+  /** "Why work was added: Bug 2 · Scope change 1"; empty when none was. */
+  reasons: string;
+  /** Working days in each status. Empty unless the segment asks for it. */
+  time: PlanRetroTime[];
+  /** Added after the start and still open (or carried over) always, in
+   * that order; removed only when something was. */
+  lists: PlanRetroList[];
+}
+
+export type PlanView = PlanGantt | PlanPiSummary | PlanSprintSummary | PlanFeatures | PlanRetro;
 
 /** Why there is nothing to show. `missing` when what the segment points at
  * no longer exists, as opposed to not being there yet. */
@@ -910,11 +996,237 @@ function featuresOf(segment: PlanSegment, sources: PlanSources): PlanFeatures | 
   return Array.isArray(groups) ? groups[0] : groups;
 }
 
+const RETRO_STATE = { upcoming: 'Not started', running: 'In progress', finished: 'Finished' };
+const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
+const ticketCount = (n: number) => `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
+
+/** The day an instant fell on, here, as the stage writes dates. */
+function formatPlanInstant(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? '' : `${MONTHS[at.getMonth()]} ${at.getDate()}`;
+}
+
+/** The instant a retrospective is measured up to. */
+function retroNow(sources: PlanSources): number {
+  if (sources.now !== undefined) return sources.now;
+  if (sources.today && ISO_DATE.test(sources.today) && sources.today !== planToday()) {
+    const [year, month, day] = sources.today.split('-').map(Number);
+    return new Date(year, month - 1, day + 1).getTime() - 1;
+  }
+  return Date.now();
+}
+
+/** What a retrospective segment looks back over. */
+function retroScopeOf(segment: PlanSegment, sources: PlanSources): RetroScope | PlanUnavailable {
+  const { programIncrements } = sources;
+  const scopes = retroScopes(programIncrements);
+  if (segment.sprintId) {
+    const scope = scopes.find((s) => s.kind === 'sprint' && s.id === segment.sprintId);
+    if (scope) return scope;
+    return programIncrements.some((p) => p.sprints.some((s) => s.id === segment.sprintId))
+      ? unavailable('This sprint has no dates yet')
+      : unavailable('This sprint no longer exists', true);
+  }
+  if (segment.piId) {
+    const scope = scopes.find((s) => s.kind === 'pi' && s.id === segment.piId);
+    if (scope) return scope;
+    return programIncrements.some((p) => p.id === segment.piId)
+      ? unavailable('This program increment has no sprints yet')
+      : unavailable('This program increment no longer exists', true);
+  }
+  return (
+    defaultRetroScope(scopes, sources.today ?? planToday()) ??
+    unavailable('The plan has no sprints yet')
+  );
+}
+
+function retroOf(segment: PlanSegment, sources: PlanSources): PlanRetro | PlanUnavailable {
+  const scope = retroScopeOf(segment, sources);
+  if ('view' in scope) return scope;
+  const retro = computeRetrospective(scope, {
+    requirements: sources.requirements,
+    team: sources.team,
+    now: retroNow(sources),
+  });
+  const noun = scope.kind === 'pi' ? 'program increment' : 'sprint';
+  const finished = retro.state === 'finished';
+  const pi = sources.programIncrements.find((p) =>
+    scope.kind === 'pi' ? p.id === scope.id : p.sprints.some((s) => s.id === scope.id),
+  );
+  const goal =
+    (scope.kind === 'pi' ? pi?.goal : pi?.sprints.find((s) => s.id === scope.id)?.goal)?.trim() ??
+    '';
+
+  const endPoints = (t: RetroTicket) => t.pointsAtEnd ?? pointsOf(t.item);
+  const stayed = retro.tickets.filter((t) => t.removedAt === undefined);
+  const added = retro.tickets.filter((t) => t.addedAt !== undefined);
+  const open = stayed.filter((t) => t.outcome === 'open');
+  const removed = retro.tickets.filter((t) => t.removedAt !== undefined);
+  const openCount: RetroCount = finished
+    ? retro.carriedOver
+    : { count: open.length, points: open.reduce((sum, t) => sum + endPoints(t), 0) };
+
+  const line = (t: RetroTicket, note: string, facts: string[]): PlanRetroLine => ({
+    id: t.item.id,
+    title: itemTitle(t.item),
+    note,
+    detail: facts.filter(Boolean).join(' · '),
+    color: t.statusAtEnd.color,
+  });
+  /** How it ended up, when that is not simply "still open". */
+  const ended = (t: RetroTicket) =>
+    t.removedAt !== undefined
+      ? 'Removed'
+      : t.outcome === 'done'
+        ? 'Done'
+        : t.outcome === 'dropped'
+          ? 'Dropped'
+          : '';
+
+  const reasons =
+    added.length > 0
+      ? `Why work was added: ${retro.reasons
+          .map((entry) => `${lateReasonLabel(entry.reason)} ${entry.count}`)
+          .join(' · ')}`
+      : '';
+  const openTitle = finished ? 'Carried over' : 'Still open';
+  const lists: PlanRetroList[] = [
+    {
+      id: 'added',
+      title: 'Added after the start',
+      empty: 'Nothing was added after the start',
+      said: reasons,
+      lines: added.map((t) =>
+        line(t, lateReasonLabel(t.reason), [
+          lateReasonLabel(t.reason),
+          `added ${formatPlanInstant(t.addedAt!)}`,
+          pts(endPoints(t)),
+          ended(t),
+        ]),
+      ),
+    },
+    {
+      id: 'open',
+      title: openTitle,
+      empty: finished ? 'Nothing was carried over' : 'Nothing is still open',
+      said:
+        open.length > 0
+          ? `${ticketCount(openCount.count)}, ${pts(openCount.points)}, ${
+              finished ? `still open when the ${noun} ended` : 'not yet finished'
+            }`
+          : '',
+      lines: open.map((t) =>
+        line(t, [t.statusAtEnd.label, pts(endPoints(t))].join(' · '), [
+          t.statusAtEnd.label,
+          pts(endPoints(t)),
+          t.addedAt !== undefined ? 'added after the start' : '',
+          t.returns > 0 ? `sent back ${t.returns === 1 ? 'once' : `${t.returns} times`}` : '',
+        ]),
+      ),
+    },
+    ...(removed.length > 0
+      ? [
+          {
+            id: 'removed' as const,
+            title: 'Removed',
+            empty: '',
+            said: `${ticketCount(retro.removed.count)}, ${pts(retro.removed.points)}, taken out before the end`,
+            lines: removed.map((t) =>
+              line(t, `removed ${formatPlanInstant(t.removedAt!)}`, [
+                `removed ${formatPlanInstant(t.removedAt!)}`,
+                pts(pointsOf(t.item)),
+              ]),
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  const tile = (
+    id: PlanRetroTile['id'],
+    label: string,
+    value: RetroCount,
+    tone?: PlanRetroTile['tone'],
+  ): PlanRetroTile => ({ id, label, ...value, ...(tone ? { tone } : {}) });
+  const totalDays = retro.timeByStatus.reduce((sum, entry) => sum + entry.days, 0);
+
+  return {
+    view: 'retro',
+    heading: `${scope.name} retrospective`,
+    detail: [
+      scope.piName,
+      formatPlanDateRange(scope.startDate, scope.endDate),
+      RETRO_STATE[retro.state],
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    goal,
+    empty: retro.tickets.length === 0 ? `No work was planned into this ${noun}` : '',
+    note:
+      !retro.hasHistory && retro.tickets.length > 0
+        ? `Nothing was recorded for this ${noun}, so it is shown as it stands today`
+        : '',
+    tiles: [
+      tile('committed', 'Committed', retro.committed),
+      tile(
+        'added',
+        'Added after the start',
+        retro.added,
+        retro.added.count > 0 ? 'watch' : undefined,
+      ),
+      // Nothing removed or dropped is not worth a place on the stage.
+      ...(retro.removed.count > 0 ? [tile('removed', 'Removed', retro.removed)] : []),
+      tile('done', 'Done', retro.done, 'good'),
+      tile('open', openTitle, openCount, finished && openCount.count > 0 ? 'watch' : undefined),
+      ...(retro.dropped.count > 0 ? [tile('dropped', 'Dropped', retro.dropped)] : []),
+    ],
+    facts: [
+      `${pts(retro.pointsAtStart)} at the start, ${pts(retro.pointsAtEnd)} ${
+        finished ? 'at the end' : 'as of today'
+      }`,
+      retro.reestimated > 0 && `${ticketCount(retro.reestimated)} re-estimated after the start`,
+      retro.returns > 0 && `sent back ${retro.returns === 1 ? 'once' : `${retro.returns} times`}`,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    good: [
+      retro.addedAndDone.count > 0 &&
+        `${ticketCount(retro.addedAndDone.count)} added and finished within the ${noun}`,
+      retro.startedEarly.count > 0 &&
+        `${ticketCount(retro.startedEarly.count)} started before it began`,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    reasons,
+    time:
+      segment.time && totalDays > 0
+        ? retro.timeByStatus.map((entry) => ({
+            id: entry.status.id,
+            label: entry.status.label,
+            color: entry.status.color,
+            days: `${formatRetroDays(entry.days)} ${entry.days === 1 ? 'day' : 'days'}`,
+            share: entry.days / totalDays,
+          }))
+        : [],
+    lists,
+  };
+}
+
+/** One of a retrospective's lists as the beats it takes to show all of it. */
+export function retroListPages(list: PlanRetroList): PlanRetroLine[][] {
+  const pages: PlanRetroLine[][] = [];
+  for (let i = 0; i < list.lines.length; i += MAX_RETRO_PAGE) {
+    pages.push(list.lines.slice(i, i + MAX_RETRO_PAGE));
+  }
+  return pages;
+}
+
 export function resolvePlanView(
   segment: PlanSegment,
   sources: PlanSources,
 ): PlanView | PlanUnavailable {
   if (segment.view === 'features') return featuresOf(segment, sources);
+  if (segment.view === 'retro') return retroOf(segment, sources);
   if (segment.view === 'pi') return piSummaryOf(segment, sources);
   if (segment.view === 'sprint') return sprintSummaryOf(segment, sources);
   return ganttOf(segment, sources);
@@ -926,6 +1238,12 @@ export function planSegmentTitle(segment: PlanSegment, sources: PlanSources | un
     const member = sources?.team.members.find((m) => m.id === segment.championId);
     if (member) return `Features championed by ${member.name}`;
     return segment.champions === 'each' ? 'Feature status by champion' : 'Feature status';
+  }
+  if (segment.view === 'retro') {
+    // Named for what it looks back over - which, with nothing chosen, is
+    // whichever sprint is the latest when it is asked.
+    const scope = sources ? retroScopeOf(segment, sources) : null;
+    return scope && !('view' in scope) ? `${scope.name} retrospective` : 'Retrospective';
   }
   const pi = sources?.programIncrements.find((p) => p.id === segment.piId);
   if (segment.view === 'pi') return pi ? `${pi.name} summary` : 'PI summary';

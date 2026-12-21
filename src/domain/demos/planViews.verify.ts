@@ -21,13 +21,17 @@ import {
   MAX_FLAGGED_ITEMS,
   MAX_GANTT_ITEM_ROWS,
   MAX_GANTT_ROWS,
+  MAX_RETRO_LINES,
+  MAX_RETRO_PAGE,
   type PlanFeatures,
   type PlanGantt,
   type PlanPiSummary,
+  type PlanRetro,
   type PlanSources,
   type PlanSprintSummary,
   planSegmentTitle,
   resolvePlanView,
+  retroListPages,
 } from './planViews';
 
 let failures = 0;
@@ -902,6 +906,242 @@ console.log('\n=== Feature status ===');
       !('champions' in (read({ view: 'gantt', champions: 'each' }) ?? {})) &&
       !('stepping' in (read({ view: 'gantt', stepping: 'flagged' }) ?? {})),
     'every champion in turn and the flagged features are read back, for feature status only',
+  );
+}
+
+console.log('\n=== A retrospective ===');
+{
+  // Sprint 1 runs January 5 to 18. Times are local, as the retro reads them.
+  const at = (day: number, hour = 10) => new Date(2026, 0, day, hour).toISOString();
+  let entry = 0;
+  const made = (day: number) => ({ id: `h${++entry}`, at: at(day), field: 'created' as const });
+  const moved = (
+    day: number,
+    from: string | undefined,
+    to: string | undefined,
+    reason?: string,
+  ) => ({
+    id: `h${++entry}`,
+    at: at(day),
+    field: 'sprint' as const,
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    ...(reason ? { reason } : {}),
+  });
+  const status = (day: number, from: string, to: string) => ({
+    id: `h${++entry}`,
+    at: at(day),
+    field: 'status' as const,
+    from,
+    to,
+  });
+  const late = Array.from({ length: 8 }, (_, i) =>
+    item(`LATE-${i + 1}`, 'ticket', {
+      sprintId: 's1',
+      points: 1,
+      history: [made(2), moved(8, undefined, 's1')],
+    } as Partial<RequirementItem>),
+  );
+  const retroItems = [
+    item('R-1', 'ticket', {
+      sprintId: 's1',
+      status: 'done',
+      points: 3,
+      history: [made(2), moved(2, undefined, 's1'), status(10, 'in-progress', 'done')],
+    } as Partial<RequirementItem>),
+    item('R-2', 'ticket', {
+      sprintId: 's1',
+      status: 'in-progress',
+      points: 5,
+      history: [made(2), moved(2, undefined, 's1'), status(6, 'todo', 'in-progress')],
+    } as Partial<RequirementItem>),
+    item('R-3', 'ticket', {
+      sprintId: 's1',
+      status: 'done',
+      points: 2,
+      history: [made(2), moved(9, undefined, 's1', 'bug'), status(12, 'todo', 'done')],
+    } as Partial<RequirementItem>),
+    item('R-4', 'ticket', {
+      sprintId: 's2',
+      points: 2,
+      history: [made(2), moved(2, undefined, 's1'), moved(12, 's1', 's2')],
+    } as Partial<RequirementItem>),
+    ...late,
+  ];
+  const from: PlanSources = {
+    ...sources,
+    requirements: { ...requirements, items: retroItems, relationships: [] },
+  };
+  const retro = (extra: Partial<PlanSegment> = {}, of = from) =>
+    resolvePlanView(plan({ view: 'retro', ...extra }), of) as PlanRetro;
+
+  const sprint = retro({ sprintId: 's1' });
+  assert(
+    sprint.view === 'retro' &&
+      sprint.heading === 'Sprint 1 retrospective' &&
+      sprint.detail === 'PI 1 · Jan 5 – Jan 18, 2026 · Finished' &&
+      sprint.goal === 'Tokens',
+    'a retrospective says which sprint it is of, when it ran, that it is over, and its goal',
+  );
+  const tiles = Object.fromEntries(sprint.tiles.map((t) => [t.id, t]));
+  assert(
+    sprint.tiles.map((t) => t.id).join() === 'committed,added,removed,done,open' &&
+      tiles.committed.count === 3 &&
+      tiles.added.count === 9 &&
+      tiles.removed.count === 1 &&
+      tiles.done.count === 2 &&
+      tiles.open.count === 9 &&
+      tiles.open.label === 'Carried over',
+    'its figures are what was committed, added, removed, done and carried over; nothing dropped is not shown',
+  );
+  assert(
+    tiles.added.tone === 'watch' && tiles.done.tone === 'good' && tiles.done.points === 5,
+    'late additions are marked to watch, what is done as good, each with its points',
+  );
+  assert(
+    sprint.facts.startsWith('10 pts at the start, ') && sprint.facts.includes('at the end'),
+    'it says the points at the start against the points at the end',
+  );
+  assert(
+    sprint.good === '1 ticket added and finished within the sprint' &&
+      sprint.reasons === 'Why work was added: No reason given 8 · Bug 1',
+    'the good signs are said as such, and why work was added is counted by reason',
+  );
+  const [added, open, removed] = sprint.lists;
+  assert(
+    sprint.lists.map((l) => l.id).join() === 'added,open,removed' &&
+      added.lines.length === 9 &&
+      open.lines.length === 9 &&
+      removed.lines.map((l) => l.id).join() === 'R-4',
+    'it lists every ticket added after the start, carried over, and removed',
+  );
+  const bug = added.lines.find((l) => l.id === 'R-3')!;
+  assert(
+    bug.note === 'Bug' && bug.detail === 'Bug · added Jan 9 · 2 pts · Done',
+    'a late addition says why it was added, when, its points and how it ended up',
+  );
+  assert(
+    open.lines[0].id === 'R-2' &&
+      open.lines[0].detail.endsWith(' · 5 pts') &&
+      open.lines[0].note === open.lines[0].detail &&
+      open.lines.find((l) => l.id === 'LATE-1')!.detail.endsWith('added after the start'),
+    'what carried over says where it stood, and whether it had come in late',
+  );
+  assert(
+    retroListPages(added).length === 2 && retroListPages(added)[0].length === MAX_RETRO_PAGE,
+    'a long list takes as many pages as show all of it',
+  );
+  assert(
+    MAX_RETRO_LINES < MAX_RETRO_PAGE,
+    'beside the figures a list is shorter than when it is alone',
+  );
+
+  assert(
+    sprint.time.length === 0 && retro({ sprintId: 's1', time: true }).time.length > 0,
+    'time in each status is shown only when asked for',
+  );
+  const shares = retro({ sprintId: 's1', time: true }).time.reduce((sum, t) => sum + t.share, 0);
+  assert(near(shares, 1), 'and is shared out over the whole of the time counted');
+
+  // Nothing chosen: the sprint in progress, else the last one finished.
+  assert(
+    retro().heading === 'Sprint 2 retrospective' &&
+      retro().detail.endsWith('In progress') &&
+      retro({}, { ...from, today: '2026-04-20' }).heading === 'Sprint 4 retrospective',
+    'with nothing chosen it is of the sprint in progress, or the last one finished',
+  );
+  assert(
+    retro().tiles.find((t) => t.id === 'open')!.label === 'Still open',
+    'a sprint still running has work still open, not carried over',
+  );
+  const whole = retro({ piId: 'pi-1' });
+  assert(
+    whole.heading === 'PI 1 retrospective' &&
+      whole.goal === 'Ship sign-in' &&
+      !whole.detail.startsWith('PI 1'),
+    'a program increment can be looked back over as a whole',
+  );
+  const bare = retro({ sprintId: 's1' }, { ...from, requirements });
+  assert(
+    bare.note.startsWith('Nothing was recorded') && bare.tiles[0].count === 1,
+    'with no history it says so, and shows the sprint as it stands',
+  );
+  assert(
+    retro({ sprintId: 's4' }).empty === 'No work was planned into this sprint',
+    'a sprint with no work says so',
+  );
+  const gone = resolvePlanView(plan({ view: 'retro', sprintId: 'gone' }), from);
+  const nonePlanned = resolvePlanView(plan({ view: 'retro' }), { ...from, programIncrements: [] });
+  assert(
+    gone.view === null && gone.missing && nonePlanned.view === null && !nonePlanned.missing,
+    'a deleted sprint is a missing reference; a plan with no sprints is only not there yet',
+  );
+
+  assert(
+    planSegmentTitle(plan({ view: 'retro' }), from) === 'Sprint 2 retrospective' &&
+      planSegmentTitle(plan({ view: 'retro', piId: 'pi-2' }), from) === 'PI 2 retrospective' &&
+      planSegmentTitle(plan({ view: 'retro' }), undefined) === 'Retrospective',
+    'the segment is named for what it looks back over',
+  );
+
+  const beats = (extra: Partial<PlanSegment>) =>
+    planDemoBeats(
+      {
+        id: 'd',
+        title: 'D',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        segments: [plan({ view: 'retro', sprintId: 's1', ...extra })],
+      },
+      { scenarios: [], media: {}, plan: from },
+    );
+  assert(beats({}).length === 1, 'a retrospective is one beat');
+  const stepped = beats({ stepping: 'changes', narration: 'How it went' });
+  assert(
+    stepped.length === 6 &&
+      stepped[0].narration === 'How it went' &&
+      stepped.slice(1).every((b) => b.kind === 'plan' && b.focus?.type === 'list') &&
+      stepped
+        .map((b) => b.title)
+        .slice(1)
+        .join('|') ===
+        'Added after the start (1 of 2)|Added after the start (2 of 2)|Carried over (1 of 2)|Carried over (2 of 2)|Removed',
+    'stepping follows the figures with each list in turn, a page at a time',
+  );
+  assert(
+    new Set(stepped.map((b) => b.key)).size === stepped.length &&
+      stepped[1].narration === sprint.reasons &&
+      stepped[2].narration === '',
+    'each beat has its own key, and a list says what it comes to once',
+  );
+
+  const read = (segment: Record<string, unknown>) =>
+    parseDemo({ id: 'd', segments: [{ id: 's', kind: 'plan', ...segment }] })
+      ?.segments[0] as PlanSegment;
+  const kept = read({
+    view: 'retro',
+    sprintId: 's1',
+    piId: 'pi-1',
+    stepping: 'changes',
+    time: true,
+    epicId: 'EPIC-1',
+  });
+  assert(
+    kept.view === 'retro' &&
+      kept.sprintId === 's1' &&
+      kept.piId === undefined &&
+      kept.epicId === undefined &&
+      kept.stepping === 'changes' &&
+      kept.time === true,
+    'a retrospective is read back with its sprint, its stepping and whether time is shown',
+  );
+  assert(
+    read({ view: 'retro', piId: 'pi-1', stepping: 'sprint' }).piId === 'pi-1' &&
+      read({ view: 'retro', piId: 'pi-1', stepping: 'sprint' }).stepping === undefined &&
+      read({ view: 'sprint', sprintId: 's1', time: true, stepping: 'changes' }).time ===
+        undefined &&
+      read({ view: 'sprint', sprintId: 's1', time: true, stepping: 'changes' }).stepping ===
+        undefined,
+    'or its program increment; and no other view steps through changes or shows time',
   );
 }
 

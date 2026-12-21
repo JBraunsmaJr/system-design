@@ -827,6 +827,121 @@
   min-width: 0;
 }
 
+/* --- Retrospective: what was committed, what changed, what carried over --- */
+
+.demo-plan--retro {
+  gap: 2.4cqh;
+}
+
+/* Figures, a line or two about them and two lists share the stage, so a
+   title here keeps to one line: the list's own beat has room for more. */
+.demo-plan--retro .demo-plan__line .demo-plan__name {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.demo-plan__tiles {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 1.4cqw;
+}
+
+.demo-plan__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3cqh;
+  min-width: 0;
+  padding: 1.4cqh 1.2cqw;
+  border: 0.12cqw solid var(--chrome-border);
+  border-radius: 0.6cqw;
+}
+
+.demo-plan__tile strong {
+  font-size: 3cqw;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--chrome-text);
+}
+
+.demo-plan__tile--good strong {
+  color: var(--success);
+}
+
+.demo-plan__tile--watch strong {
+  color: var(--warning);
+}
+
+.demo-plan__tile-label {
+  overflow: hidden;
+  font-size: 1.3cqw;
+  color: var(--chrome-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-plan__tile-points {
+  font-size: 1.15cqw;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6cqh;
+  font-size: 1.45cqw;
+  color: var(--chrome-text);
+}
+
+.demo-plan__facts p {
+  margin: 0;
+}
+
+.demo-plan__facts--good {
+  color: var(--success);
+}
+
+.demo-plan__facts--dim {
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__time {
+  display: flex;
+  flex-direction: column;
+  gap: 1cqh;
+}
+
+.demo-plan__time-bar {
+  display: flex;
+  height: 1.6cqh;
+  overflow: hidden;
+  border-radius: 0.5cqw;
+}
+
+.demo-plan__time-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4cqh 2.2cqw;
+  font-size: 1.2cqw;
+  color: var(--chrome-text-dim);
+}
+
+.demo-plan__time-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6cqw;
+}
+
+.demo-plan__time-legend em {
+  font-style: normal;
+  color: var(--chrome-text);
+}
+
+.demo-plan__section--alone {
+  flex: 1;
+  min-height: 0;
+}
+
 /* --- Feature status: where each epic stands, and why --- */
 
 .demo-plan__status--off-track {

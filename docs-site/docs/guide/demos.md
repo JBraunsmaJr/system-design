@@ -67,6 +67,23 @@ nothing to refresh before a review, and nothing on the stage can change the plan
     sprint, so nobody has to look an id up to follow along. Four cards show at once, and more continue on the next
     beat; so that there is room to open, a page then holds fewer features. **Each feature** instead gives every
     feature a beat of its own, alone on the stage with its first four cards.
+- **Retrospective**: how a sprint, or a whole program increment, went, drawn from the same record as
+  [Plan > Retro](./timeline#_8-retro). It shows how many tickets and points were committed, added after the start,
+  removed, done and carried over (**Still open** while the sprint is running), the points at the start against the
+  points at the end, the good signs, and why work was added, counted by reason. Beside the figures are the first
+  four tickets added after the start and the first four carried over, with the rest counted.
+  - **Of**: leave it on **The sprint in progress, or the last one finished** and the segment always shows the
+    latest sprint, so a demo given every sprint needs no editing. Or choose one sprint, or all of a PI.
+  - **Step through**: **What changed** follows the figures with a beat for each list that has anything in it:
+    added after the start, carried over, then removed. The list has the stage to itself, seven tickets at a time,
+    and says of each one why and when it was added, its points and how it ended up. A longer list continues on the
+    next beat, so no ticket is left out.
+  - **Show the working days spent in each status** adds one bar of where the time went. It is off unless you turn
+    it on.
+
+  Reasons for late additions are given on the Retro tab, not here. In a document that is not in a workspace, the
+  retrospective is as complete as the history the editor has recorded; a sprint with no history says so and is
+  shown as it stands today.
 
 A Gantt chart is one beat. Under **Step through**, choose **Each sprint** or **Each epic** to follow it with a beat
 for every sprint or row. A sprint's beat picks the sprint out, shows only the rows that have work in it, and has
@@ -74,7 +91,7 @@ the sprint's goal as its narration; a sprint with nothing in it gets no beat. Be
 drawn, tickets the whole chart had no room for are seen when their sprint comes up. A row's beat picks that row
 out and the rest step back.
 
-A segment with no title of its own is named for what it shows, such as _PI 2026.1 plan_ or _Sprint 3 summary_. If
+A segment with no title of its own is named for what it shows, such as _PI 2026.1 plan_, _Sprint 3 summary_ or _Sprint 3 retrospective_. If
 the PI, epic or sprint it shows is deleted, it becomes a placeholder like any other broken reference.
 
 The sprint board itself is not offered: it is a working view, too dense to read from a seat in the audience. Use a

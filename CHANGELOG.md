@@ -20,6 +20,11 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **A retrospective in a demo.** A **Plan** segment can now show a **Retrospective** of a sprint or a whole
+  PI: what was committed, added after the start, removed, done and carried over, and why work was added. Leave it on
+  the latest sprint and it stays current from one review to the next. **Step through** what changed to give each
+  list of tickets the stage, and optionally show the working days spent in each status. It works in a document's
+  demos and in a workspace's.
 - [MINOR] **Tickets that belong to a workspace.** Move a document's tickets and epics to its workspace (**Select**,
   then **Move to workspace**) so several documents can plan the same work. Each gets an id from the workspace's own
   numbering, whose prefix an owner sets in the workspace's settings; the old id still finds it, and its history and

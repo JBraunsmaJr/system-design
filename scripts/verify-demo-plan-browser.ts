@@ -28,7 +28,7 @@ function check(condition: boolean, message: string) {
 // ---------------------------------------------------------------------------
 // A plan with two PIs of six sprints, six epics, markers and objectives
 // ---------------------------------------------------------------------------
-function buildDocument() {
+function buildDocument(withHistory = false) {
   const items: Record<string, unknown>[] = [];
   const relationships: Record<string, unknown>[] = [];
   const sprintIds: string[] = [];
@@ -78,6 +78,63 @@ function buildDocument() {
       });
     }
   });
+  // What happened in Sprint 1.2 (January 19 to February 1), as the editor
+  // records it: work added after the start, some of it for a stated
+  // reason, one ticket taken out, and one sent back from review.
+  if (withHistory) {
+    const at = (day: number) => new Date(2026, 0, day, 10).toISOString();
+    const lateTitles = [
+      'Fix the token refresh race',
+      'Unblock the audit export job',
+      'A late request whose title is long enough that it needs a second line on the stage to be read',
+      'Retry failed webhooks',
+      'Patch the session cookie flags',
+      'Document the rollback',
+      'Raise the rate limit for the pilot',
+      'Trim the nightly build',
+      'Rework the consent screen',
+    ];
+    lateTitles.forEach((title, i) =>
+      items.push({
+        id: `LATE-${i + 1}`,
+        typeId: 'ticket',
+        title,
+        body: '',
+        points: (i % 3) + 1,
+        sprintId: 'sp-1-2',
+        status: i < 3 ? 'done' : i < 5 ? 'in-progress' : 'todo',
+        history: [
+          { id: 'a', at: at(12), field: 'created' },
+          {
+            id: 'b',
+            at: at(21 + i),
+            field: 'sprint',
+            to: 'sp-1-2',
+            ...(i < 4 ? { reason: i % 2 ? 'new-request' : 'bug' } : {}),
+          },
+          ...(i < 5
+            ? [{ id: 'c', at: at(22 + i), field: 'status', from: 'todo', to: 'in-progress' }]
+            : []),
+          ...(i < 3
+            ? [{ id: 'd', at: at(27 + i), field: 'status', from: 'in-progress', to: 'done' }]
+            : []),
+        ],
+      }),
+    );
+    items.push({
+      id: 'MOVED-1',
+      typeId: 'ticket',
+      title: 'Migrate the legacy invoices',
+      body: '',
+      points: 5,
+      sprintId: 'sp-1-3',
+      history: [
+        { id: 'a', at: at(12), field: 'created' },
+        { id: 'b', at: at(12), field: 'sprint', to: 'sp-1-2' },
+        { id: 'c', at: at(26), field: 'sprint', from: 'sp-1-2', to: 'sp-1-3' },
+      ],
+    });
+  }
   // Work that belongs to no epic.
   items.push({
     id: 'TICKET-90',
@@ -150,7 +207,7 @@ const fits = (page: Page) =>
     const stage = document.querySelector('.demo-stage')!.getBoundingClientRect();
     const chart = document.querySelector('.demo-stage .demo-plan__chart');
     const parts = document.querySelectorAll(
-      '.demo-stage .demo-plan__bar, .demo-stage .demo-plan__marker, .demo-stage .demo-plan__row, .demo-stage .demo-plan__line, .demo-stage .demo-plan__load',
+      '.demo-stage .demo-plan__bar, .demo-stage .demo-plan__marker, .demo-stage .demo-plan__row, .demo-stage .demo-plan__line, .demo-stage .demo-plan__load, .demo-stage .demo-plan__tile, .demo-stage .demo-plan__time, .demo-stage .demo-plan__facts, .demo-stage .demo-plan__more',
     );
     for (const part of parts) {
       const box = part.getBoundingClientRect();
@@ -286,9 +343,86 @@ try {
     'a sprint summary lists what is done and what is not, under the sprint goal',
   );
 
+  console.log('\n=== A retrospective ===');
+  // The same plan with a history, in a page of its own: the charts above
+  // count their rows, and this adds work to them.
+  const retroPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  retroPage.on('pageerror', (error) => {
+    failures++;
+    console.error('  FAIL: page error:', error.message);
+  });
+  await retroPage.goto(`${servers.appUrl}/system-design/`);
+  await retroPage.waitForSelector('button[title="Requirements"]');
+  await retroPage.setInputFiles('input[type="file"][accept="application/json"]', {
+    name: 'fixture.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(buildDocument(true))),
+  });
+  await retroPage.click('button[title^="Demos"]');
+  await retroPage.waitForSelector('.demos-segment');
+  await retroPage.click('.demos-add button:has-text("Plan")');
+  await retroPage.waitForSelector('.demo-stage .demo-plan--gantt');
+  const shot = async (name: string) => {
+    const out = process.env.PLAN_OUT;
+    if (out) await retroPage.locator('.demo-stage').screenshot({ path: `${out}/${name}.png` });
+  };
+  await field(retroPage, 'Show').selectOption('retro');
+  await retroPage.waitForSelector('.demo-stage .demo-plan--retro');
+  check(
+    /Sprint 2\.6 retrospective/.test((await retroPage.textContent('.demo-stage')) ?? ''),
+    'a retrospective starts on the last sprint finished',
+  );
+  await field(retroPage, 'Of').selectOption('sprint:sp-1-2');
+  await retroPage.waitForFunction(() =>
+    /Sprint 1\.2 retrospective/.test(document.querySelector('.demo-stage')?.textContent ?? ''),
+  );
+  const retroText = (await retroPage.textContent('.demo-stage')) ?? '';
+  check(
+    (await count(retroPage, '.demo-plan__tile')) === 5 &&
+      /Token refresh/.test(retroText) &&
+      /Why work was added: No reason given 5 · Bug 2 · New request 2/.test(retroText),
+    'it shows the figures under the sprint goal, and why work was added',
+  );
+  check(
+    (await count(retroPage, '.demo-plan__section')) === 2 &&
+      (await count(retroPage, '.demo-plan__line')) === 8 &&
+      (await count(retroPage, '.demo-plan__more')) === 2,
+    'with the first of what was added and what carried over, and the rest counted',
+  );
+  check((await count(retroPage, '.demo-plan__time')) === 0, 'time in each status is left out');
+  check(await fits(retroPage), 'inside the stage');
+  await shot('retro');
+  await retroPage.locator('.demo-editor .demo-check:has-text("working days") input').check();
+  await retroPage.waitForSelector('.demo-stage .demo-plan__time');
+  check(await fits(retroPage), 'time in each status can be shown, and still fits');
+  await shot('retro-time');
+  await field(retroPage, 'Step through').selectOption('changes');
+  await retroPage.waitForFunction(() =>
+    /\/ 7$/.test(document.querySelector('.demos-preview__count')?.textContent ?? ''),
+  );
+  check(true, 'stepping through what changed adds a beat for each page of each list');
+  await retroPage.click('[aria-label="Next beat"]');
+  await retroPage.waitForSelector('.demo-stage .demo-plan__section--alone');
+  check(
+    (await caption(retroPage)) === 'Added after the start (1 of 2)' &&
+      (await count(retroPage, '.demo-plan__line')) === 7 &&
+      /Bug · added Jan 21/.test((await retroPage.textContent('.demo-stage')) ?? ''),
+    'a list has the stage to itself, and says of each ticket why and when it was added',
+  );
+  check(await fits(retroPage), 'inside the stage');
+  await shot('retro-added');
+  for (let i = 0; i < 4; i++) await retroPage.click('[aria-label="Next beat"]');
+  await retroPage.waitForFunction(
+    () => document.querySelector('.demos-preview__caption-title')?.textContent === 'Removed',
+  );
+  check(
+    /MOVED-1/.test((await retroPage.textContent('.demo-stage')) ?? ''),
+    'what was removed comes last',
+  );
+
   console.log('\n=== Presenting ===');
-  await page.click('button:has-text("Present")');
-  await page.waitForSelector('.demo-player .demo-plan--summary');
+  await retroPage.click('button:has-text("Present")');
+  await retroPage.waitForSelector('.demo-player .demo-plan--retro');
   check(true, 'the plan is what the audience is shown');
 } finally {
   await browser.close();
