@@ -664,7 +664,7 @@ console.log('\n=== Feature status ===');
       one.flagged.map((f) => `${f.id}: ${f.label} (${f.severity})`).join() ===
         'TICKET-1: Left over from Sprint 1 (off-track)' &&
       one.flagged[0].title === 'Title of TICKET-1' &&
-      one.flagged[0].facts.join() === 'To Do,Unassigned,Sprint 1' &&
+      one.flagged[0].facts.join() === 'Backlog,Unassigned,Sprint 1' &&
       two.isFlagged &&
       two.flagged.length === 0 &&
       !three.isFlagged,

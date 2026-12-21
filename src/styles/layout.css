@@ -356,8 +356,38 @@ option {
 /* ---------- Breadcrumb: where the document is kept / its title ---------- */
 
 .location-switcher {
+  display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
+}
+
+/* Beside the workspace's name: the way into the workspace's own view. */
+.location-switcher__workspace-view {
+  height: 32px;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.location-switcher__workspace-view:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.location-switcher__workspace-view:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .location-switcher__trigger {

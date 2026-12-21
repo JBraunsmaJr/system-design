@@ -99,7 +99,9 @@ console.log('\n=== The gap filter ===');
     'two gaps are alternatives, like the values of any one dimension',
   );
   const both = items
-    .filter((i) => itemMatchesFilter(i, { gaps: ['no-description'], statuses: ['todo'] }, context))
+    .filter((i) =>
+      itemMatchesFilter(i, { gaps: ['no-description'], statuses: ['backlog'] }, context),
+    )
     .map((i) => i.id);
   assert(both.join() === 'TICKET-2', 'a gap and a status both have to hold');
 

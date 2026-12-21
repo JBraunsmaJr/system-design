@@ -10,6 +10,8 @@
  *    at the end - carried over.
  *  - Where time went. Working days in each status while the item was in
  *    scope, and how often it went backward.
+ *  - What was deprioritized (scope.ts): set aside while it was in scope,
+ *    whether it was then moved out or left where it was.
  *  - Good signs, said as such: work added and finished within it, and work
  *    started before it began.
  *
@@ -31,6 +33,7 @@
 import type { ItemHistoryEntry, LateReason } from '../requirements/itemHistory.ts';
 import { isItemWorkable } from '../requirements/requirementsRegistry.ts';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes.ts';
+import { computeDeprioritized, deprioritizedLabel } from '../requirements/scope.ts';
 import {
   isBackwardMove,
   resolveStatus,
@@ -201,6 +204,9 @@ export interface RetroTicket {
   returns: number;
   /** Where it was when the scope ended. */
   statusAtEnd: WorkflowStatus;
+  /** Set aside, itself or with something it hangs off: what says so
+   * ("Deprioritized with EPIC-3"), and when, where that was recorded. */
+  deprioritized?: { label: string; at?: string };
 }
 
 export interface RetroCount {
@@ -221,6 +227,8 @@ export interface Retrospective {
   done: RetroCount;
   dropped: RetroCount;
   carriedOver: RetroCount;
+  /** Deprioritized by the end, moved out since or not. */
+  deprioritized: RetroCount;
   /** Added after the start and finished before the end. */
   addedAndDone: RetroCount;
   startedEarly: RetroCount;
@@ -304,6 +312,13 @@ export function computeRetrospective(scope: RetroScope, sources: RetroSources): 
   // A running scope is measured as far as now.
   const endMs = Math.min(closeMs, Math.max(now, startMs));
   const memberById = new Map(team.members.map((member) => [member.id, member]));
+  // What is set aside as things stand, and when each mark was made.
+  const setAside = computeDeprioritized(requirements, workflow);
+  const itemById = new Map(requirements.items.map((item) => [item.id, item]));
+  const markedAt = (id: string): string | undefined =>
+    [...(itemById.get(id)?.history ?? [])]
+      .reverse()
+      .find((entry) => entry.field === 'scope' && entry.to === 'deprioritized')?.at;
 
   const tickets: RetroTicket[] = [];
   let hasHistory = false;
@@ -396,6 +411,15 @@ export function computeRetrospective(scope: RetroScope, sources: RetroSources): 
       ) &&
       resolveStatus(workflow, status.at(startMs)).category !== 'not-started';
 
+    // Deprioritized within the scope - or, where nobody recorded when, as
+    // things stand while it is still running. A mark made after it ended
+    // is not part of what happened in it.
+    const aside = setAside.get(item.id);
+    const asideAt = aside ? markedAt(aside.sourceIds[0]) : undefined;
+    const wasSetAside =
+      aside !== undefined &&
+      (asideAt !== undefined ? Date.parse(asideAt) <= endMs : state !== 'finished');
+
     const late = !committed && (entered !== undefined || createdLate);
     tickets.push({
       item,
@@ -420,6 +444,14 @@ export function computeRetrospective(scope: RetroScope, sources: RetroSources): 
       time,
       returns,
       statusAtEnd,
+      ...(wasSetAside
+        ? {
+            deprioritized: {
+              label: deprioritizedLabel(aside),
+              ...(asideAt ? { at: asideAt } : {}),
+            },
+          }
+        : {}),
     });
   }
 
@@ -471,6 +503,10 @@ export function computeRetrospective(scope: RetroScope, sources: RetroSources): 
     carriedOver: tally(
       tickets.filter((t) => t.carriedOver),
       endPoints,
+    ),
+    deprioritized: tally(
+      tickets.filter((t) => t.deprioritized !== undefined),
+      (t) => t.pointsAtEnd ?? pointsOf(t.item.points),
     ),
     addedAndDone: tally(
       added.filter((t) => t.outcome === 'done' && t.removedAt === undefined),

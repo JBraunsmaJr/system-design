@@ -131,7 +131,7 @@ const doc: RequirementsDocument = {
       sprintId: 'sp-2',
       assigneeId: 'm-gone',
     },
-    // A workable item created before status existed - reads as To Do.
+    // A workable item created before status existed - reads as Backlog.
     { id: 'TICKET-4', typeId: 'ticket', title: 'Legacy', body: '' },
   ],
   relationships: [],
@@ -229,7 +229,7 @@ console.log('=== Filtering by champion ===');
     'of any kind, whichever of its champions they are',
   );
   assert(
-    championed({ championIds: ['m-ana'], statuses: ['todo'] }) === 'TICKET-2',
+    championed({ championIds: ['m-ana'], statuses: ['backlog'] }) === 'TICKET-2',
     'combined with the other filters as they combine with each other',
   );
   assert(
@@ -252,11 +252,11 @@ console.log('=== Filter matching ===');
   );
   assert(!isFilterActive({}) && !isFilterActive({ tags: [] }), 'empty filters are inactive');
   assert(
-    ids({ statuses: ['todo'] }) === 'TICKET-1,TICKET-4',
-    'status: a missing status reads as To Do; non-work items drop out',
+    ids({ statuses: ['backlog'] }) === 'TICKET-4' && ids({ statuses: ['todo'] }) === 'TICKET-1',
+    'status: a missing status reads as Backlog; non-work items drop out',
   );
   assert(
-    ids({ statuses: ['todo', 'done'] }) === 'TICKET-1,TICKET-3,TICKET-4',
+    ids({ statuses: ['backlog', 'todo', 'done'] }) === 'TICKET-1,TICKET-3,TICKET-4',
     'values in one dimension are alternatives',
   );
   assert(ids({ assigneeIds: ['m-ana'] }) === 'TICKET-1', 'assignee');

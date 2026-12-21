@@ -40,7 +40,7 @@ const MAX_COPIES = 50;
 const COMPACT_AFTER_EVENTS = 300;
 const REASONS = ['bug', 'dependency', 'new-request', 'carried-over', 'other'] as const;
 type Reason = (typeof REASONS)[number];
-type Field = 'created' | 'status' | 'sprint' | 'points';
+type Field = 'created' | 'status' | 'sprint' | 'points' | 'scope';
 
 interface Entry {
   id: string;
@@ -106,6 +106,8 @@ interface Recorded {
   status?: string;
   sprintId?: string;
   points?: number;
+  /** Deprioritized, or kept in scope. */
+  scope?: string;
   /** It carries a record of its own, from the document it came from. */
   begun: boolean;
 }
@@ -120,6 +122,7 @@ function itemsOf(doc: Y.Doc): Map<string, Recorded> {
     const status = value.get('status');
     const sprintId = value.get('sprintId');
     const points = value.get('points');
+    const scope = value.get('scope');
     const history = value.get('history');
     // Any record of its own: it came from a document, which kept one.
     const begun = history instanceof Y.Array && history.length > 0;
@@ -128,16 +131,18 @@ function itemsOf(doc: Y.Doc): Map<string, Recorded> {
       ...(typeof status === 'string' && status !== '' ? { status } : {}),
       ...(typeof sprintId === 'string' && sprintId !== '' ? { sprintId } : {}),
       ...(typeof points === 'number' && Number.isFinite(points) ? { points } : {}),
+      ...(scope === 'deprioritized' || scope === 'kept' ? { scope } : {}),
       begun,
     });
   }
   return found;
 }
 
-const WATCHED: readonly { field: Field; key: 'status' | 'sprintId' | 'points' }[] = [
+const WATCHED: readonly { field: Field; key: 'status' | 'sprintId' | 'points' | 'scope' }[] = [
   { field: 'status', key: 'status' },
   { field: 'sprint', key: 'sprintId' },
   { field: 'points', key: 'points' },
+  { field: 'scope', key: 'scope' },
 ];
 
 /** What is different about the items between two moments. */

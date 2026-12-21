@@ -129,40 +129,51 @@ const ids = (workflow: Workflow) => workflow.map((s) => s.id).join();
 // === Changing the list ===
 {
   const added = withStatusSaved(DEFAULT_WORKFLOW, {
-    id: 'in-review',
-    label: 'In review',
+    id: 'testing',
+    label: 'Testing',
     color: '#9061f9',
     category: 'in-verification',
   });
-  assert(ids(added) === 'todo,in-progress,done,in-review', 'a new status goes at the end');
   assert(
-    withStatusSaved(added, { ...added[3], label: 'Review' })[3].label === 'Review',
+    ids(added) === 'backlog,todo,in-progress,in-review,done,testing',
+    'a new status goes at the end',
+  );
+  assert(
+    withStatusSaved(added, { ...added[5], label: 'QA' })[5].label === 'QA',
     'saving one that exists changes it in place',
   );
   assert(
-    ids(withStatusesReordered(added, ['todo', 'in-progress', 'in-review'])) ===
-      'todo,in-progress,in-review,done',
+    ids(
+      withStatusesReordered(added, ['backlog', 'todo', 'in-progress', 'in-review', 'testing']),
+    ) === 'backlog,todo,in-progress,in-review,testing,done',
     'reordering puts the named ones first, in that order',
   );
   assert(
-    statusOrderAfterMove(added, 3, 2).join() === 'todo,in-progress,in-review,done',
+    statusOrderAfterMove(added, 5, 4).join() === 'backlog,todo,in-progress,in-review,testing,done',
     'dragging one gives the order to ask for',
   );
-  assert(ids(withStatusRemoved(added, 'in-review')) === 'todo,in-progress,done', 'removing one');
   assert(
-    ids(withStatusRemoved(DEFAULT_WORKFLOW, 'done')) === 'todo,in-progress,done' &&
-      !canRemoveStatus(DEFAULT_WORKFLOW, 'done') &&
-      !canRemoveStatus(DEFAULT_WORKFLOW, 'todo') &&
-      canRemoveStatus(DEFAULT_WORKFLOW, 'in-progress'),
+    ids(withStatusRemoved(added, 'testing')) === 'backlog,todo,in-progress,in-review,done',
+    'removing one',
+  );
+  // One status to start in and one to finish in: neither can go.
+  const THREE = DEFAULT_WORKFLOW.filter((s) => ['todo', 'in-progress', 'done'].includes(s.id));
+  assert(
+    ids(withStatusRemoved(THREE, 'done')) === 'todo,in-progress,done' &&
+      !canRemoveStatus(THREE, 'done') &&
+      !canRemoveStatus(THREE, 'todo') &&
+      canRemoveStatus(THREE, 'in-progress') &&
+      // With Backlog beside it, To Do is no longer the only place to start.
+      canRemoveStatus(DEFAULT_WORKFLOW, 'todo') &&
+      !canRemoveStatus(DEFAULT_WORKFLOW, 'done'),
     'the only status work can finish in, or start in, cannot be removed',
   );
   assert(
-    withStatusSaved(DEFAULT_WORKFLOW, { ...DEFAULT_WORKFLOW[2], category: 'dropped' })[2]
-      .category === 'done',
+    withStatusSaved(THREE, { ...THREE[2], category: 'dropped' })[2].category === 'done',
     'nor turned into something else',
   );
   assert(
-    newStatusId('In Review!', DEFAULT_WORKFLOW) === 'in-review' &&
+    newStatusId('Code review!', DEFAULT_WORKFLOW) === 'code-review' &&
       newStatusId('Done', DEFAULT_WORKFLOW) === 'done-2',
     'an id comes from the name, and is not one already taken',
   );
@@ -211,24 +222,26 @@ for (const [name, make] of [
     category: 'in-verification',
   });
   assert(
-    ids(workflowOf(store.getSnapshot().settings)) === 'todo,in-progress,done,testing',
+    ids(workflowOf(store.getSnapshot().settings)) ===
+      'backlog,todo,in-progress,in-review,done,testing',
     `${name}: the first change starts from the built-in ones`,
   );
-  store.reorderStatuses(['todo', 'in-progress', 'testing', 'done']);
+  store.reorderStatuses(['backlog', 'todo', 'in-progress', 'in-review', 'testing', 'done']);
   store.saveStatus({ id: 'testing', label: 'QA', color: '#9061f9', category: 'in-verification' });
   const after = workflowOf(store.getSnapshot().settings);
   assert(
-    ids(after) === 'todo,in-progress,testing,done' && after[2].label === 'QA',
+    ids(after) === 'backlog,todo,in-progress,in-review,testing,done' && after[4].label === 'QA',
     `${name}: reordering and renaming`,
   );
   store.deleteStatus('done');
   assert(
-    ids(workflowOf(store.getSnapshot().settings)) === 'todo,in-progress,testing,done',
+    ids(workflowOf(store.getSnapshot().settings)) ===
+      'backlog,todo,in-progress,in-review,testing,done',
     `${name}: the last finishing status stays`,
   );
   store.deleteStatus('testing');
   assert(
-    ids(workflowOf(store.getSnapshot().settings)) === 'todo,in-progress,done',
+    ids(workflowOf(store.getSnapshot().settings)) === 'backlog,todo,in-progress,in-review,done',
     `${name}: another can be removed`,
   );
   store.setStatuses(TEAM);

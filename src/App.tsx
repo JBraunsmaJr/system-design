@@ -1069,6 +1069,7 @@ ${liveOther.position.demoId}`
             locationSwitcher={
               <LocationSwitcher
                 workspaceName={workspaceSync.workspace?.name ?? null}
+                workspaceId={workspaceSync.workspace?.workspaceId ?? null}
                 storeUrl={trustedStoreUrl}
                 library={documentLibrary}
                 currentDocId={openDocId}

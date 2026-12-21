@@ -135,11 +135,53 @@ The board has a backlog column on the left for scheduling unassigned actionable 
 
 - **Backlog column**: Lists every unassigned workable item, with a search box for long backlogs. Click the arrow in its header to fold it down to a narrow rail when you want the width for sprints; the rail still shows how many items are waiting.
 - **Drag-and-Drop**: Drag tickets directly from the backlog into any sprint column, or drag items between sprints to re-sequence work. Drop a card on the backlog, folded or not, to take it out of its sprint.
-- **Inline Editing**: Set story point estimates, update status (`To Do`, `In Progress`, `Done`), and assign team members directly on the sprint card.
+- **Inline Editing**: Set story point estimates, update status (`Backlog`, `To Do`, `In Progress`, `In Review`, `Done`), and assign team members directly on the sprint card.
 - **Sort by Priority**: **Sort by priority** above the board puts the cards in the backlog and in each sprint in
   priority order, most urgent first. Each card shows its priority, which you set by opening the card. The levels are
   the team's own (see [Team & Capacity Management](team.md)).
 - **My Work**: In a workspace, where the editor knows which team member you are, **My work** above the board shows only the items assigned to you, on the board and the Gantt chart alike.
+
+### Planning a sprint from the backlog
+
+At sprint planning the question is which of the backlog should go in next. Choose **Next up** at the top of the
+backlog column, or pick a sprint under **Plan for**, and the backlog is read for that sprint. It starts on the sprint
+in progress, and offers that sprint and every later one.
+
+- **Next up** lists the work that could start in the sprint, best candidates first. Each card says why it is where
+  it is:
+  - its **priority**, or its epic's when it has none of its own;
+  - **Unblocks**: other work is waiting on it. Work that is already planned into a sprint counts for more;
+  - **Continues** an epic that is already under way or already has work in the sprint;
+  - **Unblocked**: what it was waiting on is now finished;
+  - **After**: something it depends on is in the same sprint, so do that first;
+  - **Over room**: its points are more than the sprint has left.
+
+  Hover a reason to see the detail, such as which tickets it unblocks. **Add** on a card puts it into the sprint;
+  dragging works as before.
+
+- **Waiting on other work** lists what cannot start yet, with what it waits on: something unfinished that is not
+  planned to be done before the sprint begins.
+- **Deprioritized** lists work that has been set aside, which is not offered. See below.
+
+The line above the list says how many points of room the sprint has left. Choose **Backlog order** under **Plan
+for** to see the backlog as it was.
+
+### Deprioritizing work
+
+When something is set aside for now, open it and choose **Deprioritized** under **Scope**. You can add a line saying
+why. This works on tickets and on epics, and it is separate from status: a half-built ticket keeps its status.
+
+- **What follows.** Everything beneath a deprioritized item, and everything that depends on it, is deprioritized
+  with it. Deprioritize an epic and its open tickets follow; so does work in other epics that depends on those
+  tickets. Finished work is left alone. Nothing is written on the items that follow, so taking the mark off the one
+  item takes it off them all.
+- **Overriding it.** Open an item that follows and choose **Keep in scope**. It is in scope again whatever it hangs
+  off, and so is what depends on it.
+- **On the board.** A deprioritized card has a dashed outline and a **Deprioritized** badge; hover the badge to see
+  what it follows from and why. A sprint with deprioritized work in it says how much at the top, with **Move to
+  backlog** to take all of it out of the sprint at once.
+- **In planning and the retro.** Deprioritized work is not offered under **Next up**, and the
+  [Retro](#_8-retro) lists what was deprioritized during a sprint.
 
 ### Showing certain people's work
 
@@ -382,6 +424,7 @@ sprint or program increment.
 | **Removed**               | Taken out before the end.                                                                 |
 | **Done**, **Dropped**     | Finished, and closed without being finished.                                              |
 | **Carried over**          | Still open when the sprint ended. While it is running this reads **Still open**.          |
+| **Deprioritized**         | Set aside while it was in the sprint, whether it was then moved out or left in.           |
 | **Points**                | The points at the start against the points at the end, and how many were re-estimated.    |
 | **Where time went**       | Working days in each status, for every ticket and in total, and how often work went back. |
 
@@ -402,7 +445,7 @@ Work added and finished within the sprint, and work started before it began, are
   totals by person.
 
 ::: info What is recorded
-Each ticket keeps a history of its status, sprint and estimate changes, written as part of the change itself, so
+Each ticket keeps a history of its status, sprint, estimate and scope changes, written as part of the change itself, so
 undoing a change takes its entry back. It is saved with the document. Recording starts with this version: work that
 was already in a sprint counts as committed, and no time is shown for a ticket until its status next changes. The
 history is kept by the editor in the document, so it is as reliable as the people who can edit the document.

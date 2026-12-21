@@ -450,5 +450,85 @@ function play(store: ReturnType<typeof createLocalRequirementsStore>) {
   );
 }
 
+// === What was deprioritized ===
+{
+  const entry = (id: string, day: number, field: string, change: Record<string, unknown>) => ({
+    id,
+    at: iso(march(day)),
+    field,
+    ...change,
+  });
+  const ticket = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    typeId: 'ticket',
+    title: id,
+    body: '',
+    sprintId: 's1',
+    points: 2,
+    ...extra,
+  });
+  const requirements = {
+    ...EMPTY,
+    items: [
+      {
+        id: 'D-EPIC',
+        typeId: 'epic',
+        title: 'Set aside',
+        body: '',
+        scope: 'deprioritized',
+        history: [entry('a', 6, 'scope', { to: 'deprioritized' })],
+      },
+      // Follows the epic, and is still in the sprint.
+      ticket('D-1'),
+      // Marked, but nobody recorded when.
+      ticket('D-2', { scope: 'deprioritized' }),
+      // Marked after the sprint was over.
+      ticket('D-3', {
+        scope: 'deprioritized',
+        history: [entry('a', 25, 'scope', { to: 'deprioritized' })],
+      }),
+      // Follows the epic, and was moved out for it.
+      ticket('D-4', {
+        sprintId: undefined,
+        history: [
+          entry('a', -2, 'created', {}),
+          entry('b', -2, 'sprint', { to: 's1' }),
+          entry('c', 8, 'sprint', { from: 's1' }),
+        ],
+      }),
+      ticket('D-5'),
+    ],
+    relationships: [
+      { id: 'r1', typeId: 'parent-of', fromItemId: 'D-EPIC', toItemId: 'D-1' },
+      { id: 'r2', typeId: 'parent-of', fromItemId: 'D-EPIC', toItemId: 'D-4' },
+    ],
+  } as RequirementsDocument;
+  const s1 = retroScopes([pi])[1];
+  const after = computeRetrospective(s1, { requirements, team, now: march(20) });
+  const marked = (retro: typeof after) =>
+    retro.tickets
+      .filter((t) => t.deprioritized)
+      .map((t) => t.item.id)
+      .join();
+  assert(
+    marked(after) === 'D-1,D-4' && after.deprioritized.count === 2,
+    `work set aside during the sprint is counted, moved out or not; a mark made after it ended is not (${marked(after)})`,
+  );
+  const followed = after.tickets.find((t) => t.item.id === 'D-1')!.deprioritized!;
+  assert(
+    followed.label === 'Deprioritized with D-EPIC' && followed.at === iso(march(6)),
+    'a ticket that follows its epic says so, and when the epic was marked',
+  );
+  assert(
+    after.tickets.find((t) => t.item.id === 'D-4')!.removedAt !== undefined,
+    'one moved out for it is still shown as removed',
+  );
+  const during = computeRetrospective(s1, { requirements, team, now: march(10) });
+  assert(
+    marked(during) === 'D-1,D-2,D-4',
+    `while the sprint runs, a mark with no time recorded counts as it stands (${marked(during)})`,
+  );
+}
+
 setHistoryClock();
 if (failures > 0) console.error(`${failures} failure(s)`);

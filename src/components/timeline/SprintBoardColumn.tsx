@@ -1,7 +1,7 @@
 import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useRef, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
-import { AlertTriangle, Target } from 'lucide-react';
+import { AlertTriangle, CircleSlash, Target } from 'lucide-react';
 import {
   type CapacityReservation,
   getSprintActiveReservations,
@@ -26,6 +26,7 @@ import { MemberPicker } from '../team/MemberPicker';
 import { resolveWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { SprintQuickAdd } from './SprintQuickAdd';
+import { deprioritizedIn, describeDeprioritized } from '../../domain/requirements/scope';
 
 interface SprintBoardColumnProps {
   sprint: Sprint;
@@ -131,6 +132,14 @@ export function SprintBoardColumn({
     if (!filteredChildItemIds) return items;
     return items.filter((item) => filteredChildItemIds.has(item.id));
   }, [items, filteredChildItemIds]);
+
+  // Work set aside that is still in this sprint: said at the top, with a
+  // way to move all of it off at once.
+  const deprioritized = deprioritizedIn(requirements, workflow);
+  const setAside = items.filter(
+    (item) => deprioritized.has(item.id) && isItemWorkable(requirements, item),
+  );
+  const titleOf = (id: string) => requirements.items.find((other) => other.id === id)?.title;
 
   // A filter is hiding some of this sprint's cards: the count says so.
   const isFiltered = visibleItems.length !== items.length;
@@ -311,6 +320,21 @@ export function SprintBoardColumn({
           </span>
         </div>
       )}
+      {setAside.length > 0 && (
+        <div className="pi-board-column__set-aside" role="status">
+          <CircleSlash size={12} aria-hidden="true" />
+          <span>{setAside.length} deprioritized</span>
+          <button
+            type="button"
+            title={`Takes the deprioritized work out of ${sprint.name} and puts it back in the backlog: ${setAside.map((item) => item.id).join(', ')}`}
+            onClick={() => {
+              for (const item of setAside) onUpdateItem(item.id, { sprintId: undefined });
+            }}
+          >
+            Move to backlog
+          </button>
+        </div>
+      )}
       {dropError && <p className="pi-board-column__drop-error">{dropError}</p>}
       <div className="pi-board-column__items">
         {visibleItems.length === 0 ? (
@@ -336,10 +360,11 @@ export function SprintBoardColumn({
             const isAtRisk = conflictInfo?.severity === 'risk';
             const isBlocker = blockingItemIds.has(item.id);
             const parentEpic = parentEpicByItemId?.get(item.id);
+            const aside = deprioritized.get(item.id);
             return (
               <div
                 key={item.id}
-                className={`pi-board-item${isDragging ? ' is-dragging' : ''}${isConflicted ? ' is-conflicted' : ''}${isAtRisk ? ' is-at-risk' : ''}${isBlocker ? ' is-blocker-highlight' : ''}`}
+                className={`pi-board-item${isDragging ? ' is-dragging' : ''}${isConflicted ? ' is-conflicted' : ''}${isAtRisk ? ' is-at-risk' : ''}${isBlocker ? ' is-blocker-highlight' : ''}${aside ? ' is-deprioritized' : ''}`}
                 draggable={true}
                 onDragStart={(e) => {
                   e.dataTransfer.setData('text/plain', item.id);
@@ -401,6 +426,14 @@ export function SprintBoardColumn({
                       className="pi-board-item__risk-warning"
                       aria-label={`Same sprint as its blocker ${conflictInfo?.blocker.id}${conflictInfo?.blocker.title ? ` (${conflictInfo.blocker.title})` : ''} - make sure that's done first`}
                     />
+                  )}
+                  {aside && (
+                    <span
+                      className="pi-board-item__set-aside-badge"
+                      title={describeDeprioritized(aside, titleOf)}
+                    >
+                      Deprioritized
+                    </span>
                   )}
                   {priority && (
                     <span

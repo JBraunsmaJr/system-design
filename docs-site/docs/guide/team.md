@@ -80,8 +80,9 @@ Navigate to the **Settings** tab to manage organization defaults:
 
 ### Statuses
 
-**Statuses** lists the statuses a ticket moves through, in order. A team starts with _To Do_, _In Progress_ and _Done_
-and can make the list its own - _In review_, _Testing_, _Cancelled_, whatever it works by.
+**Statuses** lists the statuses a ticket moves through, in order. A team starts with _Backlog_, _To Do_, _In Progress_,
+_In Review_ and _Done_, and new work starts in _Backlog_. It can make the list its own: _Testing_, _Cancelled_,
+whatever it works by.
 
 - Click a name to rename it, or the color swatch to recolor it. Tickets in that status follow.
 - Drag a status by its handle to reorder the list, or focus the handle and press **Alt+Up** / **Alt+Down**. The order

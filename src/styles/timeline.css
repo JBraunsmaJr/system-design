@@ -1129,6 +1129,75 @@ button.pi-objectives__row:hover {
   }
 }
 
+/* --- Deprioritized work (scope.ts): quieter, and marked --- */
+
+.pi-board-item.is-deprioritized {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--caution) 55%, transparent);
+}
+
+.pi-board-item.is-deprioritized .pi-board-item__title {
+  color: var(--chrome-text-dim);
+}
+
+.pi-board-item__set-aside-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--caution) 45%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--caution) 14%, transparent);
+  color: var(--caution);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.pi-board-column__set-aside {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--caution) 12%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--caution) 35%, transparent);
+  color: var(--caution);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+
+.pi-board-column__set-aside button {
+  margin-left: auto;
+  padding: 1px 8px;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--caution) 45%, transparent);
+  border-radius: var(--radius-pill);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pi-board-column__set-aside button:hover {
+  background: color-mix(in srgb, var(--caution) 20%, transparent);
+}
+
+.scope-note {
+  min-width: 140px;
+  max-width: 260px;
+  padding: 2px 8px;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-pill);
+  color: var(--chrome-text);
+  font-size: var(--text-xs);
+}
+
+.retro-row__aside {
+  color: var(--caution);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
 .pi-board-item__blocker-badge {
   display: inline-flex;
   align-items: center;

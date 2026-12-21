@@ -241,6 +241,17 @@ export interface RequirementItem {
   workPriorityId?: string;
 
   /**
+   * What the item says of its own scope - see scope.ts. `deprioritized`:
+   * set aside for now, with everything beneath it and everything that
+   * depends on it. `kept`: in scope even though something it hangs off is
+   * deprioritized. Unset, it follows what it hangs off. Only meaningful on
+   * work and epics.
+   */
+  scope?: 'deprioritized' | 'kept';
+  /** Why it was deprioritized, in a line. */
+  scopeNote?: string;
+
+  /**
    * The team members who champion this feature - see champions.ts. Only
    * meaningful on an epic; everything beneath it is covered through the
    * hierarchy rather than by a list of its own. The first is the primary.

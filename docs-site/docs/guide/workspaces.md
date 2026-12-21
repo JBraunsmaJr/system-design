@@ -47,7 +47,7 @@ document**, create a **New workspace** if your organization lets you, and
 open **Storage and local documents**, where the documents kept in this
 browser are renamed, duplicated and removed.
 
-The cog beside a workspace's name opens its **settings**: who is in it, its
+Choose a workspace and then **Workspace settings** to open its **settings**: who is in it, its
 documents, what has been deleted from it, and for owners its name.
 
 ### If your editor has no store
@@ -238,9 +238,10 @@ that several documents plan the same piece of work and see the same status.
 
 ### The workspace's own view
 
-A document shows the workspace tickets it uses. To see all of them, open the
-document switcher, choose the workspace, and choose the board button beside
-its settings. The view that opens has:
+A document shows the workspace tickets it uses. To see all of them, choose
+**Workspace view** beside the workspace's name at the start of the toolbar. It is
+also in the document switcher: choose the workspace, then **Open workspace
+view**. The view that opens has:
 
 - **Tickets**: every ticket and epic the workspace has. New ones made here
   belong to the workspace from the start and need no document.
@@ -304,8 +305,8 @@ resumes when you return to the tab.
 
 ## Managing a workspace
 
-A workspace's settings open from the cog beside its name in the breadcrumb's
-menu, or from **Members of …** in the Share panel. Owners can change what is
+A workspace's settings open from **Workspace settings** in the breadcrumb's
+menu, after you choose the workspace, or from **Members of …** in the Share panel. Owners can change what is
 there.
 
 **Members** lists the people added by name and the groups that have a role.

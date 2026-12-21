@@ -52,6 +52,8 @@ import { MemberPicker } from '../team/MemberPicker';
 import { ChampionPicker, InheritedChampions } from '../team/ChampionPicker';
 import { canHaveChampions, resolveChampions } from '../../domain/requirements/champions';
 import { WorkPriorityPicker } from '../requirements/WorkPriorityPicker';
+import { ScopePicker } from '../requirements/ScopePicker';
+import { hasScope } from '../../domain/requirements/scope';
 import { ObjectiveFields } from '../requirements/ObjectiveFields';
 import { ItemCommentsPanel } from '../requirements/comments/ItemCommentsPanel';
 import type { ItemComments } from '../requirements/comments/useItemComments';
@@ -251,6 +253,14 @@ export function RequirementDetailModal({
               team={team}
               priorityId={priorityIdOf(item)}
               onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
+            />
+          )}
+          {onUpdateItem && hasScope(doc, item) && (
+            <ScopePicker
+              doc={doc}
+              item={item}
+              withNote
+              onChange={(patch) => onUpdateItem(item.id, patch)}
             />
           )}
 

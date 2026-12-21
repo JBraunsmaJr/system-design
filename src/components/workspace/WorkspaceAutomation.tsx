@@ -86,17 +86,26 @@ export function WorkspaceAutomation({
       setName('');
       return made.automation;
     }, 'The service account was not created. Check your connection and try again.');
-  const toggleStatus = (id: string) =>
-    attempt(
-      () =>
-        client.setAutomationStatuses(
-          workspaceId,
-          state.statuses.includes(id)
-            ? state.statuses.filter((status) => status !== id)
-            : [...state.statuses, id],
-        ),
-      'The statuses were not changed. Check your connection and try again.',
-    );
+  // Shown as chosen at once, and put back if the store refuses: disabling the
+  // boxes while it answers made every one of them blink on each click.
+  const toggleStatus = async (id: string) => {
+    const before = state;
+    const statuses = state.statuses.includes(id)
+      ? state.statuses.filter((status) => status !== id)
+      : [...state.statuses, id];
+    setState({ ...state, statuses });
+    setError(null);
+    try {
+      setState(await client.setAutomationStatuses(workspaceId, statuses));
+    } catch (cause) {
+      setState(before);
+      setError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : 'The statuses were not changed. Check your connection and try again.',
+      );
+    }
+  };
   const active = state.accounts.filter((account) => !account.revokedAt);
   const revoked = state.accounts.filter((account) => account.revokedAt);
   // Allowed statuses the workflow no longer has are still shown, to be removed.
@@ -158,7 +167,6 @@ export function WorkspaceAutomation({
                     checked={account.actions.includes(action.id)}
                     disabled={
                       !canChange ||
-                      busy ||
                       // It keeps at least one.
                       (account.actions.length === 1 && account.actions[0] === action.id)
                     }
@@ -283,7 +291,7 @@ export function WorkspaceAutomation({
               <input
                 type="checkbox"
                 checked={state.statuses.includes(status.id)}
-                disabled={!canChange || busy}
+                disabled={!canChange}
                 onChange={() => void toggleStatus(status.id)}
               />
               {status.label}

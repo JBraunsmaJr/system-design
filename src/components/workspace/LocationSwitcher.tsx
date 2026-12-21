@@ -26,7 +26,7 @@ import {
   HardDrive,
   Loader2,
   LogIn,
-  Settings2,
+  Settings,
   Building2,
   KanbanSquare,
   ShieldCheck,
@@ -53,6 +53,8 @@ export interface LocationSwitcherProps {
   /** The workspace the open document is in, or null when it is only in
    * this browser. */
   workspaceName: string | null;
+  /** That workspace's id, for the button that opens its view. */
+  workspaceId?: string | null;
   /** The store, where there is one that serves workspaces. */
   storeUrl: string | null;
   library: DocumentLibrary;
@@ -89,7 +91,7 @@ const SESSION_REASON =
   'Disabled during a collaborative session - opening another document would end it';
 
 export function LocationSwitcher(props: LocationSwitcherProps) {
-  const { workspaceName, isOpen, onOpenChange } = props;
+  const { workspaceName, workspaceId, onOpenWorkspacePage, isOpen, onOpenChange } = props;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const { position } = usePositionedDropdown({ triggerRef, dropdownRef, isOpen });
@@ -116,6 +118,20 @@ export function LocationSwitcher(props: LocationSwitcherProps) {
         <span className="location-switcher__name">{where}</span>
         <ChevronDown size={12} />
       </button>
+      {workspaceName && workspaceId && onOpenWorkspacePage && (
+        <button
+          type="button"
+          className="location-switcher__workspace-view"
+          title={`Open ${workspaceName}'s own view: its tickets, board, plan, team and demos, across all of its documents`}
+          onClick={() => {
+            close();
+            onOpenWorkspacePage(workspaceId);
+          }}
+        >
+          <KanbanSquare size={14} />
+          <span>Workspace view</span>
+        </button>
+      )}
       {isOpen &&
         position &&
         createPortal(
@@ -331,42 +347,43 @@ function LocationMenu({
             className: 'location-menu__back',
             title: 'Back to all workspaces',
           })}
-          {view.kind === 'workspace' && onOpenWorkspacePage && (
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              className="location-menu__workspace-page"
-              aria-label={`Tickets and plan of ${name}`}
-              title="This workspace's tickets and plan, across all of its documents"
-              icon={<KanbanSquare size={14} />}
-              onClick={() => {
-                onOpenWorkspacePage(view.workspaceId);
-                close();
-              }}
-            />
-          )}
-          {view.kind === 'workspace' && (
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              className="location-menu__settings"
-              aria-label={`Settings for ${name}`}
-              title="Members, deleted documents and other settings for this workspace"
-              icon={<Settings2 size={14} />}
-              onClick={() => {
-                onOpenWorkspaceSettings(view.workspaceId);
-                close();
-              }}
-            />
-          )}
         </div>
         {workspace?.archivedAt && (
           <p className="location-menu__note">
             Archived: its members cannot see it, and nothing in it can be changed.
           </p>
         )}
+        {view.kind === 'workspace' &&
+          onOpenWorkspacePage &&
+          item(
+            <KanbanSquare size={14} />,
+            <>
+              Open workspace view
+              <span className="location-menu__meta">Tickets, board, plan, team and demos</span>
+            </>,
+            () => {
+              onOpenWorkspacePage(view.workspaceId);
+              close();
+            },
+            {
+              className: 'location-menu__document location-menu__workspace-page',
+              title: "This workspace's tickets and plan, across all of its documents",
+            },
+          )}
+        {view.kind === 'workspace' &&
+          item(
+            <Settings size={14} />,
+            'Workspace settings...',
+            () => {
+              onOpenWorkspaceSettings(view.workspaceId);
+              close();
+            },
+            {
+              className: 'location-menu__settings',
+              title: 'Members, ticket ids, automation, deleted documents and other settings',
+            },
+          )}
+        {view.kind === 'workspace' && <div className="location-menu__divider" />}
         <input
           className="location-menu__input"
           aria-label={`Search documents in ${name}`}
@@ -450,7 +467,7 @@ function LocationMenu({
         {view.kind === 'local' && <div className="location-menu__divider" />}
         {view.kind === 'local' &&
           item(
-            <Settings2 size={14} />,
+            <Settings size={14} />,
             'Manage local documents...',
             () => {
               onOpenStorage();

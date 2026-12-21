@@ -1,7 +1,7 @@
 /**
  * A team's own statuses, in a real browser:
  *
- *  - Team > Settings lists the statuses, starting from the built-in three;
+ *  - Team > Settings lists the statuses, starting from the built-in five;
  *  - a status can be added with what it means, renamed, and removed - but
  *    not the only one work can finish in;
  *  - a ticket's status menu offers the team's statuses, in the team's order;
@@ -70,21 +70,22 @@ async function run() {
     await p.click('.team-view__tab:has-text("Settings")');
     await p.waitForSelector(CARD);
     check(
-      (await names(p)).join() === 'To Do,In Progress,Done',
-      'the built-in three, to begin with',
+      (await names(p)).join() === 'Backlog,To Do,In Progress,In Review,Done',
+      'the built-in five, to begin with',
     );
     check(
-      (await p.locator(`${CARD} .status-level__pinned`).count()) === 2 &&
-        (await p.locator(`${CARD} .extra-day-chip__remove:disabled`).count()) === 2,
-      'the only status to start in and the only one to finish in cannot be removed or changed',
+      (await p.locator(`${CARD} .status-level__pinned`).count()) === 1 &&
+        (await p.locator(`${CARD} .extra-day-chip__remove:disabled`).count()) === 1,
+      'the only status to finish in cannot be removed or changed',
     );
 
     console.log("=== Making them the team's own ===");
-    await addStatus(p, 'In review', 'In verification');
+    await addStatus(p, 'Peer check', 'In verification');
     await addStatus(p, 'Testing', 'In verification');
     await addStatus(p, 'Cancelled', 'Dropped');
     check(
-      (await names(p)).join() === 'To Do,In Progress,Done,In review,Testing,Cancelled',
+      (await names(p)).join() ===
+        'Backlog,To Do,In Progress,In Review,Done,Peer check,Testing,Cancelled',
       `new statuses are added at the end (${(await names(p)).join()})`,
     );
     // Done goes after Testing: Alt+Down on its handle, twice.
@@ -94,13 +95,14 @@ async function run() {
     await p.locator(`${CARD} .priority-level__grip[aria-label="Reorder Done"]`).focus();
     await p.keyboard.press('Alt+ArrowDown');
     check(
-      (await names(p)).join() === 'To Do,In Progress,In review,Testing,Done,Cancelled',
+      (await names(p)).join() ===
+        'Backlog,To Do,In Progress,In Review,Peer check,Testing,Done,Cancelled',
       `and moved to where they belong (${(await names(p)).join()})`,
     );
-    const review = p.locator(`${CARD} input[aria-label="Name of status In review"]`);
+    const review = p.locator(`${CARD} input[aria-label="Name of status Peer check"]`);
     await review.fill('Code review');
     await review.blur();
-    check((await names(p))[2] === 'Code review', 'a status can be renamed');
+    check((await names(p))[4] === 'Code review', 'a status can be renamed');
     if (OUT) await p.screenshot({ path: join(OUT, 'workflow-01-settings.png') });
 
     console.log('=== On a ticket ===');
@@ -115,7 +117,7 @@ async function run() {
       options.map((option) => option.textContent?.trim()),
     );
     check(
-      offered.join() === 'To Do,In Progress,Code review,Testing,Done,Cancelled',
+      offered.join() === 'Backlog,To Do,In Progress,In Review,Code review,Testing,Done,Cancelled',
       `its status menu offers the team's statuses, in the team's order (${offered.join()})`,
     );
     if (OUT) await p.screenshot({ path: join(OUT, 'workflow-02-picker.png') });
@@ -145,7 +147,8 @@ async function run() {
       labels.map((label) => label.textContent?.trim()),
     );
     check(
-      filterOptions.join() === 'To Do,In Progress,Code review,Testing,Done,Cancelled',
+      filterOptions.join() ===
+        'Backlog,To Do,In Progress,In Review,Code review,Testing,Done,Cancelled',
       `the status filter offers them too (${filterOptions.join()})`,
     );
     await p.click('.filter-menu__option:has-text("Cancelled")');

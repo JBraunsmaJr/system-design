@@ -281,6 +281,14 @@ export function RetroView({
                   tone={finished && retro.carriedOver.count > 0 ? 'watch' : undefined}
                 />
                 <Tile label="Dropped" value={retro.dropped} hint="Closed without being finished" />
+                {retro.deprioritized.count > 0 && (
+                  <Tile
+                    label="Deprioritized"
+                    value={retro.deprioritized}
+                    hint={`Set aside while it was in the ${noun}`}
+                    tone="watch"
+                  />
+                )}
               </div>
 
               <p className="retro__line">
@@ -352,6 +360,20 @@ export function RetroView({
                 'Say why, now or later. It is never required.',
                 added,
                 reasonMenu,
+              )}
+              {section(
+                'deprioritized',
+                'Deprioritized',
+                finished
+                  ? `Set aside while it was in the ${noun}.`
+                  : `Set aside. What is still in the ${noun} can be moved off it on the Board.`,
+                retro.tickets.filter((t) => t.deprioritized !== undefined),
+                (ticket) => (
+                  <span className="retro-row__aside">
+                    {ticket.deprioritized!.label}
+                    {ticket.deprioritized!.at && ` · ${shortInstant(ticket.deprioritized!.at)}`}
+                  </span>
+                ),
               )}
               {section(
                 'carried',

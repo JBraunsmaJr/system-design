@@ -253,7 +253,7 @@ try {
       /TICKET-1A piece of work, number 1, that somebody has to do/.test(
         (await cards.first().textContent()) ?? '',
       ) &&
-      /To Do · Unassigned · Sprint 1/.test((await cards.first().textContent()) ?? ''),
+      /Backlog · Unassigned · Sprint 1/.test((await cards.first().textContent()) ?? ''),
     'the off-track feature shows the work flagged beneath it, a card each, saying what it is and why',
   );
   check(

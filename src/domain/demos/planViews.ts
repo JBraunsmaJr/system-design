@@ -313,7 +313,7 @@ export interface PlanFeatures {
 
 /** One figure of a retrospective: how many tickets, and their points. */
 export interface PlanRetroTile {
-  id: 'committed' | 'added' | 'removed' | 'done' | 'open' | 'dropped';
+  id: 'committed' | 'added' | 'removed' | 'done' | 'open' | 'dropped' | 'deprioritized';
   label: string;
   count: number;
   points: number;
@@ -328,7 +328,7 @@ export interface PlanRetroLine extends PlanSummaryLine {
 
 /** Tickets a retrospective names: the ones whose story is worth telling. */
 export interface PlanRetroList {
-  id: 'added' | 'open' | 'removed';
+  id: 'added' | 'open' | 'deprioritized' | 'removed';
   /** "Added after the start", "Carried over". */
   title: string;
   /** When there are none: "Nothing was added after the start". */
@@ -374,7 +374,7 @@ export interface PlanRetro {
   /** Working days in each status. Empty unless the segment asks for it. */
   time: PlanRetroTime[];
   /** Added after the start and still open (or carried over) always, in
-   * that order; removed only when something was. */
+   * that order; then deprioritized and removed, only when something was. */
   lists: PlanRetroList[];
 }
 
@@ -1062,6 +1062,7 @@ function retroOf(segment: PlanSegment, sources: PlanSources): PlanRetro | PlanUn
   const added = retro.tickets.filter((t) => t.addedAt !== undefined);
   const open = stayed.filter((t) => t.outcome === 'open');
   const removed = retro.tickets.filter((t) => t.removedAt !== undefined);
+  const setAside = retro.tickets.filter((t) => t.deprioritized !== undefined);
   const openCount: RetroCount = finished
     ? retro.carriedOver
     : { count: open.length, points: open.reduce((sum, t) => sum + endPoints(t), 0) };
@@ -1124,6 +1125,24 @@ function retroOf(segment: PlanSegment, sources: PlanSources): PlanRetro | PlanUn
         ]),
       ),
     },
+    ...(setAside.length > 0
+      ? [
+          {
+            id: 'deprioritized' as const,
+            title: 'Deprioritized',
+            empty: '',
+            said: `${ticketCount(retro.deprioritized.count)}, ${pts(retro.deprioritized.points)}, set aside while in the ${noun}`,
+            lines: setAside.map((t) =>
+              line(t, t.deprioritized!.label, [
+                t.deprioritized!.label,
+                t.deprioritized!.at ? formatPlanInstant(t.deprioritized!.at) : '',
+                pts(endPoints(t)),
+                t.removedAt !== undefined ? 'moved out' : `still in the ${noun}`,
+              ]),
+            ),
+          },
+        ]
+      : []),
     ...(removed.length > 0
       ? [
           {
@@ -1179,6 +1198,9 @@ function retroOf(segment: PlanSegment, sources: PlanSources): PlanRetro | PlanUn
       tile('done', 'Done', retro.done, 'good'),
       tile('open', openTitle, openCount, finished && openCount.count > 0 ? 'watch' : undefined),
       ...(retro.dropped.count > 0 ? [tile('dropped', 'Dropped', retro.dropped)] : []),
+      ...(retro.deprioritized.count > 0
+        ? [tile('deprioritized', 'Deprioritized', retro.deprioritized, 'watch')]
+        : []),
     ],
     facts: [
       `${pts(retro.pointsAtStart)} at the start, ${pts(retro.pointsAtEnd)} ${

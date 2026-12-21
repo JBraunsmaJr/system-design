@@ -6205,7 +6205,7 @@
           },
           "field": {
             "type": "string",
-            "enum": ["created", "status", "sprint", "points"]
+            "enum": ["created", "status", "sprint", "points", "scope"]
           },
           "from": {
             "type": ["string", "number"],

@@ -426,6 +426,12 @@ async function run() {
       page.$$eval('.workspace-page [data-requirement-id]', (rows) => [
         ...new Set(rows.map((row) => row.getAttribute('data-requirement-id') ?? '')),
       ]);
+    // The button beside the workspace's name is the short way there.
+    await ada.click('.location-switcher__workspace-view');
+    await ada.waitForSelector('.workspace-page');
+    check(true, 'Workspace view in the toolbar opens it');
+    await ada.click('.workspace-page__close');
+    await ada.waitForSelector('.workspace-page', { state: 'detached' });
     await openWorkspacePage(ada);
     check(
       await eventually(async () => {

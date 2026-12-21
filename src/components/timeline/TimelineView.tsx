@@ -801,6 +801,8 @@ export function TimelineView({
             items={backlogItems}
             requirements={requirements}
             team={team}
+            programIncrements={programIncrements}
+            onAssignItem={onMoveItemToSprint}
             draggedItemId={draggedItemId}
             blockingItemIds={blockingItemIds}
             parentEpicByItemId={parentEpicByItemId}

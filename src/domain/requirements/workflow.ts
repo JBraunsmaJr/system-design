@@ -5,7 +5,8 @@
  * the team names, colors, reorders, adds to and removes from - "To do, In
  * progress, In review, Testing, Done, Cancelled", or whatever a team works
  * by. Nothing about one team's workflow is built in. A team that has not
- * changed them has the three the editor always had (DEFAULT_WORKFLOW).
+ * changed them has the usual five (DEFAULT_WORKFLOW): Backlog, To Do, In
+ * Progress, In Review, Done.
  *
  * What IS built in is the category each status belongs to. The editor has
  * to know which statuses mean the work is finished, which mean it is under
@@ -71,19 +72,25 @@ export function isStatusCategory(value: unknown): value is StatusCategory {
 }
 
 /**
- * The statuses a team starts with. The ids are the ones every document
- * written before workflows were configurable uses, and are fixed.
+ * The statuses a team starts with. Backlog comes first, so it is where new
+ * work starts (initialStatus): work is in the backlog until someone decides
+ * to do it. The ids are fixed: `todo`, `in-progress` and `done` are the ones
+ * every document written before workflows were configurable uses.
  */
 export const DEFAULT_WORKFLOW: Workflow = [
-  { id: 'todo', label: 'To Do', color: '#8b90a0', category: 'not-started' },
+  { id: 'backlog', label: 'Backlog', color: '#8b90a0', category: 'not-started' },
+  { id: 'todo', label: 'To Do', color: '#5b7cfa', category: 'not-started' },
   { id: 'in-progress', label: 'In Progress', color: '#F2994A', category: 'in-progress' },
+  { id: 'in-review', label: 'In Review', color: '#9061F9', category: 'in-verification' },
   { id: 'done', label: 'Done', color: '#0FA36B', category: 'done' },
 ];
 
-/** What the original ids mean in a workflow that no longer has them. */
+/** What the built-in ids mean in a workflow that no longer has them. */
 const LEGACY_CATEGORY: Readonly<Record<string, StatusCategory>> = {
+  backlog: 'not-started',
   todo: 'not-started',
   'in-progress': 'in-progress',
+  'in-review': 'in-verification',
   done: 'done',
 };
 

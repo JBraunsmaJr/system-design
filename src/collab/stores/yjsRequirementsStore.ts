@@ -40,6 +40,7 @@ import {
 } from '../../domain/requirements/requirementsRegistry';
 import { mergedPatches, type RequirementsStore } from './requirementsStore';
 import { normalizeTags } from '../../domain/requirements/requirementTags';
+import { isItemScope } from '../../domain/requirements/scope';
 import { normalizeChampionIds, statedFeatureStatus } from '../../domain/requirements/champions';
 
 /** Item storage keys are purely internal - never displayed, never
@@ -70,6 +71,8 @@ const OPTIONAL_ITEM_FIELDS = [
   'releaseId',
   'foundInReleaseId',
   'workPriorityId',
+  'scope',
+  'scopeNote',
   'objectivePiId',
   'objectiveCommitment',
   'businessValue',
@@ -353,6 +356,7 @@ function applyPatch(m: Y.Map<unknown>, patch: Partial<RequirementItem>, record =
       status: m.get('status') as RequirementItem['status'],
       sprintId: m.get('sprintId') as string | undefined,
       points: m.get('points') as number | undefined,
+      scope: m.get('scope') as RequirementItem['scope'],
     },
     patch,
   );
@@ -476,6 +480,15 @@ export function createYjsRequirementsStore(
     const workPriorityId = m.get('workPriorityId');
     if (typeof workPriorityId === 'string' && workPriorityId !== '') {
       item.workPriorityId = workPriorityId;
+    }
+    // Deprioritized, or kept in scope (scope.ts), only when it says.
+    const scope = m.get('scope');
+    if (isItemScope(scope)) {
+      item.scope = scope;
+      const scopeNote = m.get('scopeNote');
+      if (scope === 'deprioritized' && typeof scopeNote === 'string' && scopeNote !== '') {
+        item.scopeNote = scopeNote;
+      }
     }
     // Only present when the item has tags, so an untagged item's snapshot
     // has exactly the keys it always had. Normalized on the way out: tags

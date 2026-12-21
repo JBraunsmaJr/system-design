@@ -20,6 +20,20 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Plan a sprint from the backlog.** Choose **Next up** in the backlog and it lists what could go into the
+  sprint next, best candidates first, saying why: priority, what it unblocks, the epic it continues. Work that is
+  waiting on something else is listed apart with what it waits on. **Add** puts a candidate into the sprint.
+- [MINOR] **Deprioritize work.** Mark a ticket or an epic **Deprioritized** under **Scope**, and everything beneath it
+  and everything that depends on it is marked with it. **Keep in scope** overrides that for one item. A sprint shows
+  how much of its work is deprioritized, with **Move to backlog** to take it all out, and the retrospective lists
+  what was deprioritized.
+- [MINOR] **Five statuses to start with.** A team that has not set its own statuses now has **Backlog**, **To Do**,
+  **In Progress**, **In Review** and **Done**. New work starts in **Backlog**, and work with no status now reads as
+  **Backlog** instead of **To Do**. Teams that have set their own statuses are not affected.
+- [PATCH] **Easier to find the workspace view.** A **Workspace view** button sits beside the workspace's name in the
+  toolbar, and the document switcher has **Open workspace view** and **Workspace settings** as named items. Settings
+  now use a cog icon.
+- [PATCH] The checkboxes under **Statuses automation may set** no longer flicker when one is ticked.
 - [MINOR] **A retrospective in a demo.** A **Plan** segment can now show a **Retrospective** of a sprint or a whole
   PI: what was committed, added after the start, removed, done and carried over, and why work was added. Leave it on
   the latest sprint and it stays current from one review to the next. **Step through** what changed to give each

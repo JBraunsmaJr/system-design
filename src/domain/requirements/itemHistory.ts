@@ -1,6 +1,6 @@
 /**
  * What happened to a piece of work, and when: created, moved between
- * statuses, put into and taken out of sprints, re-estimated.
+ * statuses, put into and taken out of sprints, re-estimated, deprioritized.
  *
  * A board shows how things stand. A retrospective asks how they got there -
  * what was added to the sprint after it started, where a ticket spent its
@@ -29,7 +29,7 @@ import type { RequirementItem } from './requirementsTypes.ts';
 /** `promoted`: the item moved from a document to its workspace, `from` its
  * old id `to` its new one. What precedes it was recorded by the editor, in
  * the document. */
-export type HistoryField = 'created' | 'status' | 'sprint' | 'points' | 'promoted';
+export type HistoryField = 'created' | 'status' | 'sprint' | 'points' | 'scope' | 'promoted';
 
 /** Why work was added to a sprint that had already started. */
 export type LateReason = 'bug' | 'dependency' | 'new-request' | 'carried-over' | 'other';
@@ -78,11 +78,14 @@ export interface ItemHistoryEntry {
   by?: { id?: string; name: string };
 }
 
-type Recorded = 'status' | 'sprint' | 'points';
-const RECORDED: readonly { field: Recorded; key: 'status' | 'sprintId' | 'points' }[] = [
+type Recorded = 'status' | 'sprint' | 'points' | 'scope';
+type RecordedKey = 'status' | 'sprintId' | 'points' | 'scope';
+const RECORDED: readonly { field: Recorded; key: RecordedKey }[] = [
   { field: 'status', key: 'status' },
   { field: 'sprint', key: 'sprintId' },
   { field: 'points', key: 'points' },
+  // Deprioritized, kept in scope, or neither (scope.ts).
+  { field: 'scope', key: 'scope' },
 ];
 
 /** The most entries kept for one item. Past it the oldest go, the creation
@@ -136,7 +139,7 @@ export function createdEntry(at: string = historyNow()): ItemHistoryEntry {
  * it already is adds nothing.
  */
 export function entriesForChange(
-  before: Pick<RequirementItem, 'status' | 'sprintId' | 'points'>,
+  before: Pick<RequirementItem, RecordedKey>,
   patch: Partial<RequirementItem>,
   at: string = historyNow(),
 ): ItemHistoryEntry[] {
@@ -204,7 +207,14 @@ export function withHistoryReason(
   });
 }
 
-const FIELDS: readonly HistoryField[] = ['created', 'status', 'sprint', 'points', 'promoted'];
+const FIELDS: readonly HistoryField[] = [
+  'created',
+  'status',
+  'sprint',
+  'points',
+  'scope',
+  'promoted',
+];
 
 /**
  * A history read from a file or a peer: entries that are not entries

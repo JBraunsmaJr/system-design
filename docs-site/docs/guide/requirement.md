@@ -23,7 +23,7 @@ The requirements engine distinguishes between two fundamental classes of artifac
 
 - **Descriptive Artifacts** (_Requirements_, _Goals_, _Constraints_, _Assumptions_, _Risks_, _Epics_): Focus on documenting intent, design constraints, and technical scope.
 - **Workable Artifacts** (_Tickets_ or custom workable types): Represent actionable work items. These surface additional planning controls:
-  - **Status Picker**: Track progress across `To Do`, `In Progress`, and `Done` - or across
+  - **Status Picker**: Track progress across `Backlog`, `To Do`, `In Progress`, `In Review` and `Done` - or across
     [your team's own statuses](./team#statuses).
   - **Story Points**: Estimate effort using point values.
   - **Sprint / Program Increment**: Schedule work into active team sprints.
@@ -136,7 +136,7 @@ Requirements and constraints, and items of any descriptive type you add yourself
 the menus under an open item's title:
 
 - **Status**: _Draft_, _In review_, _Approved_ or _Implemented_. This is the requirement's own status. A ticket's
-  _To Do / In Progress / Done_ is separate.
+  _Backlog / To Do / In Progress / In Review / Done_ is separate.
 - **Priority**: one of the team's priority levels, the same ones tickets and epics use (see [Priority](#priority)).
 - **Owner**: the stakeholder accountable for the requirement, who says whether it is right and whether it has been
   met. Choose a team member, or **Someone else...** to type the name of a person or team outside it. Who does the work

@@ -29,6 +29,8 @@ import { MemberPicker } from '../team/MemberPicker';
 import { ChampionPicker, InheritedChampions } from '../team/ChampionPicker';
 import { canHaveChampions, resolveChampions } from '../../domain/requirements/champions';
 import { WorkPriorityPicker } from './WorkPriorityPicker';
+import { ScopePicker } from './ScopePicker';
+import { hasScope } from '../../domain/requirements/scope';
 import { ObjectiveFields } from './ObjectiveFields';
 import { ItemCommentsPanel } from './comments/ItemCommentsPanel';
 import type { ItemComments } from './comments/useItemComments';
@@ -295,6 +297,14 @@ export function RequirementItemView({
               team={context.team}
               priorityId={priorityIdOf(item)}
               onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
+            />
+          )}
+          {hasScope(doc, item) && (
+            <ScopePicker
+              doc={doc}
+              item={item}
+              withNote
+              onChange={(patch) => onUpdateItem(item.id, patch)}
             />
           )}
           {isDecision && (
