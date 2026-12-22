@@ -34,6 +34,7 @@ import {
 import {
   createYjsRequirementsStore,
   seedBuiltInTypesIfEmpty,
+  topUpBuiltInTypes,
 } from '../stores/yjsRequirementsStore.ts';
 import type { Milestone } from '../../domain/timeline/milestones.ts';
 import type { ProgramIncrement } from '../../domain/timeline/programIncrements.ts';
@@ -147,6 +148,9 @@ export function openWorkspaceWork(options: OpenWorkspaceWorkOptions): WorkspaceW
     // Only now, with what the store holds in hand, and only by someone who
     // may write: the item types a ticket or an epic needs to exist.
     if (!readOnly) seedBuiltInTypesIfEmpty(doc);
+    // A workspace made before a built-in type existed (Bug) gains it here.
+    // Synced by now, so an empty replica is never written to.
+    if (!readOnly) topUpBuiltInTypes(doc);
     synced = true;
     for (const listener of listeners) listener();
   };
