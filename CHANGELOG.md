@@ -20,6 +20,9 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Bugs.** There is now a **Bug** type beside **Ticket**. A bug is planned like a ticket, has its own ids
+  (`BUG-1`), is marked with a bug icon wherever work is listed on the plan, and has **Found in** for the release it
+  was found in. Tickets no longer show **Found in** unless one already says where it was found.
 - [MINOR] **What to work on next.** **What's next** above the board lists what to pick up mid-sprint: unstarted work
   in the sprint first, then backlog work that could start and fits the room left, then work that is waiting and what
   it waits on. Choose a person to see their own work first and their own room. **Start** takes a ticket and moves it

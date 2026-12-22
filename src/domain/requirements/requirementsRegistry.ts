@@ -14,6 +14,9 @@ import type {
  * constraint) rather than being a task someone completes. Custom types
  * can be marked workable too (see ManageTypesModal), this is just what
  * ships by default. */
+/** The color bugs are marked with. */
+export const BUG_COLOR = '#EB5757';
+
 export const BUILT_IN_ITEM_TYPES: RequirementItemType[] = [
   {
     id: 'requirement',
@@ -80,6 +83,16 @@ export const BUILT_IN_ITEM_TYPES: RequirementItemType[] = [
     isWorkable: true,
   },
   {
+    // Work like a ticket, told apart because it is a defect: it can name
+    // the release it was found in, and is marked wherever work is shown.
+    id: 'bug',
+    label: 'Bug',
+    prefix: 'BUG',
+    color: BUG_COLOR,
+    isBuiltIn: true,
+    isWorkable: true,
+  },
+  {
     // A PI objective: what a team intends to deliver in one program
     // increment, with a business value given at planning and scored at the
     // end. Not workable: it is delivered by epics and tickets, which are.
@@ -123,6 +136,19 @@ export function defaultStatusForType(
  * the type, check the flag" pattern so display code (which item cards
  * show a StatusPicker) and future dependency-order views (which items
  * even appear) share one source of truth rather than each re-deriving it. */
+/**
+ * Whether a type is for bugs: the built-in one, or a team's own type with
+ * the BUG prefix - which a document made before the built-in existed keeps
+ * in its place (see builtInTypesToAdd).
+ */
+export function isBugType(type: Pick<RequirementItemType, 'id' | 'prefix'> | undefined): boolean {
+  return type !== undefined && (type.id === 'bug' || type.prefix.toUpperCase() === 'BUG');
+}
+
+export function isBugItem(doc: RequirementsDocument, item: RequirementItem): boolean {
+  return isBugType(getItemType(doc, item.typeId));
+}
+
 export function isItemWorkable(doc: RequirementsDocument, item: RequirementItem): boolean {
   const type = getItemType(doc, item.typeId);
   return type?.isWorkable ?? false;

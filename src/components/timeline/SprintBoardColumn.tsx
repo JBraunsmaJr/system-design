@@ -1,13 +1,17 @@
 import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useRef, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
-import { AlertTriangle, CircleSlash, Target } from 'lucide-react';
+import { AlertTriangle, Bug, CircleSlash, Target } from 'lucide-react';
 import {
   type CapacityReservation,
   getSprintActiveReservations,
   type Sprint,
 } from '../../domain/timeline/programIncrements';
-import { getItemType, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
+import {
+  getItemType,
+  isBugType,
+  isItemWorkable,
+} from '../../domain/requirements/requirementsRegistry';
 import {
   checkScheduleConflict,
   type ScheduleConflictSeverity,
@@ -395,6 +399,7 @@ export function SprintBoardColumn({
                       borderColor: `${type?.color ?? 'var(--chrome-border)'}66`,
                     }}
                   >
+                    {isBugType(type) && <Bug size={10} aria-label="Bug" />}
                     {item.id}
                   </span>
                   {parentEpic && (

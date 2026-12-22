@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
-import { ArrowRight, ChevronLeft, ChevronRight, Inbox, ListOrdered } from 'lucide-react';
-import { getItemType, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
+import { ArrowRight, Bug, ChevronLeft, ChevronRight, Inbox, ListOrdered } from 'lucide-react';
+import {
+  getItemType,
+  isBugType,
+  isItemWorkable,
+} from '../../domain/requirements/requirementsRegistry';
 import type {
   RequirementItem,
   RequirementsDocument,
@@ -200,6 +204,7 @@ export function BacklogPanel({
               borderColor: `${type?.color ?? 'var(--chrome-border)'}66`,
             }}
           >
+            {isBugType(type) && <Bug size={10} aria-label="Bug" />}
             {item.id}
           </span>
           {parentEpic && (

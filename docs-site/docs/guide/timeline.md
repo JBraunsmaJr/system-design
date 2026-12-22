@@ -110,8 +110,9 @@ it to see its **Release** section.
 - **How long done work waited.** A shipped release reports the days between
   each ticket being done and the release shipping: the typical wait and the
   longest. It counts the tickets whose history says when they were done.
-- **Found in.** A ticket can name the release it was **found in**, apart from
+- **Found in.** A bug can name the release it was **found in**, apart from
   the release its fix ships in. Each release lists what was found in it.
+  Tickets are not asked; change a ticket's type to _Bug_ if it is one.
 
 - **Demo outline.** **Demo outline** on a release lays out its demo: for each
   epic with work in the release, what shipped, what slipped and what is next,

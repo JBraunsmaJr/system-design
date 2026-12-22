@@ -193,9 +193,29 @@ async function run() {
       (await p.locator('.requirement-detail-modal [data-delivered="TICKET-2"]').count()) === 1,
       'a done ticket in it is marked Delivered',
     );
-    await choose(p, '.requirement-detail-modal [aria-label^="Release this was found in"]', GA);
+    check(
+      (await p
+        .locator('.requirement-detail-modal [aria-label^="Release this was found in"]')
+        .count()) === 0,
+      'a ticket is not asked where it was found: that is said of bugs',
+    );
     await shot('03-ticket');
     await closeDialog(p);
+    // The showcase's own bug type, which is told by its BUG prefix.
+    const bug = p.locator('.pi-board-column .pi-board-item', {
+      has: p.locator('.pi-board-item__id:text-is("BUG-1")'),
+    });
+    check(
+      (await bug.locator('.pi-board-item__id svg[aria-label="Bug"]').count()) === 1,
+      'a bug is marked as one on its card',
+    );
+    await bug.click();
+    await p.waitForSelector('.requirement-detail-modal');
+    await choose(p, '.requirement-detail-modal [aria-label^="Release this was found in"]', GA);
+    await shot('03-bug');
+    await closeDialog(p);
+    await closeDialog(p);
+    await p.fill('.backlog-panel input[type="search"], .backlog-panel input', '');
     check(
       (await chip(p, BETA).locator('.milestones-section__chip-shipped').count()) === 1,
       'the marker shows that it shipped',

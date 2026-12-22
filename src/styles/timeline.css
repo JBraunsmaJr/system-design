@@ -920,6 +920,12 @@ button.pi-objectives__row:hover {
   line-height: 1.2;
 }
 
+/* The mark a bug carries ahead of its id. */
+.pi-board-item__id svg {
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+
 .pi-board-item__category {
   font-size: var(--text-xs);
   font-weight: 600;

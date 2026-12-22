@@ -10,6 +10,7 @@ import {
   BUILT_IN_ITEM_TYPES,
   BUILT_IN_RELATIONSHIP_TYPES,
   builtInTypesToAdd,
+  isBugType,
   updateItemReferencesInItems,
   withMissingBuiltInRelationshipTypes,
   withMissingBuiltInTypes,
@@ -110,6 +111,24 @@ console.log('Older documents gain the new built-ins');
   );
   assert(withCustom.includes(customAdr), 'and that custom type is left exactly as it was');
   assert(builtInTypesToAdd(BUILT_IN_ITEM_TYPES).length === 0, 'a current document needs nothing');
+
+  // Bugs: the built-in type, or a team's own that had the prefix first.
+  const bug = BUILT_IN_ITEM_TYPES.find((type) => type.id === 'bug');
+  const ownBug = { id: 'custom-defect', prefix: 'bug' };
+  assert(bug?.isWorkable === true && bug.prefix === 'BUG', 'a bug is work, with its own ids');
+  assert(
+    builtInTypesToAdd(BUILT_IN_ITEM_TYPES.filter((type) => type.id !== 'bug'))
+      .map((type) => type.id)
+      .join() === 'bug' && !builtInTypesToAdd([ownBug]).some((type) => type.id === 'bug'),
+    'an older document gains it, unless a type of its own already has the prefix',
+  );
+  assert(
+    isBugType(bug) &&
+      isBugType(ownBug) &&
+      !isBugType(BUILT_IN_ITEM_TYPES.find((type) => type.id === 'ticket')) &&
+      !isBugType(undefined),
+    'and either one is told as a bug type; a ticket is not',
+  );
 }
 
 console.log('Status and sections');

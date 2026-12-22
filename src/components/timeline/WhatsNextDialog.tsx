@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Play, User } from 'lucide-react';
+import { ArrowRight, Bug, Play, User } from 'lucide-react';
 import { BaseModal } from '../../common/components/modal/BaseModal';
-import { getItemType } from '../../domain/requirements/requirementsRegistry';
+import { getItemType, isBugType } from '../../domain/requirements/requirementsRegistry';
 import type {
   RequirementItem,
   RequirementsDocument,
@@ -97,6 +97,7 @@ export function WhatsNextDialog({
               borderColor: `${type?.color ?? 'var(--chrome-border)'}66`,
             }}
           >
+            {isBugType(type) && <Bug size={10} aria-label="Bug" />}
             {item.id}
           </span>
           <span className="next-work__title">{item.title || 'Untitled'}</span>

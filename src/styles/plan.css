@@ -351,6 +351,22 @@
   margin-top: 16px;
 }
 
+/* The count is a badge, so "Ready in Sprint 3" and "2" never read as one. */
+.next-work__section .backlog-panel__group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.next-work__section .backlog-panel__group-title span {
+  padding: 1px 7px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: var(--radius-pill);
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
 .next-work__list {
   display: flex;
   flex-direction: column;

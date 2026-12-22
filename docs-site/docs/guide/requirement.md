@@ -13,7 +13,7 @@ Every item in the requirements catalog represents a specific architectural artif
 ### Adding a Requirement Item
 
 1. Click the **+ Requirement** (or dropdown arrow) in the top toolbar.
-2. Select the type of item to create (e.g., _Requirement_, _Goal_, _Constraint_, _Risk_, _Ticket_, or custom types).
+2. Select the type of item to create (e.g., _Requirement_, _Goal_, _Constraint_, _Risk_, _Ticket_, _Bug_, or custom types).
 3. The new item is generated with an automatic, sequential ID (such as `REQ-1`, `GOAL-1`, `CON-1`, or `TICKET-1`).
 4. Enter a descriptive title and double-click the body area to write specifications.
 
@@ -22,12 +22,16 @@ Every item in the requirements catalog represents a specific architectural artif
 The requirements engine distinguishes between two fundamental classes of artifacts:
 
 - **Descriptive Artifacts** (_Requirements_, _Goals_, _Constraints_, _Assumptions_, _Risks_, _Epics_): Focus on documenting intent, design constraints, and technical scope.
-- **Workable Artifacts** (_Tickets_ or custom workable types): Represent actionable work items. These surface additional planning controls:
+- **Workable Artifacts** (_Tickets_, _Bugs_ or custom workable types): Represent actionable work items. These surface additional planning controls:
   - **Status Picker**: Track progress across `Backlog`, `To Do`, `In Progress`, `In Review` and `Done` - or across
     [your team's own statuses](./team#statuses).
   - **Story Points**: Estimate effort using point values.
   - **Sprint / Program Increment**: Schedule work into active team sprints.
   - **Assignee**: Assign team members directly from the project team roster.
+
+  A **Bug** is planned exactly as a ticket is. It has its own ids (`BUG-1`), carries a bug mark ahead of its id on
+  the board, in the backlog and under **What's next**, and has a **Found in** menu for the release it was found in.
+  Change a ticket into a bug, or back, with the type menu at the top of the item.
 
 ---
 

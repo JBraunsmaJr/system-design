@@ -1,4 +1,4 @@
-import { PackageCheck } from 'lucide-react';
+import { Bug, PackageCheck } from 'lucide-react';
 import {
   canTargetRelease,
   epicDelivery,
@@ -7,11 +7,12 @@ import {
   releaseLabel,
   releasesOf,
 } from '../../domain/timeline/releases';
-import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
+import { isBugItem, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
+import { MenuPicker } from './MenuPicker';
 import { ReleasePicker } from './ReleasePicker';
 import { releaseIndexFor } from './releaseMenu';
 import { useMarkers } from './releasesContext';
@@ -34,7 +35,24 @@ export function ItemReleaseFields({ doc, item, onUpdateItem }: ItemReleaseFields
   const workflow = useWorkflow();
   const workable = isItemWorkable(doc, item);
   const epic = !workable && canTargetRelease(doc, item);
-  if ((!workable && !epic) || releasesOf(markers).length === 0) return null;
+  if (!workable && !epic) return null;
+  const bug = isBugItem(doc, item);
+  if (releasesOf(markers).length === 0) {
+    // A bug always has the place for it, so it reads as a bug from the
+    // start; with no release on the plan there is nothing to choose yet.
+    return bug && onUpdateItem ? (
+      <MenuPicker
+        label="Release this was found in"
+        value=""
+        options={[]}
+        placeholder="Found in"
+        icon={<Bug size={11} />}
+        disabled
+        title="Add a release on the plan to say which one this bug was found in"
+        onChange={() => {}}
+      />
+    ) : null;
+  }
   const index = releaseIndexFor(doc, markers);
   const release = index.releaseOf(item);
   const found = index.foundIn(item);
@@ -116,8 +134,10 @@ export function ItemReleaseFields({ doc, item, onUpdateItem }: ItemReleaseFields
           Missed {releaseLabel(release)}
         </span>
       )}
+      {/* Bugs are found in a release. Other work shows it only when it
+          already says so, so that nothing recorded is hidden. */}
       {onUpdateItem
-        ? (found || item.foundInReleaseId === undefined) && (
+        ? (bug ? found || item.foundInReleaseId === undefined : found) && (
             <ReleasePicker
               markers={markers}
               value={item.foundInReleaseId}

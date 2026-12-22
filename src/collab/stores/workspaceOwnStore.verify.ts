@@ -56,7 +56,7 @@ async function main() {
     store
       .getSnapshot()
       .itemTypes.map((type) => type.id)
-      .join() === 'ticket,epic' && store.getSnapshot() === store.getSnapshot(),
+      .join() === 'ticket,bug,epic' && store.getSnapshot() === store.getSnapshot(),
     'only work and epics are offered as types: the rest stay in documents',
   );
 
