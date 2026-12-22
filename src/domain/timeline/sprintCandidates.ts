@@ -34,7 +34,7 @@ import {
   type ProgramIncrement,
 } from './programIncrements.ts';
 import { computeSprintCapacity } from './teamCapacity.ts';
-import type { TeamDocument } from './teamTypes.ts';
+import type { SprintCapacitySummary, TeamDocument } from './teamTypes.ts';
 
 export interface PlanningSprint {
   id: string;
@@ -61,8 +61,23 @@ export interface SprintCandidate {
   /** Unfinished work that has to come first and is not planned to before
    * the sprint begins. Empty for work that could start. */
   waitingOn: RequirementItem[];
+  /** Everything unfinished that has to come first, wherever it is planned. */
+  openBlockers: RequirementItem[];
   /** Its points are more than the sprint has room left for. */
   overRoom: boolean;
+}
+
+/** A sprint read for planning: how to judge any item against it. */
+export interface PlanningContext {
+  sprint: PlanningSprint;
+  room: number | null;
+  capacity: SprintCapacitySummary;
+  /** Ids of what is deprioritized (scope.ts). */
+  deprioritized: ReadonlySet<string>;
+  /** Whether the item is in a sprint that still exists. */
+  inSprint: (item: RequirementItem) => boolean;
+  /** How good a candidate the item is for the sprint, and why. */
+  evaluate: (item: RequirementItem) => SprintCandidate;
 }
 
 export interface SprintCandidates {
@@ -112,12 +127,14 @@ const pointsOf = (item: RequirementItem) =>
 const list = (ids: string[]) =>
   ids.length <= 2 ? ids.join(' and ') : `${ids.slice(0, 2).join(', ')} and ${ids.length - 2} more`;
 
-export function computeSprintCandidates(sources: {
+export interface PlanningSources {
   requirements: RequirementsDocument;
   programIncrements: readonly ProgramIncrement[];
   team: TeamDocument;
   sprintId: string;
-}): SprintCandidates | null {
+}
+
+export function planningContext(sources: PlanningSources): PlanningContext | null {
   const { requirements, programIncrements, team, sprintId } = sources;
   const workflow = workflowOf(team.settings);
   const levels = workPrioritiesOf(team.settings);
@@ -126,6 +143,7 @@ export function computeSprintCandidates(sources: {
   const ranges = new Map<string, { startDate: string; endDate: string; name: string }>();
   let target: PlanningSprint | null = null;
   let room: number | null = null;
+  let summary: SprintCapacitySummary | null = null;
   for (const pi of programIncrements) {
     const byId = new Map(computeSprintDateRanges(pi).map((range) => [range.sprintId, range]));
     for (const sprint of pi.sprints) {
@@ -147,14 +165,16 @@ export function computeSprintCandidates(sources: {
         requirements.items,
         getSprintActiveReservations(pi.reservations, sprint.id),
       );
+      summary = capacity;
       room =
         capacity.totalCapacityPoints > 0
           ? capacity.totalCapacityPoints - capacity.totalAssignedPoints
           : null;
     }
   }
-  if (!target) return null;
+  if (!target || !summary) return null;
   const sprint = target;
+  const capacity = summary;
 
   const byId = new Map(requirements.items.map((item) => [item.id, item]));
   const workable = (item: RequirementItem | undefined): item is RequirementItem =>
@@ -180,15 +200,7 @@ export function computeSprintCandidates(sources: {
       .map((id) => byId.get(id))
       .find((parent) => parent !== undefined && isEpicItem(requirements, parent));
 
-  const ready: SprintCandidate[] = [];
-  const waiting: SprintCandidate[] = [];
-  let setAside = 0;
-  for (const item of requirements.items) {
-    if (!workable(item) || !isOpen(workflow, item) || sprintOf(item)) continue;
-    if (deprioritized.has(item.id)) {
-      setAside++;
-      continue;
-    }
+  const evaluate = (item: RequirementItem): SprintCandidate => {
     const reasons: CandidateReason[] = [];
     let score = 0;
     const epic = epicOf(item);
@@ -271,23 +283,54 @@ export function computeSprintCandidates(sources: {
       });
     }
 
-    const candidate: SprintCandidate = {
+    return {
       item,
       score,
       reasons,
       waitingOn,
+      openBlockers: open,
       overRoom: room !== null && pointsOf(item) > Math.max(0, room),
     };
-    (waitingOn.length > 0 ? waiting : ready).push(candidate);
-  }
+  };
 
-  // Best first; equals keep the backlog's own order (the sort is stable).
-  const best = (a: SprintCandidate, b: SprintCandidate) => b.score - a.score;
   return {
     sprint,
-    ready: ready.sort(best),
-    waiting: waiting.sort(best),
-    deprioritized: setAside,
     room,
+    capacity,
+    deprioritized: new Set(deprioritized.keys()),
+    inSprint: (item) => sprintOf(item) !== undefined,
+    evaluate,
+  };
+}
+
+/** Best first; equals keep the backlog's own order (the sort is stable). */
+export const bestFirst = (a: SprintCandidate, b: SprintCandidate) => b.score - a.score;
+
+export function computeSprintCandidates(sources: PlanningSources): SprintCandidates | null {
+  const context = planningContext(sources);
+  if (!context) return null;
+  const { requirements, team } = sources;
+  const workflow = workflowOf(team.settings);
+
+  const ready: SprintCandidate[] = [];
+  const waiting: SprintCandidate[] = [];
+  let setAside = 0;
+  for (const item of requirements.items) {
+    if (!isItemWorkable(requirements, item) || !isOpen(workflow, item) || context.inSprint(item)) {
+      continue;
+    }
+    if (context.deprioritized.has(item.id)) {
+      setAside++;
+      continue;
+    }
+    const candidate = context.evaluate(item);
+    (candidate.waitingOn.length > 0 ? waiting : ready).push(candidate);
+  }
+  return {
+    sprint: context.sprint,
+    ready: ready.sort(bestFirst),
+    waiting: waiting.sort(bestFirst),
+    deprioritized: setAside,
+    room: context.room,
   };
 }

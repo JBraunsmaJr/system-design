@@ -126,13 +126,25 @@ const idsInSprint = async (page: Page, name: string) =>
   (await column(page, name).locator('.pi-board-item__id').allTextContents()).map((id) => id.trim());
 const shot = async (page: Page, name: string) => {
   const out = process.env.PLANNING_OUT;
-  if (out) await page.screenshot({ path: `${out}/${name}.png` });
+  if (!out) return;
+  // Past any dialog's fade-in.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}/${name}.png` });
 };
 
 /** Opens a card's detail, chooses a scope from its menu, and closes it. */
 async function setScope(page: Page, card: ReturnType<Page['locator']>, option: string) {
   await card.click();
   await page.waitForSelector('.requirement-detail-modal');
+  check(
+    (await page.locator('.requirement-detail-modal__header .status-picker__trigger').count()) ===
+      0 &&
+      (await page
+        .locator('.requirement-detail-modal__pickers .status-picker__trigger[aria-label^="Scope"]')
+        .count()) === 1,
+    'the ticket dialog keeps its fields beneath the title, not in its header',
+  );
+  await shot(page, 'ticket-modal');
   await page.click('.requirement-detail-modal .status-picker__trigger[aria-label^="Scope"]');
   await page.click(`.status-picker__option:text-is("${option}")`);
   await page.keyboard.press('Escape');
@@ -243,6 +255,67 @@ try {
   await page.waitForFunction(() =>
     /Sprint 1 first/.test(document.querySelector('.backlog-panel__hint')?.textContent ?? ''),
   );
+
+  console.log('\n=== What to work on next ===');
+  const NEXT = '.next-work';
+  const nextIds = (section: string) =>
+    page.$$eval(`.next-work [data-section="${section}"] .pi-board-item__id`, (ids) =>
+      ids.map((id) => id.textContent?.trim() ?? ''),
+    );
+  await page.click('.timeline-view__next');
+  await page.waitForSelector(`${NEXT} [data-section="ready"]`);
+  check(
+    (await nextIds('ready')).join() === 'TICKET-1,TICKET-8',
+    `unstarted work in the sprint comes first, most urgent first (${(await nextIds('ready')).join()})`,
+  );
+  check(
+    (await nextIds('blocked')).join() === 'TICKET-10' &&
+      /Waits on TICKET-7/.test((await page.textContent(`${NEXT} [data-section="blocked"]`)) ?? ''),
+    'work in the sprint that waits on something says on what',
+  );
+  check(
+    (await nextIds('pull-in')).join() === 'TICKET-2,TICKET-3,TICKET-9,TICKET-6,TICKET-12',
+    `then what the backlog offers that fits (${(await nextIds('pull-in')).join()})`,
+  );
+  check(
+    /Sprint 1 has room for \d+ pts more/.test(
+      (await page.textContent(`${NEXT} .next-work__summary`)) ?? '',
+    ),
+    'with the room the sprint has left',
+  );
+  await page.click(`${NEXT} [aria-label="Add TICKET-12 to Sprint 1"]`);
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.next-work [data-section="ready"] .pi-board-item__id')].some(
+      (id) => id.textContent?.trim() === 'TICKET-12',
+    ),
+  );
+  check(true, 'Add pulls backlog work into the sprint, where it is ready to start');
+
+  await page.click(`${NEXT} .status-picker__trigger[aria-label^="For"]`);
+  await page.click('.status-picker__option:text-is("Member 1")');
+  await page.waitForSelector(`${NEXT} [aria-label="Start TICKET-1"]`);
+  check(
+    /Member 1 has room for \d+ pts/.test(
+      (await page.textContent(`${NEXT} .next-work__summary`)) ?? '',
+    ),
+    'for one person it says how much room they have',
+  );
+  await shot(page, 'whats-next');
+  await page.click(`${NEXT} [aria-label="Start TICKET-1"]`);
+  await page.waitForFunction(
+    () =>
+      ![...document.querySelectorAll('.next-work [data-section="ready"] .pi-board-item__id')].some(
+        (id) => id.textContent?.trim() === 'TICKET-1',
+      ),
+  );
+  check(
+    /1 item is already under way for Member 1/.test(
+      (await page.textContent(`${NEXT} .next-work__summary`)) ?? '',
+    ),
+    'Start assigns the work to them and moves it under way',
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(NEXT, { state: 'detached' });
 
   console.log('\n=== Keeping work in scope ===');
   await setScope(

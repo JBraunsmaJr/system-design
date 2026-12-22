@@ -166,6 +166,26 @@ in progress, and offers that sprint and every later one.
 The line above the list says how many points of room the sprint has left. Choose **Backlog order** under **Plan
 for** to see the backlog as it was.
 
+### What to work on next
+
+Mid-sprint, when someone finishes a ticket and wonders what to pick up, **What's next** above the board answers. It
+looks at the sprint in progress (or, between sprints, the next one) and lists, in the order worth looking:
+
+1. **Ready in the sprint**: work in the sprint that has not been started and has nothing in its way, most urgent
+   first. Finishing what the team committed to comes before pulling in anything new.
+2. **From the backlog**: work that could start now and fits the room that is left. It is ranked the same way as
+   **Next up** - priority, what it unblocks, the epic it continues - and **Add** puts it into the sprint. A full
+   sprint is offered nothing.
+3. **Waiting on other work**: work in the sprint that cannot start yet, with what it waits on. Helping to finish
+   that is often the most useful thing to do.
+
+**For** narrows it to one person; in a workspace it starts on you. Their own unstarted work comes first, then work
+nobody has taken, and never someone else's. The line at the top says how many points of room the sprint has, how
+many that person has, and how much they already have under way. Work bigger than their room is not offered from the
+backlog. **Start** assigns a ticket to them and moves it to the first in-progress status.
+
+Click any ticket to open it. Deprioritized work is never offered.
+
 ### Deprioritizing work
 
 When something is set aside for now, open it and choose **Deprioritized** under **Scope**. You can add a line saying

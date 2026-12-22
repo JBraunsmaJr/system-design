@@ -1,7 +1,17 @@
 import { useWorkflow } from '../requirements/workflowContext';
 import type { ItemComments } from '../requirements/comments/useItemComments';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Diamond, FilterX, Flag, Maximize2, Minimize2, Plus, Spade, User } from 'lucide-react';
+import {
+  Diamond,
+  FilterX,
+  Flag,
+  ListTodo,
+  Maximize2,
+  Minimize2,
+  Plus,
+  Spade,
+  User,
+} from 'lucide-react';
 import { useMyTeamMemberId } from '../team/myTeamMember';
 import { computeSprintDateRanges, todayISO } from '../../domain/timeline/programIncrements';
 import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
@@ -61,6 +71,7 @@ import { Button } from '../../common/components/button/Button';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { MilestonesSection } from './MilestonesSection';
 import { BacklogPanel } from './BacklogPanel';
+import { WhatsNextDialog } from './WhatsNextDialog';
 import { BoardFilterBar } from './BoardFilterBar';
 import { ProgramIncrementCard } from './ProgramIncrementCard';
 
@@ -117,6 +128,7 @@ export function TimelineView({
   // so the toolbar can say when the team has started without this person.
   const poker = usePlanningPoker(pokerSource);
   const [isPokerOpen, setIsPokerOpen] = useState(false);
+  const [isNextOpen, setIsNextOpen] = useState(false);
   const fallbackMilestonesStore = useMemo(() => createLocalMilestonesStore([]), []);
   const activeMilestonesStore = milestonesStore ?? fallbackMilestonesStore;
 
@@ -209,7 +221,11 @@ export function TimelineView({
   // Escape leaves focus mode - unless it is for something else: a field
   // being typed in, or a dialog or menu that is open and closes on it.
   const hasDialogOpen =
-    selectedItemId !== null || selectedMilestoneId !== null || isAddingMilestone || isPokerOpen;
+    selectedItemId !== null ||
+    selectedMilestoneId !== null ||
+    isAddingMilestone ||
+    isPokerOpen ||
+    isNextOpen;
   useEffect(() => {
     if (!isFocused || hasDialogOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -709,6 +725,18 @@ export function TimelineView({
           </button>
         )}
 
+        {programIncrements.length > 0 && (
+          <button
+            type="button"
+            className="timeline-view__next"
+            onClick={() => setIsNextOpen(true)}
+            title="What to pick up next: unstarted work in the sprint, then what the backlog offers that there is room for"
+          >
+            <ListTodo size={12} />
+            What&apos;s next
+          </button>
+        )}
+
         {myMemberId !== null && (
           <button
             type="button"
@@ -879,6 +907,17 @@ export function TimelineView({
       )}
 
       {/* Before the item dialog, which can be opened from it and goes on top. */}
+      {isNextOpen && (
+        <WhatsNextDialog
+          requirements={requirements}
+          programIncrements={programIncrements}
+          team={team}
+          onUpdateItem={onUpdateItem}
+          onAssignItem={onMoveItemToSprint}
+          onOpenItem={(itemId) => setSelectedItemId(itemId)}
+          onClose={() => setIsNextOpen(false)}
+        />
+      )}
       {poker && isPokerOpen && (
         <PlanningPokerModal
           poker={poker}

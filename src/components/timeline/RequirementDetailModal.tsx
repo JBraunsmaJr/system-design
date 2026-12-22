@@ -204,6 +204,12 @@ export function RequirementDetailModal({
     [doc.items, onSelectItem, onNavigateToRequirement, onClose],
   );
 
+  const hasPlanningFields =
+    hasWorkPriority(doc, item) ||
+    hasScope(doc, item) ||
+    canHaveChampions(doc, item) ||
+    inheritedChampions !== null;
+
   return (
     <BaseModal
       isOpen={true}
@@ -242,28 +248,6 @@ export function RequirementDetailModal({
           ) : (
             type && <span className="requirement-detail-modal__type-label">{type.label}</span>
           )}
-          {onUpdateItem && isItemWorkable(doc, item) && (
-            <StatusPicker
-              status={item.status}
-              onChange={(status) => onUpdateItem(item.id, { status })}
-            />
-          )}
-          {onUpdateItem && hasWorkPriority(doc, item) && (
-            <WorkPriorityPicker
-              team={team}
-              priorityId={priorityIdOf(item)}
-              onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
-            />
-          )}
-          {onUpdateItem && hasScope(doc, item) && (
-            <ScopePicker
-              doc={doc}
-              item={item}
-              withNote
-              onChange={(patch) => onUpdateItem(item.id, patch)}
-            />
-          )}
-
           {onUpdateItem ? (
             <CategoryPicker
               doc={doc}
@@ -286,48 +270,6 @@ export function RequirementDetailModal({
                 {category.label}
               </span>
             )
-          )}
-
-          {onUpdateItem && isItemWorkable(doc, item) && (
-            <SprintPicker
-              programIncrements={programIncrements}
-              sprintId={item.sprintId}
-              onAssign={(sprintId) => onUpdateItem(item.id, { sprintId })}
-              onClear={() => onUpdateItem(item.id, { sprintId: undefined })}
-            />
-          )}
-
-          <ItemReleaseFields doc={doc} item={item} onUpdateItem={onUpdateItem} />
-
-          {team && onUpdateItem && isItemWorkable(doc, item) && (
-            <MemberPicker
-              team={team}
-              assigneeId={item.assigneeId}
-              onAssign={(assigneeId) => onUpdateItem(item.id, { assigneeId })}
-              onClear={() => onUpdateItem(item.id, { assigneeId: undefined })}
-            />
-          )}
-
-          {onUpdateItem && isItemWorkable(doc, item) && (
-            <PointsPicker
-              points={item.points}
-              onChange={(points) => onUpdateItem(item.id, { points })}
-            />
-          )}
-
-          {team && onUpdateItem && canHaveChampions(doc, item) && (
-            <ChampionPicker
-              team={team}
-              championIds={item.championIds}
-              onChange={(championIds) => onUpdateItem(item.id, { championIds })}
-            />
-          )}
-          {team && inheritedChampions && (
-            <InheritedChampions
-              team={team}
-              championIds={inheritedChampions.championIds}
-              fromEpicIds={inheritedChampions.fromEpicIds}
-            />
           )}
         </div>
 
@@ -454,6 +396,75 @@ export function RequirementDetailModal({
           <h2 id="requirement-detail-title" className="requirement-detail-modal__title">
             {item.title || 'Untitled Requirement'}
           </h2>
+        )}
+
+        {/* What is set on it, beneath the title as the Requirements view has
+            it: the header says only what the item is. */}
+        {onUpdateItem && (isItemWorkable(doc, item) || hasPlanningFields) && (
+          <div className="requirement-item__pickers requirement-detail-modal__pickers">
+            {onUpdateItem && isItemWorkable(doc, item) && (
+              <StatusPicker
+                status={item.status}
+                onChange={(status) => onUpdateItem(item.id, { status })}
+              />
+            )}
+            {onUpdateItem && hasWorkPriority(doc, item) && (
+              <WorkPriorityPicker
+                team={team}
+                priorityId={priorityIdOf(item)}
+                onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
+              />
+            )}
+            {onUpdateItem && hasScope(doc, item) && (
+              <ScopePicker
+                doc={doc}
+                item={item}
+                withNote
+                onChange={(patch) => onUpdateItem(item.id, patch)}
+              />
+            )}
+            {onUpdateItem && isItemWorkable(doc, item) && (
+              <SprintPicker
+                programIncrements={programIncrements}
+                sprintId={item.sprintId}
+                onAssign={(sprintId) => onUpdateItem(item.id, { sprintId })}
+                onClear={() => onUpdateItem(item.id, { sprintId: undefined })}
+              />
+            )}
+
+            <ItemReleaseFields doc={doc} item={item} onUpdateItem={onUpdateItem} />
+
+            {team && onUpdateItem && isItemWorkable(doc, item) && (
+              <MemberPicker
+                team={team}
+                assigneeId={item.assigneeId}
+                onAssign={(assigneeId) => onUpdateItem(item.id, { assigneeId })}
+                onClear={() => onUpdateItem(item.id, { assigneeId: undefined })}
+              />
+            )}
+
+            {onUpdateItem && isItemWorkable(doc, item) && (
+              <PointsPicker
+                points={item.points}
+                onChange={(points) => onUpdateItem(item.id, { points })}
+              />
+            )}
+
+            {team && onUpdateItem && canHaveChampions(doc, item) && (
+              <ChampionPicker
+                team={team}
+                championIds={item.championIds}
+                onChange={(championIds) => onUpdateItem(item.id, { championIds })}
+              />
+            )}
+            {team && inheritedChampions && (
+              <InheritedChampions
+                team={team}
+                championIds={inheritedChampions.championIds}
+                fromEpicIds={inheritedChampions.fromEpicIds}
+              />
+            )}
+          </div>
         )}
 
         {onUpdateItem && isObjectiveItem(doc, item) && (

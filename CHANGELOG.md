@@ -20,6 +20,12 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **What to work on next.** **What's next** above the board lists what to pick up mid-sprint: unstarted work
+  in the sprint first, then backlog work that could start and fits the room left, then work that is waiting and what
+  it waits on. Choose a person to see their own work first and their own room. **Start** takes a ticket and moves it
+  to in progress; **Add** pulls one into the sprint.
+- [PATCH] **A calmer ticket dialog.** A ticket's dialog now shows only its id, type and category in the header, with
+  status, priority, scope, sprint, assignee and points in a row beneath the title, as the Requirements view has them.
 - [MINOR] **Plan a sprint from the backlog.** Choose **Next up** in the backlog and it lists what could go into the
   sprint next, best candidates first, saying why: priority, what it unblocks, the epic it continues. Work that is
   waiting on something else is listed apart with what it waits on. **Add** puts a candidate into the sprint.
