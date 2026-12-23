@@ -585,6 +585,12 @@ async function run() {
     await openLocationMenu(ada);
     await openWorkspaceSettings(ada, 'Platform Team');
     await ada.waitForSelector('.workspace-automation');
+    check(
+      /\/v2\/workspaces\/[^/]+\/automation\/items$/.test(
+        ((await ada.textContent('[data-automation-url]')) ?? '').trim(),
+      ),
+      'the settings show the address a pipeline calls',
+    );
     await ada.fill('#service-account-name', 'CI');
     await ada.check('form:has(#service-account-name) label:has-text("Set status") input');
     await ada.click('form:has(#service-account-name) button[type="submit"]');

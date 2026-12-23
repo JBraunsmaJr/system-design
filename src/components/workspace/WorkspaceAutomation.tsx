@@ -1,3 +1,4 @@
+import { getDocsUrl } from '../../domain/network/docsLocation';
 import { useEffect, useState } from 'react';
 import { Check, Copy, KeyRound, Trash2 } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
@@ -46,6 +47,7 @@ export function WorkspaceAutomation({
   const [actions, setActions] = useState<ReadonlySet<AutomationAction>>(new Set(['links']));
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +67,8 @@ export function WorkspaceAutomation({
   }, [client, workspaceId]);
 
   if (!state) return null;
+  // What a pipeline calls, in full: the store may be configured by a path.
+  const itemsUrl = `${new URL(client.apiBase, window.location.href).toString().replace(/\/+$/, '')}/workspaces/${encodeURIComponent(workspaceId)}/automation/items`;
   const attempt = async (work: () => Promise<WorkspaceAutomationState>, failed: string) => {
     setBusy(true);
     setError(null);
@@ -294,7 +298,8 @@ export function WorkspaceAutomation({
                 disabled={!canChange}
                 onChange={() => void toggleStatus(status.id)}
               />
-              {status.label}
+              {status.label}{' '}
+              <code title="What a pipeline sends to set this status">{status.id}</code>
             </label>
           ))}
         </div>
@@ -304,6 +309,33 @@ export function WorkspaceAutomation({
           Open a document of this workspace to choose from its statuses.
         </p>
       )}
+      <div className="workspace-automation__calls">
+        <p>
+          <strong>For your pipeline.</strong> Calls go to this address, followed by a ticket&apos;s
+          id, with the token as <code>Authorization: Bearer</code>. To set a status, send the id
+          shown beside it above.
+        </p>
+        <div className="trusted-workspace__row">
+          <code className="workspace-automation__address" data-automation-url>
+            {itemsUrl}
+          </code>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void navigator.clipboard?.writeText(itemsUrl).then(() => setCopiedUrl(true));
+            }}
+          >
+            {copiedUrl ? <Check size={12} /> : <Copy size={12} />} {copiedUrl ? 'Copied' : 'Copy'}
+          </Button>
+        </div>
+        <p>
+          <a href={`${getDocsUrl()}guide/automation`} target="_blank" rel="noopener">
+            Examples for curl, GitHub Actions and GitLab CI
+          </a>
+        </p>
+      </div>
       {error && (
         <p className="trusted-workspace__error" role="alert">
           {error}

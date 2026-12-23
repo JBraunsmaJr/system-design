@@ -6,7 +6,7 @@ import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
-import { HighlightedText, HighlightedTitle } from '../../common/components/highlight/HighlightText';
+import { HighlightedText } from '../../common/components/highlight/HighlightText';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
 
@@ -109,6 +109,7 @@ export function SprintQuickAdd({ backlogItems, requirements, onAssign }: SprintQ
                     key={item.id}
                     type="button"
                     className="sprint-quick-add__option"
+                    title={`${item.id} ${item.title || '(untitled)'}`}
                     onMouseDown={(e) => {
                       e.preventDefault();
                       const error = onAssign(item.id);
@@ -125,11 +126,11 @@ export function SprintQuickAdd({ backlogItems, requirements, onAssign }: SprintQ
                     >
                       <HighlightedText text={item.id} search={q} />
                     </span>
-                    <HighlightedTitle
-                      className="sprint-quick-add__option-title"
-                      text={item.title || '(untitled)'}
-                      search={q}
-                    />
+                    {/* The whole title, wrapped by the stylesheet: this list
+                        has the room, so nothing is shortened to fit a line. */}
+                    <span className="sprint-quick-add__option-title">
+                      <HighlightedText text={item.title || '(untitled)'} search={q} />
+                    </span>
                   </button>
                 );
               })}

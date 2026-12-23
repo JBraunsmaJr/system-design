@@ -73,7 +73,7 @@ function buildDocument() {
     ticket(9, 'Report sharing'),
     ticket(10, 'Scheduled reports', { sprintId: 'sp-1' }),
     ticket(11, 'Earn points at checkout'),
-    ticket(12, 'Tidy the changelog'),
+    ticket(12, 'Tidy the changelog so that every entry says who it is for and what changed'),
   ];
   return toDiagramFile(
     'Sprint planning check',
@@ -184,6 +184,26 @@ try {
       ).trim() === 'TICKET-11',
     'a ticket under a deprioritized epic is marked as deprioritized',
   );
+
+  console.log('\n=== Adding from a sprint ===');
+  await column(page, 'Sprint 3').locator('.sprint-quick-add__trigger').click();
+  await page.waitForSelector('.sprint-quick-add__dropdown');
+  const long = page.locator('.sprint-quick-add__option', { hasText: 'TICKET-12' });
+  const shown = await long.locator('.sprint-quick-add__option-title').evaluate((title) => ({
+    whole: title.scrollHeight <= title.clientHeight + 1,
+    lines: Math.round(title.clientHeight / parseFloat(getComputedStyle(title).lineHeight)),
+  }));
+  check(
+    shown.whole && shown.lines > 1,
+    `a long title is shown whole, on more than one line (${shown.lines})`,
+  );
+  check(
+    ((await long.getAttribute('title')) ?? '').endsWith('what changed'),
+    'and hovering gives all of it whatever its length',
+  );
+  await shot(page, 'quick-add');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.sprint-quick-add__dropdown', { state: 'detached' });
 
   console.log('\n=== Next up for a sprint ===');
   await page.click(`${BACKLOG} .backlog-panel__plan-start`);

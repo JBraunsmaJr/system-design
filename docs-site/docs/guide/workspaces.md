@@ -289,8 +289,11 @@ makes under **Automation** in the workspace's settings.
   working at once. To replace a token, revoke the account and make a new one.
 
 A service account can act only on this workspace's tickets. It cannot open
-documents, see members, or do anything else. Your administrator has the
-addresses to call in the store's API description.
+documents, see members, or do anything else.
+
+The address to call is shown under **Automation**, with the id of each status.
+[Automation & CI](./automation) has the calls themselves, with examples for
+curl, GitHub Actions and GitLab CI.
 
 ## Deleting, and getting a document back
 

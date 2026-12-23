@@ -51,6 +51,7 @@ export default defineConfig({
           { text: 'Solution Requirement Documents', link: '/guide/srd' },
           { text: 'Demos', link: '/guide/demos' },
           { text: 'Workspaces', link: '/guide/workspaces' },
+          { text: 'Automation & CI', link: '/guide/automation' },
           { text: 'How your work is protected', link: '/guide/security' },
         ],
       },

@@ -252,6 +252,8 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
   }
 
   return {
+    /** Where the store's API is: what a pipeline calls (see WorkspaceAutomation). */
+    apiBase: base,
     /** Who is signed in and what they may do store-wide. Throws
      * `unauthenticated` when nobody is. */
     async me(): Promise<TrustedMe> {

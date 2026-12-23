@@ -494,11 +494,31 @@
   background: color-mix(in srgb, var(--warning) 10%, transparent);
 }
 
+.workspace-automation__calls {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+}
+
+.workspace-automation__calls p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.workspace-automation code {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
 .workspace-automation__token p {
   margin: 0;
   line-height: 1.45;
 }
 
+.workspace-automation__address,
 .workspace-automation__token-value {
   flex: 1 1 260px;
   font-family: var(--mono);

@@ -20,6 +20,12 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Automation & CI guide.** A new page in the guide shows the calls a pipeline makes, with examples for
+  curl, GitHub Actions and GitLab CI. **Workspace settings > Automation** now shows the address to call, with a
+  **Copy** button, and the id of each status beside its name.
+- [PATCH] The list that opens from a sprint's **+** button is wider, and shows a long title on up to three lines
+  instead of cutting it off.
+- [PATCH] A workspace made before a built-in type existed, such as **Bug**, now gains it when it is next opened.
 - [MINOR] **Bugs.** There is now a **Bug** type beside **Ticket**. A bug is planned like a ticket, has its own ids
   (`BUG-1`), is marked with a bug icon wherever work is listed on the plan, and has **Found in** for the release it
   was found in. Tickets no longer show **Found in** unless one already says where it was found.
