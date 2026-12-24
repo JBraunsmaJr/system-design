@@ -311,6 +311,11 @@ async function run() {
       'what its text refers to is a link into the document it came from',
     );
     const [opened] = await Promise.all([second.context().waitForEvent('page'), reference.click()]);
+    // The two tabs share the browser's six HTTP/1.1 connections to this
+    // store, and headless Chromium calls both visible, so the first one's
+    // held reads would leave none for the document to arrive on.
+    const secondHref = second.url();
+    await second.goto('about:blank');
     check(
       await eventually(
         async () =>
@@ -322,6 +327,11 @@ async function run() {
       'which opens that document on the item',
     );
     await opened.close();
+    await second.goto(secondHref);
+    await ready(second);
+    await toRequirements(second);
+    await asCards(second);
+    await search(second, 'WORK-1');
     await search(ada, 'WORK-1');
     check(
       (await card(ada, 'WORK-1')
