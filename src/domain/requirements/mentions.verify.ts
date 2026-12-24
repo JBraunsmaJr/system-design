@@ -5,16 +5,12 @@
  */
 import { parseItemComment } from './comments.ts';
 import {
-  describeUnread,
   matchMentions,
   MAX_MENTIONS,
   mentionQueryAt,
   mentionSegments,
   mentionsIn,
-  parseMentionNotifications,
   parseMentions,
-  takeCommentTarget,
-  withCommentTarget,
   withMentionInserted,
 } from './mentions.ts';
 
@@ -118,64 +114,6 @@ assert(
   assert(
     !('mentions' in parseItemComment({ ...raw, mentions: [] })!),
     'and one that mentions nobody has no list',
-  );
-}
-
-console.log('\n=== Being told ===');
-{
-  const sent = {
-    id: 'n1',
-    kind: 'mention',
-    docId: 'd1',
-    docTitle: 'Checkout',
-    workspaceId: 'w1',
-    workspaceName: 'Platform',
-    itemId: 'REQ-3',
-    commentId: 'c1',
-    threadId: 'c1',
-    from: { id: 'u-dee', name: 'Dee Okafor' },
-    excerpt: '@Ed see this',
-    createdAt: '2026-01-05T10:00:00.000Z',
-    read: false,
-  };
-  const list = parseMentionNotifications([
-    sent,
-    sent,
-    { ...sent, id: 'n2', from: { id: 'x', name: null }, read: true },
-    { ...sent, id: 'n3', kind: 'something-else' },
-    { ...sent, id: 'n4', commentId: '' },
-    'nonsense',
-  ]);
-  assert(list.map((n) => n.id).join() === 'n1,n2', 'notifications are checked, each once');
-  assert(
-    list[0].fromName === 'Dee Okafor' && list[0].docTitle === 'Checkout' && !list[0].read,
-    'one says who, where and whether it was read',
-  );
-  assert(list[1].fromName === 'Someone' && list[1].read, 'someone with no name is "Someone"');
-  assert(parseMentionNotifications(null).length === 0, 'nothing is no notifications');
-}
-assert(
-  describeUnread(0) === 'Notifications' &&
-    describeUnread(1) === '1 unread notification' &&
-    describeUnread(4) === '4 unread notifications',
-  'the bell says how many are unread',
-);
-{
-  const href = withCommentTarget('https://app.example/?doc=d1#x', {
-    itemId: 'REQ-3',
-    commentId: 'c 1',
-  });
-  const taken = takeCommentTarget(href);
-  assert(
-    taken.target?.itemId === 'REQ-3' &&
-      taken.target.commentId === 'c 1' &&
-      taken.href === 'https://app.example/?doc=d1#x',
-    'a comment to open travels in the address, and is taken out of it',
-  );
-  assert(
-    takeCommentTarget('https://app.example/?doc=d1&item=REQ-3').target === null &&
-      takeCommentTarget('not an address').target === null,
-    'half of one, or no address, is none',
   );
 }
 

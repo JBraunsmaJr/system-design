@@ -58,6 +58,9 @@ function runningShowcase(): { path: string; late: string; building: string; spri
   const now = Date.now();
   const pi = doc.programIncrements[1];
   pi.startDate = isoDate(now - 6 * DAY);
+  // The sprint is moved to today and the team's time off is not: on some days
+  // of the year it would cover the days the tickets below were worked on.
+  for (const member of doc.team.members) member.ptoSpans = [];
   const sprint = pi.sprints[0];
   const at = (daysAgo: number) => new Date(now - daysAgo * DAY).toISOString();
   const inSprint = (doc.requirements.items as Item[]).filter(

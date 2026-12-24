@@ -1,6 +1,7 @@
 import type { CapacityReservation } from './programIncrements';
 import type { WorkPriorityLevel } from '../requirements/workPriority';
 import type { WorkflowStatus } from '../requirements/workflow';
+import type { ItemTemplate } from '../requirements/itemTemplates';
 
 export type HalfDayType = 'full' | 'morning' | 'afternoon';
 
@@ -57,6 +58,9 @@ export interface TeamSettings {
    * maxChampionsOf, never directly.
    */
   maxChampions?: number;
+  /** The text new items start with, by type (see itemTemplates.ts). Left
+   * out while there are none. */
+  itemTemplates?: ItemTemplate[];
 }
 
 export interface TeamDocument {

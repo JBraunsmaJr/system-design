@@ -6,6 +6,7 @@
  * Run with: npx tsx scripts/verify-srd-view-browser.ts
  * CHROMIUM_PATH may point at a Chromium build other than Playwright's own.
  */
+import { strFromU8, unzipSync } from 'fflate';
 import { type Browser, chromium, type Page } from 'playwright';
 import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { createHash } from 'crypto';
@@ -172,6 +173,23 @@ async function run() {
       { timeout: 10000 },
     );
     check(true, 'the capture surface releases its canvas once everything is rendered');
+
+    console.log('=== The Markdown export is a zip with its pictures ===');
+    const [markdownDownload] = await Promise.all([
+      p.waitForEvent('download'),
+      p.click('button:has-text("Export Markdown")'),
+    ]);
+    check(markdownDownload.suggestedFilename().endsWith('.zip'), 'it downloads as a zip');
+    const zipped = unzipSync(new Uint8Array(readFileSync((await markdownDownload.path())!)));
+    const mdPath = Object.keys(zipped).find((name) => name.endsWith('.md')) ?? '';
+    const folder = mdPath.slice(0, mdPath.indexOf('/') + 1);
+    const text = strFromU8(zipped[mdPath] ?? new Uint8Array());
+    const linked = [...text.matchAll(/!\[[^\]]*\]\((images\/[^)]+)\)/g)].map((m) => folder + m[1]);
+    check(
+      linked.length > 0 && linked.every((name) => zipped[name]?.length > 1000),
+      `every picture it links to is in the zip (${linked.length})`,
+    );
+    check(!text.includes('data:image/'), 'and none is in the text itself');
 
     console.log("=== The user's canvas never moves ===");
     await p.click('button[title="Diagram"]');

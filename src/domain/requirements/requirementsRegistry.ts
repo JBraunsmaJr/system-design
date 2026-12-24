@@ -877,6 +877,7 @@ export function buildChildItemParts(
   parentId: string,
   typeId: string,
   title = '',
+  body = '',
 ): ChildItemParts | null {
   if (!doc.items.some((i) => i.id === parentId)) return null;
   if (!getItemType(doc, typeId)) return null;
@@ -886,7 +887,7 @@ export function buildChildItemParts(
       id,
       typeId,
       title,
-      body: '',
+      body,
       status: defaultStatusForType(doc, typeId),
       history: [createdEntry()],
     },

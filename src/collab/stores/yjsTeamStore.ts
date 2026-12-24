@@ -24,7 +24,14 @@ import {
   withStatusRemoved,
   withStatusSaved,
 } from '../../domain/requirements/workflow';
+import {
+  type ItemTemplate,
+  parseItemTemplate,
+  withTemplateSaved,
+} from '../../domain/requirements/itemTemplates';
 
+/** The Y.Map of the team's templates - see the schema below. */
+export const ITEM_TEMPLATES_MAP = 'itemTemplates';
 /** The Y.Map of the team's priority levels - see the schema below. */
 export const PRIORITY_LEVELS_MAP = 'priorityLevels';
 /** The key in "settings" that says the team has levels of its own. */
@@ -85,6 +92,10 @@ export const STATUSES_CUSTOMIZED_KEY = 'statusesCustomized';
  *    `statusesCustomized` in "settings". A set of statuses work could not be
  *    done with (two people each removing a different one of the last two
  *    finishing statuses, say) reads as the defaults rather than as broken.
+ *  - "itemTemplates": Y.Map<string, Y.Map> - the templates for new items,
+ *    keyed by id, each a nested Y.Map of its fields and a rank, so that
+ *    renaming one while someone else writes its text keeps both. There are
+ *    no defaults to write, so nothing says whether the team changed them.
  *
  * ptoSpans themselves are a Y.Array of plain objects (not further nested
  * per-span Y.Maps) because, like extraDaysOff, no operation ever patches
@@ -221,6 +232,31 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
     next.forEach((status, index) => writeStatus(status, index));
   }
 
+  const itemTemplates = doc.getMap<Y.Map<unknown>>(ITEM_TEMPLATES_MAP);
+
+  function readTemplates(): ItemTemplate[] {
+    const rankOf = (id: string) => (itemTemplates.get(id)?.get('rank') as number | undefined) ?? 0;
+    return [...itemTemplates.entries()]
+      .map(([id, m]) => parseItemTemplate({ ...m.toJSON(), id }))
+      .filter((template): template is ItemTemplate => template !== null)
+      .sort((a, b) => rankOf(a.id) - rankOf(b.id) || a.id.localeCompare(b.id));
+  }
+
+  /** Inside a transaction: writes what differs, field by field. */
+  function writeTemplate(template: ItemTemplate): void {
+    let m = itemTemplates.get(template.id);
+    if (!m) {
+      const ranks = [...itemTemplates.values()].map((other) => (other.get('rank') as number) ?? 0);
+      m = new Y.Map<unknown>([['rank', Math.max(-1, ...ranks) + 1]]);
+      itemTemplates.set(template.id, m);
+    }
+    const { id: _id, ...fields } = template;
+    void _id;
+    for (const [key, value] of Object.entries(fields)) {
+      if (m.get(key) !== value) m.set(key, value);
+    }
+  }
+
   // One-time defaults, matching DEFAULT_TEAM_SETTINGS, if this is a
   // brand-new doc with nothing in it yet. Guarded by a key check so
   // joining an ALREADY-populated doc (the normal case - syncing to an
@@ -251,6 +287,7 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
     const listed = new Set<string>();
     const priorities = readPriorities();
     const statuses = readStatuses();
+    const templates = readTemplates();
     // Only when the team has set it, so a team that has not keeps exactly
     // the keys it always had.
     const maxChampions = settings.get('maxChampions');
@@ -275,6 +312,7 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
         ...(priorities ? { priorities } : {}),
         ...(statuses ? { statuses } : {}),
         ...(typeof maxChampions === 'number' ? { maxChampions } : {}),
+        ...(templates.length > 0 ? { itemTemplates: templates } : {}),
       },
     };
   }
@@ -298,7 +336,15 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
   // not only ones made through this store's own methods.
   /** Kept so destroy() can detach exactly what was attached - listing them
    * again by hand would drift the moment a collection is added. */
-  const observed = [memberOrder, members, extraDaysOff, settings, priorityLevels, workflowStatuses];
+  const observed = [
+    memberOrder,
+    members,
+    extraDaysOff,
+    settings,
+    priorityLevels,
+    workflowStatuses,
+    itemTemplates,
+  ];
   for (const target of observed) target.observeDeep(recomputeAndNotify);
   let destroyed = false;
 
@@ -435,6 +481,14 @@ export function createYjsTeamStore(doc: Y.Doc, options: YjsTeamStoreOptions = {}
         settings.set(STATUSES_CUSTOMIZED_KEY, true);
         writeStatuses(statuses);
       });
+    },
+
+    saveItemTemplate: (template) => {
+      doc.transact(() => withTemplateSaved(readTemplates(), template).forEach(writeTemplate));
+    },
+
+    deleteItemTemplate: (templateId) => {
+      itemTemplates.delete(templateId);
     },
   };
 }

@@ -370,6 +370,10 @@ async function run() {
     await p.waitForTimeout(150);
 
     console.log('=== Edit details, with the Inspector closed ===');
+    // The pointer was left on a node, whose hover card opens after a moment
+    // and can cover the button. Moving off the node closes it.
+    await p.mouse.move(1000, 850);
+    await p.waitForSelector('.doc-popup', { state: 'detached' });
     await p.click('.app__sidebar-toggle--right');
     await p.waitForTimeout(200);
     check((await p.locator('.inspector').count()) === 0, 'the Inspector is closed');

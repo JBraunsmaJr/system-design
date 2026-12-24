@@ -1,0 +1,83 @@
+# Hot reload, layered over compose.yaml. Started by: npm run stack
+#
+# The backend is the one in compose.yaml. The editor's image is replaced by
+# nginx in front of two dev servers, at the same address, so sign-in, allowed
+# origins and runtime configuration are exactly what they are there.
+
+x-dev-server: &dev-server
+  image: system-design-dev-frontend
+  build:
+    context: ../..
+    dockerfile: docker/dev/Dockerfile
+    target: frontend
+  # Passes on the signal to stop, which Node ignores as a container's first
+  # process; without it every stop waits ten seconds.
+  init: true
+  environment: &dev-server-environment
+    # Set by `npm run stack -- --poll`, for when file events do not reach the
+    # container.
+    CHOKIDAR_USEPOLLING: ${DEV_POLL:-0}
+  # The source is read-only. What the dev servers write goes to the volumes
+  # below, which also keep the image's node_modules visible under the mount.
+  volumes:
+    - ../..:/app:ro
+    - /app/node_modules
+    - /app/docs-site/node_modules
+    - /app/docs-site/docs/.vitepress/cache
+
+services:
+  store:
+    image: system-design-dev-store
+    init: true
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:8080/v1/health']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  relay:
+    image: system-design-dev-relay
+    init: true
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:4444/health']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    <<: *dev-server
+    command: npx vite --base=/ --host 0.0.0.0 --port 5173 --strictPort
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:5173/']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  docs:
+    <<: *dev-server
+    command: npx --prefix docs-site vitepress dev docs-site/docs --host 0.0.0.0 --port 5173 --strictPort
+    environment:
+      <<: *dev-server-environment
+      DOCS_BASE: /docs/
+      DOCS_APP_URL: /
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:5173/docs/']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  editor:
+    image: system-design-dev-proxy
+    build:
+      dockerfile: docker/dev/Dockerfile
+      target: proxy
+    depends_on:
+      frontend:
+        condition: service_healthy
+      docs:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1/env-config.js']
+      interval: 3s
+      timeout: 5s
+      retries: 10

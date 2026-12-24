@@ -193,6 +193,10 @@ Three things that pattern does not give, which the store must add:
    the one thing a person adds (`PATCH .../history/:entryId`).
    - Known limits: a change made while the store is out of reach is recorded when it arrives, at that time. Who made
      a change is recorded and not yet shown anywhere in the editor.
+   - The same comparison tells people (`store/src/v2/workNotices.ts`): a ticket given to them, and one of theirs no
+     longer blocked. Which team member a person is comes from the team's own log, so a member nobody has signed in as
+     is not told. A link between a workspace item and a document's own item is kept in the document, which the store
+     does not read, so it blocks nothing here.
 8. **Releases**, delivered, and "found in". Done. A release is a marker of the Release type with a shipped date
    (`Milestone.shippedAt`); markers are already the workspace's schedule, so releases are too. An item names its
    release (`releaseId`, `none` for no release) and the one it was found in (`foundInReleaseId`); work under an epic

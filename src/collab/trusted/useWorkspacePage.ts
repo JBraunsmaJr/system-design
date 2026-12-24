@@ -28,6 +28,7 @@ import {
   onlyWorkTypes,
   workspaceOwnItems,
 } from '../stores/workspaceOwnStore.ts';
+import { withItemTemplates } from '../stores/withItemTemplates.ts';
 import { createTrustedStoreClient, type TrustedStoreClient } from './trustedStoreClient.ts';
 import { acquireWorkspaceTeam, type WorkspaceTeam } from './workspaceTeam.ts';
 import { acquireWorkspaceWork, type WorkspaceWork } from './workspaceWork.ts';
@@ -255,11 +256,14 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
       };
     }
     return {
-      requirements: undoableStore(workspaceOwnItems(work.requirements, pool, noId), undo),
+      requirements: withItemTemplates(
+        undoableStore(workspaceOwnItems(work.requirements, pool, noId), undo),
+        () => openedTeam?.store.getSnapshot().settings.itemTemplates,
+      ),
       programIncrements: undoableStore(work.programIncrements, undo),
       milestones: undoableStore(work.milestones, undo),
     };
-  }, [work, unavailable, undo, pool, refused, noId]);
+  }, [work, unavailable, undo, pool, refused, noId, openedTeam]);
 
   return {
     status: unavailable ? 'unavailable' : work && synced ? 'ready' : 'opening',

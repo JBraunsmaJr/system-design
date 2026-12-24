@@ -1,3 +1,4 @@
+import { type ItemTemplate, withTemplateSaved } from '../../domain/requirements/itemTemplates';
 import type {
   TeamDocument,
   TeamMember,
@@ -125,7 +126,28 @@ export interface TeamStore {
   /** Replaces every status at once - for bringing a whole list across, not
    * for editing. */
   setStatuses(statuses: Workflow): void;
+
+  /*
+   * The text new items start with (itemTemplates.ts).
+   */
+  /** Adds `template` at the end, or changes it where it is. As the default
+   * of its type it takes over from the one that was. */
+  saveItemTemplate(template: ItemTemplate): void;
+  /** Items made from it keep their text. */
+  deleteItemTemplate(templateId: string): void;
 }
+
+/** `settings` with other templates, and without the key when none are left. */
+function withTemplates(
+  settings: TeamSettings,
+  change: (templates: readonly ItemTemplate[]) => ItemTemplate[],
+): TeamSettings {
+  const { itemTemplates, ...rest } = settings;
+  const next = change(itemTemplates ?? []);
+  return next.length > 0 ? { ...rest, itemTemplates: next } : rest;
+}
+const templateRemoved = (templateId: string) => (templates: readonly ItemTemplate[]) =>
+  templates.filter((template) => template.id !== templateId);
 
 /** `settings` after one of the status operations. */
 function withStatuses(
@@ -274,6 +296,19 @@ export function createLocalTeamStore(initial: TeamDocument = EMPTY_TEAM_DOCUMENT
 
     setStatuses: (statuses) => {
       doc = { ...doc, settings: { ...doc.settings, statuses: [...statuses] } };
+      notify();
+    },
+
+    saveItemTemplate: (template) => {
+      doc = {
+        ...doc,
+        settings: withTemplates(doc.settings, (t) => withTemplateSaved(t, template)),
+      };
+      notify();
+    },
+
+    deleteItemTemplate: (templateId) => {
+      doc = { ...doc, settings: withTemplates(doc.settings, templateRemoved(templateId)) };
       notify();
     },
   };
@@ -427,6 +462,20 @@ export function createAdapterTeamStore(
     setStatuses: (statuses) => {
       setSnapshot((prev) => ({ ...prev, settings: { ...prev.settings, statuses: [...statuses] } }));
     },
+
+    saveItemTemplate: (template) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: withTemplates(prev.settings, (t) => withTemplateSaved(t, template)),
+      }));
+    },
+
+    deleteItemTemplate: (templateId) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: withTemplates(prev.settings, templateRemoved(templateId)),
+      }));
+    },
   };
 }
 
@@ -478,6 +527,9 @@ export function seedTeamStore(store: TeamStore, initial: TeamDocument): void {
   if (initial.settings.statuses && !current.settings.statuses) {
     store.setStatuses(initial.settings.statuses);
   }
+  if (!current.settings.itemTemplates) {
+    for (const template of initial.settings.itemTemplates ?? []) store.saveItemTemplate(template);
+  }
 }
 
 /** What adoptTeam brought across. */
@@ -518,7 +570,8 @@ export function adoptTeam(target: TeamStore, source: TeamDocument): AdoptedTeam 
     current.settings.defaultPointsPerDay === EMPTY_TEAM_DOCUMENT.settings.defaultPointsPerDay &&
     current.settings.excludeUsHolidays === EMPTY_TEAM_DOCUMENT.settings.excludeUsHolidays &&
     current.settings.priorities === undefined &&
-    current.settings.statuses === undefined;
+    current.settings.statuses === undefined &&
+    current.settings.itemTemplates === undefined;
   const existingMembers = new Set(current.members.map((m) => m.id));
   const existingExtras = new Set(current.settings.extraDaysOff.map((e) => e.id));
   const adopted: AdoptedTeam = { members: 0, extraDaysOff: 0, settings: false };
@@ -568,6 +621,11 @@ export function adoptTeam(target: TeamStore, source: TeamDocument): AdoptedTeam 
     target.setStatuses(source.settings.statuses);
     adopted.settings = true;
   }
+  // Templates, on the same condition: the workspace's stand once it has any.
+  if (untouched && source.settings.itemTemplates?.length) {
+    for (const template of source.settings.itemTemplates) target.saveItemTemplate(template);
+    adopted.settings = true;
+  }
   return adopted;
 }
 
@@ -605,5 +663,7 @@ export function readOnlyTeamStore(store: TeamStore, onRefused: () => void): Team
     deleteStatus: onRefused,
     reorderStatuses: onRefused,
     setStatuses: onRefused,
+    saveItemTemplate: onRefused,
+    deleteItemTemplate: onRefused,
   };
 }

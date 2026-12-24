@@ -103,14 +103,15 @@ export interface RequirementsStore {
 
   /** Creates a new, empty item of the given type and returns its
    * generated id (e.g. "REQ-6"), the same shape callers need today to
-   * scroll to / focus the new item immediately after creating it. */
-  addItem(typeId: string): string;
+   * scroll to / focus the new item immediately after creating it. `body`
+   * is what it starts with, a template's text (withItemTemplates.ts). */
+  addItem(typeId: string, body?: string): string;
   /** Creates a new item of `typeId` (with `title`, if given) already
    * linked as a child of `parentId` via "Parent of" - one operation, so
    * it lands as a single undo step and a collaborator never sees the
    * item without its link. Returns the new item's id, or null (creating
    * nothing) if the parent or the type doesn't exist. */
-  addChildItem(parentId: string, typeId: string, title?: string): string | null;
+  addChildItem(parentId: string, typeId: string, title?: string, body?: string): string | null;
   updateItem(id: string, patch: Partial<Omit<RequirementItem, 'id' | 'typeId'>>): void;
 
   /** Several updateItem calls as ONE operation - a single undo step and a
@@ -125,8 +126,8 @@ export interface RequirementsStore {
    * (itemHistory.ts). The one way a history entry is ever changed.
    */
   setItemHistoryReason(itemId: string, entryId: string, reason: LateReason | undefined): void;
-  /** Converts an existing item to a different type, adjusting its ID and workable fields as needed, retroactively updating all references */
-  convertItemType(id: string, newTypeId: string): string | undefined;
+  /** Converts an existing item to a different type, adjusting its ID and workable fields as needed, retroactively updating all references. `body`, when given, replaces its text in the same step */
+  convertItemType(id: string, newTypeId: string, body?: string): string | undefined;
   /** Converts all items using fromTypeId to toTypeId, regenerating their IDs and updating references, and returns the count of converted items */
   convertAllItemsOfType(fromTypeId: string, toTypeId: string): number;
   /** Also removes any relationship touching this item on either side -
@@ -275,13 +276,13 @@ export function createLocalRequirementsStore(
       return () => listeners.delete(listener);
     },
 
-    addItem: (typeId) => {
+    addItem: (typeId, body = '') => {
       const { id, nextSequence } = generateItemId(doc, typeId);
       const newItem: RequirementItem = {
         id,
         typeId,
         title: '',
-        body: '',
+        body,
         status: defaultStatusForType(doc, typeId),
         history: [createdEntry()],
       };
@@ -290,8 +291,8 @@ export function createLocalRequirementsStore(
       return id;
     },
 
-    addChildItem: (parentId, typeId, title) => {
-      const parts = buildChildItemParts(doc, parentId, typeId, title);
+    addChildItem: (parentId, typeId, title, body) => {
+      const parts = buildChildItemParts(doc, parentId, typeId, title, body);
       if (!parts) return null;
       doc = {
         ...doc,
@@ -326,7 +327,7 @@ export function createLocalRequirementsStore(
       notify();
     },
 
-    convertItemType: (id, newTypeId) => {
+    convertItemType: (id, newTypeId, body) => {
       const itemToConvert = doc.items.find((i) => i.id === id);
       if (!itemToConvert) return undefined;
       if (itemToConvert.typeId === newTypeId) return id;
@@ -341,6 +342,7 @@ export function createLocalRequirementsStore(
         return {
           ...item,
           id: newId,
+          body: body ?? item.body,
           typeId: newTypeId,
           status: isWorkable ? (item.status ?? 'todo') : undefined,
           points: isWorkable ? item.points : undefined,
@@ -578,13 +580,13 @@ export function createAdapterRequirementsStore(
     destroy: () => {},
     subscribe: () => () => {},
 
-    addItem: (typeId) => {
+    addItem: (typeId, body = '') => {
       const { id, nextSequence } = generateItemId(getSnapshot(), typeId);
       const newItem: RequirementItem = {
         id,
         typeId,
         title: '',
-        body: '',
+        body,
         status: defaultStatusForType(getSnapshot(), typeId),
         history: [createdEntry()],
       };
@@ -594,8 +596,8 @@ export function createAdapterRequirementsStore(
 
     // One setSnapshot call, so App.tsx's undo history records the item
     // and its link as a single step.
-    addChildItem: (parentId, typeId, title) => {
-      const parts = buildChildItemParts(getSnapshot(), parentId, typeId, title);
+    addChildItem: (parentId, typeId, title, body) => {
+      const parts = buildChildItemParts(getSnapshot(), parentId, typeId, title, body);
       if (!parts) return null;
       setSnapshot((prev) => ({
         ...prev,
@@ -633,7 +635,7 @@ export function createAdapterRequirementsStore(
       }));
     },
 
-    convertItemType: (id, newTypeId) => {
+    convertItemType: (id, newTypeId, body) => {
       let resultId: string | undefined = undefined;
       setSnapshot((prev) => {
         const itemToConvert = prev.items.find((i) => i.id === id);
@@ -654,6 +656,7 @@ export function createAdapterRequirementsStore(
           return {
             ...item,
             id: newId,
+            body: body ?? item.body,
             typeId: newTypeId,
             status: isWorkable ? (item.status ?? 'todo') : undefined,
             points: isWorkable ? item.points : undefined,

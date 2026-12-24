@@ -50,7 +50,7 @@
     },
     {
       "name": "Notifications",
-      "description": "What was said to the caller: the comments that mention them, and whether each has been read."
+      "description": "What the caller is to know about: comments that mention them, workspace tickets given to them and ones no longer blocked, and whether each has been read."
     },
     {
       "name": "Retention"
@@ -392,7 +392,7 @@
         "operationId": "readNotifications",
         "tags": ["Notifications"],
         "x-required-role": "signed in",
-        "description": "The times the caller was mentioned in a comment, newest first. Only those whose document the caller may still read are listed: one whose document is deleted, or no longer shared with them, is left out. At most 200 are kept; older ones fall away.",
+        "description": "Comments that mention the caller, tickets and epics of a workspace given to them, and ones of theirs no longer blocked, newest first. Only those whose document or workspace the caller may still read are listed. One about a ticket is taken back when it stops being true. At most 200 mentions and 200 about tickets are kept; older ones fall away.",
         "responses": {
           "200": {
             "description": "The notifications.",
@@ -6108,10 +6108,12 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["mention"]
+            "enum": ["mention", "assigned", "unblocked"],
+            "description": "`mention`: a comment mentions the caller. `assigned`: a ticket or epic of a workspace was given to them. `unblocked`: one of theirs is no longer waiting on other work."
           },
           "docId": {
-            "type": "string"
+            "type": "string",
+            "description": "The document the comment is on. Only for a `mention`, as are `docTitle`, `commentId` and `threadId`."
           },
           "docTitle": {
             "type": "string"
@@ -6124,7 +6126,7 @@
           },
           "itemId": {
             "type": "string",
-            "description": "The requirement item the comment is about."
+            "description": "The item it is about."
           },
           "commentId": {
             "type": "string"
@@ -6147,7 +6149,7 @@
           },
           "excerpt": {
             "type": "string",
-            "description": "The first 200 characters of the comment."
+            "description": "The first 200 characters of the comment, or of the item's title."
           },
           "createdAt": {
             "type": "string",
@@ -6160,13 +6162,9 @@
         "required": [
           "id",
           "kind",
-          "docId",
-          "docTitle",
           "workspaceId",
           "workspaceName",
           "itemId",
-          "commentId",
-          "threadId",
           "from",
           "excerpt",
           "createdAt",

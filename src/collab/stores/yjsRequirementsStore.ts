@@ -877,7 +877,7 @@ export function createYjsRequirementsStore(
      * casual ordering means one peer's write is visible to the next before it acts)
      * @param typeId
      */
-    addItem: (typeId) => {
+    addItem: (typeId, body = '') => {
       const typeMap = itemTypes.get(typeId);
       const type = typeMap ? itemTypeMapToPlain(typeId, typeMap) : undefined;
       const prefix = type?.prefix ?? typeId;
@@ -900,7 +900,7 @@ export function createYjsRequirementsStore(
         m.set('id', displayId);
         m.set('typeId', typeId);
         m.set('title', '');
-        m.set('body', '');
+        m.set('body', body);
         m.set('status', defaultStatusForType(cached, typeId));
         if (records()) m.set(HISTORY_KEY, Y.Array.from([createdEntry()]));
         items.set(storageKey, m);
@@ -916,7 +916,7 @@ export function createYjsRequirementsStore(
      * bump are written in ONE transaction, so peers - and the undo
      * manager - only ever see them together.
      */
-    addChildItem: (parentId, typeId, title = '') => {
+    addChildItem: (parentId, typeId, title = '', body = '') => {
       if (!displayIdToStorageKey.has(parentId)) return null;
       const typeMap = itemTypes.get(typeId);
       if (!typeMap) return null;
@@ -943,7 +943,7 @@ export function createYjsRequirementsStore(
         m.set('id', displayId);
         m.set('typeId', typeId);
         m.set('title', title);
-        m.set('body', '');
+        m.set('body', body);
         m.set('status', defaultStatusForType(cached, typeId));
         if (records()) m.set(HISTORY_KEY, Y.Array.from([createdEntry()]));
         items.set(storageKey, m);
@@ -994,7 +994,7 @@ export function createYjsRequirementsStore(
       });
     },
 
-    convertItemType: (id, newTypeId) => {
+    convertItemType: (id, newTypeId, body) => {
       const storageKey = displayIdToStorageKey.get(id);
       const m = storageKey ? items.get(storageKey) : undefined;
       if (!m) return undefined;
@@ -1023,6 +1023,7 @@ export function createYjsRequirementsStore(
       doc.transact(() => {
         m.set('id', newId);
         m.set('typeId', newTypeId);
+        if (body !== undefined) m.set('body', body);
         if (isWorkable) {
           if (!m.get('status')) m.set('status', 'todo');
         } else {

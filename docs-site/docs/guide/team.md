@@ -123,6 +123,20 @@ every document in it works by the same list.
 In a workspace the levels belong to the workspace's team, so every document there uses the same ones. A document
 that is not in a workspace keeps its own.
 
+### Templates
+
+**Templates** holds the text a new item starts with, by type: steps, expected and actual for a bug, say.
+
+- Choose a type and click **Add Template**. Click the arrow beside a template to write its text, in Markdown.
+- A type can have several. New items start with the one marked **Default**; with no default they start empty. The others
+  are offered above the description while it is being written.
+- Choosing a template replaces the description only while nobody has written in it. Otherwise it is added at the end.
+- Changing an item's type gives it the new type's template on the same condition.
+- Changing or removing a template changes no item that already exists.
+
+In a workspace the templates belong to the workspace's team, so every document and the workspace's own view use the same
+ones. A type your team made is matched by its name, so give it the same name in each document.
+
 ### Feature Champions
 
 **Champions Per Feature** sets how many champions an epic may have: three unless changed, and at most ten. Lowering

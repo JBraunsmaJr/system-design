@@ -34,6 +34,7 @@ import { createPostgresUserDirectory } from '../store/src/postgresUserDirectory.
 import { createPostgresWorkspaceStore } from '../store/src/postgresWorkspaces.ts';
 import { createPostgresDocumentCatalog } from '../store/src/postgresDocumentCatalog.ts';
 import { createV2Api } from '../store/src/v2/api.ts';
+import { forgetWorkCopies } from '../store/src/v2/workHistory.ts';
 import { verifyRoomToken } from '../store/src/auth/roomTokens.ts';
 
 let failures = 0;
@@ -1431,6 +1432,168 @@ async function run(label: string, backend: Backend) {
       );
     }
 
+    // --- Telling people about a workspace's items ------------------------------------------------
+    {
+      const createdN = await call(admin, 'POST', '/workspaces', { name: 'V2W Notices' });
+      const N = (createdN.body.workspace as { workspaceId: string }).workspaceId;
+      await member(N, ed, 'editor');
+      await member(N, vic, 'viewer');
+      const post = (what: string, doc: Y.Doc, from: Uint8Array) =>
+        call(admin, 'POST', `/workspaces/${N}/${what}/updates`, {
+          bytes: Buffer.from(Y.encodeStateAsUpdate(doc, from)).toString('base64'),
+        });
+      const nothing = Y.encodeStateVector(new Y.Doc());
+      // The team as the editor writes it: who each person is on it.
+      const team = new Y.Doc();
+      team.getMap('workspacePeople').set(ed.userId, 'm-ed');
+      team.getMap('workspacePeople').set(vic.userId, true);
+      team.getMap('workspacePeople').set(admin.userId, 'm-admin');
+      const statuses = team.getMap<Y.Map<unknown>>('workflowStatuses');
+      for (const [id, category] of [
+        ['todo', 'not-started'],
+        ['shipped', 'done'],
+        ['wont-do', 'dropped'],
+      ]) {
+        statuses.set(id, new Y.Map<unknown>([['category', category]]));
+      }
+      await post('team', team, nothing);
+
+      const work = new Y.Doc();
+      const items = work.getMap<Y.Map<unknown>>('items');
+      const links = work.getMap<unknown>('relationships');
+      work.getMap('relationshipTypes').set('blocks', { id: 'blocks', isBlocking: true });
+      work.getMap('relationshipTypes').set('depends-on', { id: 'depends-on', isBlocking: true });
+      work.getMap('relationshipTypes').set('relates-to', { id: 'relates-to', isBlocking: false });
+      let sent = nothing;
+      const change = async (actor: Actor, make: () => void) => {
+        work.transact(make);
+        const update = Y.encodeStateAsUpdate(work, sent);
+        sent = Y.encodeStateVector(work);
+        return call(actor, 'POST', `/workspaces/${N}/work/updates`, {
+          bytes: Buffer.from(update).toString('base64'),
+        });
+      };
+      const add = (id: string, fields: Record<string, unknown> = {}) =>
+        items.set(
+          id,
+          new Y.Map<unknown>(
+            Object.entries({ id, title: `About ${id}`, status: 'todo', ...fields }),
+          ),
+        );
+      const set = (id: string, field: string, value: unknown) => items.get(id)!.set(field, value);
+      const link = (key: string, typeId: string, fromItemId: string, toItemId: string) =>
+        links.set(key, { id: key, typeId, fromItemId, toItemId });
+      interface Told {
+        kind: string;
+        workspaceId: string;
+        workspaceName: string;
+        itemId: string;
+        from: { name: string | null };
+        excerpt: string;
+        docId?: string;
+      }
+      const toldItems = async (actor: Actor) =>
+        (
+          (await call(actor, 'GET', '/me/notifications')).body.notifications as { items: Told[] }
+        ).items.filter((n) => n.workspaceId === N);
+      const told = async (actor: Actor) =>
+        (await toldItems(actor))
+          .map((n) => `${n.kind}:${n.itemId}`)
+          .sort()
+          .join();
+
+      await change(admin, () => {
+        for (const id of ['N-1', 'N-2', 'N-3', 'N-4']) add(id);
+        link('l1', 'blocks', 'N-2', 'N-1');
+        link('l2', 'depends-on', 'N-1', 'N-3');
+        link('l3', 'relates-to', 'N-1', 'N-4');
+      });
+      check((await told(ed)) === '', 'work given to nobody tells nobody');
+      await change(admin, () => set('N-1', 'assigneeId', 'm-ed'));
+      const [given] = await toldItems(ed);
+      check(
+        (await told(ed)) === 'assigned:N-1' &&
+          given.from.name === 'Admin' &&
+          given.excerpt === 'About N-1' &&
+          given.workspaceName === 'V2W Notices' &&
+          given.docId === undefined,
+        'someone given a ticket is told, with who gave it to them and what it is',
+      );
+      check((await told(admin)) === '' && (await told(vic)) === '', 'and nobody else is');
+      await change(admin, () => set('N-2', 'status', 'shipped'));
+      check(
+        (await told(ed)) === 'assigned:N-1',
+        'with one of two blockers finished it is still blocked',
+      );
+      await change(admin, () => set('N-3', 'status', 'wont-do'));
+      check(
+        (await told(ed)) === 'assigned:N-1,unblocked:N-1',
+        "with both closed, by the team's own statuses, they are told it no longer is",
+      );
+      await change(admin, () => set('N-3', 'status', 'todo'));
+      check((await told(ed)) === 'assigned:N-1', 'and that is taken back when one is reopened');
+      await change(ed, () => set('N-3', 'status', 'shipped'));
+      check((await told(ed)) === 'assigned:N-1', 'nobody is told what they did themselves');
+      await change(admin, () => set('N-1', 'assigneeId', 'user:' + vic.userId));
+      check(
+        (await told(ed)) === '' && (await told(vic)) === 'assigned:N-1',
+        'given to someone else, it is they who are told, and the first no longer is',
+      );
+      await change(admin, () => items.delete('N-1'));
+      check((await told(vic)) === '', 'nobody is still told about a ticket that was deleted');
+      await change(admin, () => {
+        add('N-5', { assigneeId: 'm-ed' });
+        add('N-6', { assigneeId: 'm-ed', status: 'shipped' });
+        add('N-7', { assigneeId: 'm-ed' });
+        // Made in the workspace's view, which writes a beginning; and promoted.
+        for (const [id, field] of [
+          ['N-5', 'created'],
+          ['N-7', 'promoted'],
+        ]) {
+          const own = new Y.Array<unknown>();
+          items.get(id)!.set('history', own);
+          own.push([{ id: `h-${id}`, at: '2026-03-02T09:00:00.000Z', field }]);
+        }
+        add('N-8', { assigneeId: 'm-nobody' });
+      });
+      check(
+        (await told(ed)) === 'assigned:N-5',
+        'one made for them is told; one already closed, or moved here from a document, is not',
+      );
+
+      // A store that has just started, and a snapshot of the whole work.
+      const historyOf = async () =>
+        (
+          (await call(admin, 'GET', `/workspaces/${N}/work/history`)).body.history as {
+            items: unknown[];
+          }
+        ).items.length;
+      const entries = await historyOf();
+      await call(ed, 'DELETE', '/me/notifications');
+      forgetWorkCopies();
+      const at = (
+        (await call(admin, 'GET', `/workspaces/${N}/work`)).body.work as { version: number }
+      ).version;
+      const tidied = await call(admin, 'POST', `/workspaces/${N}/work/compact`, {
+        bytes: Buffer.from(Y.encodeStateAsUpdate(work)).toString('base64'),
+        expectedVersion: at,
+      });
+      check(
+        tidied.status === 200 && (await historyOf()) === entries && (await told(ed)) === '',
+        'a snapshot that changes nothing records nothing and tells nobody, even just after a restart',
+      );
+
+      await change(admin, () => set('N-4', 'assigneeId', 'm-ed'));
+      await call(admin, 'DELETE', `/workspaces/${N}/members/${ed.userId}`);
+      const shutOut = await told(ed);
+      await member(N, ed, 'editor');
+      check(
+        shutOut === '' && (await told(ed)) === 'assigned:N-4',
+        'and it is shown only while the workspace can be read',
+      );
+      await call(ed, 'DELETE', '/me/notifications');
+    }
+
     // --- Service accounts, and what they may do to a workspace's items -------------------------
     {
       const createdS = await call(admin, 'POST', '/workspaces', { name: 'V2W Automation' });
@@ -1508,7 +1671,7 @@ async function run(label: string, backend: Backend) {
       );
       const listed = await call(admin, 'GET', automation);
       check(
-        !JSON.stringify(listed.body).includes(token.split('_')[2]) &&
+        !JSON.stringify(listed.body).includes(token.split('_').slice(2).join('_')) &&
           !/tokenHash/.test(JSON.stringify(listed.body)),
         'the token is never sent again, nor anything it could be worked out from',
       );

@@ -39,6 +39,7 @@
   ],
   "users": [
     {
+      "id": "00000000-0000-4000-8000-000000000001",
       "username": "demo",
       "enabled": true,
       "email": "demo@example.invalid",
@@ -56,6 +57,7 @@
       "groups": ["/notebook-admins", "/design-team-a"]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000002",
       "username": "otter",
       "enabled": true,
       "email": "otter@example.invalid",
@@ -73,6 +75,7 @@
       "groups": ["/design-team-a"]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000003",
       "username": "Badger",
       "enabled": true,
       "email": "badger@example.invalid",

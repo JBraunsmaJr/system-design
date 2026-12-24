@@ -519,8 +519,8 @@ export function useItemComments(options: ItemCommentsOptions): {
           }
         });
       },
-      convertItemType: (id, newTypeId) => {
-        const newId = requirementsStore.convertItemType(id, newTypeId);
+      convertItemType: (id, newTypeId, body) => {
+        const newId = requirementsStore.convertItemType(id, newTypeId, body);
         if (newId) move(id, newId);
         return newId;
       },

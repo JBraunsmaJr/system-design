@@ -266,8 +266,8 @@
 
 /* Room for the match counter and arrows while searching. */
 .requirements-view__search-wrap.has-query {
-  flex-basis: 320px;
-  min-width: 210px;
+  flex-basis: 340px;
+  min-width: 232px;
 }
 
 .requirements-view__search-icon {
@@ -289,7 +289,7 @@
 }
 
 .requirements-view__search-wrap.has-query .requirements-view__search-input {
-  padding-right: 132px;
+  padding-right: 154px;
 }
 
 .requirements-view__search-input:focus {
@@ -1028,6 +1028,30 @@ mark.search-highlight--ellipsis {
   letter-spacing: 0.5px;
 }
 
+/* Copies a link to the item: beside its id on a card, beside the bin on an
+ * open item. */
+.requirement-item__copy-link,
+.requirement-card__copy-link {
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  border: none;
+  color: var(--chrome-text-dim);
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.requirement-card__copy-link {
+  margin-left: -4px;
+}
+
+.requirement-item__copy-link:hover,
+.requirement-card__copy-link:hover {
+  color: var(--chrome-text);
+  background: var(--chrome-bg);
+}
+
 .requirement-card__delete {
   background: transparent;
   border: none;
@@ -1499,6 +1523,29 @@ mark.search-highlight--ellipsis {
   height: 16px;
   background: var(--chrome-border);
   margin: 0 4px;
+}
+
+.template-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.template-choices button {
+  padding: 2px 8px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--chrome-text);
+  font-size: var(--text-xs);
+}
+
+.template-choices button:hover {
+  border-color: var(--accent);
 }
 
 .requirement-editor__textarea {

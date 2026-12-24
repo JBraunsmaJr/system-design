@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "stack": "node scripts/dev-stack.ts",
     "build:app": "tsc -b && vite build",
     "build:docs": "npm --prefix docs-site run build",
     "build": "npm run build:app && npm run build:docs",

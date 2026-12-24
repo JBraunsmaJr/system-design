@@ -119,7 +119,7 @@ export function workspaceOwnItems(
   pool: IdPool,
   onNoId: () => void,
 ): RequirementsStore {
-  const create = (typeId: string, title = ''): string | null => {
+  const create = (typeId: string, title = '', body = ''): string | null => {
     const type = store.getSnapshot().itemTypes.find((t) => t.id === typeId);
     if (!type) return null;
     const id = pool.take();
@@ -132,14 +132,14 @@ export function workspaceOwnItems(
         id,
         typeId,
         title,
-        body: '',
+        body,
         ...(type.isWorkable ? { status: 'todo' as const } : {}),
         history: [createdEntry()],
       },
     ]);
     return id;
   };
-  const convert = (id: string, newTypeId: string): string | undefined => {
+  const convert = (id: string, newTypeId: string, body?: string): string | undefined => {
     const snapshot = store.getSnapshot();
     const item = snapshot.items.find((i) => i.id === id);
     const type = snapshot.itemTypes.find((t) => t.id === newTypeId);
@@ -154,16 +154,16 @@ export function workspaceOwnItems(
           assigneeId: undefined,
           sprintId: undefined,
         };
-    store.updateItem(id, patch as Patch);
+    store.updateItem(id, { ...patch, ...(body === undefined ? {} : { body }) } as Patch);
     return id;
   };
 
   return {
     ...onlyWorkTypes(store),
-    addItem: (typeId) => create(typeId) ?? '',
-    addChildItem(parentId, typeId, title) {
+    addItem: (typeId, body) => create(typeId, '', body) ?? '',
+    addChildItem(parentId, typeId, title, body) {
       if (!store.getSnapshot().items.some((item) => item.id === parentId)) return null;
-      const id = create(typeId, title ?? '');
+      const id = create(typeId, title ?? '', body);
       if (id) store.addRelationship(PARENT_OF_RELATIONSHIP_TYPE_ID, parentId, id);
       return id;
     },

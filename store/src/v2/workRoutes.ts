@@ -30,7 +30,7 @@ import { workspaceWorkIdsLogId, workspaceWorkLogId } from '../documentCatalog.ts
 import { fail, methodNotAllowed, workspaceFor, type V2Context } from './context.ts';
 import { moveCommentsToWorkspace, workspaceComments } from './commentRoutes.ts';
 import { workspaceLog } from './teamRoutes.ts';
-import { inTurn, recordWorkChange, workspaceWorkHistory } from './workHistory.ts';
+import { holdWorkCopy, inTurn, recordWorkChange, workspaceWorkHistory } from './workHistory.ts';
 
 /** What ids start with until a workspace chooses. */
 export const DEFAULT_ID_PREFIX = 'WORK';
@@ -153,6 +153,7 @@ export async function workspaceWork(context: V2Context, workspaceId: string): Pr
       // What each change does to the items is recorded (workHistory.ts).
       inTurn: (work) => inTurn(workspaceId, work),
       onChanged: (version) => recordWorkChange(context, workspaceId, version),
+      beforeCompact: () => holdWorkCopy(context, workspaceId),
     });
   }
   if (context.parts.length > 4) fail(404, 'unsupported', `No route for ${context.url.pathname}.`);

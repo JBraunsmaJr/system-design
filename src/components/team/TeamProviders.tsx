@@ -1,10 +1,13 @@
 import { type DocumentDemos, DocumentDemosContext } from '../requirements/documentDemosContext';
+import { type ItemPlace, ItemPlaceContext } from '../requirements/itemPlaceContext';
 import type { Milestone } from '../../domain/timeline/milestones';
 import { MarkersContext } from '../requirements/releasesContext';
 import type { ReactNode } from 'react';
 import type { Workflow } from '../../domain/requirements/workflow';
 import { WorkflowContext } from '../requirements/workflowContext';
 import { WorkspaceTicketsContext } from '../requirements/workspaceTicketsContext';
+import type { ItemTemplate } from '../../domain/requirements/itemTemplates';
+import { ItemTemplatesContext, NO_TEMPLATES } from '../requirements/itemTemplatesContext';
 import type { WorkspaceTickets } from '../../collab/trusted/useWorkspaceWork';
 import { MyTeamMemberContext } from './myTeamMember';
 
@@ -21,6 +24,8 @@ export function TeamProviders({
   workspaceTickets = null,
   markers = NO_MARKERS,
   demos = null,
+  itemPlace = null,
+  itemTemplates = NO_TEMPLATES,
   children,
 }: {
   myMemberId: string | null;
@@ -31,6 +36,10 @@ export function TeamProviders({
   markers?: readonly Milestone[];
   /** The document's demos, for a release's demo outline to link to. */
   demos?: DocumentDemos | null;
+  /** Where the items live, for links to them. Must be stable. */
+  itemPlace?: ItemPlace | null;
+  /** The text the team's items start with. */
+  itemTemplates?: readonly ItemTemplate[];
   children: ReactNode;
 }) {
   return (
@@ -38,7 +47,13 @@ export function TeamProviders({
       <WorkflowContext.Provider value={workflow}>
         <WorkspaceTicketsContext.Provider value={workspaceTickets}>
           <MarkersContext.Provider value={markers}>
-            <DocumentDemosContext.Provider value={demos}>{children}</DocumentDemosContext.Provider>
+            <DocumentDemosContext.Provider value={demos}>
+              <ItemPlaceContext.Provider value={itemPlace}>
+                <ItemTemplatesContext.Provider value={itemTemplates}>
+                  {children}
+                </ItemTemplatesContext.Provider>
+              </ItemPlaceContext.Provider>
+            </DocumentDemosContext.Provider>
           </MarkersContext.Provider>
         </WorkspaceTicketsContext.Provider>
       </WorkflowContext.Provider>

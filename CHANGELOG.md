@@ -20,6 +20,25 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Link to a ticket.** The link button on an open ticket, requirement or any other item copies a link that
+  opens the notebook on it. A workspace ticket opens in the workspace's view for anyone in the workspace, after
+  signing in if they have to, and a link made before a ticket moved to the workspace still finds it.
+- [MINOR] **Jump to anything.** Press **Ctrl+K** (**Cmd+K** on macOS), type an id or a few words, and press Enter to
+  go to a ticket, a component at any depth, a page, a demo or another document. In a workspace it also finds tickets
+  the open document does not have. The Requirements view's search has a button that looks everywhere for the same words.
+- [MINOR] **Markdown exports with images are a zip.** The SRD's Markdown export used to put each diagram inside the text
+  as thousands of characters. It is now a zip with the Markdown file and an `images` folder that it links to. An
+  export with no images, or with diagrams as Mermaid, is still a single `.md` file. The Requirements view's export
+  works the same way.
+- [MINOR] **Templates for new items.** Under **Team > Settings > Templates** a team writes the text a bug, a ticket or
+  any other type starts with. A type can have several: new items start with the default, and the others are offered
+  while the description is being written. In a workspace every document shares them. Choosing a template or changing an
+  item's type never replaces something a person has written.
+- [MINOR] **Notifications for workspace tickets.** The bell now also says when someone assigns you a workspace ticket,
+  and when one of yours is no longer blocked. You are not told about your own changes, and a notification goes away when
+  it stops being true. The workspace's own view has the bell too.
+- [PATCH] A store that had just restarted could record every workspace ticket as newly created when the workspace's log
+  was next tidied. It no longer does.
 - [MINOR] **Automation & CI guide.** A new page in the guide shows the calls a pipeline makes, with examples for
   curl, GitHub Actions and GitLab CI. **Workspace settings > Automation** now shows the address to call, with a
   **Copy** button, and the id of each status beside its name.

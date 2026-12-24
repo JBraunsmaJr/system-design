@@ -221,6 +221,8 @@ that several documents plan the same piece of work and see the same status.
 - **Links.** A link between two workspace tickets is the workspace's. A link
   between a workspace ticket and one of the document's own, such as an epic
   and a ticket under it that was not moved, stays in the document.
+- **Sharing one.** The link button on an open ticket copies a link that
+  opens it in the workspace's own view, for anyone in the workspace.
 - **Types.** The workspace has one list of item types. A document's type is
   matched to it by name, and added to the workspace when it has none by that
   name.
@@ -268,6 +270,18 @@ instead of the last document. **Back to the document** closes it.
 An owner chooses what the ids start with under **Ticket ids** in the
 workspace's settings. A new prefix applies to new tickets; existing ones
 keep their ids, and no number is ever used twice.
+
+### Notifications
+
+The bell in the toolbar, and in the workspace's own view, tells you when:
+
+- someone **assigns you** a ticket or epic that belongs to the workspace;
+- one of yours is **no longer blocked**: everything that had to be finished first is done, dropped, or no longer linked.
+
+Choosing one opens the ticket in the workspace's view. You are not told about changes you make yourself or about work
+that is already closed, and a notification goes away when it stops being true, for example because the ticket went to
+someone else. Tickets kept in a document do not notify anyone; [move them to the
+workspace](#tickets-that-belong-to-the-workspace) for that. Mentions in comments arrive in the same place.
 
 ## Automation
 

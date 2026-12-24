@@ -210,11 +210,11 @@ export default function SrdView({
             type="button"
             className="srd-btn-icon"
             onClick={handleDownloadMarkdown}
-            title="Download GitHub-Flavored Markdown"
+            title="Download GitHub-Flavored Markdown, in a zip with its images if it has any"
             style={{ padding: '0.4rem 0.8rem', gap: '0.4rem', fontWeight: 500 }}
           >
             <FileDown size={16} />
-            <span>Export .md</span>
+            <span>Export Markdown</span>
           </button>
           <div className="srd-view__md-diagrams">
             <span>Diagrams as</span>
@@ -222,9 +222,9 @@ export default function SrdView({
               label="Diagrams in the exported Markdown"
               value={markdownDiagramFormat}
               options={SRD_MARKDOWN_DIAGRAM_FORMATS}
-              placeholder="Embedded images"
+              placeholder="Images"
               width={170}
-              title="How diagrams are written into the exported Markdown. Embedded images look exactly like the canvas; Mermaid is text that GitHub, GitLab and most wikis draw."
+              title="How diagrams are written into the exported Markdown. Images look exactly like the canvas, and come in a zip with the text; Mermaid is text that GitHub, GitLab and most wikis draw."
               onChange={(id) => handleMarkdownDiagramFormatChange(id as SrdMarkdownDiagramFormat)}
             />
           </div>

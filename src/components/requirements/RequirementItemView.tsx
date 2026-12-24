@@ -1,5 +1,8 @@
 import { ItemReleaseFields } from './ItemReleaseFields';
 import { WorkspaceBadge } from './WorkspaceBadge';
+import { isUnwritten } from '../../domain/requirements/itemTemplates';
+import { useItemTemplates } from './itemTemplatesContext';
+import { CopyItemLink } from './CopyItemLink';
 import { type FocusEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2, Workflow } from 'lucide-react';
 import type {
@@ -170,6 +173,7 @@ export function RequirementItemView({
     return found?.inherited ? found : null;
   }, [doc, item.id, context.team]);
   const showDiagram = isExpectedOnDiagram(doc, item) || linkedNodes.length > 0;
+  const templates = useItemTemplates();
   const { statement, criteria } = splitAcceptanceCriteria(item.body);
   const met = criteria.filter((c) => c.met).length;
   const isPage = variant === 'page';
@@ -239,6 +243,7 @@ export function RequirementItemView({
           <Workflow size={13} /> Show on diagram
         </button>
       )}
+      <CopyItemLink item={item} className="requirement-item__copy-link" />
       <button
         type="button"
         className="requirement-item__delete"
@@ -258,7 +263,7 @@ export function RequirementItemView({
       placeholder="Untitled"
       aria-label={`Title of ${item.id}`}
       // A brand-new item: start in the one thing it needs first.
-      autoFocus={!item.title && !item.body}
+      autoFocus={!item.title && isUnwritten(templates, item.body)}
       onChange={(e) => onUpdateItem(item.id, { title: e.target.value })}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
@@ -388,6 +393,7 @@ export function RequirementItemView({
         <RequirementEditor
           value={item.body}
           onChange={(value) => onUpdateItem(item.id, { body: value })}
+          typeId={item.typeId}
           onDone={() => setIsEditingBody(false)}
           doc={doc}
           autoFocus

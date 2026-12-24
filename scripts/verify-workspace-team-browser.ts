@@ -354,6 +354,72 @@ async function run() {
       'someone they add there appears for the person looking at the second document',
     );
 
+    // The text new items start with is the workspace's too.
+    await ben.click('.team-view__tab:has-text("Settings")');
+    await ben.click('button:has-text("Add Template")');
+    await ben.fill('.item-template__body', '## Steps by Ben');
+    await ben.locator('.item-template__body').blur();
+    await ada.click('button:has-text("Requirements")');
+    await ada.waitForSelector('.requirements-view__search-input');
+    check(
+      await eventually(async () => {
+        await ada.click('.add-item-dropdown__toggle-btn');
+        await ada.click('.add-item-dropdown__item:has-text("Bug")');
+        await sleep(500);
+        return /Steps by Ben/.test((await ada.textContent('.requirements-view')) ?? '');
+      }),
+      'a template written from the first document is what a bug in the second starts with',
+    );
+
+    // A ticket of the workspace's, given to someone, reaches them.
+    console.log('\n=== Being given a ticket ===');
+    await ada.keyboard.press('Control+k');
+    await ada.fill('.jump-dialog__input', 'Platform Team');
+    await ada.waitForSelector('.jump-dialog__option');
+    await ada.keyboard.press('Enter');
+    const view = ada.locator('.workspace-page');
+    await view.locator('.requirements-view__search-input').waitFor();
+    check(
+      (await view.locator('.notifications-menu__trigger').count()) === 1,
+      "the workspace's view has the bell too",
+    );
+    await view.locator('button:has(span:text-is("Cards"))').click();
+    // An id has to have arrived from the store before one can be made.
+    const ticket = view.locator('[data-requirement-id="WORK-1"]').first();
+    await eventually(async () => {
+      await view.locator('.add-item-dropdown__primary-btn').click();
+      await sleep(400);
+      return ticket.isVisible();
+    });
+    await ticket.locator('.member-picker__trigger').click();
+    await ada.click('.member-picker__option:has-text("Ben")');
+    const news = async () => {
+      if ((await ben.locator('.notifications-menu__dropdown').count()) > 0) {
+        await ben.click('.notifications-menu__trigger');
+      }
+      await ben.click('.notifications-menu__trigger');
+      await sleep(400);
+      return ((await ben.textContent('.notifications-menu__dropdown')) ?? '').replace(/\s+/g, ' ');
+    };
+    check(
+      await eventually(async () => /Ada assigned you WORK-1/.test(await news())),
+      'someone given one is told who gave them what',
+    );
+    if (process.env.TEAM_OUT) {
+      await ben.screenshot({ path: `${process.env.TEAM_OUT}/team-assigned.png` });
+    }
+    await ben.click('.notifications-menu__open');
+    check(
+      await eventually(() =>
+        ben.locator('.workspace-page [aria-label="Copy a link to WORK-1"]').first().isVisible(),
+      ),
+      "and choosing it opens the ticket in the workspace's view",
+    );
+    await ben.click('.workspace-page__close');
+    await ada.click('.workspace-page__close');
+    await openTeam(ada);
+    await ben.click('.team-view__tab:has-text("Members")');
+
     // --- Leaving the team ------------------------------------------------------------
     console.log('\n=== Taking someone off the team ===');
     await ada.click('.team-member-card__delete-btn[title="Remove Linus Local"]');

@@ -1,5 +1,6 @@
 import { ItemReleaseFields } from '../requirements/ItemReleaseFields';
 import { WorkspaceBadge } from '../requirements/WorkspaceBadge';
+import { CopyItemLink } from '../requirements/CopyItemLink';
 import { promoteAfterAsking, useWorkspaceTickets } from '../requirements/workspaceTicketsContext';
 import { canPromote } from '../../domain/requirements/workspaceItems';
 import { ItemLinksSection } from '../requirements/ItemLinksSection';
@@ -274,6 +275,7 @@ export function RequirementDetailModal({
         </div>
 
         <div className="requirement-detail-modal__actions">
+          <CopyItemLink item={item} className="requirement-detail-modal__action-btn" size={14} />
           {onNavigateToRequirement && (
             <button
               type="button"
@@ -503,6 +505,7 @@ export function RequirementDetailModal({
             <RequirementEditor
               value={item.body}
               onChange={(body) => onUpdateItem(item.id, { body })}
+              typeId={item.typeId}
               onDone={() => setIsEditing(false)}
               doc={doc}
               autoFocus

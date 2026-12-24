@@ -223,8 +223,8 @@ export type SrdTemplateId = 'classic' | 'engineering' | 'briefing';
  */
 /**
  * How diagrams are written into the SRD's Markdown export.
- *  - `image`: the captured picture, embedded as a base64 data URI. Looks
- *    exactly like the canvas; large, and not every viewer shows it.
+ *  - `image`: the captured picture, as a file beside the text, in a zip.
+ *    Looks exactly like the canvas.
  *  - `mermaid`: a Mermaid flowchart drawn from the components and
  *    connections. Small, readable as text and in a diff, and rendered by
  *    GitHub, GitLab and most wikis; laid out by Mermaid, not as on the canvas.

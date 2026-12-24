@@ -46,6 +46,7 @@ import {
 } from './useCanvasContextMenu';
 import type { CanvasProps } from './Canvas';
 import { nodeHasIcon } from '../../domain/canvas/nodeDefaults';
+import { IS_MAC } from '../../common/utils/platform';
 import { describeStyle } from '../../domain/canvas/styleClipboard';
 import type { ArchEdgeData, ArchEdgeDataPatch, ArchNodeData } from '../../domain/canvas/types';
 import {
@@ -140,7 +141,6 @@ const EDGE_MENUS: Record<
 const isEdgeSubmenu = (id: ContextSubmenu | null): id is EdgeSubmenu =>
   id !== null && id in EDGE_MENUS;
 
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = IS_MAC ? '⌘' : 'Ctrl+';
 const ALT = IS_MAC ? '⌥' : 'Alt+';
 const SHIFT = IS_MAC ? '⇧' : 'Shift+';

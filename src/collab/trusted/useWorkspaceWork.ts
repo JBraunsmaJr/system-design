@@ -18,6 +18,8 @@ import type * as Y from 'yjs';
 import type { MilestonesStore } from '../stores/milestonesStore.ts';
 import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
 import type { RequirementsStore } from '../stores/requirementsStore.ts';
+import type { TeamStore } from '../stores/teamStore.ts';
+import { defaultTemplateFor } from '../../domain/requirements/itemTemplates.ts';
 import type { PlanOrigin } from '../stores/planSource.ts';
 import type { WorkspaceItemsSource } from '../stores/workspaceItemsStore.ts';
 import {
@@ -58,6 +60,8 @@ export interface UseWorkspaceWorkOptions {
   /** The document's items, unwrapped: giving their sprints the workspace's
    * ids is not an undo step. */
   rawDocumentRequirementsStore: RequirementsStore;
+  /** The team in use, for the text a new ticket starts with. */
+  teamStore: TeamStore;
   /** Must be stable. */
   showToast: (message: string, type?: ToastType, description?: string) => void;
   client?: TrustedStoreClient;
@@ -117,6 +121,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
     documentProgramIncrementsStore,
     documentMilestonesStore,
     rawDocumentRequirementsStore,
+    teamStore,
     showToast,
   } = options;
   const [client] = useState<TrustedStoreClient | null>(
@@ -458,6 +463,10 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
             work: work.requirements,
             typeId,
             title,
+            body: defaultTemplateFor(
+              teamStore.getSnapshot().settings.itemTemplates ?? [],
+              work.requirements.getSnapshot().itemTypes.find((type) => type.id === typeId),
+            )?.body,
             takeIds,
           });
           if (id) referenceWorkspaceItems([id], rawDocumentRequirementsStore, work.requirements);
@@ -476,6 +485,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
     workEditable,
     docId,
     rawDocumentRequirementsStore,
+    teamStore,
     takeIds,
     refusedItem,
     showToast,

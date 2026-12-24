@@ -32,6 +32,7 @@ import { workHistoryLogId, workspaceWorkLogId } from '../documentCatalog.ts';
 import { fail, methodNotAllowed, workspaceFor, type V2Context } from './context.ts';
 import { createEventLog, isMissing } from './eventLog.ts';
 import { createChangeWaiters, MAX_WAIT_SECONDS } from './holdUntilChanged.ts';
+import { tellAboutWork, workStateOf } from './workNotices.ts';
 
 /** Entries kept for one item: its beginning, and the most recent. */
 export const MAX_ENTRIES_PER_ITEM = 200;
@@ -208,7 +209,25 @@ function apply(doc: Y.Doc, bytes: Uint8Array): void {
 }
 
 /**
- * Records what a change to a workspace's work did to its items. Call it
+ * Brings the store's copy of a workspace's work up to date. Called, inside
+ * inTurn, before the log is replaced by a snapshot: a store that has just
+ * started has no copy, and could not tell afterwards what was there before
+ * from what the snapshot added.
+ */
+export async function holdWorkCopy(context: V2Context, workspaceId: string): Promise<void> {
+  const copy = copies.get(workspaceId) ?? { doc: new Y.Doc(), version: 0 };
+  const { record, blobs } = await context.deps.documents.updatesSince(
+    workspaceWorkLogId(workspaceId),
+    copy.version,
+  );
+  for (const blob of blobs) apply(copy.doc, blob.bytes);
+  copy.version = record.version;
+  copies.set(workspaceId, copy);
+}
+
+/**
+ * Records what a change to a workspace's work did to its items, and tells
+ * the people it matters to (workNotices.ts). Call it
  * once the change is stored, with the version the log is then at, inside
  * inTurn. It never fails the request it follows: a change that could not be
  * recorded is still stored.
@@ -227,6 +246,7 @@ export async function recordWorkChange(
     const versionOf = (blob: { meta: unknown }) => (blob.meta as { version: number }).version;
     for (const blob of blobs) if (versionOf(blob) < version) apply(copy.doc, blob.bytes);
     const before = itemsOf(copy.doc);
+    const stateBefore = workStateOf(copy.doc);
     for (const blob of blobs) if (versionOf(blob) === version) apply(copy.doc, blob.bytes);
     copy.version = version;
     copies.set(workspaceId, copy);
@@ -235,9 +255,14 @@ export async function recordWorkChange(
       if (oldest !== undefined) copies.delete(oldest);
     }
 
+    const at = new Date().toISOString();
+    // Neither waits on the other going well: a notification that could not
+    // be made leaves the record whole.
+    await tellAboutWork(context, workspaceId, stateBefore, workStateOf(copy.doc), at).catch(
+      (error: unknown) => console.error('Nobody was told about a change to work:', error),
+    );
     const changes = changesBetween(before, itemsOf(copy.doc));
     if (changes.length === 0) return;
-    const at = new Date().toISOString();
     const by = { userId: context.caller.principal.userId, name: context.caller.displayName };
     const historyId = workHistoryLogId(workspaceId);
     await historyLog.append(context, historyId, {

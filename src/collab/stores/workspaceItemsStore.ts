@@ -205,8 +205,8 @@ export function withWorkspaceItems(
       target.createAndAssignCategory(itemId, label);
     },
 
-    convertItemType(id, newTypeId) {
-      if (!isCopy(id)) return document.convertItemType(id, newTypeId);
+    convertItemType(id, newTypeId, body) {
+      if (!isCopy(id)) return document.convertItemType(id, newTypeId, body);
       source.onRefused();
       return undefined;
     },

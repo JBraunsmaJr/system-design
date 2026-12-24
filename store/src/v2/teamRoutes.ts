@@ -112,6 +112,7 @@ export async function workspaceLog(
     logId,
     inTurn = (work) => work(),
     onChanged,
+    beforeCompact,
   }: {
     name: string;
     logId: string;
@@ -119,6 +120,8 @@ export async function workspaceLog(
     inTurn?: <T>(work: () => Promise<T>) => Promise<T>;
     /** Told, in its turn, the version the log is at after a change. */
     onChanged?: (version: number) => Promise<void>;
+    /** Called, in its turn, before the log is replaced by a snapshot. */
+    beforeCompact?: () => Promise<void>;
   },
 ): Promise<void> {
   const { deps, caller, method } = context;
@@ -216,6 +219,7 @@ export async function workspaceLog(
     await ensureLog(context, logId);
     const snapshot = fromBase64(body.bytes, 'bytes');
     const compacted = await inTurn(async () => {
+      await beforeCompact?.();
       const stored = await deps.documents.compact(logId, {
         kind: typeof body.kind === 'string' ? body.kind : 'snapshot',
         bytes: snapshot,

@@ -17,6 +17,7 @@ import { isPlanView } from '../../app/planNavigation';
 import { ExportMenu } from '../workspace/ExportMenu';
 import { FileMenu } from '../workspace/FileMenu';
 import { HelpMenu } from '../workspace/HelpMenu';
+import { JumpButton } from '../jump/JumpButton';
 
 interface ToolbarProps {
   title: string;
@@ -42,6 +43,8 @@ interface ToolbarProps {
   onSetViewMode: (mode: ViewMode) => void;
   /** Opens the Plan tab on whichever of its sections was showing last. */
   onOpenPlan: () => void;
+  /** Opens "Jump to" (Ctrl+K). */
+  onJump: () => void;
   onExportRequirementsMarkdown: () => void;
   canExportRequirements: boolean;
   onManageLibraries?: () => void;
@@ -93,6 +96,7 @@ export function Toolbar({
   viewMode,
   onSetViewMode,
   onOpenPlan,
+  onJump,
   onExportRequirementsMarkdown,
   canExportRequirements,
   onManageLibraries,
@@ -249,6 +253,7 @@ export function Toolbar({
             <span className="toolbar__label">Demos</span>
           </button>
         </div>
+        <JumpButton onClick={onJump} />
       </div>
     </header>
   );

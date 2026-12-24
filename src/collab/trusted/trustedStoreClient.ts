@@ -109,7 +109,7 @@ export interface TrustedMentionable {
 }
 
 /** What was said to the caller. Items are unchecked: see
- * parseMentionNotifications. */
+ * parseNotifications. */
 export interface TrustedNotifications {
   unread: number;
   items: unknown[];

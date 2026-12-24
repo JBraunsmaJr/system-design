@@ -109,6 +109,18 @@ npm run build      # editor + docs site, output in dist/
 npm run preview    # serve the production build locally
 ```
 
+To work against the whole stack - nginx, the editor, the docs, the store, the relay, PostgreSQL, and Keycloak - use Docker with Compose instead. This needs no `npm install`:
+
+```bash
+npm run stack             # build and start; editor at http://localhost:8088
+npm run stack -- --prod   # the production editor image, without hot reload
+npm run stack -- logs     # follow the logs
+npm run stack -- stop     # stop, keeping the data
+npm run stack -- help     # everything else
+```
+
+Edits to `src/` and `docs-site/docs/` hot-reload. Run `npm run stack` again after changing the store, the relay, or a dependency. Sign in as `demo` / `demo`.
+
 Before pushing, run the checks CI runs on every push:
 
 ```bash

@@ -3,10 +3,7 @@ import {
   createTrustedStoreClient,
   type TrustedNotifications,
 } from '../../collab/trusted/trustedStoreClient';
-import {
-  type MentionNotification,
-  parseMentionNotifications,
-} from '../../domain/requirements/mentions';
+import { type Notification, parseNotifications } from '../../domain/requirements/notifications';
 
 /** How often the store is asked while the page is in view. A mention is
  * not urgent to the second, and one request a minute costs nothing. */
@@ -14,21 +11,21 @@ const REFRESH_MS = 60_000;
 
 export interface Notifications {
   /** Newest first. */
-  items: readonly MentionNotification[];
+  items: readonly Notification[];
   unread: number;
   /** The last change could not be made. */
   failed: boolean;
   refresh(): void;
   markRead(id: string, read: boolean): void;
   markAllRead(): void;
-  /** Takes one off the list. The comment it is about stays. */
+  /** Takes one off the list. What it is about is untouched. */
   dismiss(id: string): void;
   dismissAll(): void;
 }
 
 /**
- * What was said to the signed-in person: the comments that mention them,
- * kept by the store together with whether each has been read. Asked for
+ * What the signed-in person is to know about (notifications.ts), kept by
+ * the store together with whether each has been read. Asked for
  * when the page opens, each time it comes back into view, and once a
  * minute meanwhile.
  */
@@ -37,7 +34,7 @@ export function useNotifications(storeUrl: string | null): Notifications {
     () => (storeUrl ? createTrustedStoreClient({ baseUrl: storeUrl }) : null),
     [storeUrl],
   );
-  const [held, setHeld] = useState<{ items: MentionNotification[]; unread: number }>({
+  const [held, setHeld] = useState<{ items: Notification[]; unread: number }>({
     items: [],
     unread: 0,
   });
@@ -51,7 +48,7 @@ export function useNotifications(storeUrl: string | null): Notifications {
       work().then(
         (reply) => {
           if (mine !== latest.current) return;
-          const items = parseMentionNotifications(reply?.items);
+          const items = parseNotifications(reply?.items);
           setHeld({ items, unread: items.filter((item) => !item.read).length });
           if (isChange) setFailed(false);
         },

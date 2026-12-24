@@ -3,14 +3,14 @@ import { createPortal } from 'react-dom';
 import { Bell, Circle, CircleDot, X } from 'lucide-react';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
-import { describeUnread, type MentionNotification } from '../../domain/requirements/mentions';
+import { describeUnread, type Notification } from '../../domain/requirements/notifications';
 import { useNotifications } from './useNotifications';
 
 interface NotificationsMenuProps {
   /** The store this person is signed in to. */
   storeUrl: string;
-  /** Goes to the comment a notification is about. */
-  onOpen: (notification: MentionNotification) => void;
+  /** Goes to what a notification is about. */
+  onOpen: (notification: Notification) => void;
 }
 
 const DROPDOWN_WIDTH = 360;
@@ -28,13 +28,26 @@ function ago(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
 
+/** What happened, in a line: "Dee gave you PLAT-12". */
+function What({ notification }: { notification: Notification }) {
+  const item = <span className="notifications-menu__item-id">{notification.itemId}</span>;
+  if (notification.kind === 'unblocked') return <>{item} is no longer blocked</>;
+  return (
+    <>
+      <strong>{notification.fromName}</strong>{' '}
+      {notification.kind === 'assigned' ? 'assigned you' : 'mentioned you on'} {item}
+    </>
+  );
+}
+
 /**
  * The bell in the toolbar: the comments that mention the signed-in person,
- * with a count of the ones not yet read.
+ * the tickets given to them and the ones no longer blocked, with a count of
+ * the ones not yet read.
  *
- * Choosing one goes to its comment and marks it read. Each can also be
+ * Choosing one goes to what it is about and marks it read. Each can also be
  * marked read or unread, or dismissed, without going anywhere; dismissing
- * takes it off this list and leaves the comment alone. The store keeps all
+ * takes it off this list and changes nothing else. The store keeps all
  * of that, so it is the same in every browser the person signs in from.
  */
 export function NotificationsMenu({ storeUrl, onOpen }: NotificationsMenuProps) {
@@ -110,7 +123,8 @@ export function NotificationsMenu({ storeUrl, onOpen }: NotificationsMenuProps) 
             )}
             {items.length === 0 ? (
               <p className="notifications-menu__empty">
-                No notifications. When someone mentions you in a comment, it shows up here.
+                No notifications. You are told here when someone mentions you in a comment or
+                assigns you a workspace ticket, and when one of yours is no longer blocked.
               </p>
             ) : (
               <ul className="notifications-menu__list">
@@ -129,14 +143,17 @@ export function NotificationsMenu({ storeUrl, onOpen }: NotificationsMenuProps) 
                       }}
                     >
                       <span className="notifications-menu__what">
-                        <strong>{item.fromName}</strong> mentioned you on{' '}
-                        <span className="notifications-menu__item-id">{item.itemId}</span>
+                        <What notification={item} />
                       </span>
                       {item.excerpt && (
                         <span className="notifications-menu__excerpt">{item.excerpt}</span>
                       )}
                       <span className="notifications-menu__where">
-                        {[item.docTitle, item.workspaceName, ago(item.createdAt)]
+                        {[
+                          item.kind === 'mention' ? item.docTitle : '',
+                          item.workspaceName,
+                          ago(item.createdAt),
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </span>

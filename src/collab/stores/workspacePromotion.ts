@@ -171,6 +171,8 @@ export interface CreateWorkspaceItemOptions {
   /** The type, as the workspace knows it. */
   typeId: string;
   title?: string;
+  /** What it starts with: a template's text (itemTemplates.ts). */
+  body?: string;
   takeIds(count: number): Promise<string[]>;
   at?: string;
 }
@@ -192,7 +194,7 @@ export async function createWorkspaceItem(
       id,
       typeId: type.id,
       title: options.title?.trim() ?? '',
-      body: '',
+      body: options.body ?? '',
       ...(type.isWorkable ? { status: 'todo' as const } : {}),
       history: [createdEntry(options.at ?? historyNow())],
     },

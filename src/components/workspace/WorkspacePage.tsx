@@ -2,15 +2,24 @@ import { EMPTY_DEMOS_DOCUMENT } from '../../domain/demos/demoTypes';
 import { type PlanSources, planToday } from '../../domain/demos/planViews';
 import { WorkspaceDemosTab } from './WorkspaceDemosTab';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useJumpShortcut } from '../../app/hooks/useJumpShortcut';
+import type { JumpEntry } from '../../app/jumpTo';
+import type { LinkableDocumentList } from '../../collab/sync/linkableDocuments';
+import { JumpButton } from '../jump/JumpButton';
+import { JumpDialog } from '../jump/JumpDialog';
+import { demoEntries, itemEntries } from '../jump/jumpEntries';
 import { FileText, Loader2, Redo2, Undo2, X } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
 import type { ToastType } from '../../common/components/toast/Toast';
 import type { TrustedDocument, TrustedWorkspace } from '../../collab/trusted/trustedStoreClient';
+import { findAddressedItem } from '../../domain/requirements/itemAddress';
 import { useWorkspacePage } from '../../collab/trusted/useWorkspacePage';
 import type { UndoButtons } from '../../collab/stores/undoManager';
 import { workflowOf } from '../../domain/requirements/workflow';
 import { RequirementsView } from '../requirements/RequirementsView';
+import type { Notification } from '../../domain/requirements/notifications';
+import { NotificationsMenu } from '../notifications/NotificationsMenu';
 import { TeamProviders } from '../team/TeamProviders';
 import { TeamView } from '../team/TeamView';
 import { TimelineView } from '../timeline/TimelineView';
@@ -92,6 +101,10 @@ export function WorkspacePage({
   onOpensHereChange,
   onOpenDocument,
   onClose,
+  focusItemId = null,
+  onFocusHandled,
+  listDocuments,
+  onOpenNotification,
   showToast,
 }: {
   storeUrl: string;
@@ -102,6 +115,13 @@ export function WorkspacePage({
   onOpensHereChange: (opensHere: boolean) => void;
   onOpenDocument: (docId: string) => void;
   onClose: () => void;
+  /** An item to open on, by its id or one it had before moving here. */
+  focusItemId?: string | null;
+  /** It has been shown, or is not here. Must be stable. */
+  onFocusHandled?: () => void;
+  /** The documents that can be jumped to. Must be stable. */
+  listDocuments: () => Promise<LinkableDocumentList>;
+  onOpenNotification: (notification: Notification) => void;
   showToast: (message: string, type?: ToastType, description?: string) => void;
 }) {
   const { workspaceId, name } = workspace;
@@ -109,7 +129,8 @@ export function WorkspacePage({
   const page = useWorkspacePage({ storeUrl, workspaceId, readOnly, showToast });
   const [tab, setTab] = useState<Tab>('tickets');
   // A release's demo outline links to the workspace's demos, and opens one.
-  const [demoToOpen, setDemoToOpen] = useState<string | null>(null);
+  // Counted, so that opening the same one again shows it again.
+  const [demoToOpen, setDemoToOpen] = useState<{ id: string; times: number } | null>(null);
   const workflow = useMemo(() => workflowOf(page.team.settings), [page.team.settings]);
   const programIncrements = useSyncExternalStore(
     page.programIncrements ? page.programIncrements.subscribe : neverChanges,
@@ -123,6 +144,20 @@ export function WorkspacePage({
     page.requirements ? page.requirements.subscribe : neverChanges,
     page.requirements ? page.requirements.getSnapshot : noRequirements,
   );
+
+  const itemPlace = useMemo(() => ({ docId: null, workspaceId }), [workspaceId]);
+  const focusFound = focusItemId
+    ? (findAddressedItem(requirements.items, focusItemId)?.id ?? null)
+    : null;
+  const focusMissing =
+    focusItemId !== null &&
+    focusFound === null &&
+    (page.status === 'ready' || page.status === 'unavailable');
+  useEffect(() => {
+    if (!focusMissing) return;
+    showToast(`${focusItemId} is not in ${name}`, 'info', 'It may have been deleted.');
+    onFocusHandled?.();
+  }, [focusMissing, focusItemId, name, showToast, onFocusHandled]);
 
   const [documents, setDocuments] = useState<TrustedDocument[] | null>(null);
   const { client } = page;
@@ -152,7 +187,7 @@ export function WorkspacePage({
         ? {
             demos: demos.demos.map((demo) => ({ id: demo.id, title: demo.title })),
             open: (demoId: string) => {
-              setDemoToOpen(demoId);
+              setDemoToOpen((last) => ({ id: demoId, times: (last?.times ?? 0) + 1 }));
               setTab('demos');
             },
           }
@@ -171,6 +206,47 @@ export function WorkspacePage({
     [requirements, programIncrements, milestones, page.team],
   );
 
+  // "Jump to" (Ctrl+K): what it opens with, or null while it is closed; and
+  // the ticket it was asked for, until that has been shown.
+  const [jumpQuery, setJumpQuery] = useState<string | null>(null);
+  const [jumpItemId, setJumpItemId] = useState<string | null>(null);
+  const openJump = useCallback(() => setJumpQuery(''), []);
+  const closeJump = useCallback(() => setJumpQuery(null), []);
+  const onItemShown = useCallback(() => {
+    setJumpItemId(null);
+    onFocusHandled?.();
+  }, [onFocusHandled]);
+  useJumpShortcut({
+    enabled: true,
+    isOpen: jumpQuery !== null,
+    onOpen: openJump,
+    onClose: closeJump,
+  });
+  const isJumping = jumpQuery !== null;
+  const jumpEntries = useMemo<JumpEntry[]>(() => {
+    if (!isJumping) return [];
+    return [
+      ...TABS.map(({ id, label }) => ({
+        key: `tab:${id}`,
+        kind: 'page' as const,
+        title: label,
+        go: () => setTab(id),
+      })),
+      ...itemEntries(requirements, workflow, (itemId) => {
+        setTab('tickets');
+        setJumpItemId(itemId);
+      }),
+      ...(workspaceDemos ? demoEntries(workspaceDemos.demos, workspaceDemos.open) : []),
+    ];
+  }, [isJumping, requirements, workflow, workspaceDemos]);
+  const openDocument = useCallback(
+    (docId: string) => {
+      onClose();
+      if (docId !== currentDocId) onOpenDocument(docId);
+    },
+    [onClose, onOpenDocument, currentDocId],
+  );
+
   const key = `workspace:${workspaceId}`;
   return (
     <div className="workspace-page" role="dialog" aria-label={`${name}: workspace`}>
@@ -187,7 +263,9 @@ export function WorkspacePage({
           <span className="store-admin__pill store-admin__pill--viewer">View only</span>
         )}
         <span className="store-admin__spacer" />
+        <JumpButton onClick={openJump} />
         <UndoRedo undo={page.undo} />
+        <NotificationsMenu storeUrl={storeUrl} onOpen={onOpenNotification} />
         <label
           className="workspace-page__landing"
           title="Open this view, instead of the last document, when you start the notebook in this browser"
@@ -245,10 +323,7 @@ export function WorkspacePage({
                     <button
                       type="button"
                       className="workspace-page__document"
-                      onClick={() => {
-                        onClose();
-                        if (document.docId !== currentDocId) onOpenDocument(document.docId);
-                      }}
+                      onClick={() => openDocument(document.docId)}
                     >
                       <FileText size={14} aria-hidden />
                       <span className="workspace-page__document-title">
@@ -273,17 +348,20 @@ export function WorkspacePage({
             workflow={workflow}
             markers={milestones}
             demos={workspaceDemos}
+            itemPlace={itemPlace}
+            itemTemplates={page.team.settings.itemTemplates}
           >
             {tab === 'demos' ? (
               page.demosStore ? (
                 <WorkspaceDemosTab
+                  key={demoToOpen?.times ?? 0}
                   client={client}
                   workspaceId={workspaceId}
                   workspaceName={name}
                   demosStore={page.demosStore}
                   plan={demoPlan}
                   readOnly={readOnly}
-                  initialDemoId={demoToOpen}
+                  initialDemoId={demoToOpen?.id ?? null}
                   showToast={showToast}
                 />
               ) : (
@@ -311,6 +389,9 @@ export function WorkspacePage({
                 milestones={milestones}
                 team={page.team}
                 documentId={key}
+                focusItemId={focusFound ?? jumpItemId}
+                onFocusHandled={onItemShown}
+                onSearchEverywhere={setJumpQuery}
               />
             ) : (
               <TimelineView
@@ -326,6 +407,16 @@ export function WorkspacePage({
           </TeamProviders>
         )}
       </div>
+      {jumpQuery !== null && (
+        <JumpDialog
+          entries={jumpEntries}
+          initialQuery={jumpQuery}
+          currentDocId={null}
+          listDocuments={listDocuments}
+          onOpenDocument={openDocument}
+          onClose={closeJump}
+        />
+      )}
     </div>
   );
 }

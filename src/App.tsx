@@ -2,6 +2,7 @@ import {
   allPromotable,
   promoteAllAfterAsking,
 } from './components/requirements/workspaceTicketsContext';
+import { withItemTemplates } from './collab/stores/withItemTemplates';
 import { TeamProviders } from './components/team/TeamProviders';
 import { workflowOf } from './domain/requirements/workflow';
 import {
@@ -38,6 +39,7 @@ import { DependenciesView } from './components/dependencies/DependenciesView';
 import { FeaturesView } from './components/plan/FeaturesView';
 import { DocumentManager } from './components/workspace/DocumentManager';
 import { DurabilityIndicator } from './components/workspace/DurabilityIndicator';
+import { JumpToDocument } from './components/jump/JumpToDocument';
 import { LeaveGuardDialog } from './components/workspace/LeaveGuardDialog';
 import { LocationSwitcher } from './components/workspace/LocationSwitcher';
 import { WorkspaceSettingsModal } from './components/workspace/WorkspaceSettingsModal';
@@ -50,13 +52,9 @@ import { LiveBanner } from './components/demos/live/LiveBanner';
 import { useDemoFeedback } from './components/demos/feedback/useDemoFeedback';
 import { useItemComments } from './components/requirements/comments/useItemComments';
 import { NotificationsMenu } from './components/notifications/NotificationsMenu';
-import {
-  type CommentTarget,
-  type MentionNotification,
-  takeCommentTarget,
-  withCommentTarget,
-} from './domain/requirements/mentions';
-import { withDocumentParam } from './domain/storage/currentDocument';
+import { type Notification, notificationHref } from './domain/requirements/notifications';
+import { DEFAULT_DOCUMENT_ID } from './domain/storage/currentDocument';
+import { BOOT_ITEM_ADDRESS, clearItemAddress, useItemTarget } from './app/hooks/useItemTarget';
 import {
   type FeedbackItem,
   requirementFromFeedback,
@@ -91,6 +89,7 @@ import { useClipboard } from './app/hooks/useClipboard';
 import { useStyleClipboard } from './app/hooks/useStyleClipboard';
 import type { CanvasContextActions } from './components/canvas/useCanvasContextMenu';
 import type { MultiSelectionActions } from './components/canvas/MultiSelectionInspector';
+import { useJumpShortcut } from './app/hooks/useJumpShortcut';
 import { useKeyboardShortcuts } from './app/hooks/useKeyboardShortcuts';
 import { useInspectorPeek } from './app/hooks/useInspectorPeek';
 import { loadShowUnwiredPorts, saveShowUnwiredPorts } from './domain/canvas/canvasPrefs';
@@ -133,9 +132,6 @@ const ScenarioExportDialog = lazy(
  *   perf harness's canvasRenders counter). Never add state here that
  *   changes during a drag unless the canvas needs it.
  */
-/** The comment this page was opened to show, read once: see `commentTarget`. */
-const BOOT_COMMENT_TARGET = takeCommentTarget(globalThis.location?.href ?? '');
-
 function App() {
   // --- The open document --------------------------------------------------
   const { openDocId, openDoc, documentStore, documentLibrary, openDocumentInTab } =
@@ -146,11 +142,19 @@ function App() {
   const [workspaceSettingsId, setWorkspaceSettingsId] = useState<string | null>(null);
   const [isAdministering, setIsAdministering] = useState(false);
   // A workspace's own view (WorkspacePage), over the document. This browser
-  // can be set to open on one (landing.ts).
+  // can be set to open on one (landing.ts). A link to an item decides for
+  // itself: its workspace's view, or no view over its document.
   const [landing, setLanding] = useState(readLanding);
-  const [workspacePageId, setWorkspacePageId] = useState<string | null>(
-    () => readLanding()?.workspaceId ?? null,
+  const [workspacePageId, setWorkspacePageId] = useState<string | null>(() =>
+    BOOT_ITEM_ADDRESS ? BOOT_ITEM_ADDRESS.workspaceId : (readLanding()?.workspaceId ?? null),
   );
+  const [workspacePageItemId, setWorkspacePageItemId] = useState<string | null>(
+    BOOT_ITEM_ADDRESS?.workspaceId ? BOOT_ITEM_ADDRESS.itemId : null,
+  );
+  const onWorkspacePageItemHandled = useCallback(() => {
+    setWorkspacePageItemId(null);
+    clearItemAddress();
+  }, []);
   /** The file this document is continuously saved to, if any (WS13-R1). */
   const fileSaving = useFileSaving(openDocId);
   /** Where the workspace is, if this deployment has one. Absent means the
@@ -309,19 +313,9 @@ function App() {
   // workspace document, so that viewers can take part, and in the document
   // otherwise. The views get a store that keeps an item's comments in step
   // with the item (deleting, converting).
-  // Where a notification points: an item to open, and a comment in it to
-  // bring into view. It arrives in the address when the notification was
-  // for another document, which is opened first.
-  const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(
-    BOOT_COMMENT_TARGET.target,
-  );
+  // The comment a notification points at, to bring into view.
   const [focusCommentId, setFocusCommentId] = useState<string | null>(null);
   const clearCommentFocus = useCallback(() => setFocusCommentId(null), []);
-  useEffect(() => {
-    if (!BOOT_COMMENT_TARGET.target) return;
-    const { href } = takeCommentTarget(window.location.href);
-    window.history.replaceState(window.history.state, '', href);
-  }, []);
   const { comments: itemComments, guardedStore: guardedRequirementsStore } = useItemComments({
     storeUrl: trustedStoreUrl,
     docId: openDocId,
@@ -406,6 +400,7 @@ ${liveOther.position.demoId}`
     documentProgramIncrementsStore,
     documentMilestonesStore,
     rawDocumentRequirementsStore: openDoc.stores.requirements,
+    teamStore,
     showToast,
   });
 
@@ -414,8 +409,12 @@ ${liveOther.position.demoId}`
   // The document's items, with the workspace's own laid over the copies
   // the document keeps of them (workspaceItemsStore.ts).
   const planRequirements = useMemo(
-    () => withWorkspaceItems(guardedRequirementsStore, workspaceItems),
-    [guardedRequirementsStore, workspaceItems],
+    () =>
+      withItemTemplates(
+        withWorkspaceItems(guardedRequirementsStore, workspaceItems),
+        () => teamStore.getSnapshot().settings.itemTemplates,
+      ),
+    [guardedRequirementsStore, workspaceItems, teamStore],
   );
   const plan = useMemo(
     () =>
@@ -705,6 +704,25 @@ ${liveOther.position.demoId}`
     onPasteStyle,
   });
 
+  // "Jump to" (Ctrl+K): what it opens with, or null while it is closed. The
+  // workspace's view has one of its own.
+  const [jumpQuery, setJumpQuery] = useState<string | null>(null);
+  const openJump = useCallback(() => setJumpQuery(''), []);
+  const closeJump = useCallback(() => setJumpQuery(null), []);
+  const openWorkspaceItem = useCallback(
+    (itemId: string | null) => {
+      setWorkspacePageItemId(itemId);
+      setWorkspacePageId(teamWorkspace?.workspaceId ?? null);
+    },
+    [teamWorkspace?.workspaceId],
+  );
+  useJumpShortcut({
+    enabled: !isPresenting && !(trustedStoreUrl && workspacePageId),
+    isOpen: jumpQuery !== null,
+    onOpen: openJump,
+    onClose: closeJump,
+  });
+
   // --- Files and exports --------------------------------------------------
   const {
     fileInputRef,
@@ -916,32 +934,50 @@ ${liveOther.position.demoId}`
       }),
     [documentStore, trustedStoreUrl],
   );
-  // The item a notification points at may still be on its way from the
-  // store when its document opens: go once it is there.
-  const commentTargetIsHere =
-    commentTarget !== null &&
-    requirementsSnapshot.items.some((item) => item.id === commentTarget.itemId);
+  // Going to an item: from a link to it, or a notification.
+  const goToItem = useItemTarget({
+    items: requirementsSnapshot.items,
+    documentReady: openDoc.ready,
+    hasStore: trustedStoreUrl !== null && openDocId !== DEFAULT_DOCUMENT_ID,
+    storeSettled:
+      workspaceSync.checked && (!workspaceSync.active || workspaceSync.status === 'saved'),
+    signedOut: isOidcAvailable && storeIdentity === null,
+    onNavigateToRequirement,
+    onShowComment: setFocusCommentId,
+    showToast,
+  });
+  const openNotification = useCallback(
+    (notification: Notification) => {
+      if (notification.kind !== 'mention') {
+        setWorkspacePageItemId(notification.itemId);
+        setWorkspacePageId(notification.workspaceId);
+      } else if (notification.docId === openDocId) {
+        // From the workspace's view, which is over the document.
+        setWorkspacePageId(null);
+        goToItem(notification);
+      } else {
+        window.location.assign(notificationHref(window.location.href, notification));
+      }
+    },
+    [openDocId, goToItem],
+  );
+  // A link to a workspace's item, in an editor that has no store to ask.
   useEffect(() => {
-    if (!commentTarget || !commentTargetIsHere) return;
+    if (!workspacePageItemId || trustedStoreUrl) return;
     const frame = requestAnimationFrame(() => {
-      onNavigateToRequirement(commentTarget.itemId);
-      setFocusCommentId(commentTarget.commentId);
-      setCommentTarget(null);
+      showToast(
+        `${workspacePageItemId} cannot be opened`,
+        'info',
+        'It is in a workspace, and this editor is not connected to a store.',
+      );
+      onWorkspacePageItemHandled();
     });
     return () => cancelAnimationFrame(frame);
-  }, [commentTarget, commentTargetIsHere, onNavigateToRequirement]);
-  const openNotification = useCallback(
-    (notification: MentionNotification) => {
-      const target = { itemId: notification.itemId, commentId: notification.commentId };
-      if (notification.docId === openDocId) {
-        setCommentTarget(target);
-        return;
-      }
-      const url = new URL(withDocumentParam(window.location.href, notification.docId));
-      url.hash = '';
-      window.location.assign(withCommentTarget(url.toString(), target));
-    },
-    [openDocId],
+  }, [workspacePageItemId, trustedStoreUrl, showToast, onWorkspacePageItemHandled]);
+  const sharedWorkspaceId = workspaceSync.workspace?.workspaceId ?? null;
+  const itemPlace = useMemo(
+    () => ({ docId: openDocId, workspaceId: sharedWorkspaceId }),
+    [openDocId, sharedWorkspaceId],
   );
 
   const handleOpenWorkspaceDocument = useCallback(
@@ -983,12 +1019,13 @@ ${liveOther.position.demoId}`
   }, [workspaceTickets, requirementsSnapshot]);
 
   // A release's demo outline links to the document's demos, and opens one.
-  const [demoToOpen, setDemoToOpen] = useState<string | null>(null);
+  // Counted, so that opening the same one again shows it again.
+  const [demoToOpen, setDemoToOpen] = useState<{ id: string; times: number } | null>(null);
   const documentDemos = useMemo(
     () => ({
       demos: demosSnapshot.demos.map((demo) => ({ id: demo.id, title: demo.title })),
       open(demoId: string) {
-        setDemoToOpen(demoId);
+        setDemoToOpen((last) => ({ id: demoId, times: (last?.times ?? 0) + 1 }));
         setViewMode('demos');
       },
     }),
@@ -1002,6 +1039,8 @@ ${liveOther.position.demoId}`
       workspaceTickets={workspaceTickets}
       markers={planNow.milestones}
       demos={documentDemos}
+      itemPlace={itemPlace}
+      itemTemplates={teamSnapshot.settings.itemTemplates}
     >
       <div className="app">
         {appVersion && <div className="app-version">{appVersion}</div>}
@@ -1027,6 +1066,7 @@ ${liveOther.position.demoId}`
             viewMode={viewMode}
             onSetViewMode={setViewMode}
             onOpenPlan={openPlan}
+            onJump={openJump}
             onExportRequirementsMarkdown={onExportRequirementsMarkdown}
             canExportRequirements={requirementsSnapshot.items.length > 0}
             onManageLibraries={() => setIsLibraryModalOpen(true)}
@@ -1276,6 +1316,7 @@ ${liveOther.position.demoId}`
               }
               onFocusedItemChange={setFocusedItemId}
               documentId={activeDocId}
+              onSearchEverywhere={setJumpQuery}
             />
           )}
           {planSection && (
@@ -1339,9 +1380,10 @@ ${liveOther.position.demoId}`
           {viewMode === 'demos' && (
             <Suspense fallback={null}>
               <DemosView
+                key={demoToOpen?.times ?? 0}
                 demosStore={demosStore}
                 demos={demosSnapshot}
-                initialDemoId={demoToOpen}
+                initialDemoId={demoToOpen?.id}
                 scenarios={scenarios}
                 plan={demoPlan}
                 diagramSnapshot={diagramSnapshot}
@@ -1419,6 +1461,10 @@ ${liveOther.position.demoId}`
             onOpensHereChange={chooseLanding}
             onOpenDocument={handleOpenWorkspaceDocument}
             onClose={closeWorkspacePage}
+            focusItemId={workspacePageItemId}
+            onFocusHandled={onWorkspacePageItemHandled}
+            listDocuments={listStoredDocuments}
+            onOpenNotification={openNotification}
             showToast={showToast}
           />
         )}
@@ -1427,6 +1473,22 @@ ${liveOther.position.demoId}`
             storeUrl={trustedStoreUrl}
             currentDocId={openDocId}
             onClose={closeAdministration}
+          />
+        )}
+        {jumpQuery !== null && (
+          <JumpToDocument
+            requirements={planNow.requirements}
+            nodes={diagramSnapshot.nodes}
+            initialQuery={jumpQuery}
+            currentDocId={openDocId}
+            listDocuments={listStoredDocuments}
+            onOpenDocument={openDocumentInTab}
+            onOpenItem={onNavigateToRequirement}
+            onOpenNode={onNavigateToNode}
+            onOpenView={setViewMode}
+            onOpenPlanSection={openPlanSection}
+            onOpenWorkspace={openWorkspaceItem}
+            onClose={closeJump}
           />
         )}
         <LibraryManagerModal

@@ -1,5 +1,6 @@
 import { useState, useMemo, useSyncExternalStore } from 'react';
 import { PrioritySettingsCard } from './PrioritySettingsCard';
+import { TemplateSettingsCard } from './TemplateSettingsCard';
 import { StatusSettingsCard } from './StatusSettingsCard';
 import {
   DEFAULT_MAX_CHAMPIONS,
@@ -486,6 +487,8 @@ export function TeamView({
             <StatusSettingsCard team={team} teamStore={teamStore} requirements={requirements} />
 
             <PrioritySettingsCard team={team} teamStore={teamStore} requirements={requirements} />
+
+            <TemplateSettingsCard team={team} teamStore={teamStore} requirements={requirements} />
 
             {/* How many champions a feature may have */}
             <div className="settings-section-card">

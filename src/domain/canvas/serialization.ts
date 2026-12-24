@@ -14,6 +14,7 @@ import { DEFAULT_TEAM_SETTINGS, EMPTY_TEAM_DOCUMENT } from '../timeline/teamType
 import type { Milestone } from '../timeline/milestones.ts';
 import { parseWorkPriorities } from '../requirements/workPriority.ts';
 import { parseWorkflow } from '../requirements/workflow';
+import { parseItemTemplates } from '../requirements/itemTemplates.ts';
 import { sanitizeRelatedItemIds, validateMilestone } from '../timeline/milestones.ts';
 import { globalShapeRegistry, type ShapeDefinition } from './shapeRegistry.ts';
 import { globalIconRegistry, type IconDefinition } from './iconRegistry.ts';
@@ -356,6 +357,8 @@ function parseTeamDocument(raw: unknown): TeamDocument {
   if (priorities) settings.priorities = priorities;
   const statuses = parseWorkflow(t.settings?.statuses);
   if (statuses) settings.statuses = statuses;
+  const itemTemplates = parseItemTemplates(t.settings?.itemTemplates);
+  if (itemTemplates) settings.itemTemplates = itemTemplates;
   // Left out unless the file sets it: no value means the default.
   if (typeof t.settings?.maxChampions === 'number' && !isNaN(t.settings.maxChampions)) {
     settings.maxChampions = t.settings.maxChampions;

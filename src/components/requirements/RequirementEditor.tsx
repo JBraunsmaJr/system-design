@@ -21,6 +21,7 @@ import type {
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
 import { ReferencePopover } from './ReferencePopover';
+import { TemplateChoices } from './TemplateChoices';
 import { MarkdownToolbar } from './MarkdownToolbar';
 
 interface ActiveTrigger {
@@ -64,6 +65,9 @@ interface RequirementEditorProps {
   doc: RequirementsDocument;
   autoFocus?: boolean;
   placeholder?: string;
+  /** The item's type, to offer its templates. Left out where the text is
+   * not an item's description. */
+  typeId?: string;
 }
 
 export function RequirementEditor({
@@ -73,6 +77,7 @@ export function RequirementEditor({
   doc,
   autoFocus,
   placeholder,
+  typeId,
 }: RequirementEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   /**
@@ -328,6 +333,13 @@ export function RequirementEditor({
   return (
     <div className="requirement-editor">
       <MarkdownToolbar textareaRef={textareaRef} value={value} onChange={onChange} />
+      {typeId && (
+        <TemplateChoices
+          type={doc.itemTypes.find((type) => type.id === typeId)}
+          value={value}
+          onChange={onChange}
+        />
+      )}
       <textarea
         ref={textareaRef}
         className="requirement-editor__textarea nodrag nopan nowheel"

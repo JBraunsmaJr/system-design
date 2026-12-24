@@ -391,7 +391,19 @@ export function useSrdView({ srdStore, srd, currentSrdData, snapshots }: UseSrdV
     srdStore.updateSettings({ markdownDiagramFormat: format });
   };
   const handleDownloadMarkdown = () => {
-    downloadSrdMarkdown(currentSrdData, templateConfig);
+    // A picture still being drawn would be left out without a word.
+    if (
+      markdownDiagramFormat === 'image' &&
+      snapshots.pending > 0 &&
+      !window.confirm(
+        `${snapshots.pending === 1 ? 'One diagram is' : `${snapshots.pending} diagrams are`} still being drawn and would be missing.\n\nOK exports without. Cancel to wait and try again in a moment.`,
+      )
+    ) {
+      return;
+    }
+    downloadSrdMarkdown(currentSrdData, templateConfig).catch((err) =>
+      window.alert('The Markdown could not be exported: ' + (err as Error).message),
+    );
   };
 
   const handleExportTemplateJson = () => {

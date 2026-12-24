@@ -21,6 +21,7 @@ import {
   ChevronUp,
   Columns2,
   Filter,
+  Globe,
   ListChecks,
   Rows3,
   Search,
@@ -125,6 +126,9 @@ interface RequirementsViewProps {
   /** What people said about the items (useItemComments). Left out, items
    * have no comments. */
   comments?: ItemComments;
+  /** Looks for what was typed in the search box beyond this view. Left out,
+   * that is not offered. */
+  onSearchEverywhere?: (query: string) => void;
 }
 
 const HIGHLIGHT_DURATION_MS = 2000;
@@ -264,6 +268,7 @@ export function RequirementsView({
   initialGroupBy,
   initialLayout,
   comments,
+  onSearchEverywhere,
 }: RequirementsViewProps) {
   const workflow = useWorkflow();
   const doc = useSyncExternalStore(
@@ -828,15 +833,27 @@ export function RequirementsView({
    * every RequirementCard's DOM element - including the one this needs to
    * scroll to - already exists.
    */
+  const focusIsHidden =
+    Boolean(focusItemId) &&
+    isNarrowed &&
+    !visibleItems.some((item) => item.id === focusItemId) &&
+    doc.items.some((item) => item.id === focusItemId);
   useEffect(() => {
     if (!focusItemId) return;
     const frame = requestAnimationFrame(() => {
+      // A filter left on from last time would hide the very item asked for,
+      // and nothing would seem to happen. Goes to it once it is showing.
+      if (focusIsHidden) {
+        setSearch('');
+        setFilter({});
+        return;
+      }
       setExpandedIds((prev) => (prev.has(focusItemId) ? prev : new Set(prev).add(focusItemId)));
       onNavigateToItem(focusItemId);
       onFocusHandledRef.current?.();
     });
     return () => cancelAnimationFrame(frame);
-  }, [focusItemId, onNavigateToItem]);
+  }, [focusItemId, focusIsHidden, onNavigateToItem]);
 
   const trimmedSearch = search.trim();
 
@@ -1289,6 +1306,17 @@ export function RequirementsView({
                 >
                   <ChevronDown size={13} />
                 </button>
+                {onSearchEverywhere && (
+                  <button
+                    type="button"
+                    className="requirements-view__search-nav-btn"
+                    onClick={() => onSearchEverywhere(search.trim())}
+                    title="Search everywhere: pages, components and other documents too"
+                    aria-label="Search everywhere"
+                  >
+                    <Globe size={13} />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="requirements-view__search-clear"

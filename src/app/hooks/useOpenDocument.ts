@@ -5,6 +5,7 @@ import {
   withDocumentParam,
   LAST_DOCUMENT_KEY,
 } from '../../domain/storage/currentDocument';
+import { withoutItemAddress } from '../../domain/requirements/itemAddress';
 import { createDocumentStore } from '../../domain/storage/documentStore';
 import { createIndexedDbBackend } from '../../domain/storage/indexedDbBackend';
 import { createDocumentLibrary } from '../../collab/sync/documentLibrary';
@@ -85,7 +86,7 @@ export function useOpenDocument() {
    * link is dropped - opening a document must not rejoin a session.
    */
   const openDocumentInTab = useCallback((docId: string) => {
-    const url = new URL(withDocumentParam(window.location.href, docId));
+    const url = new URL(withDocumentParam(withoutItemAddress(window.location.href), docId));
     url.hash = '';
     window.location.assign(url.toString());
   }, []);

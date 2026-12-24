@@ -17,6 +17,8 @@ Every item in the requirements catalog represents a specific architectural artif
 3. The new item is generated with an automatic, sequential ID (such as `REQ-1`, `GOAL-1`, `CON-1`, or `TICKET-1`).
 4. Enter a descriptive title and double-click the body area to write specifications.
 
+A new item starts with its type's [template](./team#templates), if your team has written one.
+
 ### Workable Items vs. Descriptive Items
 
 The requirements engine distinguishes between two fundamental classes of artifacts:
@@ -120,6 +122,24 @@ In the table and the split view an open item is edited where it stands; there is
 - **On the diagram**: click a component to go to it. **New component** adds one to the diagram, linked to the item.
 - **Verification**, and a requirement's **status, priority, owner and target**: their menus.
 
+### Linking to an Item
+
+The link button on an open item, and in a ticket's dialog on the Plan tab, copies a link that opens the notebook on
+that item. Paste it into a chat, a pull request or a commit message.
+
+- **A workspace ticket** opens in the [workspace's view](./workspaces#the-workspace-s-own-view), whichever document
+  you copied the link from. Anyone in the workspace can open it.
+- **An item of a document in a workspace** opens in that document, for anyone in the workspace.
+- **An item of a document kept only in this browser** opens only in this browser. The button's tooltip says so. Put
+  the document in a workspace to share links to its items.
+
+Someone who is signed out is asked to sign in, and then arrives at the item. If a filter was hiding it, the filter is
+cleared. A link made before a ticket moved to the workspace still opens it.
+
+A workspace never uses a ticket id twice. A document does: delete `TICKET-4` and the next new ticket takes that id,
+and an old link opens the new one. Changing an item's type in a document also gives it a new id, which old links do
+not follow.
+
 ### Coverage
 
 The line above the items shows how complete the document is:
@@ -198,9 +218,10 @@ once it is posted.
   with, and choose one (arrow keys, then `Enter` or `Tab`). Their name is highlighted in the comment and they get a
   notification. People added to the workspace by name can always be mentioned; someone who has access only through
   a group can be mentioned once they have commented on the document.
-- **Notifications**: the bell in the toolbar counts the mentions you have not read. Choosing one opens its document,
-  item and comment, and marks it read. Each can also be marked read or unread, or dismissed, and **Mark all as
-  read** and **Clear all** do the same for the whole list. Dismissing a notification does not touch the comment.
+- **Notifications**: the bell in the toolbar counts what you have not read: mentions, and
+  [news about your workspace tickets](./workspaces#notifications). Choosing a mention opens its document, item and
+  comment, and marks it read. Each can also be marked read or unread, or dismissed, and **Mark all as
+  read** and **Clear all** do the same for the whole list. Dismissing a notification changes nothing else.
   The store keeps your notifications, so they are the same wherever you sign in. Deleting a comment removes its
   notifications, and you only see notifications for documents you can still open.
 - **Demo feedback**: when a requirement was made from feedback on a demo, that feedback is shown with the item's

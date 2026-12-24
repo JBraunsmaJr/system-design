@@ -21,7 +21,7 @@ export interface ExportNames {
   piNameById: ReadonlyMap<string, string>;
 }
 import { sanitizeFileName } from '../../common/utils/string';
-import { downloadFile } from '../../common/utils/download';
+import { downloadMarkdown } from '../../common/utils/markdownBundle';
 
 /**
  * Renders the full requirements document as a single markdown string,
@@ -85,13 +85,15 @@ export function toMarkdownDocument(
   return lines.join('\n');
 }
 
-/** Triggers a browser download of the requirements document as a .md file. */
+/** Downloads the requirements document as Markdown: a .md file, or a .zip
+ * when it has pictures (markdownBundle.ts). */
 export function downloadRequirementsMarkdown(
   title: string,
   doc: RequirementsDocument,
   names: Partial<ExportNames> = {},
-): void {
-  const markdown = toMarkdownDocument(title, doc, names);
-  const safeName = sanitizeFileName(title, 'requirements');
-  downloadFile(markdown, `${safeName}.md`, 'text/markdown');
+): Promise<void> {
+  return downloadMarkdown(
+    toMarkdownDocument(title, doc, names),
+    sanitizeFileName(title, 'requirements'),
+  );
 }

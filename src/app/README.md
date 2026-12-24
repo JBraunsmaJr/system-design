@@ -20,6 +20,7 @@ constrained by performance first, readability second.
 | `hooks/useCanvasEditing`       | Gesture batching and every canvas edit                               |
 | `hooks/useClipboard`           | Copy and paste                                                       |
 | `hooks/useKeyboardShortcuts`   | Window-level shortcuts                                               |
+| `hooks/useJumpShortcut`        | Ctrl+K, which opens "Jump to" (`jumpTo.ts`)                          |
 | `hooks/useFileActions`         | New, save, load, attached file, timed copies, exports                |
 | `hooks/usePerfHarnessBridge`   | `window.__PERF__` handles for the perf harness                       |
 

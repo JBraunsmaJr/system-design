@@ -1,5 +1,6 @@
 import { ItemReleaseFields } from './ItemReleaseFields';
 import { WorkspaceBadge } from './WorkspaceBadge';
+import { CopyItemLink } from './CopyItemLink';
 import { ItemCommentsPanel } from './comments/ItemCommentsPanel';
 import type { ItemComments } from './comments/useItemComments';
 import { commentCount } from '../../domain/requirements/comments';
@@ -312,6 +313,7 @@ function RequirementCardImpl({
           >
             <HighlightedText text={item.id} search={searchQuery} />
           </span>
+          <CopyItemLink item={item} className="requirement-card__copy-link" size={12} />
           <WorkspaceBadge item={item} doc={doc} />
           <TypePicker
             doc={doc}
@@ -502,6 +504,7 @@ function RequirementCardImpl({
             <RequirementEditor
               value={item.body}
               onChange={(body) => onUpdateItem(item.id, { body })}
+              typeId={item.typeId}
               onDone={() => setIsEditingBody(false)}
               doc={doc}
               autoFocus

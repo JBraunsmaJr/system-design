@@ -230,7 +230,9 @@ export function useFileActions({
       milestoneNameById: new Map(milestonesSnapshot.map((m) => [m.id, m.name])),
       priorityLevels: workPrioritiesOf(teamSnapshot.settings),
       piNameById: new Map(programIncrementsSnapshot.map((pi) => [pi.id, pi.name])),
-    });
+    }).catch((err) =>
+      window.alert('The Markdown could not be exported: ' + (err as Error).message),
+    );
   }, [title, requirementsSnapshot, teamSnapshot, milestonesSnapshot, programIncrementsSnapshot]);
 
   const onLoadClick = useCallback(() => fileInputRef.current?.click(), []);
