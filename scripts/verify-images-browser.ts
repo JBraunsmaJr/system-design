@@ -5,7 +5,7 @@
  *    is there after a reload, in a saved file and in the exports;
  *  - with one, the images of a document that joins a workspace move to the
  *    store, another person sees them, someone who may only view adds none,
- *    and a ticket made the workspace's takes its images along;
+ *    and a ticket made the workspace's takes its images along, in the SRD too;
  *  - one that cannot be fetched says so by name.
  *
  * Run with: npx tsx scripts/verify-images-browser.ts
@@ -307,10 +307,10 @@ async function run() {
 
     await solo.click('button[title^="Solution Requirement Document"]');
     await solo.waitForSelector('.srd-pdf-preview__pages canvas', { timeout: 60000 });
-    const exportAs = async (button: string, choice?: string) => {
-      const downloading = solo.waitForEvent('download', { timeout: 60000 });
-      await solo.click(`button:has-text("${button}")`);
-      if (choice) await solo.click(`.markdown-images__option:has-text("${choice}")`);
+    const exportAs = async (button: string, choice?: string, page = solo) => {
+      const downloading = page.waitForEvent('download', { timeout: 60000 });
+      await page.click(`button:has-text("${button}")`);
+      if (choice) await page.click(`.markdown-images__option:has-text("${choice}")`);
       return readFileSync((await (await downloading).path())!);
     };
     const imagesInPdf = (pdf: Buffer) => {
@@ -367,6 +367,9 @@ async function run() {
     const adding = await edit(ada, 'TICKET-1');
     await give(ada, adding, 'paste', 'Added.png', await picture(ada, 'Added', 400, 200));
     check(await has(adding, /!\[Added\]/), 'one added now is in the text');
+    await adding.press('End');
+    await adding.press('Enter');
+    await adding.pressSequentially('Seen in the SRD.');
     await adding.press('Escape');
     check((await stored(D)) === 4, 'and in the store');
     await sleep(2500);
@@ -406,6 +409,21 @@ async function run() {
     await card(ada, 'WORK-1').waitFor({ timeout: 20000 });
     check((await stored(workspaceWorkLogId(W))) === 1, 'its image goes to the workspace');
     check(await shows(ada, 'WORK-1', 1), 'and shows in the ticket');
+    await ada.click('button[title^="Solution Requirement Document"]');
+    await ada.waitForSelector('.srd-pdf-preview__pages canvas', { timeout: 60000 });
+    check(
+      imagesInPdf(await exportAs('Export PDF', undefined, ada)).includes(400),
+      'the SRD\u2019s PDF has its image',
+    );
+    const promoted = unzipSync(new Uint8Array(await exportAs('Export Markdown', 'Zip file', ada)));
+    const promotedMd = strFromU8(
+      promoted[Object.keys(promoted).find((name) => name.endsWith('.md'))!],
+    );
+    const section = promotedMd.split('#### WORK-1')[1]?.split('\n#### ')[0] ?? '';
+    check(
+      section.includes('Seen in the SRD.') && /!\[Added\]\(images\/[^)]+\)/.test(section),
+      'and its Markdown has the ticket\u2019s description and image',
+    );
 
     // --- A copy ------------------------------------------------------------------------
     console.log('\n=== The document is copied into the browser ===');

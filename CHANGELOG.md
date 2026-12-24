@@ -42,6 +42,8 @@ American English.
   signing in if they have to, and a link made before a ticket moved to the workspace still finds it.
 - [PATCH] With **Open here when I start** checked, choosing a document in the workspace's view opens that document. It
   used to open the workspace's view again.
+- [PATCH] The SRD has the descriptions and images of tickets that belong to the workspace, in the preview and in both
+  exports. It used to have only their titles. An epic in a demo also shows its workspace tickets again.
 - [PATCH] **References survive moving a ticket to the workspace.** A ticket whose text names a decision, a requirement or
   anything else that stays in its document (`#ADR-2`) keeps a working link to it, in the workspace's view and in every
   other document. References in tickets moved before this version become links when their text is next edited in the

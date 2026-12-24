@@ -28,7 +28,7 @@ export interface ReferencedDocument {
 }
 
 const LINK = new RegExp(
-  `\\[#([A-Za-z][A-Za-z0-9]*-\\d+)\\]\\(\\?${DOCUMENT_URL_PARAM}=([^&\\s)]+)&item=\\1(?: "[^"\\n]*")?\\)`,
+  `\\[#([A-Za-z][A-Za-z0-9]*-\\d+)\\]\\(\\?${DOCUMENT_URL_PARAM}=([^&\\s)]+)&item=\\1(?: "([^"\\n]*)")?\\)`,
   'g',
 );
 
@@ -88,6 +88,14 @@ export function withoutDocumentLinks(
     const item = findAddressedItem(document.items, itemId);
     return item ? `#${item.id}` : null;
   });
+}
+
+/** `text` for a file that leaves the notebook, where such a link opens
+ * nothing: "#REQ-3 (Refunds within 5 days, in Payments)". */
+export function withDocumentLinksInWords(text: string): string {
+  return text.replace(LINK, (_link, itemId: string, _docId: string, title?: string) =>
+    title ? `#${itemId} (${title})` : `#${itemId}`,
+  );
 }
 
 /** The text fields of `item` that `change` changes, or null for none. */

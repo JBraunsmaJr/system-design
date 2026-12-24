@@ -699,13 +699,13 @@ ${liveOther.position.demoId}`
   // What a demo's plan segments show: the plan as it stands, never a copy.
   const demoPlan = useMemo<PlanSources>(
     () => ({
-      requirements: requirementsSnapshot,
+      requirements: planNow.requirements,
       programIncrements: programIncrementsSnapshot,
       milestones: milestonesSnapshot,
       team: teamSnapshot,
       today: planToday(),
     }),
-    [requirementsSnapshot, programIncrementsSnapshot, milestonesSnapshot, teamSnapshot],
+    [planNow.requirements, programIncrementsSnapshot, milestonesSnapshot, teamSnapshot],
   );
   const canUndo = useSyncExternalStore(undoButtons.subscribe, undoButtons.canUndo);
   const canRedo = useSyncExternalStore(undoButtons.subscribe, undoButtons.canRedo);
@@ -1446,7 +1446,9 @@ ${liveOther.position.demoId}`
                 srdStore={srdStore}
                 title={title}
                 diagramSnapshot={diagramSnapshot}
-                requirementsSnapshot={requirementsSnapshot}
+                // With the workspace's own items in place of the document's
+                // copies of them, which have no description.
+                requirementsSnapshot={planNow.requirements}
                 milestonesSnapshot={milestonesSnapshot}
                 programIncrementsSnapshot={programIncrementsSnapshot}
                 teamSnapshot={teamSnapshot}

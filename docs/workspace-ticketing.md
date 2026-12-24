@@ -174,7 +174,8 @@ Three things that pattern does not give, which the store must add:
      `/work/comments`, `/work/comment-moves`); if that fails nothing is promoted.
    - Tickets and epics can also be made in the workspace from a document, and added to a document from the
      workspace's list (`WorkspaceItemsModal.tsx`).
-   - Known limits: an export or SRD made from a document describes a workspace item by its copy (no description);
+   - Known limits: a file saved from a document, or a copy of it outside the workspace, has a workspace item by its copy (no
+     description). The SRD, the Markdown exports and demos show the workspace's own item;
      a workspace item's type is not converted from a document; deleting one from a document removes only the copy,
      and nothing yet deletes it from the workspace (that belongs to the workspace view).
 6. **Workspace view.** Done. A page over the document (`WorkspacePage.tsx`), opened from the document switcher:

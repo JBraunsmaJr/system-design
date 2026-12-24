@@ -6,6 +6,7 @@ import { computeSprintDateRanges } from '../timeline/programIncrements';
 import type { TeamDocument } from '../timeline/teamTypes';
 import { isItemWorkable } from '../requirements/requirementsRegistry';
 import { composeItemMarkdown } from '../requirements/decisionRecords';
+import { withDocumentLinksInWords } from '../requirements/documentReferences';
 import {
   businessValueOf,
   getObjectiveCommitmentMeta,
@@ -326,7 +327,7 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
       title: item.title,
       // For a decision, its ADR sections too - every SRD output (PDF and
       // markdown) renders this one field as the item's content.
-      body: composeItemMarkdown(item),
+      body: withDocumentLinksInWords(composeItemMarkdown(item)),
       categoryId: item.categoryId,
       categoryLabel,
       sprintId: item.sprintId,

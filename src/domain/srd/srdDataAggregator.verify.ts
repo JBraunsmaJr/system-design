@@ -433,6 +433,28 @@ const mockTeam: TeamDocument = {
   console.log('✓ Test 6: PIs independent of sprints passed');
 }
 
+// A workspace ticket's text may name an item of another document.
+{
+  const item = {
+    ...mockDoc.items[0],
+    body: 'Per [#REQ-3](?doc=d-1&item=REQ-3 "Refunds, in Payments") and [this](https://example.com).',
+  };
+  const { requirements } = aggregateSrdData({
+    title: 'References',
+    nodes: [],
+    edges: [],
+    doc: { ...mockDoc, items: [item] },
+    milestones: [],
+    programIncrements: [],
+  });
+  assert(
+    Object.values(requirements.itemsByCategory).flat()[0]?.body ===
+      'Per #REQ-3 (Refunds, in Payments) and [this](https://example.com).',
+    'a reference into another document is written out, and other links are kept',
+  );
+  console.log('✓ Test 7: references into other documents passed');
+}
+
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`);
 } else {
