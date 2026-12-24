@@ -12,6 +12,7 @@ constrained by performance first, readability second.
 | `hooks/useStoreSignIn`         | Workspace store identity and sign-in                                 |
 | `hooks/useCollabSession`       | Sessions, presence, relay and ICE configuration                      |
 | `hooks/useDocumentStores`      | Undoable stores and their snapshots                                  |
+| `hooks/useMoveImagesToStore`   | Handing the document's own images to its workspace's store           |
 | `hooks/useWorkspaceSession`    | Workspace sync, save-to-workspace, auto-joining a workspace room     |
 | `hooks/useDocumentPersistence` | Autosave, durability signals, unload guard, resumable session        |
 | `hooks/useDiagramSelection`    | Current diagram level and selection, shared with peers               |

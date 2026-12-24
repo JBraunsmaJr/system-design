@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode } from 'react';
-import { Link, Path, Rect, type Styles, Svg, Text, View } from '@react-pdf/renderer';
-import type { Nodes, Parents, PhrasingContent, RootContent, Table } from 'mdast';
+import { Image, Link, Path, Rect, type Styles, Svg, Text, View } from '@react-pdf/renderer';
+import type { SrdTextImage } from '../../../domain/srd/srdTypes';
+import { imageHashOf } from '../../../domain/images/imageText';
+import type { Nodes, Paragraph, Parents, PhrasingContent, RootContent, Table } from 'mdast';
 import { parseMarkdown } from './srdPdfMarkdownTree';
 
 /**
@@ -86,8 +88,8 @@ function renderInline(nodes: PhrasingContent[], styles: PdfMarkdownStyles): Reac
           <Fragment key={i}>{renderInline(node.children, styles)}</Fragment>
         );
       case 'image':
-        // Images in descriptions would be fetched from anywhere; the alt
-        // text keeps the meaning without that.
+        // One from another site would be fetched from there, and one that is
+        // inside other text cannot be drawn there: the name keeps the meaning.
         return node.alt ? `[${node.alt}]` : '';
       default:
         return plainText(node);
@@ -148,19 +150,83 @@ function TaskBox({ checked, style }: { checked: boolean; style: PdfStyle }) {
   );
 }
 
+type PdfImages = Readonly<Record<string, SrdTextImage>>;
+
+/** The room an image has at most, in points: the narrowest text column of
+ * any template, and under half a page. */
+const IMAGE_ROOM = { width: 400, height: 320 };
+/** Points to a pixel, at the usual 96 pixels to an inch. */
+const PIXEL = 0.75;
+
+/** An image between the lines of a paragraph. Both sides are given and it is
+ * never split: react-pdf in the browser drops images it has to measure (see
+ * IMAGES_IN_THE_BROWSER in sections/SrdPdfSections.tsx). */
+function TextImage({ image }: { image: SrdTextImage }) {
+  const scale = Math.min(PIXEL, IMAGE_ROOM.width / image.width, IMAGE_ROOM.height / image.height);
+  return (
+    <View wrap={false} style={{ marginVertical: 4 }}>
+      <Image
+        src={image.dataUrl}
+        style={{ width: image.width * scale, height: image.height * scale }}
+      />
+    </View>
+  );
+}
+
+/** A paragraph, parted where it shows an image that is here to be drawn. */
+function renderParagraph(
+  node: Paragraph,
+  styles: PdfMarkdownStyles,
+  images: PdfImages,
+  key: number,
+): ReactNode {
+  const imageOf = (child: PhrasingContent) =>
+    child.type === 'image' ? images[imageHashOf(child.url) ?? ''] : undefined;
+  if (!node.children.some(imageOf)) {
+    return (
+      <Text key={key} style={styles.paragraph}>
+        {renderInline(node.children, styles)}
+      </Text>
+    );
+  }
+  const parts: ReactNode[] = [];
+  let run: PhrasingContent[] = [];
+  const endRun = () => {
+    // The line breaks around an image are the ones it makes itself.
+    while (run[0]?.type === 'break') run.shift();
+    while (run.at(-1)?.type === 'break') run.pop();
+    if (run.some((child) => plainText(child).trim() || child.type === 'image')) {
+      parts.push(
+        <Text key={parts.length} style={styles.paragraph}>
+          {renderInline(run, styles)}
+        </Text>,
+      );
+    }
+    run = [];
+  };
+  for (const child of node.children) {
+    const image = imageOf(child);
+    if (!image) {
+      run.push(child);
+      continue;
+    }
+    endRun();
+    parts.push(<TextImage key={parts.length} image={image} />);
+  }
+  endRun();
+  return <Fragment key={key}>{parts}</Fragment>;
+}
+
 function renderBlocks(
   parent: Parents,
   styles: PdfMarkdownStyles,
+  images: PdfImages,
   ordered?: { start: number },
 ): ReactNode[] {
   return (parent.children as RootContent[]).map((node, i) => {
     switch (node.type) {
       case 'paragraph':
-        return (
-          <Text key={i} style={styles.paragraph}>
-            {renderInline(node.children, styles)}
-          </Text>
-        );
+        return renderParagraph(node, styles, images, i);
       case 'heading':
         return (
           <Text key={i} style={styles.heading} minPresenceAhead={24}>
@@ -170,7 +236,12 @@ function renderBlocks(
       case 'list':
         return (
           <View key={i} style={styles.list}>
-            {renderBlocks(node, styles, node.ordered ? { start: node.start ?? 1 } : undefined)}
+            {renderBlocks(
+              node,
+              styles,
+              images,
+              node.ordered ? { start: node.start ?? 1 } : undefined,
+            )}
           </View>
         );
       case 'listItem': {
@@ -182,14 +253,14 @@ function renderBlocks(
             ) : (
               <Text style={styles.listMarker}>{marker}</Text>
             )}
-            <View style={styles.listContent}>{renderBlocks(node, styles)}</View>
+            <View style={styles.listContent}>{renderBlocks(node, styles, images)}</View>
           </View>
         );
       }
       case 'blockquote':
         return (
           <View key={i} style={styles.blockquote}>
-            {renderBlocks(node, styles)}
+            {renderBlocks(node, styles, images)}
           </View>
         );
       case 'code':
@@ -217,9 +288,13 @@ function renderBlocks(
 interface PdfMarkdownProps {
   markdown: string;
   styles: PdfMarkdownStyles;
+  /** The images the text shows, by hash. */
+  images?: PdfImages;
 }
 
-export function PdfMarkdown({ markdown, styles }: PdfMarkdownProps) {
+const NO_IMAGES: PdfImages = {};
+
+export function PdfMarkdown({ markdown, styles, images = NO_IMAGES }: PdfMarkdownProps) {
   if (!markdown.trim()) return null;
-  return <View style={styles.root}>{renderBlocks(parseMarkdown(markdown), styles)}</View>;
+  return <View style={styles.root}>{renderBlocks(parseMarkdown(markdown), styles, images)}</View>;
 }

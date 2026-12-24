@@ -227,7 +227,7 @@ try {
   });
   await page.goto(`${servers.appUrl}/system-design/`);
   await page.waitForSelector('button[title="Requirements"]');
-  await page.setInputFiles('input[type="file"][accept="application/json"]', {
+  await page.setInputFiles('input[type="file"][accept^="application/json"]', {
     name: 'fixture.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(buildDocument())),
@@ -353,7 +353,7 @@ try {
   });
   await retroPage.goto(`${servers.appUrl}/system-design/`);
   await retroPage.waitForSelector('button[title="Requirements"]');
-  await retroPage.setInputFiles('input[type="file"][accept="application/json"]', {
+  await retroPage.setInputFiles('input[type="file"][accept^="application/json"]', {
     name: 'fixture.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(buildDocument(true))),

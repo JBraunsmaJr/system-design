@@ -9,6 +9,7 @@ import { ChevronDown, ChevronRight, ListChecks, ListPlus, Maximize2, Trash2 } fr
 import type { ItemMarkdownField } from '../../domain/requirements/requirementsRegistry';
 import { getItemType, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import type { DiagramPath, LinkedNodeRef } from '../../domain/canvas/subDiagramTree';
+import { imagePlaceOf } from '../images/imagesContext';
 import { RequirementBody } from './RequirementBody';
 import { peerBadgesAreEqual } from '../../domain/network/presenceComparison';
 import { LinkedDiagramsSection } from './LinkedDiagramsSection';
@@ -505,6 +506,7 @@ function RequirementCardImpl({
               value={item.body}
               onChange={(body) => onUpdateItem(item.id, { body })}
               typeId={item.typeId}
+              imagePlace={imagePlaceOf(item)}
               onDone={() => setIsEditingBody(false)}
               doc={doc}
               autoFocus
@@ -517,6 +519,7 @@ function RequirementCardImpl({
             >
               <RequirementBody
                 text={item.body}
+                imagePlace={imagePlaceOf(item)}
                 doc={doc}
                 onNavigateToItem={navigateFromHere}
                 searchQuery={searchQuery}
@@ -559,7 +562,7 @@ function RequirementCardImpl({
               {commentTotal > 0 && ` · ${commentTotal}`}
             </span>
           </div>
-          <ItemCommentsPanel itemId={item.id} comments={comments} />
+          <ItemCommentsPanel itemId={item.id} comments={comments} imagePlace={imagePlaceOf(item)} />
         </div>
       )}
     </div>

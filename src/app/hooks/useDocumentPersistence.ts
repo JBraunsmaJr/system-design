@@ -26,6 +26,10 @@ import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import type { Milestone } from '../../domain/timeline/milestones';
 import type { SrdDocumentState } from '../../domain/srd/srdTypes';
 import type { DemosDocument } from '../../domain/demos/demoTypes';
+import { gatherImages } from '../../components/images/gatherImages';
+import type { ImageLibrary } from '../../collab/trusted/imageLibrary';
+import { imagesNotIn, withImages } from '../../domain/storage/savedFile';
+import type { ImagesStore } from '../../collab/stores/yjsImagesStore';
 
 export interface UseDocumentPersistenceOptions {
   fileSaving: FileSaving;
@@ -47,6 +51,10 @@ export interface UseDocumentPersistenceOptions {
   milestonesSnapshot: Milestone[];
   srdSnapshot: SrdDocumentState;
   demosSnapshot: DemosDocument;
+  /** Read when a file is made: text that shows an image changes after it. */
+  imagesStore: ImagesStore;
+  /** Where the images a store keeps are fetched, for the file on disk. */
+  imageLibrary: ImageLibrary;
   sessionPersistence: { session: object | null; state: 'active' | 'loading' | 'unavailable' };
   presencePeers: PresenceInfo[];
 }
@@ -78,6 +86,8 @@ export function useDocumentPersistence({
   milestonesSnapshot,
   srdSnapshot,
   demosSnapshot,
+  imagesStore,
+  imageLibrary,
   sessionPersistence,
   presencePeers,
 }: UseDocumentPersistenceOptions) {
@@ -98,6 +108,8 @@ export function useDocumentPersistence({
   const [autosaveBlocked] = useState(getAutosaveBlockedReason);
   const legacyDraftPending = useRef(hasLegacyAutosave());
   const writeToFile = fileSaving.write;
+  const attachedToFile = fileSaving.fileName !== null;
+  const fileTurn = useRef(0);
   const flushWorkspace = workspaceSync.flush;
   // Bumped when an attached file becomes writable, so it is written straight
   // away rather than on the next edit.
@@ -134,6 +146,7 @@ export function useDocumentPersistence({
         milestonesSnapshot,
         srdSnapshot,
         demosSnapshot,
+        imagesStore.getSnapshot(),
       );
       // A snapshot in the document store, alongside the live y-indexeddb
       // replica: it keeps the index's title and time current (WS2-R3), is a
@@ -155,7 +168,16 @@ export function useDocumentPersistence({
       // only pushes it along, so a pause in typing lands in the workspace
       // at the same moment it lands in the browser.
       if (activeDocId === openDocId) {
-        void writeToFile(JSON.stringify(file, null, 2));
+        // With its images: a file on disk has no store to ask for them. A
+        // newer version may be ready first, and must not be written over; and
+        // the text does not wait long for a picture.
+        const turn = ++fileTurn.current;
+        void gatherImages(imageLibrary, attachedToFile ? imagesNotIn(file) : [], 5000).then(
+          ({ found }) => {
+            if (turn !== fileTurn.current) return;
+            void writeToFile(JSON.stringify(withImages(file, found), null, 2));
+          },
+        );
         void flushWorkspace();
       }
       void documentStore.writeDocument(activeDocId, file, origin).then((result) => {
@@ -189,12 +211,15 @@ export function useDocumentPersistence({
     milestonesSnapshot,
     srdSnapshot,
     demosSnapshot,
+    imagesStore,
     documentStore,
     activeDocId,
     activeRoom,
     activeKey,
     openDocId,
     writeToFile,
+    attachedToFile,
+    imageLibrary,
     fileWriteEpoch,
     flushWorkspace,
   ]);

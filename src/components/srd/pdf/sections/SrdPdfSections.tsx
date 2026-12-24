@@ -104,7 +104,7 @@ function ExecutiveSummary({ lead, data }: SectionProps) {
       {description && (
         <>
           <SubHeading>Scope & Objectives</SubHeading>
-          <PdfMarkdown markdown={description} styles={slots.markdown} />
+          <PdfMarkdown markdown={description} styles={slots.markdown} images={data.textImages} />
         </>
       )}
       {!metricsInLayout && <SrdPdfMetrics data={data} />}
@@ -274,7 +274,7 @@ function RequirementCard({
 
         {body && (
           <View style={slots.cardBody}>
-            <PdfMarkdown markdown={body} styles={slots.markdown} />
+            <PdfMarkdown markdown={body} styles={slots.markdown} images={data.textImages} />
           </View>
         )}
 

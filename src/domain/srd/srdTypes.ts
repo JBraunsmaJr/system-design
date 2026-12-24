@@ -87,7 +87,18 @@ export interface SrdArchitectureConnection {
   toPeerId?: string;
 }
 
+/** An image a description shows, as the PDF draws it. */
+export interface SrdTextImage {
+  /** PNG or JPEG. */
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
 export interface SrdDataContext {
+  /** The images its text shows, by hash. One that is not here is printed as
+   * its name. */
+  textImages?: Record<string, SrdTextImage>;
   metadata: {
     title: string;
     description?: string;

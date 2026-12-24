@@ -4,6 +4,7 @@ import { Bell, Circle, CircleDot, X } from 'lucide-react';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
 import { describeUnread, type Notification } from '../../domain/requirements/notifications';
+import { excerptWithImageNames } from '../../domain/images/imageText';
 import { useNotifications } from './useNotifications';
 
 interface NotificationsMenuProps {
@@ -146,7 +147,9 @@ export function NotificationsMenu({ storeUrl, onOpen }: NotificationsMenuProps) 
                         <What notification={item} />
                       </span>
                       {item.excerpt && (
-                        <span className="notifications-menu__excerpt">{item.excerpt}</span>
+                        <span className="notifications-menu__excerpt">
+                          {excerptWithImageNames(item.excerpt)}
+                        </span>
                       )}
                       <span className="notifications-menu__where">
                         {[

@@ -299,6 +299,23 @@ Requirement descriptions support full GitHub Flavored Markdown (GFM) alongside i
 - **Code Blocks**: Formatted syntax blocks for schemas, JSON payloads, and API signatures.
 - **Soft Breaks**: Intuitive newline handling without requiring double trailing spaces.
 
+### Images
+
+Paste an image into a description, drop one on it, or click the image button in the toolbar. Comments and slides take
+images the same way. PNG, JPEG, WebP and GIF work.
+
+- The text shows where the image is, as `![Login page](image:…)`. Move or delete it like any other text. The name in
+  the brackets is what is read out, and what is shown when the image cannot be.
+- **Large images are scaled down** to at most 2560 pixels on the longer side. GIFs are left as they are.
+- **In a workspace** the image is kept with the document, and anyone who can see the document can see it: up to 10 MB
+  each. Images in a document you add to a workspace move there with it.
+- **Otherwise** it is kept inside the document: up to 1 MB each and 20 MB in all.
+- The SRD's PDF and both Markdown exports include the images.
+
+**Saving a file with images**: **Save** asks whether you want a zip, with the images in a folder beside the document, or
+one `.json` file with everything in it. Both open again from **File**, for anyone, with or without your workspace.
+Whoever you give the file to can see its images.
+
 ### Cross-Referencing Items (`#REQ-ID`)
 
 - Type `#` in the markdown editor to trigger auto-complete for any existing requirement ID.

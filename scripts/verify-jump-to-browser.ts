@@ -44,7 +44,7 @@ async function run() {
       timeout: 20000,
     });
     await page.setInputFiles(
-      'input[type="file"][accept="application/json"]',
+      'input[type="file"][accept^="application/json"]',
       resolve('northwind-showcase.json'),
     );
     await page.waitForSelector('.react-flow__node');

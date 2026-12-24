@@ -194,6 +194,14 @@ export interface WorkIds {
   next: number;
 }
 
+/** Whose images: a document's, or those of its workspace's tickets. */
+export type ImagesOf = string | { workspaceId: string };
+
+const imagesAt = (of: ImagesOf) =>
+  typeof of === 'string'
+    ? `/documents/${encodeURIComponent(of)}/images`
+    : `/workspaces/${encodeURIComponent(of.workspaceId)}/work/images`;
+
 const commentsAt = (of: CommentsOf) =>
   typeof of === 'string'
     ? `/documents/${encodeURIComponent(of)}/comments`
@@ -207,24 +215,35 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
   const base = `${options.baseUrl.replace(/\/+$/, '')}/v2`;
   const id = encodeURIComponent;
 
-  async function request(
-    path: string,
-    init: { method?: string; body?: unknown; keepalive?: boolean; signal?: AbortSignal } = {},
-  ): Promise<{ body: Record<string, unknown>; version: number | null }> {
-    let response: Response;
+  async function reach(path: string, init: RequestInit): Promise<Response> {
     try {
-      response = await call(`${base}${path}`, {
-        method: init.method ?? 'GET',
-        keepalive: init.keepalive,
-        signal: init.signal,
-        headers: init.body !== undefined ? { 'content-type': 'application/json' } : undefined,
-        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-      });
+      return await call(`${base}${path}`, init);
     } catch (error) {
       // The store being unreachable is ordinary - the editor works without
       // it - so it is its own reason rather than an error to surface raw.
       throw new StoreClientError(`The store could not be reached: ${String(error)}`, 'offline');
     }
+  }
+
+  async function request(
+    path: string,
+    init: { method?: string; body?: unknown; keepalive?: boolean; signal?: AbortSignal } = {},
+  ): Promise<{ body: Record<string, unknown>; version: number | null }> {
+    return answer(
+      await reach(path, {
+        method: init.method ?? 'GET',
+        keepalive: init.keepalive,
+        signal: init.signal,
+        headers: init.body !== undefined ? { 'content-type': 'application/json' } : undefined,
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      }),
+    );
+  }
+
+  /** What a JSON reply says, or the StoreClientError it amounts to. */
+  async function answer(
+    response: Response,
+  ): Promise<{ body: Record<string, unknown>; version: number | null }> {
     const text = await response.text();
     let body: Record<string, unknown>;
     try {
@@ -252,6 +271,38 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
   }
 
   return {
+    // --- Images (docs/store-images.md) ----------------------------------------
+
+    /** Adds an image, under the SHA-256 of its bytes. */
+    async putImage(of: ImagesOf, hash: string, image: Blob): Promise<void> {
+      await answer(
+        await reach(`${imagesAt(of)}/${id(hash)}`, {
+          method: 'PUT',
+          headers: { 'content-type': image.type },
+          body: image,
+        }),
+      );
+    },
+
+    async getImage(of: ImagesOf, hash: string): Promise<Blob> {
+      const response = await reach(`${imagesAt(of)}/${id(hash)}`, {});
+      if (!response.ok) await answer(response);
+      try {
+        return await response.blob();
+      } catch (error) {
+        throw new StoreClientError(`The image did not arrive: ${String(error)}`, 'offline');
+      }
+    },
+
+    /** Copies one the caller may read to where they may write, without it
+     * passing through the browser. */
+    async copyImage(of: ImagesOf, from: ImagesOf, hash: string): Promise<void> {
+      await request(imagesAt(of), {
+        method: 'POST',
+        body: { from: typeof from === 'string' ? { docId: from } : from, hash },
+      });
+    },
+
     /** Where the store's API is: what a pipeline calls (see WorkspaceAutomation). */
     apiBase: base,
     /** Who is signed in and what they may do store-wide. Throws

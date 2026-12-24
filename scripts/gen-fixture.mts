@@ -29,6 +29,19 @@ const srdSettings = (await import('./src/domain/srd/srdSettings').catch(() => nu
 const hasPriorities =
   (await import('./src/domain/requirements/workPriority').catch(() => null)) !== null;
 
+// Commits from before images in text (schema 0.11) have no such module; for
+// them no text shows one.
+const hasImages =
+  (await import('./src/domain/images/documentImages').catch(() => null)) !== null;
+
+// A 1x1 PNG; its id is the SHA-256 of its bytes, as the editor would compute it.
+const PIXEL_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg==';
+const pixelId = (await import('node:crypto'))
+  .createHash('sha256')
+  .update(Buffer.from(PIXEL_PNG, 'base64'))
+  .digest('hex');
+
 const FIXED_DATE = '2026-01-01T00:00:00.000Z';
 
 const node = (
@@ -164,7 +177,9 @@ const requirements = {
       id: 'TICKET-1',
       typeId: 'type-ticket',
       title: 'Token validation at the gateway',
-      body: 'Validate tokens before routing.',
+      body:
+        'Validate tokens before routing.' +
+        (hasImages ? `\n\n![Where it sits](image:${pixelId})` : ''),
       categoryId: 'cat-sec',
       sprintId: 'sp-1',
       assigneeId: 'm-1',
@@ -344,14 +359,7 @@ const srd = srdSettings?.expandSrdFileValue({
 
 // Demos (schema 0.9 onward): one segment of every kind, a code segment with
 // two states, and an image a segment points at. Older commits ignore the
-// trailing argument. The image is a 1x1 PNG; its id is the SHA-256 of its
-// bytes, as the editor would compute it.
-const PIXEL_PNG =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg==';
-const pixelId = (await import('node:crypto'))
-  .createHash('sha256')
-  .update(Buffer.from(PIXEL_PNG, 'base64'))
-  .digest('hex');
+// trailing argument.
 const demos = {
   demos: [
     {
@@ -427,6 +435,7 @@ const file = toDiagramFile(
   milestones,
   srd,
   demos,
+  hasImages ? { [pixelId]: demos.media[pixelId] } : undefined,
 );
 
 // Pin the timestamp so fixtures are byte-stable across regeneration.

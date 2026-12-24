@@ -54,7 +54,7 @@ import {
   withSegmentRemoved,
   withSegmentUpdated,
 } from '../../domain/demos/demoEditing';
-import { createInlineMedia, describeMediaRejection } from '../../domain/demos/demoMedia';
+import { useImages } from '../images/imagesContext';
 import {
   type CodeState,
   type Demo,
@@ -124,6 +124,7 @@ export default function DemosView({
   showToast,
 }: DemosViewProps) {
   const elsewhere = useWorkspaceScenarios();
+  const images = useImages();
   const [showFeedback, setShowFeedback] = useState(false);
   const openFeedback = openCount(feedback.items);
   // Other people's feedback is looked for while the Demos view is open.
@@ -233,10 +234,11 @@ export default function DemosView({
     edit((d) => withSegmentUpdated(d, segmentId, update));
 
   const onChooseImage = async (segmentId: string, file: File) => {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const result = await createInlineMedia(file.name, file.type, bytes);
-    if (!result.ok) {
-      showToast('That image cannot be added', 'error', describeMediaRejection(result.reason));
+    const result = await images
+      ?.keep(file, 'document')
+      .catch(() => ({ ok: false as const, message: 'The image could not be read.' }));
+    if (!result?.ok) {
+      showToast('That image cannot be added', 'error', result?.message);
       return;
     }
     edit(

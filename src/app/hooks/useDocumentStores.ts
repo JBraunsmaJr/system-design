@@ -147,6 +147,9 @@ export function useDocumentStores({ activeSession, openDoc }: UseDocumentStoresO
     srdSnapshot,
     demosStore,
     demosSnapshot,
+    // Not subscribed to and not undoable: what shows an image is the text,
+    // which changes after it (yjsImagesStore.ts).
+    imagesStore: rawStores.images,
     title,
     scenarios,
     setTitle,

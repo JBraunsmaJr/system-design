@@ -148,7 +148,7 @@ async function run() {
 
     await p.goto(servers.appUrl);
     await p.waitForSelector('.collab-panel__trigger');
-    await p.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await p.setInputFiles('input[type="file"][accept^="application/json"]', FILE);
     await p.waitForSelector('.react-flow__node');
 
     const encoderLibs = /fflate|gifenc|mediabunny|react-pdf/;

@@ -234,7 +234,7 @@ async function run() {
     // --- Outside a workspace -----------------------------------------------------
     console.log('=== Outside a workspace ===');
     const ada = await openBrowser();
-    await ada.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await ada.setInputFiles('input[type="file"][accept^="application/json"]', FILE);
     await ada.waitForSelector('.react-flow__node');
     await toPlan(ada);
     check(
@@ -247,7 +247,7 @@ async function run() {
     await signInAs(ada, 'ada', [ADMIN_GROUP]);
     await createWorkspace(ada, 'Platform Team');
     await ada.keyboard.press('Escape');
-    await ada.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await ada.setInputFiles('input[type="file"][accept^="application/json"]', FILE);
     await ada.waitForSelector('.react-flow__node');
     await showWorkspace(ada, 'Platform Team');
     await Promise.all([ada.waitForNavigation(), ada.click('.trusted-workspace__add')]);

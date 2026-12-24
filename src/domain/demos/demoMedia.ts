@@ -1,9 +1,9 @@
 /**
  * Images kept in the document for demos.
  *
- * Until media can go through the store (docs/demos.md, step 4) an image
- * lives inline in the document, so it is limited in size: every participant
- * in a session receives it, and it is written into every saved file.
+ * Where there is no store to keep it (docs/store-images.md) an image lives
+ * inline in the document, so it is limited in size: every participant in a
+ * session receives it, and it is written into every saved file.
  */
 import { sha256Hex } from '../../crypto/contentHash.ts';
 import type { DemoMedia } from './demoTypes.ts';
@@ -59,7 +59,9 @@ export async function createInlineMedia(
   name: string,
   mimeType: string,
   bytes: Uint8Array,
-): Promise<{ ok: true; media: DemoMedia } | { ok: false; reason: MediaRejection }> {
+): Promise<
+  { ok: true; media: DemoMedia & { dataUrl: string } } | { ok: false; reason: MediaRejection }
+> {
   const rejection = checkInlineImage(mimeType, bytes.length);
   if (rejection) return { ok: false, reason: rejection };
   try {

@@ -177,8 +177,12 @@ export interface V2Request {
   parts: string[];
   session: Session | null;
   readJson(): Promise<Record<string, unknown>>;
+  /** The body as it came. Refuses one longer than `limit`. */
+  readBytes(limit: number): Promise<Uint8Array>;
   /** `version` sets the x-document-version header. */
   send(status: number, body: unknown, version?: number): void;
+  /** A reply that is not JSON. `headers` may say how it is cached. */
+  sendBytes(status: number, bytes: Uint8Array | null, headers: Record<string, string>): void;
   record(entry: Omit<AuditEntry, 'at'>): Promise<void>;
   /** Names the operation (and document) for the audit entry written if the
    * request is refused or fails after this point. */
@@ -254,23 +258,28 @@ export function createHttpService(options: HttpServiceOptions): Server {
   const maxRequestBytes = options.maxRequestBytes ?? 16 * 1024 * 1024;
   const audit = options.audit;
 
-  async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
+  async function readBytes(request: IncomingMessage, limit: number): Promise<Buffer> {
     const declared = Number(request.headers['content-length'] ?? 0);
-    if (declared > maxRequestBytes) {
-      throw new HttpError(413, 'too-large', `The request body exceeds ${maxRequestBytes} bytes.`);
+    if (declared > limit) {
+      throw new HttpError(413, 'too-large', `The request body exceeds ${limit} bytes.`);
     }
     const chunks: Buffer[] = [];
     let total = 0;
     for await (const chunk of request) {
       total += (chunk as Buffer).length;
-      if (total > maxRequestBytes) {
-        throw new HttpError(413, 'too-large', `The request body exceeds ${maxRequestBytes} bytes.`);
+      if (total > limit) {
+        throw new HttpError(413, 'too-large', `The request body exceeds ${limit} bytes.`);
       }
       chunks.push(chunk as Buffer);
     }
-    if (total === 0) return {};
+    return Buffer.concat(chunks);
+  }
+
+  async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
+    const body = await readBytes(request, maxRequestBytes);
+    if (body.length === 0) return {};
     try {
-      return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+      return JSON.parse(body.toString('utf8')) as Record<string, unknown>;
     } catch {
       throw new HttpError(400, 'bad-request', 'The request body is not valid JSON.');
     }
@@ -368,7 +377,15 @@ export function createHttpService(options: HttpServiceOptions): Server {
           parts: parts.slice(1),
           session,
           readJson: () => readJson(request),
+          readBytes: (limit) => readBytes(request, limit),
           send: (status, body, version) => send(response, status, body, version),
+          sendBytes(status, bytes, headers) {
+            response.writeHead(status, {
+              ...headers,
+              ...(bytes ? { 'content-length': String(bytes.length) } : {}),
+            });
+            response.end(bytes ?? undefined);
+          },
           record,
           describeForAudit(name, id) {
             operation = name;

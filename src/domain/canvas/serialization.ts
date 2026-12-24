@@ -31,13 +31,19 @@ import {
   parseDemosDocument,
   referencedMediaIds,
 } from '../demos/demoTypes.ts';
+import {
+  type DocumentImage,
+  type DocumentImages,
+  imagesShownIn,
+  parseDocumentImages,
+} from '../images/documentImages.ts';
 import type { FeedbackItem } from '../demos/feedback.ts';
 import { parseItemComments } from '../requirements/comments.ts';
 import { parseItemHistory } from '../requirements/itemHistory.ts';
 import { parseItemLinks } from '../requirements/itemLinks.ts';
 import { parseFormerIds, parseWorkspaceCopy } from '../requirements/workspaceItems.ts';
 
-export const SCHEMA_VERSION = '0.10';
+export const SCHEMA_VERSION = '0.11';
 
 export interface DiagramFile {
   schemaVersion: string;
@@ -74,6 +80,11 @@ export interface DiagramFile {
    * demos.
    */
   demoFeedback?: FeedbackItem[];
+  /**
+   * The images its text shows, by content hash, where the document keeps
+   * them. Only those still shown are written; absent when there are none.
+   */
+  images?: Record<string, DocumentImage>;
   shapeFallbacks?: Record<string, ShapeDefinition>;
   iconFallbacks?: Record<string, IconDefinition>;
   metadata: {
@@ -160,10 +171,22 @@ export function toDiagramFile(
   milestones: Milestone[] = [],
   srd?: SrdDocumentState,
   demos?: DemosDocument,
+  images?: DocumentImages,
 ): DiagramFile {
   const { shapeFallbacks, iconFallbacks } = collectAssetFallbacks(nodes);
   const srdValue = srd ? compactSrdState(srd) : undefined;
   const demoFields = demosFileFields(demos);
+  const shown = images
+    ? imagesShownIn(images, [
+        nodes,
+        scenarios,
+        requirements,
+        programIncrements,
+        team,
+        milestones,
+        demoFields.demos,
+      ])
+    : {};
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -177,6 +200,7 @@ export function toDiagramFile(
     milestones,
     ...(srdValue ? { srd: srdValue } : {}),
     ...demoFields,
+    ...(Object.keys(shown).length > 0 ? { images: shown } : {}),
     ...(Object.keys(shapeFallbacks).length > 0 ? { shapeFallbacks } : {}),
     ...(Object.keys(iconFallbacks).length > 0 ? { iconFallbacks } : {}),
     metadata: { updatedAt: new Date().toISOString() },
@@ -492,6 +516,7 @@ export function parseDiagramFile(raw: string): DiagramFile {
   // shapes, the normalizers below operate on current-version shapes. A file
   // from a newer build throws here rather than being half-loaded.
   const { file: upgraded } = migrateToCurrent(parsed as RawDiagramFile, SCHEMA_VERSION);
+  const images = parseDocumentImages(upgraded.images);
 
   // Spread first so that any top-level key this build doesn't recognize - for
   //  instance, a field added by a newer patch release - survives the round trip
@@ -512,6 +537,7 @@ export function parseDiagramFile(raw: string): DiagramFile {
     // carries the same minimal, sanitized value whichever build wrote it.
     srd: upgraded.srd === undefined ? undefined : compactSrdState(expandSrdFileValue(upgraded.srd)),
     ...parsedDemoFields(upgraded.demos, upgraded.demoMedia, upgraded.demoFeedback),
+    images: Object.keys(images).length > 0 ? images : undefined,
     shapeFallbacks: upgraded.shapeFallbacks,
     iconFallbacks: upgraded.iconFallbacks,
     metadata: upgraded.metadata ?? { updatedAt: new Date().toISOString() },

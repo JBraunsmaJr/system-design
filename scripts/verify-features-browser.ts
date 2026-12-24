@@ -166,7 +166,7 @@ try {
   });
   await page.goto(`${servers.appUrl}/system-design/`);
   await page.waitForSelector('button[title="Requirements"]');
-  await page.setInputFiles('input[type="file"][accept="application/json"]', {
+  await page.setInputFiles('input[type="file"][accept^="application/json"]', {
     name: 'fixture.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(buildDocument())),

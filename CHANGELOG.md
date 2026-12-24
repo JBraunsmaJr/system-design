@@ -20,15 +20,26 @@ American English.
 
 ## [Unreleased]
 
+- [MINOR] **Images in descriptions, comments and slides.** Paste one, drop it on the text, or choose it with the image
+  button. In a workspace images are kept beside the document, and only people who can see the document can see them;
+  without one they are kept inside the document, up to 1 MB each. Large images are scaled down. They are included in
+  the SRD's PDF, in both Markdown exports, and in demos.
+- [MINOR] **Saved files can be a zip.** Saving a document that has images asks whether you want a zip, with the images
+  in a folder, or one `.json` with everything in it. Both open again anywhere. Files saved by this version do not open
+  in earlier ones.
+- [MINOR] **For administrators: a bucket for images.** The store keeps images in any S3-compatible bucket when
+  `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` are set, and in PostgreSQL otherwise, so
+  nothing has to change to upgrade. The workspace deployment files now include one, which needs `IMAGE_STORE_SECRET` in
+  `.env`. Back the bucket up as well as the database.
 - [MINOR] **Link to a ticket.** The link button on an open ticket, requirement or any other item copies a link that
   opens the notebook on it. A workspace ticket opens in the workspace's view for anyone in the workspace, after
   signing in if they have to, and a link made before a ticket moved to the workspace still finds it.
 - [MINOR] **Jump to anything.** Press **Ctrl+K** (**Cmd+K** on macOS), type an id or a few words, and press Enter to
   go to a ticket, a component at any depth, a page, a demo or another document. In a workspace it also finds tickets
   the open document does not have. The Requirements view's search has a button that looks everywhere for the same words.
-- [MINOR] **Markdown exports with images are a zip.** The SRD's Markdown export used to put each diagram inside the text
-  as thousands of characters. It is now a zip with the Markdown file and an `images` folder that it links to. An
-  export with no images, or with diagrams as Mermaid, is still a single `.md` file. The Requirements view's export
+- [MINOR] **Markdown exports with images can be a zip.** The SRD's Markdown export used to put each diagram inside the
+  text as thousands of characters. You can now choose a zip with the Markdown file and an `images` folder that it links
+  to, or the single file as before. An export with no images is always a single `.md` file. The Requirements view's export
   works the same way.
 - [MINOR] **Templates for new items.** Under **Team > Settings > Templates** a team writes the text a bug, a ticket or
   any other type starts with. A type can have several: new items start with the default, and the others are offered
@@ -37,6 +48,7 @@ American English.
 - [MINOR] **Notifications for workspace tickets.** The bell now also says when someone assigns you a workspace ticket,
   and when one of yours is no longer blocked. You are not told about your own changes, and a notification goes away when
   it stops being true. The workspace's own view has the bell too.
+- [PATCH] When many people made workspace tickets at the same moment, some were refused an id and had to try again.
 - [PATCH] A store that had just restarted could record every workspace ticket as newly created when the workspace's log
   was next tidied. It no longer does.
 - [MINOR] **Automation & CI guide.** A new page in the guide shows the calls a pipeline makes, with examples for

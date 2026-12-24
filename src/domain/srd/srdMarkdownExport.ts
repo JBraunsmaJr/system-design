@@ -1,7 +1,11 @@
 import type { SrdDataContext, SrdMarkdownDiagramFormat, SrdTemplateConfig } from './srdTypes';
 import { mermaidFlowchart } from './srdMermaid';
 import { sanitizeFileName } from '../../common/utils/string';
-import { downloadMarkdown } from '../../common/utils/markdownBundle';
+import {
+  type ChooseMarkdownImages,
+  type FillMarkdownImages,
+  downloadMarkdown,
+} from '../../common/utils/markdownBundle';
 
 export function interpolateTokens(
   text: string,
@@ -364,16 +368,18 @@ export function generateSrdMarkdown(
   return lines.join('\n');
 }
 
-/** Downloads the SRD as Markdown: a .md file, or a .zip when it has
- * pictures (markdownBundle.ts). */
+/** Downloads the SRD as Markdown: a .md file or, when it has pictures and
+ * that is the choice, a .zip (markdownBundle.ts). */
 export function downloadSrdMarkdown(
   data: SrdDataContext,
   config: SrdTemplateConfig,
-  filename?: string,
-  options?: SrdMarkdownOptions,
+  chooseImages: ChooseMarkdownImages,
+  fillImages?: FillMarkdownImages,
 ): Promise<void> {
-  const markdown = generateSrdMarkdown(data, config, options);
-  const rawTitle = filename || data.metadata.title || 'srd-specification';
-  const safeTitle = sanitizeFileName(rawTitle, 'srd');
-  return downloadMarkdown(markdown, safeTitle);
+  return downloadMarkdown(
+    generateSrdMarkdown(data, config),
+    sanitizeFileName(data.metadata.title || 'srd-specification', 'srd'),
+    chooseImages,
+    fillImages,
+  );
 }

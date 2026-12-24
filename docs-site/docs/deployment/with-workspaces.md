@@ -80,11 +80,11 @@ If you will run Keycloak here, also create these two:
 
 ## 3. Set your domain and generate the secrets
 
-In `.env`, set `DOMAIN` to your name. Then fill in the three secrets with
+In `.env`, set `DOMAIN` to your name. Then fill in the four secrets with
 long random values. This prints them ready to paste:
 
 ```bash
-for name in POSTGRES_PASSWORD RELAY_TOKEN_SECRET OIDC_CLIENT_SECRET; do
+for name in POSTGRES_PASSWORD RELAY_TOKEN_SECRET IMAGE_STORE_SECRET OIDC_CLIENT_SECRET; do
   echo "$name=$(openssl rand -hex 32)"
 done
 ```
@@ -283,7 +283,18 @@ like any PostgreSQL database:
 docker compose exec postgres pg_dump -U store store > store-$(date +%F).sql
 ```
 
-The database holds every document in readable form. **Encrypt the backups
+Then the `image-data` volume, which has the images people added. Do it after the database, so that every image the
+database knows of is in the copy:
+
+```bash
+docker compose stop bucket
+docker compose cp bucket:/data ./images-$(date +%F)
+docker compose start bucket
+```
+
+Images cannot be added or shown while it is stopped; documents work as usual.
+
+The database and the images can be read by whoever has them. **Encrypt the backups
 and restrict who can reach them**, as you would for the documents
 themselves.
 

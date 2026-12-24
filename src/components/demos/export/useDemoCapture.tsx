@@ -9,6 +9,8 @@ import {
   useScenarioStepCapture,
 } from '../../canvas/scenarioExport/useScenarioStepCapture';
 import { SrdCaptureSurface } from '../../srd/capture/SrdCaptureSurface';
+import { imageHashesIn } from '../../../domain/images/imageText';
+import { useImages } from '../../images/imagesContext';
 import { DemoStage } from '../stage/DemoStage';
 import type { StageDiagram } from '../stage/ScenarioStage';
 import { useWorkspaceScenarios } from '../stage/workspaceScenariosContext';
@@ -32,6 +34,12 @@ async function bitmapFromDataUrl(dataUrl: string): Promise<ImageBitmap> {
   return createImageBitmap(img);
 }
 
+/** The images a beat shows that are not in the beat itself. */
+function beatImages(beat: DemoBeat): string[] {
+  if (beat.kind === 'slide') return imageHashesIn(beat.segment.body);
+  return beat.kind === 'image' && !beat.media.dataUrl ? [beat.media.id] : [];
+}
+
 interface Still {
   beat: DemoBeat;
   width: number;
@@ -53,6 +61,7 @@ interface Still {
 export function useDemoCapture(diagram: StageDiagram) {
   const { surfaceProps, captureSteps } = useScenarioStepCapture();
   const elsewhere = useWorkspaceScenarios();
+  const images = useImages();
   const [still, setStill] = useState<Still | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const waiter = useRef<{ token: number; resolve: () => void } | null>(null);
@@ -145,6 +154,8 @@ export function useDemoCapture(diagram: StageDiagram) {
             continue;
           }
           onProgress?.(results.length, plans.length);
+          // What it shows from the store is here before it is drawn.
+          await Promise.all(beatImages(plan.beat).map((hash) => images?.load(hash, 'document')));
           await showStill(plan.beat, width, height);
           if (signal?.aborted) throw new ExportCancelledError();
           const stage = stageRef.current;
@@ -176,7 +187,7 @@ export function useDemoCapture(diagram: StageDiagram) {
         waiter.current = null;
       }
     },
-    [captureSteps, diagram, elsewhere, showStill],
+    [captureSteps, diagram, elsewhere, images, showStill],
   );
 
   const surface = useMemo(

@@ -3,6 +3,8 @@ import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { resolveReferencesToMarkdownLinks } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
+import type { ImagePlace } from '../../collab/trusted/imageLibrary';
+import { imageUrlTransform, MARKDOWN_IMAGE } from '../images/markdownImages';
 import { markdownPreviewSource } from '../../common/utils/markdownExcerpt';
 
 /** Same sentinel RequirementBody uses for #ID references turned into links. */
@@ -17,11 +19,20 @@ const REF_SCHEME_PREFIX = '#ref:';
  * peek would stack popovers, and the "Go to" button already covers
  * navigation.
  */
-export function ItemPeekBody({ markdown, doc }: { markdown: string; doc: RequirementsDocument }) {
+export function ItemPeekBody({
+  markdown,
+  doc,
+  imagePlace,
+}: {
+  markdown: string;
+  doc: RequirementsDocument;
+  imagePlace: ImagePlace;
+}) {
   const { source, truncated } = markdownPreviewSource(markdown);
   if (!source) return null;
 
   const components: Components = {
+    img: MARKDOWN_IMAGE[imagePlace],
     a: ({ href, children, node: _n, ...rest }) => {
       void _n;
       if (href?.startsWith(REF_SCHEME_PREFIX)) {
@@ -46,7 +57,11 @@ export function ItemPeekBody({ markdown, doc }: { markdown: string; doc: Require
 
   return (
     <div className={`item-peek__body${truncated ? ' is-truncated' : ''}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkBreaks]}
+        components={components}
+        urlTransform={imageUrlTransform}
+      >
         {resolveReferencesToMarkdownLinks(source, doc)}
       </ReactMarkdown>
     </div>

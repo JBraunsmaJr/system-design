@@ -530,7 +530,7 @@ async function runOnce(appUrl: string, docJson: string): Promise<Results> {
     page.on('pageerror', (e) => console.error('  page error:', e.message));
     await page.goto(appUrl);
     await page.waitForSelector('button[title="Requirements"]');
-    await page.setInputFiles('input[type="file"][accept="application/json"]', {
+    await page.setInputFiles('input[type="file"][accept^="application/json"]', {
       name: 'fixture.json',
       mimeType: 'application/json',
       buffer: Buffer.from(docJson),

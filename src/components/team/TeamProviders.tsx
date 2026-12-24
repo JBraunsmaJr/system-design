@@ -9,6 +9,8 @@ import { WorkspaceTicketsContext } from '../requirements/workspaceTicketsContext
 import type { ItemTemplate } from '../../domain/requirements/itemTemplates';
 import { ItemTemplatesContext, NO_TEMPLATES } from '../requirements/itemTemplatesContext';
 import type { WorkspaceTickets } from '../../collab/trusted/useWorkspaceWork';
+import type { ImageLibrary } from '../../collab/trusted/imageLibrary';
+import { ImagesContext } from '../images/imagesContext';
 import { MyTeamMemberContext } from './myTeamMember';
 
 const NO_MARKERS: readonly Milestone[] = [];
@@ -26,6 +28,7 @@ export function TeamProviders({
   demos = null,
   itemPlace = null,
   itemTemplates = NO_TEMPLATES,
+  images = null,
   children,
 }: {
   myMemberId: string | null;
@@ -40,6 +43,8 @@ export function TeamProviders({
   itemPlace?: ItemPlace | null;
   /** The text the team's items start with. */
   itemTemplates?: readonly ItemTemplate[];
+  /** Where the images its text shows are found. Must be stable. */
+  images?: ImageLibrary | null;
   children: ReactNode;
 }) {
   return (
@@ -50,7 +55,7 @@ export function TeamProviders({
             <DocumentDemosContext.Provider value={demos}>
               <ItemPlaceContext.Provider value={itemPlace}>
                 <ItemTemplatesContext.Provider value={itemTemplates}>
-                  {children}
+                  <ImagesContext.Provider value={images}>{children}</ImagesContext.Provider>
                 </ItemTemplatesContext.Provider>
               </ItemPlaceContext.Provider>
             </DocumentDemosContext.Provider>

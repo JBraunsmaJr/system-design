@@ -4,6 +4,9 @@ import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import type { DemoBeat, PlanBeat } from '../../../domain/demos/demoBeats';
 import type { CodeState, SlideSegment } from '../../../domain/demos/demoTypes';
+import { DocumentImage } from '../../images/DocumentImage';
+import { OwnMarkdownImage } from '../../images/MarkdownImage';
+import { imageUrlTransform } from '../../images/markdownImages';
 import { CodeStage } from './CodeStage';
 import { PlanStage } from './PlanStage';
 import { ScenarioStage, type StageDiagram } from './ScenarioStage';
@@ -25,9 +28,6 @@ export interface DemoStageProps {
   className?: string;
 }
 
-// Slides are shown to an audience and exported: a remote image would be
-// fetched from outside the document, on their network or not at all.
-const DISALLOWED = ['img'];
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
 
 function SlideStage({ segment, title }: { segment: SlideSegment; title: string }) {
@@ -41,8 +41,9 @@ function SlideStage({ segment, title }: { segment: SlideSegment; title: string }
         <div className="demo-slide__body">
           <ReactMarkdown
             remarkPlugins={REMARK_PLUGINS}
-            disallowedElements={DISALLOWED}
+            urlTransform={imageUrlTransform}
             components={{
+              img: OwnMarkdownImage,
               // A presentation is not a place to navigate away from.
               a: ({ children }) => <span className="demo-slide__link">{children}</span>,
             }}
@@ -104,7 +105,11 @@ export function DemoStage({
       case 'image':
         content = (
           <div className="demo-image">
-            <img src={beat.media.dataUrl} alt={beat.title} draggable={false} />
+            {beat.media.dataUrl ? (
+              <img src={beat.media.dataUrl} alt={beat.title} draggable={false} />
+            ) : (
+              <DocumentImage hash={beat.media.id} name={beat.title} />
+            )}
           </div>
         );
         break;

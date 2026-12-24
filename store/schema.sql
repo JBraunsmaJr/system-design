@@ -66,6 +66,21 @@ CREATE TABLE IF NOT EXISTS blob_data (
     FOREIGN KEY (doc_id, blob_id) REFERENCES blobs (doc_id, blob_id) ON DELETE CASCADE
 );
 
+-- The pictures in a document, or in a workspace's tickets: the owner is the
+-- document either is kept as, and purging it takes these along. The bytes
+-- are here only when the store has no bucket for them.
+CREATE TABLE IF NOT EXISTS images (
+    owner_id    TEXT        NOT NULL REFERENCES documents (doc_id) ON DELETE CASCADE,
+    -- SHA-256 of the bytes, in hex.
+    hash        TEXT        NOT NULL,
+    mime_type   TEXT        NOT NULL,
+    byte_length INTEGER     NOT NULL,
+    added_by    TEXT        NOT NULL,
+    added_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    bytes       BYTEA,
+    PRIMARY KEY (owner_id, hash)
+);
+
 -- Everyone who has signed in. A person is (issuer, subject), never an
 -- email address.
 CREATE TABLE IF NOT EXISTS users (

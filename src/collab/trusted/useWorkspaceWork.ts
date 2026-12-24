@@ -33,6 +33,8 @@ import { readOnlyStore, undoableStore, undoControllerFor } from '../stores/undoM
 import type { ToastType } from '../../common/components/toast/Toast';
 import type { ProgramIncrement } from '../../domain/timeline/programIncrements.ts';
 import type { ScheduleAdoption } from '../../domain/timeline/scheduleAdoption.ts';
+import { imageHashesIn } from '../../domain/images/imageText.ts';
+import { copyImagesToWorkspace } from './moveImages.ts';
 import { createTrustedStoreClient, type TrustedStoreClient } from './trustedStoreClient.ts';
 import {
   acquireWorkspaceWork,
@@ -426,6 +428,23 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
             takeIds,
             // What was said about them goes first: if it cannot, they stay.
             beforeCommit: async (planned) => {
+              const moving = new Set(planned.map((p) => p.from));
+              const { items } = rawDocumentRequirementsStore.getSnapshot();
+              const { items: comments } = await client.comments(docId);
+              await copyImagesToWorkspace(
+                client,
+                doc,
+                docId,
+                workspaceId,
+                imageHashesIn(
+                  JSON.stringify([
+                    items.filter((item) => moving.has(item.id)),
+                    (comments ?? []).filter((comment) =>
+                      moving.has(String((comment as { itemId?: unknown }).itemId)),
+                    ),
+                  ]),
+                ),
+              );
               await client.moveCommentsToWorkspace(workspaceId, docId, [...planned]);
             },
           });
@@ -483,6 +502,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
     workspaceId,
     workspaceName,
     workEditable,
+    doc,
     docId,
     rawDocumentRequirementsStore,
     teamStore,

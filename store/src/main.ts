@@ -21,6 +21,9 @@ import { createMemoryWorkspaceStore, type WorkspaceStore } from './workspaces.ts
 import { createPostgresWorkspaceStore } from './postgresWorkspaces.ts';
 import { createMemoryDocumentCatalog, type DocumentCatalog } from './documentCatalog.ts';
 import { createPostgresDocumentCatalog } from './postgresDocumentCatalog.ts';
+import { createS3Bucket } from './images/bucket.ts';
+import { createImageStore, createMemoryImageRows, type ImageRows } from './images/imageStore.ts';
+import { createPostgresImageRows } from './images/postgresImageRows.ts';
 import { createV2Api } from './v2/api.ts';
 import pg from 'pg';
 
@@ -46,6 +49,7 @@ async function main() {
   let sessions;
   let workspaces: WorkspaceStore;
   let catalog: DocumentCatalog;
+  let imageRows: ImageRows;
   let close = async () => {};
 
   if (config.databaseUrl) {
@@ -66,6 +70,7 @@ async function main() {
     sessions = createPostgresSessionStore(pool);
     workspaces = createPostgresWorkspaceStore(pool);
     catalog = createPostgresDocumentCatalog(pool);
+    imageRows = createPostgresImageRows(pool);
     close = async () => {
       await pool.end();
       await postgres.close();
@@ -99,6 +104,24 @@ async function main() {
     catalog = createMemoryDocumentCatalog({
       workspaceExists: async (id) => (await memoryWorkspaces.getWorkspace(id)) !== null,
     });
+    const memoryStore = store;
+    imageRows = createMemoryImageRows((ownerId) =>
+      memoryStore.head(ownerId, { includeDeleted: true }).then(
+        () => true,
+        () => false,
+      ),
+    );
+  }
+
+  const bucket = config.imageBucket ? createS3Bucket(config.imageBucket) : null;
+  const images = createImageStore({ rows: imageRows, bucket });
+  // Said now, by name, and not first by someone's image failing. The store
+  // starts regardless: documents do not need the bucket.
+  if (bucket) {
+    void bucket
+      .list('images/')
+      .next()
+      .catch((error: unknown) => console.error('The image bucket cannot be used yet:', error));
   }
 
   const admins = new Set(config.admins);
@@ -118,6 +141,8 @@ async function main() {
       workspaces,
       catalog,
       documents: store,
+      images,
+      maxImageBytes: config.maxImageBytes,
       directory,
       // An administrator is someone listed in ADMIN_SUBJECTS, or in one of
       // ADMIN_GROUPS at their last sign-in.
@@ -139,6 +164,11 @@ async function main() {
       .then((purged) => {
         if (purged.length > 0)
           console.log(`Purged ${purged.length} document(s) past their retention.`);
+      })
+      // After it, so that the images of what was just purged go too.
+      .then(() => images.removeOrphans())
+      .then((removed) => {
+        if (removed) console.log(`Removed ${removed} image(s) that belonged to nothing any more.`);
       })
       .catch((error) => console.error('Purge sweep failed:', error));
   }, config.purgeIntervalMs);

@@ -8,6 +8,10 @@ import {
 import { withoutItemAddress } from '../../domain/requirements/itemAddress';
 import { createDocumentStore } from '../../domain/storage/documentStore';
 import { createIndexedDbBackend } from '../../domain/storage/indexedDbBackend';
+import { fetchStoredImages } from '../../collab/trusted/moveImages';
+import { getStoreMode } from '../../collab/trusted/storeMode';
+import { createTrustedStoreClient } from '../../collab/trusted/trustedStoreClient';
+import { getStoreUrl } from '../../domain/storage/storeConfig';
 import { createDocumentLibrary } from '../../collab/sync/documentLibrary';
 import { reconciliationWindowMs } from '../../domain/network/reconciliationWindow';
 import { loadAutosave } from '../../domain/storage/autosave';
@@ -32,6 +36,14 @@ import {
  * on the individual members - never on the returned object, which is new on
  * every render.
  */
+/** What a store has for a workspace document, so that a copy of one made in
+ * this browser has its images. */
+async function storedImages(docId: string, hashes: readonly string[]) {
+  const baseUrl = getStoreUrl();
+  if (!baseUrl || getStoreMode(baseUrl) !== 'trusted') return new Map<string, string>();
+  return fetchStoredImages(createTrustedStoreClient({ baseUrl }), docId, hashes);
+}
+
 export function useOpenDocument() {
   /**
    * What the app booted with: a restored autosave, or the default. Read once,
@@ -75,7 +87,7 @@ export function useOpenDocument() {
   const [documentStore] = useState(() => createDocumentStore(createIndexedDbBackend()));
   const [documentLibrary] = useState(() =>
     createDocumentLibrary(
-      { store: documentStore },
+      { store: documentStore, storedImages },
       { reconciliationWindowMs: reconciliationWindowMs() },
     ),
   );

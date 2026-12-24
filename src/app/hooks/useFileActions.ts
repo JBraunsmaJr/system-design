@@ -15,6 +15,7 @@ import type { UndoController } from '../../collab/stores/undoManager';
 import { type OpenDocument, replaceDocumentContents } from '../../collab/sync/localDocument';
 import type { ToastType } from '../../common/components/toast/Toast';
 import {
+  type DiagramFile,
   downloadDiagram,
   downloadDiagramAs,
   parseDiagramFile,
@@ -32,6 +33,18 @@ import {
   type TimedCopiesSettings,
   timedCopyFileName,
 } from '../../domain/storage/timedCopies';
+import { askDocumentImages, askMarkdownImages } from '../../components/export/exportImagesQuestion';
+import { fillMarkdownImages, gatherImages } from '../../components/images/gatherImages';
+import type { ImageLibrary } from '../../collab/trusted/imageLibrary';
+import {
+  hasImages,
+  imagesNotIn,
+  readSavedFile,
+  withImages,
+  zipSavedFile,
+} from '../../domain/storage/savedFile';
+import { sanitizeFileName } from '../../common/utils/string';
+import { downloadFile } from '../../common/utils/download';
 import type { FileSaving } from '../../hooks/useFileSaving';
 import { isPerfInstrumentationActive } from '../../perf/instrumentation';
 import type { DiagramPath } from '../../domain/canvas/subDiagramTree';
@@ -42,6 +55,7 @@ import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import type { Milestone } from '../../domain/timeline/milestones';
 import type { SrdDocumentState } from '../../domain/srd/srdTypes';
 import type { DemosDocument } from '../../domain/demos/demoTypes';
+import type { ImagesStore } from '../../collab/stores/yjsImagesStore';
 import { diagramFileToSnapshot, snapshotToDiagramFile } from '../documentSnapshot';
 
 export interface UseFileActionsOptions {
@@ -61,6 +75,10 @@ export interface UseFileActionsOptions {
   milestonesSnapshot: Milestone[];
   srdSnapshot: SrdDocumentState;
   demosSnapshot: DemosDocument;
+  /** Read when a file is made: text that shows an image changes after it. */
+  imagesStore: ImagesStore;
+  /** Where the images a store keeps are fetched, for files to carry. */
+  imageLibrary: ImageLibrary;
   setPath: Dispatch<SetStateAction<DiagramPath>>;
   setActiveScenarioId: Dispatch<SetStateAction<string | null>>;
   setActiveStepIndex: Dispatch<SetStateAction<number>>;
@@ -96,6 +114,8 @@ export function useFileActions({
   milestonesSnapshot,
   srdSnapshot,
   demosSnapshot,
+  imagesStore,
+  imageLibrary,
   setPath,
   setActiveScenarioId,
   setActiveStepIndex,
@@ -131,6 +151,7 @@ export function useFileActions({
       milestonesSnapshot,
       srdSnapshot,
       demosSnapshot,
+      imagesStore.getSnapshot(),
     );
   }, [
     title,
@@ -142,11 +163,49 @@ export function useFileActions({
     milestonesSnapshot,
     srdSnapshot,
     demosSnapshot,
+    imagesStore,
   ]);
 
+  /** A file with the images a store keeps written into it. One that cannot
+   * be fetched stays a reference: a file is never refused for it. */
+  const carryingImages = useCallback(
+    async (file: DiagramFile) => {
+      const { found, missing } = await gatherImages(imageLibrary, imagesNotIn(file));
+      return { file: withImages(file, found), missing: missing.length };
+    },
+    [imageLibrary],
+  );
+
   const onSave = useCallback(() => {
-    downloadDiagram(buildCurrentFile());
-  }, [buildCurrentFile]);
+    const built = buildCurrentFile();
+    if (!hasImages(built) && imagesNotIn(built).length === 0) {
+      downloadDiagram(built);
+      return;
+    }
+    const save = async () => {
+      const { file, missing } = await carryingImages(built);
+      const choice = hasImages(file) ? await askDocumentImages() : 'embedded';
+      if (choice === null) return;
+      if (choice === 'zip') {
+        const name = sanitizeFileName(file.title, 'diagram');
+        const zip = await zipSavedFile(file, name);
+        downloadFile(
+          new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }),
+          `${name}.zip`,
+        );
+      } else {
+        downloadDiagram(file);
+      }
+      if (missing > 0) {
+        showToast(
+          `Saved without ${missing === 1 ? 'one image' : `${missing} images`}`,
+          'info',
+          'They could not be fetched. The file still names them, and shows them where they can be.',
+        );
+      }
+    };
+    save().catch((err) => window.alert('The file could not be saved: ' + (err as Error).message));
+  }, [buildCurrentFile, carryingImages, showToast]);
 
   /**
    * Timed copies (WS13-R6): opt-in downloads at an interval, only when the
@@ -161,6 +220,10 @@ export function useFileActions({
   useLayoutEffect(() => {
     buildCurrentFileRef.current = buildCurrentFile;
   }, [buildCurrentFile]);
+  const carryingImagesRef = useRef(carryingImages);
+  useLayoutEffect(() => {
+    carryingImagesRef.current = carryingImages;
+  }, [carryingImages]);
   const lastCopied = useRef<string | null>(null);
   useEffect(() => {
     if (!timedCopies.enabled) return;
@@ -176,7 +239,8 @@ export function useFileActions({
       const content = JSON.stringify({ ...file, metadata: undefined });
       if (!isCopyDue(content, lastCopied.current)) return;
       lastCopied.current = content;
-      downloadDiagramAs(file, timedCopyFileName(file.title, new Date()));
+      const name = timedCopyFileName(file.title, new Date());
+      void carryingImagesRef.current(file).then((carried) => downloadDiagramAs(carried.file, name));
     }, intervalMs);
     return () => clearInterval(timer);
   }, [timedCopies]);
@@ -192,8 +256,10 @@ export function useFileActions({
 
   /** WS13-R4: the file changed elsewhere. Overwrite it with what is on screen. */
   const onOverwriteFile = useCallback(() => {
-    void fileSaving.overwrite(JSON.stringify(buildCurrentFile(), null, 2));
-  }, [fileSaving, buildCurrentFile]);
+    void carryingImages(buildCurrentFile()).then(({ file }) =>
+      fileSaving.overwrite(JSON.stringify(file, null, 2)),
+    );
+  }, [fileSaving, buildCurrentFile, carryingImages]);
 
   /** WS13-R4: the file changed elsewhere. Load its version instead - a
    * whole-document replacement, so undo history is cleared (WS3-R4). */
@@ -225,15 +291,27 @@ export function useFileActions({
   }, [nodes, title]);
 
   const onExportRequirementsMarkdown = useCallback(() => {
-    downloadRequirementsMarkdown(title, requirementsSnapshot, {
+    const names = {
       memberNameById: new Map(teamSnapshot.members.map((m) => [m.id, m.name])),
       milestoneNameById: new Map(milestonesSnapshot.map((m) => [m.id, m.name])),
       priorityLevels: workPrioritiesOf(teamSnapshot.settings),
       piNameById: new Map(programIncrementsSnapshot.map((pi) => [pi.id, pi.name])),
-    }).catch((err) =>
-      window.alert('The Markdown could not be exported: ' + (err as Error).message),
-    );
-  }, [title, requirementsSnapshot, teamSnapshot, milestonesSnapshot, programIncrementsSnapshot]);
+    };
+    downloadRequirementsMarkdown(
+      title,
+      requirementsSnapshot,
+      names,
+      askMarkdownImages,
+      fillMarkdownImages(imageLibrary),
+    ).catch((err) => window.alert('The Markdown could not be exported: ' + (err as Error).message));
+  }, [
+    title,
+    requirementsSnapshot,
+    teamSnapshot,
+    milestonesSnapshot,
+    programIncrementsSnapshot,
+    imageLibrary,
+  ]);
 
   const onLoadClick = useCallback(() => fileInputRef.current?.click(), []);
 
@@ -243,7 +321,7 @@ export function useFileActions({
       event.target.value = '';
       if (!file) return;
       try {
-        const text = await file.text();
+        const text = await readSavedFile(new Uint8Array(await file.arrayBuffer()));
         const parsed = parseDiagramFile(text);
         // Into the document, not into React state: the canvas reads the
         // document, so writing state here would leave the old diagram on

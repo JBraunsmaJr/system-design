@@ -282,6 +282,36 @@ console.log('\n=== Settings of the encrypted workspace ===');
   );
 }
 
+console.log('\n=== Where images are kept ===');
+{
+  const bucket = {
+    S3_ENDPOINT: 'http://bucket:8333/',
+    S3_BUCKET: 'images',
+    S3_ACCESS_KEY_ID: 'store',
+    S3_SECRET_ACCESS_KEY: 'very-secret',
+  };
+  assert(
+    loadStoreConfig(WORKING).imageBucket === null,
+    'with the documents, unless told otherwise',
+  );
+  const config = loadStoreConfig({ ...WORKING, ...bucket });
+  assert(
+    config.imageBucket?.endpoint === 'http://bucket:8333' &&
+      config.imageBucket.region === 'us-east-1',
+    'or in a bucket',
+  );
+  const described = describeConfig(config).join('\n');
+  assert(
+    /bucket "images" at http:\/\/bucket:8333/.test(described) && !/very-secret/.test(described),
+    'startup says which, and not its key',
+  );
+  refuses(
+    { ...WORKING, ...bucket, S3_SECRET_ACCESS_KEY: '' },
+    /S3_SECRET_ACCESS_KEY is required/,
+    'half of a bucket is refused, not ignored',
+  );
+}
+
 if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   (globalThis as unknown as { process: { exitCode: number } }).process.exitCode = 1;

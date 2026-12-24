@@ -20,6 +20,7 @@ import { workflowOf } from '../../domain/requirements/workflow';
 import { RequirementsView } from '../requirements/RequirementsView';
 import type { Notification } from '../../domain/requirements/notifications';
 import { NotificationsMenu } from '../notifications/NotificationsMenu';
+import { useImageLibrary } from '../images/imagesContext';
 import { TeamProviders } from '../team/TeamProviders';
 import { TeamView } from '../team/TeamView';
 import { TimelineView } from '../timeline/TimelineView';
@@ -57,26 +58,26 @@ function UndoRedo({ undo }: { undo: UndoButtons | null }) {
   );
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        iconOnly
+      <button
+        type="button"
+        className="toolbar__icon-button"
         aria-label="Undo"
         title="Undo the last change to the workspace"
         disabled={!canUndo}
-        icon={<Undo2 size={14} />}
         onClick={() => undo?.undo()}
-      />
-      <Button
-        variant="ghost"
-        size="sm"
-        iconOnly
+      >
+        <Undo2 size={14} />
+      </button>
+      <button
+        type="button"
+        className="toolbar__icon-button"
         aria-label="Redo"
         title="Redo"
         disabled={!canRedo}
-        icon={<Redo2 size={14} />}
         onClick={() => undo?.redo()}
-      />
+      >
+        <Redo2 size={14} />
+      </button>
     </>
   );
 }
@@ -128,6 +129,14 @@ export function WorkspacePage({
   const readOnly = workspace.role === 'viewer' || workspace.archivedAt !== null;
   const page = useWorkspacePage({ storeUrl, workspaceId, readOnly, showToast });
   const [tab, setTab] = useState<Tab>('tickets');
+  const imageLibrary = useImageLibrary({
+    client: page.client,
+    docId: null,
+    workspaceId,
+    images: null,
+    editable: !readOnly,
+    showToast,
+  });
   // A release's demo outline links to the workspace's demos, and opens one.
   // Counted, so that opening the same one again shows it again.
   const [demoToOpen, setDemoToOpen] = useState<{ id: string; times: number } | null>(null);
@@ -264,8 +273,11 @@ export function WorkspacePage({
         )}
         <span className="store-admin__spacer" />
         <JumpButton onClick={openJump} />
-        <UndoRedo undo={page.undo} />
-        <NotificationsMenu storeUrl={storeUrl} onOpen={onOpenNotification} />
+        {/* The same buttons as in a document's toolbar, looking the same. */}
+        <div className="toolbar__actions">
+          <UndoRedo undo={page.undo} />
+          <NotificationsMenu storeUrl={storeUrl} onOpen={onOpenNotification} />
+        </div>
         <label
           className="workspace-page__landing"
           title="Open this view, instead of the last document, when you start the notebook in this browser"
@@ -350,6 +362,7 @@ export function WorkspacePage({
             demos={workspaceDemos}
             itemPlace={itemPlace}
             itemTemplates={page.team.settings.itemTemplates}
+            images={imageLibrary}
           >
             {tab === 'demos' ? (
               page.demosStore ? (

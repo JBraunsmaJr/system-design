@@ -8,6 +8,7 @@
  */
 import { parseRetentionPeriod, describeRetention, type RetentionPeriod } from './retention.ts';
 import type { ProviderConfig } from './auth/providers.ts';
+import type { S3Config } from './images/bucket.ts';
 
 export interface StoreConfig {
   port: number;
@@ -46,6 +47,10 @@ export interface StoreConfig {
   maxBlobBytes: number;
   maxBlobsPerDocument: number;
   maxTotalBytes: number;
+  /** The largest image taken. */
+  maxImageBytes: number;
+  /** Where images are kept. Null keeps them in the database. */
+  imageBucket: S3Config | null;
   /** How often the retention sweep runs. */
   purgeIntervalMs: number;
   /** Development only: no sign-in at all. */
@@ -220,9 +225,29 @@ export function loadStoreConfig(env: Env = process.env): StoreConfig {
     maxBlobBytes: positive(env, 'MAX_BLOB_BYTES', 8 * 1024 * 1024),
     maxBlobsPerDocument: positive(env, 'MAX_BLOBS_PER_DOCUMENT', 100_000),
     maxTotalBytes: positive(env, 'MAX_TOTAL_BYTES', Number.POSITIVE_INFINITY),
+    maxImageBytes: positive(env, 'MAX_IMAGE_BYTES', 10 * 1024 * 1024),
+    imageBucket: imageBucket(env),
     purgeIntervalMs: positive(env, 'PURGE_INTERVAL_MINUTES', 60) * 60_000,
     allowUnauthenticated,
     retiredSettings: RETIRED_SETTINGS.filter((name) => env[name]?.trim()),
+  };
+}
+
+/** All of it or none: half a bucket is a mistake, and images quietly going
+ * to the database instead is not how anyone should find out. */
+function imageBucket(env: Env): S3Config | null {
+  const names = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const;
+  if (!names.some((name) => env[name]?.trim())) return null;
+  const [endpoint, bucket, accessKeyId, secretAccessKey] = names.map((name) =>
+    required(env, name, `images go to a bucket only when ${names.join(', ')} are all set.`),
+  );
+  return {
+    endpoint: url('S3_ENDPOINT', endpoint),
+    bucket,
+    accessKeyId,
+    secretAccessKey,
+    // Only AWS and a few others look at it.
+    region: env.S3_REGION?.trim() || 'us-east-1',
   };
 }
 
@@ -257,6 +282,9 @@ export function describeConfig(config: StoreConfig): string[] {
     config.databaseUrl
       ? 'Storage: PostgreSQL'
       : 'Storage: in memory (nothing is kept when this process stops)',
+    config.imageBucket
+      ? `Images: bucket "${config.imageBucket.bucket}" at ${config.imageBucket.endpoint}`
+      : 'Images: with the documents',
     config.providers.length
       ? `Sign-in: ${config.providers
           .map(

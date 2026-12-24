@@ -14,6 +14,7 @@
  *     the workspace is archived. They can already see it, so saying why is
  *     more useful than pretending it is missing.
  */
+import type { ImageStore } from '../images/imageStore.ts';
 import { HttpError, type StoreBackend, type V2Request } from '../httpService.ts';
 import {
   canInWorkspace,
@@ -29,6 +30,10 @@ import { CatalogError, type CatalogEntry, type DocumentCatalog } from '../docume
 import { DirectoryError, type UserDirectory } from '../userDirectory.ts';
 
 export interface V2Dependencies {
+  /** Absent, there are no image routes. */
+  images?: ImageStore;
+  /** The largest image taken. */
+  maxImageBytes?: number;
   workspaces: WorkspaceStore;
   catalog: DocumentCatalog;
   /** Document content: the update log, versions, deletion and retention. */
@@ -133,8 +138,8 @@ export async function resolveCaller(request: V2Request, deps: V2Dependencies): P
  * A request that changes something must come from the editor. Browsers send
  * `Origin` on every cross-site request that can carry a cookie, so a page on
  * another site cannot spend a signed-in person's session; and a body must be
- * JSON, which a cross-site form cannot send without a preflight this store
- * would refuse.
+ * JSON, or an image sent with PUT, neither of which a cross-site form can
+ * send without a preflight this store would refuse.
  */
 export function assertSameSiteWrite(request: V2Request, deps: V2Dependencies) {
   if (request.method === 'GET' || request.method === 'HEAD') return;
@@ -147,7 +152,8 @@ export function assertSameSiteWrite(request: V2Request, deps: V2Dependencies) {
   }
   const length = Number(request.request.headers['content-length'] ?? 0);
   const type = String(request.request.headers['content-type'] ?? '');
-  if (length > 0 && !/^application\/json\b/i.test(type)) {
+  const isImage = request.method === 'PUT' && /^image\//i.test(type);
+  if (length > 0 && !isImage && !/^application\/json\b/i.test(type)) {
     fail(415, 'unsupported-media-type', 'Send the request body as application/json.');
   }
 }

@@ -11,6 +11,7 @@
  *   POST   /v2/workspaces/:id/work/ids             take the next ids
  *   ...    /v2/workspaces/:id/work/comments        what is said about them: see commentRoutes.ts
  *   POST   /v2/workspaces/:id/work/comment-moves   take a promoted item's comments from a document
+ *   ...    /v2/workspaces/:id/work/images          the pictures in them: see imageRoutes.ts
  *   ...    /v2/workspaces/:id/work/history         what happened to them: see workHistory.ts
  *
  * The work is kept as the team is (teamRoutes.ts): a log of CRDT updates
@@ -29,6 +30,7 @@ import { StoreError } from '../documentService.ts';
 import { workspaceWorkIdsLogId, workspaceWorkLogId } from '../documentCatalog.ts';
 import { fail, methodNotAllowed, workspaceFor, type V2Context } from './context.ts';
 import { moveCommentsToWorkspace, workspaceComments } from './commentRoutes.ts';
+import { workspaceWorkImages } from './imageRoutes.ts';
 import { workspaceLog } from './teamRoutes.ts';
 import { holdWorkCopy, inTurn, recordWorkChange, workspaceWorkHistory } from './workHistory.ts';
 
@@ -41,7 +43,9 @@ export const MAX_IDS_PER_REQUEST = 100;
 const KIND = 'work-ids';
 /** Entries after which the log is rewritten as one. */
 const COMPACT_AFTER = 200;
-const ATTEMPTS = 8;
+const ATTEMPTS = 12;
+/** The longest wait before trying again. */
+const MAX_BACKOFF_MS = 400;
 
 interface IdState {
   prefix: string;
@@ -134,6 +138,9 @@ async function changeIds<T>(
       return result;
     } catch (error) {
       if (!isReason(error, 'conflict')) throw error;
+      // A different wait for each, or everyone who collided does so again.
+      const longest = Math.min(MAX_BACKOFF_MS, 10 * 2 ** attempt);
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * longest));
     }
   }
   return fail(409, 'conflict', 'Too many people are taking ids at once. Try again.');
@@ -145,6 +152,7 @@ export async function workspaceWork(context: V2Context, workspaceId: string): Pr
   if (context.parts[3] === 'comment-moves' && context.parts.length === 4) {
     return moveCommentsToWorkspace(context, workspaceId);
   }
+  if (context.parts[3] === 'images') return workspaceWorkImages(context, workspaceId);
   if (context.parts[3] === 'history') return workspaceWorkHistory(context, workspaceId);
   if (context.parts[3] !== 'ids') {
     return workspaceLog(context, workspaceId, {

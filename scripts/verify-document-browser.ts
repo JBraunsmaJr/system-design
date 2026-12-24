@@ -92,7 +92,7 @@ async function run() {
 
     console.log('=== Opening a file replaces the diagram at every level ===');
     await open(a, servers.appUrl);
-    await a.setInputFiles('input[type="file"][accept="application/json"]', FIXTURE);
+    await a.setInputFiles('input[type="file"][accept^="application/json"]', FIXTURE);
     await sleep(300);
     check(
       (await nodeCount(a)) === fixture.nodes.length,

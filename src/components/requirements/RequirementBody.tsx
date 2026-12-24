@@ -18,6 +18,8 @@ import remarkBreaks from 'remark-breaks';
 import { resolveReferencesToMarkdownLinks } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import { highlightInReactNode } from '../../common/components/highlight/reactHighlight';
+import type { ImagePlace } from '../../collab/trusted/imageLibrary';
+import { imageUrlTransform, MARKDOWN_IMAGE } from '../images/markdownImages';
 import { useItemPeek } from './useItemPeek';
 
 interface RequirementBodyProps {
@@ -25,6 +27,8 @@ interface RequirementBodyProps {
   doc: RequirementsDocument;
   onNavigateToItem: (itemId: string) => void;
   searchQuery?: string;
+  /** Whose text it is, for the images it shows. */
+  imagePlace?: ImagePlace;
 }
 
 /** Not a real URL scheme - resolveReferencesToMarkdownLinks uses this
@@ -39,6 +43,7 @@ export function RequirementBody({
   doc,
   onNavigateToItem,
   searchQuery,
+  imagePlace = 'document',
 }: RequirementBodyProps) {
   const resolved = resolveReferencesToMarkdownLinks(text, doc);
   const { peekHandlers, peekNode } = useItemPeek(doc, onNavigateToItem);
@@ -80,6 +85,7 @@ export function RequirementBody({
   const components: Components = trimmedQuery
     ? {
         a: linkComponent,
+        img: MARKDOWN_IMAGE[imagePlace],
         p: ({ children, node: _n, ...rest }) => {
           void _n;
           return <p {...rest}>{highlight(children)}</p>;
@@ -143,12 +149,17 @@ export function RequirementBody({
       }
     : {
         a: linkComponent,
+        img: MARKDOWN_IMAGE[imagePlace],
       };
 
   return (
     <div className="requirement-body">
       {text.trim() ? (
-        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkBreaks]}
+          components={components}
+          urlTransform={imageUrlTransform}
+        >
           {resolved}
         </ReactMarkdown>
       ) : (

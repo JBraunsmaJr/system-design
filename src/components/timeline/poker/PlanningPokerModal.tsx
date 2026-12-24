@@ -40,6 +40,7 @@ import {
 import { type ProgramIncrement, todayISO } from '../../../domain/timeline/programIncrements';
 import type { TeamDocument } from '../../../domain/timeline/teamTypes';
 import { FilterMenu } from '../../requirements/FilterMenu';
+import { imagePlaceOf } from '../../images/imagesContext';
 import { RequirementBody } from '../../requirements/RequirementBody';
 import type { PlanningPoker } from './usePlanningPoker';
 
@@ -240,7 +241,12 @@ function ItemContents({
       {related('Blocks', facts.blocks)}
       <div className="poker-contents__body">
         {item.body.trim() ? (
-          <RequirementBody text={item.body} doc={requirements} onNavigateToItem={onOpenItem} />
+          <RequirementBody
+            text={item.body}
+            imagePlace={imagePlaceOf(item)}
+            doc={requirements}
+            onNavigateToItem={onOpenItem}
+          />
         ) : (
           <p className="poker-contents__empty">This item has no description.</p>
         )}

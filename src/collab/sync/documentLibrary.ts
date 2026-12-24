@@ -25,12 +25,15 @@ import {
   rebaseDocument,
   type RebaseEligibility,
 } from './rebase.ts';
+import { imagesNotIn, withImages } from '../../domain/storage/savedFile.ts';
 import type { CompactionResult } from './persistence.ts';
 
 export interface DocumentLibraryDeps {
   store: DocumentStore;
   /** Opens a stored local document. Injectable for tests. */
   open?: (docId: string, initial?: DiagramFile) => Promise<OpenDocument>;
+  /** The images a store has for a document, for a copy that is kept here. */
+  storedImages?: (docId: string, hashes: readonly string[]) => Promise<Map<string, string>>;
   /** Deletes a whole IndexedDB database. Injectable for tests. */
   deleteDatabase?: (name: string) => Promise<DeleteOutcome>;
 }
@@ -93,6 +96,7 @@ function fileFromDoc(doc: Y.Doc): DiagramFile {
     c.milestones,
     c.srd,
     c.demos,
+    c.images,
   );
 }
 
@@ -159,8 +163,11 @@ export function createDocumentLibrary(
     async duplicate(entry) {
       const content = await contentOf(entry);
       if (!content.ok) return content;
+      const lacking = imagesNotIn(content.value);
+      const images =
+        lacking.length > 0 ? await deps.storedImages?.(entry.docId, lacking) : undefined;
       const copy: DiagramFile = {
-        ...content.value,
+        ...withImages(content.value, images ?? new Map()),
         title: `Copy of ${content.value.title || 'Untitled Diagram'}`,
       };
       const docId = newDocumentId();

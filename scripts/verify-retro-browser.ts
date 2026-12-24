@@ -120,7 +120,7 @@ async function run() {
     });
     await p.goto(servers.appUrl);
     await p.waitForSelector('.collab-panel__trigger');
-    await p.setInputFiles('input[type="file"][accept="application/json"]', file.path);
+    await p.setInputFiles('input[type="file"][accept^="application/json"]', file.path);
     await p.waitForSelector('.react-flow__node');
     await p.click('button:has-text("Plan")');
     await p.waitForSelector('.pi-board-column');

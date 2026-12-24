@@ -927,3 +927,44 @@ option {
   color: var(--chrome-text-dim);
   font-size: var(--text-xs);
 }
+
+/* ---------- How a Markdown export carries its images ---------- */
+
+.markdown-images__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  background: transparent;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  color: var(--chrome-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.markdown-images__option:hover,
+.markdown-images__option:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.markdown-images__option svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--chrome-text-dim);
+}
+
+.markdown-images__option strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+}
+
+.markdown-images__option strong + span {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--chrome-text-dim);
+}

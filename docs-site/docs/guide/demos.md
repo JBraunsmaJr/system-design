@@ -11,13 +11,13 @@ change.
 Open the **Demos** tab and choose **New demo**. A demo is a list of **segments**, shown on the left. Add one with the
 buttons under **Add**; it is placed after the segment that is open.
 
-| Segment  | What it shows                                                                                              |
-| -------- | ---------------------------------------------------------------------------------------------------------- |
-| Slide    | A title and a body written in Markdown. A **Title** layout centers it.                                     |
-| Scenario | One of the document's [scenarios](./diagram#_3-scenarios-presentation-mode), by name.                      |
-| Code     | A code snippet that changes from one state to the next.                                                    |
-| Image    | One PNG, JPEG, WebP or GIF image, up to 1 MB.                                                              |
-| Plan     | Part of the [plan](./timeline): a Gantt chart, a summary of a PI or a sprint, or where the features stand. |
+| Segment  | What it shows                                                                                                   |
+| -------- | --------------------------------------------------------------------------------------------------------------- |
+| Slide    | A title and a body written in Markdown, [images](./requirement#images) included. A **Title** layout centers it. |
+| Scenario | One of the document's [scenarios](./diagram#_3-scenarios-presentation-mode), by name.                           |
+| Code     | A code snippet that changes from one state to the next.                                                         |
+| Image    | One PNG, JPEG, WebP or GIF image. A large one is scaled down.                                                   |
+| Plan     | Part of the [plan](./timeline): a Gantt chart, a summary of a PI or a sprint, or where the features stand.      |
 
 To change the order, drag a segment up or down the list; a line shows where it will land. With the keyboard, focus a
 segment and press Alt+Up or Alt+Down. Press Escape while dragging to leave it where it was.
@@ -257,4 +257,5 @@ presenting, and is not yet part of the video.
 ## Saving and sharing
 
 Demos are part of the document. They are saved in its file, kept in step with everyone in a live session, and undo
-and redo apply to them. Images are stored inside the document, which is why their size is limited.
+and redo apply to them. In a workspace the
+images are kept beside the document; otherwise they are inside it, up to 1 MB each.

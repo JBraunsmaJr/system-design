@@ -193,7 +193,7 @@ async function run() {
       await ready(alpha);
       await ready(beta);
       await alpha.setInputFiles(
-        'input[type="file"][accept="application/json"]',
+        'input[type="file"][accept^="application/json"]',
         resolve(join('fixtures', 'schema-0.7.json')),
       );
       await beta.evaluate(`window.__PERF__.loadFixture("small")`);

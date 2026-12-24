@@ -1,0 +1,46 @@
+/* Images in text: descriptions, comments and slides (components/images). */
+.document-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+  margin: 3px 0;
+  vertical-align: middle;
+}
+
+.item-comments__text img.document-image {
+  display: block;
+  max-height: 320px;
+}
+
+.item-peek__body .document-image {
+  max-height: 160px;
+}
+
+.demo-slide__body .document-image {
+  max-height: 60cqh;
+  object-fit: contain;
+}
+
+.document-image--absent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--chrome-border);
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
+}
+
+.document-image__name {
+  color: var(--chrome-text);
+}
+
+.markdown-toolbar__note {
+  margin-left: 6px;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
+}
+
+.markdown-toolbar button:disabled {
+  opacity: 0.5;
+}

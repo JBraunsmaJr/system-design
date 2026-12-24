@@ -47,6 +47,8 @@ import {
 import { createYjsSrdStore, seedYjsSrd } from '../stores/yjsSrdStore.ts';
 import type { SrdDocumentState } from '../../domain/srd/srdTypes.ts';
 import { createYjsDemosStore, seedYjsDemos } from '../stores/yjsDemosStore.ts';
+import { createYjsImagesStore, seedYjsImages } from '../stores/yjsImagesStore.ts';
+import type { DocumentImages } from '../../domain/images/documentImages.ts';
 import type { DemosDocument } from '../../domain/demos/demoTypes.ts';
 
 export interface DocumentContents {
@@ -58,6 +60,7 @@ export interface DocumentContents {
   meta: DocumentMeta;
   srd: SrdDocumentState;
   demos: DemosDocument;
+  images: DocumentImages;
 }
 
 /** Reads every collection as plain values, with no CRDT metadata attached. */
@@ -81,6 +84,7 @@ export function readDocumentContents(doc: Y.Doc): DocumentContents {
     meta: read(createYjsDocumentMetaStore(doc)),
     srd: read(createYjsSrdStore(doc)),
     demos: read(createYjsDemosStore(doc)),
+    images: read(createYjsImagesStore(doc)),
   };
 }
 
@@ -116,6 +120,7 @@ export function rebaseDocument(source: Y.Doc): RebaseResult {
   seedYjsDocumentMeta(doc, contents.meta);
   seedYjsSrd(doc, contents.srd);
   seedYjsDemos(doc, contents.demos);
+  seedYjsImages(doc, contents.images);
 
   return {
     doc,

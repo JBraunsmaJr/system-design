@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
-import { Bold, Italic, List, ListOrdered, ListTodo, Table } from 'lucide-react';
+import { Bold, ImagePlus, Italic, List, ListOrdered, ListTodo, Table } from 'lucide-react';
+import type { AddImages } from '../images/useAddImages';
 import {
   insertLinePrefix,
   insertTableSkeleton,
@@ -10,6 +11,7 @@ interface MarkdownToolbarProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
   onChange: (value: string) => void;
+  images: Pick<AddImages, 'enabled' | 'adding' | 'choose'>;
 }
 
 /**
@@ -22,7 +24,7 @@ interface MarkdownToolbarProps {
  * the same race this app already hit and fixed once for the reference
  * popover's own click handling.
  */
-export function MarkdownToolbar({ textareaRef, value, onChange }: MarkdownToolbarProps) {
+export function MarkdownToolbar({ textareaRef, value, onChange, images }: MarkdownToolbarProps) {
   const applyAndFocus = (newValue: string, newSelStart: number, newSelEnd: number) => {
     const textarea = textareaRef.current;
     onChange(newValue);
@@ -148,6 +150,23 @@ export function MarkdownToolbar({ textareaRef, value, onChange }: MarkdownToolba
       >
         <Table size={13} />
       </button>
+      {images.enabled && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={images.choose}
+          disabled={images.adding}
+          title="Image. You can also paste one, or drop it on the text"
+          aria-label="Image"
+        >
+          <ImagePlus size={13} />
+        </button>
+      )}
+      {images.adding && (
+        <span className="markdown-toolbar__note" role="status">
+          Adding image…
+        </span>
+      )}
     </div>
   );
 }

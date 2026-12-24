@@ -64,6 +64,12 @@ import {
   type DemosStore,
   seedYjsDemos,
 } from '../stores/yjsDemosStore.ts';
+import {
+  createYjsImagesStore,
+  IMAGES_MAP,
+  type ImagesStore,
+  seedYjsImages,
+} from '../stores/yjsImagesStore.ts';
 import { parseDemosDocument } from '../../domain/demos/demoTypes.ts';
 import { expandSrdFileValue } from '../../domain/srd/srdSettings.ts';
 import type { TeamStore } from '../stores/teamStore.ts';
@@ -105,6 +111,8 @@ export interface OpenDocumentStores {
   srd: SrdStore;
   /** Demos and the images they show. */
   demos: DemosStore;
+  /** The images its text shows, where the document keeps them. */
+  images: ImagesStore;
 }
 
 /** Every store over `doc`. The single place the set is built, so a session and
@@ -119,6 +127,7 @@ export function createDocumentStores(doc: Y.Doc): OpenDocumentStores {
     meta: createYjsDocumentMetaStore(doc),
     srd: createYjsSrdStore(doc),
     demos: createYjsDemosStore(doc),
+    images: createYjsImagesStore(doc),
   };
 }
 
@@ -311,6 +320,7 @@ export function seedDocument(
   if (file.srd !== undefined) seedYjsSrd(doc, expandSrdFileValue(file.srd));
   // Files from before demos have neither field; both read as empty.
   seedYjsDemos(doc, parseDemosDocument(file.demos, file.demoMedia, file.demoFeedback));
+  if (file.images) seedYjsImages(doc, file.images);
 }
 
 /**
@@ -383,6 +393,7 @@ export function replaceDocumentContents(doc: Y.Doc, file: DiagramFile): void {
       DEMOS_MAP,
       DEMO_MEDIA_MAP,
       DEMO_FEEDBACK_MAP,
+      IMAGES_MAP,
     ]) {
       doc.getMap(name).clear();
     }

@@ -58,7 +58,7 @@ async function run() {
     await p.goto(servers.appUrl);
     await p.waitForSelector('.collab-panel__trigger');
     await p.setInputFiles(
-      'input[type="file"][accept="application/json"]',
+      'input[type="file"][accept^="application/json"]',
       resolve('northwind-showcase.json'),
     );
     await p.waitForSelector('.react-flow__node');

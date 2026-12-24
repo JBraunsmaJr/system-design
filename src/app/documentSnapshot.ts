@@ -15,6 +15,7 @@ import { EMPTY_TEAM_DOCUMENT, type TeamDocument } from '../domain/timeline/teamT
 import type { Milestone } from '../domain/timeline/milestones';
 import { expandSrdFileValue } from '../domain/srd/srdSettings';
 import type { SrdDocumentState } from '../domain/srd/srdTypes';
+import type { DocumentImages } from '../domain/images/documentImages';
 import { type DemosDocument, parseDemosDocument } from '../domain/demos/demoTypes';
 
 /*
@@ -41,6 +42,8 @@ export interface DiagramSnapshot {
   srd?: SrdDocumentState;
   /** Absent for a document with no demos. */
   demos?: DemosDocument;
+  /** The images its text shows. Absent for a document that keeps none. */
+  images?: DocumentImages;
 }
 
 /**
@@ -83,6 +86,7 @@ export function diagramFileToSnapshot(file: ReturnType<typeof parseDiagramFile>)
       file.demos === undefined
         ? undefined
         : parseDemosDocument(file.demos, file.demoMedia, file.demoFeedback),
+    images: file.images,
   };
 }
 
@@ -114,5 +118,6 @@ export function snapshotToDiagramFile(snapshot: DiagramSnapshot) {
     snapshot.milestones,
     snapshot.srd,
     snapshot.demos,
+    snapshot.images,
   );
 }

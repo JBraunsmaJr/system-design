@@ -49,6 +49,10 @@
       "description": "What people said about a document's requirement items: threads, replies, and which need resolution."
     },
     {
+      "name": "Images",
+      "description": "The pictures in a document, or in a workspace's tickets. Whoever may read the one may see the other."
+    },
+    {
       "name": "Notifications",
       "description": "What the caller is to know about: comments that mention them, workspace tickets given to them and ones no longer blocked, and whether each has been read."
     },
@@ -3300,6 +3304,408 @@
         "description": "A viewer may remove only what they wrote themselves (403 otherwise); an editor may remove any item."
       }
     },
+    "/v2/documents/{docId}/images/{hash}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        },
+        {
+          "$ref": "#/components/parameters/ImageHash"
+        }
+      ],
+      "get": {
+        "summary": "An image in a document",
+        "operationId": "readDocumentImage",
+        "tags": ["Images"],
+        "x-required-role": "viewer",
+        "description": "The bytes, through the store: there is no address for the bucket. A browser may keep the image and must ask again before showing it, with `If-None-Match`.",
+        "responses": {
+          "200": {
+            "description": "The image.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The one the caller holds, which they may still see."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Add an image to a document",
+        "operationId": "addDocumentImage",
+        "tags": ["Images"],
+        "x-required-role": "editor",
+        "description": "The body is the image itself. It must be what it is addressed as, and its type is read from its first bytes. Adding the same one again changes nothing. At most MAX_IMAGE_BYTES, 10 MB by default.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/gif": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "image": {
+                      "$ref": "#/components/schemas/Image"
+                    }
+                  },
+                  "required": ["image"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/v2/documents/{docId}/images": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        }
+      ],
+      "post": {
+        "summary": "Copy an image into a document",
+        "operationId": "copyDocumentImage",
+        "tags": ["Images"],
+        "x-required-role": "editor",
+        "description": "From a document or a workspace's tickets that the caller may read, for when a ticket is moved or a document duplicated.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "object",
+                    "description": "Where it is now: one of the two.",
+                    "properties": {
+                      "docId": {
+                        "type": "string"
+                      },
+                      "workspaceId": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "required": ["hash", "from"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "image": {
+                      "$ref": "#/components/schemas/Image"
+                    }
+                  },
+                  "required": ["image"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/images/{hash}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "$ref": "#/components/parameters/ImageHash"
+        }
+      ],
+      "get": {
+        "summary": "An image in a workspace's tickets",
+        "operationId": "readWorkImage",
+        "tags": ["Images"],
+        "x-required-role": "viewer",
+        "description": "The bytes, through the store: there is no address for the bucket. A browser may keep the image and must ask again before showing it, with `If-None-Match`.",
+        "responses": {
+          "200": {
+            "description": "The image.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The one the caller holds, which they may still see."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Add an image to a workspace's tickets",
+        "operationId": "addWorkImage",
+        "tags": ["Images"],
+        "x-required-role": "editor",
+        "description": "The body is the image itself. It must be what it is addressed as, and its type is read from its first bytes. Adding the same one again changes nothing. At most MAX_IMAGE_BYTES, 10 MB by default.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/gif": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "image": {
+                      "$ref": "#/components/schemas/Image"
+                    }
+                  },
+                  "required": ["image"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/images": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Copy an image into a workspace's tickets",
+        "operationId": "copyWorkImage",
+        "tags": ["Images"],
+        "x-required-role": "editor",
+        "description": "From a document or a workspace's tickets that the caller may read, for when a ticket is moved or a document duplicated.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "object",
+                    "description": "Where it is now: one of the two.",
+                    "properties": {
+                      "docId": {
+                        "type": "string"
+                      },
+                      "workspaceId": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "required": ["hash", "from"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "image": {
+                      "$ref": "#/components/schemas/Image"
+                    }
+                  },
+                  "required": ["image"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/v2/documents/{docId}/comments": {
       "parameters": [
         {
@@ -5204,6 +5610,16 @@
           "type": "string"
         }
       },
+      "ImageHash": {
+        "name": "hash",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "description": "SHA-256 of the image's bytes, in hex."
+      },
       "DocId": {
         "name": "docId",
         "in": "path",
@@ -6099,6 +6515,24 @@
         },
         "required": ["prefix", "next"],
         "description": "How a workspace's items are numbered."
+      },
+      "Image": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "description": "SHA-256 of the bytes, in hex."
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"]
+          },
+          "size": {
+            "type": "integer",
+            "description": "In bytes."
+          }
+        },
+        "required": ["hash", "mimeType", "size"]
       },
       "Notification": {
         "type": "object",

@@ -121,7 +121,7 @@ async function run() {
 
     await p.goto(servers.appUrl);
     await p.waitForSelector('.collab-panel__trigger');
-    await p.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await p.setInputFiles('input[type="file"][accept^="application/json"]', FILE);
     await p.waitForSelector('.react-flow__node[data-id="n-gateway"]');
     await p.waitForTimeout(500);
 
@@ -247,7 +247,7 @@ async function run() {
       'the fragment is still there after a reload',
     );
 
-    await p.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await p.setInputFiles('input[type="file"][accept^="application/json"]', FILE);
     await p.waitForSelector('.react-flow__node[data-id="n-gateway"]');
     console.log('=== Overview level of detail ===');
     {

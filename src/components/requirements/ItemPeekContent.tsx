@@ -9,6 +9,7 @@ import {
   isItemWorkable,
 } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
+import { imagePlaceOf } from '../images/imagesContext';
 import { ItemPeekBody } from './ItemPeekBody';
 import { getDecisionStatusMeta, isDecisionItem } from '../../domain/requirements/decisionRecords';
 
@@ -62,7 +63,7 @@ export function ItemPeekContent({
         )}
       </div>
       <div className="item-peek__title">{item.title || 'Untitled'}</div>
-      <ItemPeekBody markdown={previewMarkdown} doc={doc} />
+      <ItemPeekBody markdown={previewMarkdown} doc={doc} imagePlace={imagePlaceOf(item)} />
       {counts.size > 0 && (
         <div className="item-peek__relationships">
           {[...counts.entries()].map(([label, { color, count }]) => (

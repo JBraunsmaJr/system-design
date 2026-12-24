@@ -34,6 +34,7 @@ import { createPostgresUserDirectory } from '../store/src/postgresUserDirectory.
 import { createPostgresWorkspaceStore } from '../store/src/postgresWorkspaces.ts';
 import { createPostgresDocumentCatalog } from '../store/src/postgresDocumentCatalog.ts';
 import { createV2Api } from '../store/src/v2/api.ts';
+import { createImageStore, createMemoryImageRows } from '../store/src/images/imageStore.ts';
 import { forgetWorkCopies } from '../store/src/v2/workHistory.ts';
 import { verifyRoomToken } from '../store/src/auth/roomTokens.ts';
 
@@ -161,6 +162,8 @@ async function run(label: string, backend: Backend) {
       workspaces: backend.workspaces,
       catalog: backend.catalog,
       documents: backend.documents,
+      // Who may is what is tested here; the rest is verify-store-images.ts.
+      images: createImageStore({ rows: createMemoryImageRows(async () => true), bucket: null }),
       directory: backend.directory,
       isAdmin: ({ groups }) => groups.includes(ADMIN_GROUP),
       workspaceCreation: 'admins',
@@ -409,6 +412,22 @@ async function run(label: string, backend: Backend) {
         method: 'POST',
         path: `/workspaces/${A}/demos/compact`,
         body: { bytes: b64('tamper') },
+        needs: 'editor',
+      },
+      { method: 'GET', path: `/documents/${D1}/images/${'0'.repeat(64)}`, needs: 'viewer' },
+      { method: 'PUT', path: `/documents/${D1}/images/${'0'.repeat(64)}`, needs: 'editor' },
+      {
+        method: 'POST',
+        path: `/documents/${D1}/images`,
+        body: { hash: '0'.repeat(64), from: { docId: D1 } },
+        needs: 'editor',
+      },
+      { method: 'GET', path: `/workspaces/${A}/work/images/${'0'.repeat(64)}`, needs: 'viewer' },
+      { method: 'PUT', path: `/workspaces/${A}/work/images/${'0'.repeat(64)}`, needs: 'editor' },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/work/images`,
+        body: { hash: '0'.repeat(64), from: { docId: D1 } },
         needs: 'editor',
       },
       { method: 'GET', path: `/workspaces/${A}/work`, needs: 'viewer' },

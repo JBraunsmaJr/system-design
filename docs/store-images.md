@@ -1,6 +1,6 @@
 # Images in the store: design note
 
-Status: **proposed, nothing built.** Images only; video and other files come later, if at all. Replaces the media section
+Status: **built**. Images only; video and other files come later, if at all. Replaces the media section
 of [demos.md](demos.md) where the two differ, which is on what a saved file carries.
 
 ## What it has to do
@@ -29,8 +29,8 @@ enough for the traffic not to matter. Video would reopen this.
   never answers "already have it" on the strength of a copy somewhere else, which would reveal that it exists.
 - The store computes the hash itself and works out the type from the first bytes. PNG, JPEG, WebP and GIF only: SVG can
   hold script.
-- Answers carry `nosniff`, the detected type and `Cache-Control: private`. Someone who loses access can keep what their
-  browser already has, as they could with a screenshot.
+- A browser may keep an image but asks the store each time before showing it. The store checks access again and, if it
+  still holds, answers that nothing changed without sending the bytes.
 
 ## Where they are kept
 
@@ -43,12 +43,14 @@ and means deleting one document can never break another.
 - **No longer used in the text.** Kept until the owner is purged. Undo, history and another person's offline edits can
   all bring a picture back, and the store does not read text to find out.
 - **Two systems, no shared transaction.** Writing: the object first, then the row. Deleting: the row first, then the
-  object. A failure leaves at worst an object with no row, which a daily sweep removes once it is a day old.
+  object. A failure leaves at worst an object with no row. The sweep that purges documents removes those once they are a
+  day old, or at once if their document is gone.
 - **Backups** now have two parts. The database should be backed up first, so every row in it has its object in the
   later copy of the bucket.
 
-**The bucket is optional.** Without one configured, the store keeps the bytes in PostgreSQL, as it does document
-content, so existing deployments get images with nothing new to run.
+**A bucket is recommended and optional.** Without one configured, the store keeps the bytes in PostgreSQL, as it does
+document content, so existing deployments get images with nothing new to run. A store given a bucket later goes on
+serving the images it already had in PostgreSQL.
 
 ## Which storage
 
@@ -57,60 +59,62 @@ S3-compatible service will do. Settings: `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`
 `S3_SECRET_ACCESS_KEY`. Four calls are about a hundred lines to sign by hand, tested against AWS's published examples,
 which is preferable to adding the AWS SDK to a service with very few dependencies.
 
-**Not MinIO for the example deployment.** Its repository was archived on April 25, 2026, says it is no longer maintained,
-and offers the community edition as source only, with no published image. An existing MinIO server will still work.
+**The example deployment uses SeaweedFS** (`docker/store/compose.yaml`). It is one container that takes its key and
+bucket from environment variables, with no configuration file and nothing to run afterward, and its license is
+Apache-2.0. It also starts an admin page and WebDAV without a password, so the compose file publishes none of its ports:
+only the store can reach it.
 
-| Checked December 2026                               | License    | One container                                |
-| --------------------------------------------------- | ---------- | -------------------------------------------- |
-| [Garage](https://garagehq.deuxfleurs.fr/)           | AGPL-3.0   | `--single-node --default-bucket`, and a file |
-| [SeaweedFS](https://github.com/seaweedfs/seaweedfs) | Apache-2.0 | Environment variables only                   |
-
-**Proposed: Garage** in `docker/store/compose.yaml`. Its documentation lists every call needed as supported, and it does
-only this job. SeaweedFS also starts an admin page and WebDAV, which its README warns are open without a password. Garage
-runs as a separate, unmodified service, so its license does not reach this project, but an organization that does not
-allow AGPL software would choose SeaweedFS.
+MinIO was the first thought, but its repository was archived on April 25, 2026 and it no longer publishes images. An
+existing MinIO server still works, as should Garage, AWS and anything else with an S3 API.
 
 ## In the document
 
 The text holds `![name](image:<hash>)`, with nothing about which store or document, so it survives a copy or a move.
 Descriptions, comments and demos draw it through one component, which fetches it with the person's session. One that
-cannot be fetched shows its name and why, in the space it would have taken.
+cannot be fetched shows its name and why, and is asked for again every 15 seconds while the store is out of reach.
 
 - **Adding one.** Scaled down in the browser to at most 2560 pixels on the long side and saved as WebP when that is
   smaller. GIFs are left alone, since they may be animated. The upload finishes before the text is changed, so nobody
   sees a reference to something not there yet.
 - **Limits.** 10 MB each in the store after scaling. Embedded: 1 MB each, and about 20 MB in all per document. The
   second figure is a guess, to be settled by measuring how the editor and a live session behave near it.
-- **Joining a workspace.** A document's embedded images are uploaded and its text pointed at them. If that stops halfway
-  the rest stay embedded, which still works, and are picked up next time.
+- **Joining a workspace.** A document's embedded images are uploaded and then taken out of it. The text stays as it is,
+  since the hash is the same in both places. If that stops halfway the rest stay embedded, which still works, and are
+  picked up next time.
+- **Copying a workspace document into the browser** embeds its images in the copy, whatever they add up to.
+- **Viewers** see images and cannot add one, in a comment either: adding one is writing to the document.
 - **Offline, or the store is away.** An image is embedded if it fits the limits and moved when the store is back.
 - **Images on other sites**, `![x](https://…)`, are not changed by any of this.
 
 ## Exports
 
-| Export     | Images                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------- |
-| PDF        | Drawn. Today it prints `[name]`. WebP and GIF become PNG first: the PDF library lacks both. |
-| Markdown   | Files in the zip's `images` folder, which exists already                                    |
-| Demo       | Embedded                                                                                    |
-| Saved file | Embedded, so that it opens anywhere                                                         |
+| Export     | Images                                                                        |
+| ---------- | ----------------------------------------------------------------------------- |
+| PDF        | Drawn. WebP and GIF become JPEG first: the PDF library lacks both.            |
+| Markdown   | The person chooses: a zip with an `images` folder, or one file with base64    |
+| Demo       | Embedded                                                                      |
+| Saved file | The person chooses: a zip with an `images` folder, or one `.json` with base64 |
 
-Images are gathered before anything is written. If one cannot be fetched the person is told which, and chooses between
-exporting without it and stopping. A saved file is never refused: it keeps the reference and says so.
+A **saved file** is what **File > Save** writes and the editor opens again, unlike an export, which is only read. The
+same choice applies. The zip holds the document's `.json`, whose list of images says which file in the folder
+each one is, and opening the zip puts them back. An image whose bytes are not the ones its hash names is left out. Either way it opens anywhere, with no store and nobody signed in.
 
-Embedding makes saved files larger, and it means a file handed to someone carries pictures they might not be allowed to
-fetch, just as it carries the text. `demos.md` had saved files keep references instead.
+- With no images there is no question, and the file is the `.json` it is today.
+- Saving continuously to a file on disk, and timed copies, always write one `.json` and ask nothing.
+- Images are gathered before anything is written. If one cannot be fetched, an export says which, and the person
+  chooses between going on without it and stopping. A saved file is never refused: it keeps the reference and says so.
+- A file handed to someone carries its pictures, which they might not be allowed to fetch, just as it carries the text.
 
-## Order of work
+## Where it is
 
-1. The store: routes, both kinds of storage, purge and sweep, tests against a real Garage.
-2. Adding and showing images in descriptions, comments and demos, embedded and stored.
-3. Exports.
-4. Joining a workspace, copying, promoting.
-5. Compose file, deployment guide, user guide.
+| Part                                           | Where                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------ |
+| Routes, both kinds of storage, purge and sweep | `store/src/images/`, `store/src/v2/imageRoutes.ts`           |
+| Text, limits, saved files                      | `src/domain/images/`, `src/domain/storage/savedFile.ts`      |
+| Finding, keeping and moving them               | `src/collab/trusted/imageLibrary.ts`, `moveImages.ts`        |
+| Adding, showing and gathering them for exports | `src/components/images/`                                     |
+| Tests                                          | `scripts/verify-store-images.ts`, `verify-images-browser.ts` |
 
-## To decide
+The store is tested against PostgreSQL and SeaweedFS.
 
-1. **Garage or SeaweedFS** in the example deployment. Proposed: Garage.
-2. **PostgreSQL when there is no bucket**, or no images without one. Proposed: PostgreSQL.
-3. **Saved files embed images**, rather than keeping references. Proposed: embed.
+Not built: the 20 MB for embedded images is still a guess, to be settled by measuring.

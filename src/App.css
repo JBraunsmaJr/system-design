@@ -37,3 +37,4 @@
 @import './styles/releases.css'; /* Releases: shipped, delivered, found in */
 @import './styles/workspace-page.css'; /* A workspace's own view */
 @import './styles/jump.css'; /* Jump to (Ctrl+K) */
+@import './styles/images.css'; /* Images in descriptions, comments and slides */

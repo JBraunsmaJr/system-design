@@ -24,11 +24,8 @@ import {
   wordAt,
 } from '../../domain/demos/codeMarks';
 import { parseEmphasis } from '../../domain/demos/codeMorph';
-import {
-  formatBytes,
-  INLINE_IMAGE_TYPES,
-  MAX_INLINE_IMAGE_BYTES,
-} from '../../domain/demos/demoMedia';
+import { formatBytes, INLINE_IMAGE_TYPES } from '../../domain/demos/demoMedia';
+import { useAddImages } from '../images/useAddImages';
 import type {
   CodeSegment,
   CodeState,
@@ -113,6 +110,12 @@ function SlideEditor({
   readOnly: boolean;
   onChange: (update: (s: SlideSegment) => SlideSegment) => void;
 }) {
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const images = useAddImages({
+    textareaRef: bodyRef,
+    value: segment.body,
+    onChange: (body) => onChange((s) => ({ ...s, body })),
+  });
   return (
     <>
       <Field label="Layout">
@@ -132,6 +135,8 @@ function SlideEditor({
         hint="Markdown: lists, **bold**, `code`, tables."
       >
         <textarea
+          ref={bodyRef}
+          {...images.textareaProps}
           className="demo-field__textarea"
           rows={segment.layout === 'title' ? 3 : 10}
           value={segment.body}
@@ -139,6 +144,20 @@ function SlideEditor({
           onChange={(e) => onChange((s) => ({ ...s, body: e.target.value }))}
         />
       </Field>
+      {images.input}
+      {images.enabled && !readOnly && (
+        <div className="demo-field">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ImagePlus size={14} />}
+            disabled={images.adding}
+            onClick={images.choose}
+          >
+            {images.adding ? 'Adding image…' : 'Add image to the text'}
+          </Button>
+        </div>
+      )}
       <Narration
         value={segment.narration}
         readOnly={readOnly}
@@ -245,8 +264,7 @@ function ImageEditor({
           {image ? 'Replace image' : 'Choose image'}
         </Button>
         <span className="demo-field__hint">
-          PNG, JPEG, WebP or GIF, up to {formatBytes(MAX_INLINE_IMAGE_BYTES)}. The image is kept in
-          the document.
+          PNG, JPEG, WebP or GIF. A large image is scaled down.
         </span>
       </div>
       <Narration

@@ -41,6 +41,7 @@ import {
   getMilestoneTypeLabel,
 } from '../../domain/timeline/milestones';
 import { computeEpicInferredSchedule } from '../../domain/timeline/epicScheduling';
+import { imagePlaceOf } from '../images/imagesContext';
 import { RequirementBody } from '../requirements/RequirementBody';
 import { LinkedDiagramsSection } from '../requirements/LinkedDiagramsSection';
 import { RequirementEditor } from '../requirements/RequirementEditor';
@@ -506,6 +507,7 @@ export function RequirementDetailModal({
               value={item.body}
               onChange={(body) => onUpdateItem(item.id, { body })}
               typeId={item.typeId}
+              imagePlace={imagePlaceOf(item)}
               onDone={() => setIsEditing(false)}
               doc={doc}
               autoFocus
@@ -516,7 +518,12 @@ export function RequirementDetailModal({
               className="requirement-detail-modal__body-wrap"
               onDoubleClick={() => onUpdateItem && setIsEditing(true)}
             >
-              <RequirementBody text={item.body} doc={doc} onNavigateToItem={handleNavigateRef} />
+              <RequirementBody
+                text={item.body}
+                imagePlace={imagePlaceOf(item)}
+                doc={doc}
+                onNavigateToItem={handleNavigateRef}
+              />
             </div>
           )}
         </div>
@@ -611,7 +618,11 @@ export function RequirementDetailModal({
         {comments && (
           <div className="requirement-detail-modal__section" style={{ marginTop: '16px' }}>
             <span className="requirement-detail-modal__desc-label">Comments</span>
-            <ItemCommentsPanel itemId={item.id} comments={comments} />
+            <ItemCommentsPanel
+              itemId={item.id}
+              comments={comments}
+              imagePlace={imagePlaceOf(item)}
+            />
           </div>
         )}
       </div>

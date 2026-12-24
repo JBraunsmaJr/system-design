@@ -160,7 +160,7 @@ async function run() {
       await ready(page);
     };
     const addToWorkspace = async (page: Page, file: string) => {
-      await page.setInputFiles('input[type="file"][accept="application/json"]', file);
+      await page.setInputFiles('input[type="file"][accept^="application/json"]', file);
       await page.waitForSelector('.react-flow__node');
       await showWorkspace(page, 'Platform Team');
       await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__add')]);

@@ -27,13 +27,14 @@ const BEATS = 8;
 
 // A 2x2 PNG, for adding an image by hand.
 const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP4z8DwH4QZYAwAR8oH+Rq28akAAAAASUVORK5CYII=',
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGM4ISf3H4QZYAwARzQIDWbIDqkAAAAASUVORK5CYII=',
   'base64',
 );
 const IMAGE = join(WORK, 'shot.png');
 writeFileSync(IMAGE, PNG);
-const TOO_LARGE = join(WORK, 'huge.png');
-writeFileSync(TOO_LARGE, Buffer.concat([PNG, Buffer.alloc(1024 * 1024 + 1)]));
+// A GIF, since one is never scaled down: it may be animated.
+const TOO_LARGE = join(WORK, 'huge.gif');
+writeFileSync(TOO_LARGE, Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(1024 * 1024 + 1)]));
 
 const OUT = process.env.DEMOS_OUT;
 if (OUT) mkdirSync(OUT, { recursive: true });
@@ -117,7 +118,7 @@ async function run() {
     await shot(p, '00-empty');
 
     console.log('=== Opening a file with a demo ===');
-    await p.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await p.setInputFiles('input[type="file"][accept^="application/json"]', FILE);
     await p.waitForSelector('.demos-segments');
     check((await p.$$('.demos-segment')).length === 5, 'the demo lists its five segments');
     check((await count(p)) === `1 / ${BEATS}`, `and has ${BEATS} beats (${await count(p)})`);
@@ -1103,10 +1104,13 @@ async function run() {
     await p.click('.scenario-export button:has-text("Close")');
     const [saved] = await Promise.all([
       p.waitForEvent('download'),
-      p.click('.toolbar button[title="Save"]'),
+      // It has an image, so it asks how to include it.
+      p
+        .click('.toolbar button[title="Save"]')
+        .then(() => p.click('.markdown-images__option:has-text("One .json file")')),
     ]);
     const file = JSON.parse(readFileSync((await saved.path())!, 'utf8'));
-    check(file.schemaVersion === '0.10', 'the saved file is schema 0.10');
+    check(file.schemaVersion === '0.11', 'the saved file is schema 0.11');
     check(
       file.demos?.[0]?.segments?.some((s: { title: string }) => s.title === 'What is next'),
       'and carries the edited demo',

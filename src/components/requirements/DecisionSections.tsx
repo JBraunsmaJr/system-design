@@ -8,6 +8,7 @@ import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
+import { imagePlaceOf } from '../images/imagesContext';
 import { RequirementBody } from './RequirementBody';
 import { RequirementEditor } from './RequirementEditor';
 
@@ -78,6 +79,7 @@ export function DecisionSections({
                 onChange={(text) => onUpdateItem(item.id, { [section.field]: text })}
                 onDone={() => onEditField(null)}
                 doc={doc}
+                imagePlace={imagePlaceOf(item)}
                 autoFocus
                 placeholder={section.placeholder}
               />
@@ -89,6 +91,7 @@ export function DecisionSections({
               >
                 <RequirementBody
                   text={value}
+                  imagePlace={imagePlaceOf(item)}
                   doc={doc}
                   onNavigateToItem={onNavigateToItem}
                   searchQuery={searchQuery}

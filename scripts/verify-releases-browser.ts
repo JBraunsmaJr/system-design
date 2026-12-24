@@ -100,7 +100,7 @@ async function run() {
         segments: [],
       },
     ];
-    await p.setInputFiles('input[type="file"][accept="application/json"]', {
+    await p.setInputFiles('input[type="file"][accept^="application/json"]', {
       name: 'showcase.json',
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(file)),

@@ -126,7 +126,7 @@ export interface Demo {
 }
 
 /**
- * An image kept in the document. Addressed by the SHA-256 of its bytes, so
+ * An image a demo shows. Addressed by the SHA-256 of its bytes, so
  * the same image added twice - or imported again from a file - is one entry.
  */
 export interface DemoMedia {
@@ -136,8 +136,9 @@ export interface DemoMedia {
   mimeType: string;
   /** Bytes. */
   size: number;
-  /** The image itself. Inline until media can go through the store. */
-  dataUrl: string;
+  /** The image itself, where the document keeps it. Absent when the store
+   * does (docs/store-images.md): it is then fetched by its hash. */
+  dataUrl?: string;
 }
 
 export interface DemosDocument {
@@ -284,14 +285,16 @@ export function parseDemo(raw: unknown): Demo | null {
 
 export function parseDemoMedia(raw: unknown): DemoMedia | null {
   if (!isRecord(raw) || typeof raw.id !== 'string') return null;
-  // Only images, and only inline ones: nothing here is ever fetched.
-  if (typeof raw.dataUrl !== 'string' || !raw.dataUrl.startsWith('data:image/')) return null;
+  // Inline, or kept by the store: never an address of somewhere else.
+  const stored = raw.dataUrl === undefined && /^[0-9a-f]{64}$/.test(raw.id);
+  const inline = typeof raw.dataUrl === 'string' && raw.dataUrl.startsWith('data:image/');
+  if (!stored && !inline) return null;
   return {
     id: raw.id,
     name: text(raw.name, 'image'),
     mimeType: text(raw.mimeType, 'image/png'),
     size: typeof raw.size === 'number' && raw.size >= 0 ? raw.size : 0,
-    dataUrl: raw.dataUrl,
+    ...(inline ? { dataUrl: raw.dataUrl as string } : {}),
   };
 }
 

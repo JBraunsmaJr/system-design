@@ -383,6 +383,29 @@ async function run() {
       (await view.locator('.notifications-menu__trigger').count()) === 1,
       "the workspace's view has the bell too",
     );
+    const look = (bell: Element) => {
+      const {
+        width,
+        height,
+        borderTopWidth,
+        borderTopColor,
+        borderRadius,
+        backgroundColor,
+        color,
+      } = getComputedStyle(bell);
+      return [width, height, borderTopWidth, borderTopColor, borderRadius, backgroundColor, color];
+    };
+    const [bellInDocument, bellInWorkspace] = await Promise.all([
+      ben.locator('.notifications-menu__trigger').first().evaluate(look),
+      view.locator('.notifications-menu__trigger').evaluate(look),
+    ]);
+    check(
+      bellInDocument.join() === bellInWorkspace.join(),
+      `and it looks the same as a document's (${bellInWorkspace.join(' ')})`,
+    );
+    if (process.env.TEAM_OUT) {
+      await ada.screenshot({ path: `${process.env.TEAM_OUT}/workspace-header.png` });
+    }
     await view.locator('button:has(span:text-is("Cards"))').click();
     // An id has to have arrived from the store before one can be made.
     const ticket = view.locator('[data-requirement-id="WORK-1"]').first();

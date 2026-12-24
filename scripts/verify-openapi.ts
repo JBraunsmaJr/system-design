@@ -26,6 +26,8 @@ import { createMemoryUserDirectory } from '../store/src/userDirectory.ts';
 import { createMemoryWorkspaceStore } from '../store/src/workspaces.ts';
 import { createMemoryDocumentCatalog } from '../store/src/documentCatalog.ts';
 import { createV2Api } from '../store/src/v2/api.ts';
+import { createImageStore, createMemoryImageRows } from '../store/src/images/imageStore.ts';
+import { createHash } from 'crypto';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -134,6 +136,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/feedbackRoutes.ts',
     'store/src/v2/commentRoutes.ts',
     'store/src/v2/notificationRoutes.ts',
+    'store/src/v2/imageRoutes.ts',
   ];
   const normal = (path: string) =>
     path
@@ -245,6 +248,7 @@ console.log('\n=== A running store answers as described ===');
       workspaces,
       catalog,
       documents,
+      images: createImageStore({ rows: createMemoryImageRows(async () => true), bucket: null }),
       directory,
       isAdmin: () => true,
       workspaceCreation: 'admins',
@@ -270,10 +274,20 @@ console.log('\n=== A running store answers as described ===');
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body:
+        body === undefined
+          ? undefined
+          : body instanceof Uint8Array
+            ? (body as Uint8Array<ArrayBuffer>)
+            : JSON.stringify(body),
     });
     const text = await response.text();
-    return { status: response.status, body: text ? (JSON.parse(text) as Json) : null, response };
+    const isJson = /json/.test(response.headers.get('content-type') ?? '');
+    return {
+      status: response.status,
+      body: text && isJson ? (JSON.parse(text) as Json) : null,
+      response,
+    };
   };
   const b64 = (text: string) => Buffer.from(text).toString('base64');
 
@@ -404,6 +418,18 @@ console.log('\n=== A running store answers as described ===');
     await run('appendWorkUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readWorkUpdates', { query: '?since=1' });
     await run('compactWork', { body: { bytes: b64('all'), expectedVersion: 2 } });
+    {
+      const png = Buffer.from('89504e470d0a1a0a00', 'hex');
+      const hash = createHash('sha256').update(png).digest('hex');
+      (ids as Record<string, string>).hash = hash;
+      const image = { body: new Uint8Array(png), headers: { 'content-type': 'image/png' } };
+      await run('addDocumentImage', image);
+      await run('readDocumentImage');
+      await run('copyWorkImage', { body: { hash, from: { docId: ids.docId } } });
+      await run('addWorkImage', image);
+      await run('readWorkImage');
+      await run('copyDocumentImage', { body: { hash, from: { workspaceId: ids.workspaceId } } });
+    }
     await run('readWorkIds');
     await run('setWorkIdPrefix', { body: { prefix: 'PLAT' } });
     await run('takeWorkIds', { body: { count: 2 } });

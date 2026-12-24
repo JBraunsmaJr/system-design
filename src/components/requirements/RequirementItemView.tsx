@@ -17,6 +17,7 @@ import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import { isDecisionItem } from '../../domain/requirements/decisionRecords';
 import { isVerifiable, splitAcceptanceCriteria } from '../../domain/requirements/verification';
 import { isExpectedOnDiagram } from '../../domain/requirements/requirementsFilter';
+import { imagePlaceOf } from '../images/imagesContext';
 import { RequirementBody } from './RequirementBody';
 import { RequirementEditor } from './RequirementEditor';
 import { TypePicker } from './TypePicker';
@@ -394,6 +395,7 @@ export function RequirementItemView({
           value={item.body}
           onChange={(value) => onUpdateItem(item.id, { body: value })}
           typeId={item.typeId}
+          imagePlace={imagePlaceOf(item)}
           onDone={() => setIsEditingBody(false)}
           doc={doc}
           autoFocus
@@ -403,6 +405,7 @@ export function RequirementItemView({
         <div className="requirement-detail__statement" onDoubleClick={() => setIsEditingBody(true)}>
           <RequirementBody
             text={statement}
+            imagePlace={imagePlaceOf(item)}
             doc={doc}
             onNavigateToItem={onNavigateToItem}
             searchQuery={searchQuery}
@@ -518,7 +521,11 @@ export function RequirementItemView({
         : openComments > 0
           ? `${commentTotal}, ${openComments} unresolved`
           : commentTotal,
-      <ItemCommentsPanel itemId={item.id} comments={itemComments} />,
+      <ItemCommentsPanel
+        itemId={item.id}
+        comments={itemComments}
+        imagePlace={imagePlaceOf(item)}
+      />,
     );
 
   if (isPage) {

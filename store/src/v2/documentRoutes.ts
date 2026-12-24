@@ -15,6 +15,7 @@
  *   ...    /v2/documents/:docId/poker              see pokerRoutes.ts
  *   ...    /v2/documents/:docId/feedback           see feedbackRoutes.ts
  *   ...    /v2/documents/:docId/comments           see commentRoutes.ts
+ *   ...    /v2/documents/:docId/images             see imageRoutes.ts
  *   PUT    /v2/documents/:docId/hold               (administrators)
  *   DELETE /v2/documents/:docId/hold               (administrators)
  *   POST   /v2/documents/:docId/purge              (administrators)
@@ -34,6 +35,7 @@ import { documentSession } from './sessions.ts';
 import { documentPresentation } from './presentationRoutes.ts';
 import { documentPoker } from './pokerRoutes.ts';
 import { documentFeedback } from './feedbackRoutes.ts';
+import { documentImages } from './imageRoutes.ts';
 import { documentComments, documentPeople } from './commentRoutes.ts';
 import {
   commentsLogId,
@@ -157,6 +159,7 @@ export async function documentRoutes(context: V2Context): Promise<void> {
   // Feedback and comments have items under them; nothing else here goes deeper.
   if (tail === 'feedback') return documentFeedback(context, docId);
   if (tail === 'comments') return documentComments(context, docId);
+  if (tail === 'images') return documentImages(context, docId);
   if (context.parts.length > 3) fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
   if (tail === 'people') return documentPeople(context, docId);
   const seenVersion = positiveIntHeader(context.request, 'if-document-version');
@@ -363,6 +366,11 @@ export async function documentRoutes(context: V2Context): Promise<void> {
     // PostgreSQL removes the catalog row with the document; in memory it is
     // removed here. Either way it is gone afterward.
     await deps.catalog.remove(docId);
+    // Now, not at the next sweep: purged means gone. The sweep tries again
+    // if the bucket is away.
+    await deps.images?.removeOrphans({ ownerId: docId }).catch((error: unknown) => {
+      console.error('Images of a purged document were not removed yet:', error);
+    });
     await audit('document.purge');
     return context.send(200, { purged: true });
   }

@@ -20,6 +20,8 @@ import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
+import type { ImagePlace } from '../../collab/trusted/imageLibrary';
+import { useAddImages } from '../images/useAddImages';
 import { ReferencePopover } from './ReferencePopover';
 import { TemplateChoices } from './TemplateChoices';
 import { MarkdownToolbar } from './MarkdownToolbar';
@@ -68,6 +70,8 @@ interface RequirementEditorProps {
   /** The item's type, to offer its templates. Left out where the text is
    * not an item's description. */
   typeId?: string;
+  /** Whose text it is, for where images added to it are kept. */
+  imagePlace?: ImagePlace;
 }
 
 export function RequirementEditor({
@@ -78,8 +82,10 @@ export function RequirementEditor({
   autoFocus,
   placeholder,
   typeId,
+  imagePlace,
 }: RequirementEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const images = useAddImages({ textareaRef, value, onChange, place: imagePlace });
   /**
    * Grows the textarea to fit its content, so a 15-line description
    * opens showing 15 lines instead of a fixed 80px window the reader
@@ -332,7 +338,13 @@ export function RequirementEditor({
 
   return (
     <div className="requirement-editor">
-      <MarkdownToolbar textareaRef={textareaRef} value={value} onChange={onChange} />
+      <MarkdownToolbar
+        textareaRef={textareaRef}
+        value={value}
+        onChange={onChange}
+        images={images}
+      />
+      {images.input}
       {typeId && (
         <TemplateChoices
           type={doc.itemTypes.find((type) => type.id === typeId)}
@@ -346,6 +358,7 @@ export function RequirementEditor({
         value={value}
         placeholder={placeholder}
         spellCheck={true}
+        {...images.textareaProps}
         onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
           onChange(e.target.value);
           requestAnimationFrame(updateTriggerState);
@@ -357,7 +370,7 @@ export function RequirementEditor({
         onClick={updateTriggerState}
         onBlur={() => {
           setTrigger(null);
-          onDone();
+          images.whenDone(onDone);
         }}
       />
       {trigger &&

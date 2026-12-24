@@ -1,11 +1,14 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
+import { imageUrlTransform, MARKDOWN_IMAGE } from '../images/markdownImages';
 import {
   formatPropertyValue,
   isMeaningfulValue,
   type DiagramDocumentation,
 } from '../../domain/canvas/diagramDocumentation';
+
+const IMAGES = { img: MARKDOWN_IMAGE.document };
 
 export interface DocumentationRendererProps {
   documentation: DiagramDocumentation;
@@ -53,7 +56,11 @@ export function DocumentationRenderer({
       {/* 2. Description Section */}
       {hasDescription && (
         <div className="doc-renderer__section doc-renderer__description">
-          <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm, remarkBreaks]}
+            components={IMAGES}
+            urlTransform={imageUrlTransform}
+          >
             {documentation.description!.trim()}
           </ReactMarkdown>
         </div>

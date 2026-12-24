@@ -25,6 +25,10 @@ import {
 } from '../../domain/srd/srdMarkdownExport';
 import { srdPdfFileName } from '../../domain/srd/srdFileNames';
 import { downloadFile } from '../../common/utils/download';
+import { askMarkdownImages } from '../export/exportImagesQuestion';
+import { fillMarkdownImages, goOnWithoutImages } from '../images/gatherImages';
+import { useImages } from '../images/imagesContext';
+import type { SrdTextImages, useTextImages } from './useTextImages';
 import type { SrdStore } from '../../collab/stores/yjsSrdStore';
 import type { SrdSnapshots } from './capture/useSrdSnapshots';
 
@@ -39,6 +43,8 @@ export interface UseSrdViewOptions {
   /** The document's SRD content, live, with rendered snapshots and the
    * document's state applied - exactly what prints. */
   currentSrdData: SrdDataContext;
+  /** The images its text shows (useTextImages.ts). */
+  textImages: Pick<ReturnType<typeof useTextImages>, 'shown' | 'gather' | 'namesOf'>;
   snapshots: Pick<SrdSnapshots, 'images' | 'isCapturing' | 'pending' | 'total' | 'refresh'>;
 }
 
@@ -55,7 +61,14 @@ type FramingAdjustment = { pan: { x: number; y: number }; zoom: number };
  * open tab, the requirement being framed, and slider values while they are
  * still being dragged - committed to the document on release.
  */
-export function useSrdView({ srdStore, srd, currentSrdData, snapshots }: UseSrdViewOptions) {
+export function useSrdView({
+  srdStore,
+  srd,
+  currentSrdData,
+  textImages,
+  snapshots,
+}: UseSrdViewOptions) {
+  const imageLibrary = useImages();
   const { presetId: activePresetId, templateId, settings, unsupportedTemplateId } = srd;
   const templateConfig = useMemo(
     () => toRenderConfig({ presetId: activePresetId, templateId, settings }),
@@ -328,12 +341,14 @@ export function useSrdView({ srdStore, srd, currentSrdData, snapshots }: UseSrdV
 
   /** The PDF of the current document: the one on screen when it is current,
    * else a fresh render. */
-  const currentPdf = async (): Promise<Blob> => {
+  const currentPdf = async (images: SrdTextImages): Promise<Blob> => {
     const shown = shownPdfRef.current;
-    if (shown) return shown;
+    // Not one drawn before its images had arrived.
+    const complete = Object.keys(images).every((hash) => textImages.shown[hash]);
+    if (shown && complete) return shown;
     // In the worker, like the preview; an export is never superseded.
     const { renderSrdPdf } = await import('./pdf/srdPdfClient');
-    return renderSrdPdf(currentSrdData, templateConfig);
+    return renderSrdPdf({ ...currentSrdData, textImages: images }, templateConfig);
   };
 
   // Whatever the preview showed is stale once the document changes.
@@ -346,7 +361,9 @@ export function useSrdView({ srdStore, srd, currentSrdData, snapshots }: UseSrdV
     setIsExportingPdf(true);
     setPdfStatus('Generating PDF...');
     try {
-      downloadFile(await currentPdf(), srdPdfFileName(currentSrdData));
+      const { images, missing } = await textImages.gather();
+      if (!goOnWithoutImages(textImages.namesOf(missing))) return;
+      downloadFile(await currentPdf(images), srdPdfFileName(currentSrdData));
     } catch (err) {
       console.error('PDF export error:', err);
       alert('Failed to generate PDF: ' + (err instanceof Error ? err.message : String(err)));
@@ -361,7 +378,7 @@ export function useSrdView({ srdStore, srd, currentSrdData, snapshots }: UseSrdV
     // from the browser's PDF viewer. The window is opened before awaiting,
     // so popup blockers see it as part of the click (or keypress).
     const viewer = window.open('', '_blank');
-    const url = URL.createObjectURL(await currentPdf());
+    const url = URL.createObjectURL(await currentPdf((await textImages.gather()).images));
     if (viewer) viewer.location.href = url;
     else window.location.assign(url);
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -401,9 +418,12 @@ export function useSrdView({ srdStore, srd, currentSrdData, snapshots }: UseSrdV
     ) {
       return;
     }
-    downloadSrdMarkdown(currentSrdData, templateConfig).catch((err) =>
-      window.alert('The Markdown could not be exported: ' + (err as Error).message),
-    );
+    downloadSrdMarkdown(
+      currentSrdData,
+      templateConfig,
+      askMarkdownImages,
+      fillMarkdownImages(imageLibrary),
+    ).catch((err) => window.alert('The Markdown could not be exported: ' + (err as Error).message));
   };
 
   const handleExportTemplateJson = () => {

@@ -3,6 +3,7 @@ import {
   promoteAllAfterAsking,
 } from './components/requirements/workspaceTicketsContext';
 import { withItemTemplates } from './collab/stores/withItemTemplates';
+import { useImageLibrary } from './components/images/imagesContext';
 import { TeamProviders } from './components/team/TeamProviders';
 import { workflowOf } from './domain/requirements/workflow';
 import {
@@ -44,6 +45,7 @@ import { LeaveGuardDialog } from './components/workspace/LeaveGuardDialog';
 import { LocationSwitcher } from './components/workspace/LocationSwitcher';
 import { WorkspaceSettingsModal } from './components/workspace/WorkspaceSettingsModal';
 import { StoreAdministrationHost } from './components/workspace/StoreAdministrationHost';
+import { ExportImagesDialog } from './components/export/ExportImagesDialog';
 import { WorkspacePageHost } from './components/workspace/WorkspacePageHost';
 import { readLanding, writeLanding } from './app/landing';
 import { useTrustedWorkspaceSync } from './collab/trusted/useTrustedWorkspaceSync';
@@ -76,6 +78,7 @@ import { isSoleReplicaHolder } from './domain/storage/durability';
 import { isPerfInstrumentationActive, recordCommit } from './perf/instrumentation';
 import { useOpenDocument } from './app/hooks/useOpenDocument';
 import { useStoreSignIn } from './app/hooks/useStoreSignIn';
+import { useMoveImagesToStore } from './app/hooks/useMoveImagesToStore';
 import { useViewOnly } from './app/hooks/useViewOnly';
 import { useCollabSession } from './app/hooks/useCollabSession';
 import { useDocumentStores } from './app/hooks/useDocumentStores';
@@ -252,6 +255,7 @@ function App() {
     srdSnapshot,
     demosStore,
     demosSnapshot,
+    imagesStore,
     title,
     scenarios,
     setTitle,
@@ -273,6 +277,31 @@ function App() {
     ? (workspaceSync.workspace?.name ?? 'this workspace')
     : null;
   useViewOnly({ doc: openDoc.doc, viewOnlyIn, showToast });
+
+  // The images its text shows: the store's for a workspace document, and the
+  // document's own otherwise (imageLibrary.ts). Someone else's session is
+  // looked at through their document, which this store may not have.
+  const [imageClient] = useState(() =>
+    trustedStoreUrl ? createTrustedStoreClient({ baseUrl: trustedStoreUrl }) : null,
+  );
+  const imagesWorkspaceId =
+    workspaceSync.active && !activeSession?.ownsDocument
+      ? (workspaceSync.workspace?.workspaceId ?? null)
+      : null;
+  const imageLibrary = useImageLibrary({
+    client: imageClient,
+    docId: imagesWorkspaceId ? openDocId : null,
+    workspaceId: imagesWorkspaceId,
+    images: imagesStore,
+    editable: !workspaceSync.readOnly,
+    showToast,
+  });
+  useMoveImagesToStore({
+    client: imageClient,
+    doc: openDoc.doc,
+    docId: imagesWorkspaceId ? openDocId : null,
+    ready: workspaceSync.status === 'saved' && !workspaceSync.readOnly,
+  });
 
   // --- Live presentations --------------------------------------------------
   // Someone presenting a demo of this document, and following them. Through
@@ -457,6 +486,8 @@ ${liveOther.position.demoId}`
     milestonesSnapshot,
     srdSnapshot,
     demosSnapshot,
+    imagesStore,
+    imageLibrary,
     sessionPersistence,
     presencePeers,
   });
@@ -755,6 +786,8 @@ ${liveOther.position.demoId}`
     milestonesSnapshot,
     srdSnapshot,
     demosSnapshot,
+    imagesStore,
+    imageLibrary,
     setPath,
     setActiveScenarioId,
     setActiveStepIndex,
@@ -1041,6 +1074,7 @@ ${liveOther.position.demoId}`
       demos={documentDemos}
       itemPlace={itemPlace}
       itemTemplates={teamSnapshot.settings.itemTemplates}
+      images={imageLibrary}
     >
       <div className="app">
         {appVersion && <div className="app-version">{appVersion}</div>}
@@ -1181,7 +1215,7 @@ ${liveOther.position.demoId}`
         <input
           ref={fileInputRef}
           type="file"
-          accept="application/json"
+          accept="application/json,application/zip,.zip"
           style={{ display: 'none' }}
           onChange={onFileSelected}
         />
@@ -1452,6 +1486,7 @@ ${liveOther.position.demoId}`
             onClose={closeWorkspaceSettings}
           />
         )}
+        <ExportImagesDialog />
         {trustedStoreUrl && workspacePageId && (
           <WorkspacePageHost
             storeUrl={trustedStoreUrl}

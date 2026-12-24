@@ -34,6 +34,8 @@ fixture.nodes
   .data.subDiagram!.nodes.find((n) => n.id === 'l1-a')!.data.linkedRequirementIds = [NESTED_ITEM];
 // The fixture hides REQ-1's snapshot; this suite needs it shown.
 delete fixture.srd.framing[ROOT_ITEM];
+/** Screenshots go here when set. */
+const OUT = process.env.SRD_OUT;
 const FILE = join(mkdtempSync(join(tmpdir(), 'srd-view-')), 'srd-linked.json');
 writeFileSync(FILE, JSON.stringify(fixture));
 
@@ -141,7 +143,7 @@ async function run() {
 
     await p.goto(servers.appUrl);
     await p.waitForSelector('.collab-panel__trigger');
-    await p.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await p.setInputFiles('input[type="file"][accept^="application/json"]', FILE);
     check(
       pdfLibraryRequests.length === 0,
       'react-pdf and pdf.js are not loaded until the SRD view opens',
@@ -174,11 +176,18 @@ async function run() {
     );
     check(true, 'the capture surface releases its canvas once everything is rendered');
 
-    console.log('=== The Markdown export is a zip with its pictures ===');
-    const [markdownDownload] = await Promise.all([
-      p.waitForEvent('download'),
-      p.click('button:has-text("Export Markdown")'),
-    ]);
+    console.log('=== The Markdown export: a zip with its pictures, or one file ===');
+    const exportMarkdown = async (choice: string) => {
+      await p.click('button:has-text("Export Markdown")');
+      await p.waitForSelector('.markdown-images');
+      if (OUT) await p.screenshot({ path: join(OUT, 'markdown-images.png') });
+      const [download] = await Promise.all([
+        p.waitForEvent('download'),
+        p.click(`.markdown-images__option:has-text("${choice}")`),
+      ]);
+      return download;
+    };
+    const markdownDownload = await exportMarkdown('Zip file');
     check(markdownDownload.suggestedFilename().endsWith('.zip'), 'it downloads as a zip');
     const zipped = unzipSync(new Uint8Array(readFileSync((await markdownDownload.path())!)));
     const mdPath = Object.keys(zipped).find((name) => name.endsWith('.md')) ?? '';
@@ -190,6 +199,21 @@ async function run() {
       `every picture it links to is in the zip (${linked.length})`,
     );
     check(!text.includes('data:image/'), 'and none is in the text itself');
+    const single = await exportMarkdown('One Markdown file');
+    const whole = readFileSync((await single.path())!, 'utf8');
+    check(
+      single.suggestedFilename().endsWith('.md') &&
+        whole.split('data:image/').length - 1 === linked.length &&
+        !whole.includes('](images/'),
+      'as one file it has the same pictures in the text',
+    );
+    await p.click('button:has-text("Export Markdown")');
+    await p.waitForSelector('.markdown-images');
+    await p.keyboard.press('Escape');
+    check(
+      (await p.locator('.markdown-images').count()) === 0,
+      'and the question can be dismissed without exporting',
+    );
 
     console.log("=== The user's canvas never moves ===");
     await p.click('button[title="Diagram"]');

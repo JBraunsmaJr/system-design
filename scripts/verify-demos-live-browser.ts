@@ -220,7 +220,7 @@ async function run() {
     await signInAs(ada, 'ada', [ADMIN_GROUP]);
     await createWorkspace(ada, 'Platform Team');
     await ada.keyboard.press('Escape');
-    await ada.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await ada.setInputFiles('input[type="file"][accept^="application/json"]', FILE);
     await ada.click('button[title^="Demos"]');
     await ada.waitForSelector('.demos-segments');
     await showWorkspace(ada, 'Platform Team');
@@ -714,7 +714,7 @@ async function run() {
       return page;
     };
     const host = await peer();
-    await host.setInputFiles('input[type="file"][accept="application/json"]', FILE);
+    await host.setInputFiles('input[type="file"][accept^="application/json"]', FILE);
     await host.click('button[title^="Demos"]');
     await host.waitForSelector('.demos-segments');
     await present(host);

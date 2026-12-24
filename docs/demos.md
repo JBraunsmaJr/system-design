@@ -129,6 +129,9 @@ step whose nodes were deleted.
 
 ## Media
 
+Built for images, as [store-images.md](store-images.md) describes. Where the two differ, that note is right: a saved
+file now carries its images.
+
 - With a store, media is uploaded through the store's API and authorised by workspace role, exactly like documents.
   The blob backend (anything S3-compatible) sits behind the store and is never reached by the browser directly.
 - The document holds a reference: a content hash, a name, a type and a size. Never the bytes.

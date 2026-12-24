@@ -31,7 +31,7 @@ export type RawDiagramFile = Record<string, unknown>;
  * 0.1-0.5 were never tagged and existed in development only; they are listed
  * so that any file produced during that period still has a path forward.
  * 0.6 shipped in v0.9 through v0.91.3, 0.7 in v0.92 onward, 0.8 after, and
- * 0.9 with demos.
+ * 0.9 with demos, 0.10 with objectives and comments, and 0.11 with images in text.
  */
 export const VERSION_ORDER = [
   '0.1',
@@ -44,6 +44,7 @@ export const VERSION_ORDER = [
   '0.8',
   '0.9',
   '0.10',
+  '0.11',
 ] as const;
 
 export type SchemaVersion = (typeof VERSION_ORDER)[number];
@@ -143,6 +144,12 @@ export const MIGRATIONS: Migration[] = [
       "Added the team's priority levels and an item's priority, the Objective fields " +
       '(PI, commitment, business value, realized value, note), and requirements.comments; ' +
       'absent means the default levels, no priority, no values and no comments.',
+    migrate: (file) => file,
+  },
+  {
+    from: '0.10',
+    to: '0.11',
+    description: 'Added images, which text shows by their hash; absent means none.',
     migrate: (file) => file,
   },
 ];

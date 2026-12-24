@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, CornerDownRight, Presentation, RotateCcw, Send, Trash2 } from 'lucide-react';
+import {
+  Check,
+  CornerDownRight,
+  ImagePlus,
+  Presentation,
+  RotateCcw,
+  Send,
+  Trash2,
+} from 'lucide-react';
 import {
   COMMENT_KINDS,
   type CommentKind,
@@ -16,12 +24,18 @@ import {
   withMentionInserted,
 } from '../../../domain/requirements/mentions';
 import { describePlace } from '../../../domain/demos/feedback';
+import type { ImagePlace } from '../../../collab/trusted/imageLibrary';
+import { imageSegments } from '../../../domain/images/imageText';
+import { DocumentImage } from '../../images/DocumentImage';
+import { useAddImages } from '../../images/useAddImages';
 import { MenuPicker } from '../MenuPicker';
 import type { CommentEntry, CommentThreadEntry, ItemComments } from './useItemComments';
 
 interface ItemCommentsPanelProps {
   itemId: string;
   comments: ItemComments;
+  /** Whose item it is, for the images in what is said about it. */
+  imagePlace?: ImagePlace;
 }
 
 /** How long a comment reached from a notification stays marked. */
@@ -42,6 +56,7 @@ function Composer({
   rows,
   autoFocus,
   people,
+  imagePlace,
   onSend,
   onCancel,
   children,
@@ -53,6 +68,7 @@ function Composer({
   autoFocus?: boolean;
   /** Who can be mentioned; nobody where there are no accounts. */
   people: readonly CommentMention[];
+  imagePlace: ImagePlace;
   onSend: (text: string, mentions: CommentMention[]) => Promise<boolean>;
   onCancel?: () => void;
   /** What sits beside the send button: the kind of a new thread. */
@@ -62,6 +78,12 @@ function Composer({
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(0);
+  const images = useAddImages({
+    textareaRef: inputRef,
+    value: text,
+    onChange: setText,
+    place: imagePlace,
+  });
   /** Everyone chosen from the list while typing. */
   const [chosen, setChosen] = useState<CommentMention[]>([]);
   const [highlighted, setHighlighted] = useState(0);
@@ -86,8 +108,11 @@ function Composer({
   };
 
   const empty = text.trim() === '';
+  // An image can take the text past what the store will take.
+  const tooLong = text.length > MAX_COMMENT_TEXT;
+  const blocked = empty || tooLong || sending || images.adding;
   const send = async () => {
-    if (empty || sending) return;
+    if (blocked) return;
     setSending(true);
     const kept = await onSend(text, mentionsIn(text, chosen));
     setSending(false);
@@ -147,6 +172,7 @@ function Composer({
             setPutAway(null);
             setHighlighted(0);
           }}
+          {...images.textareaProps}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={(event) => {
             if (choices.length > 0 && typing) {
@@ -183,8 +209,23 @@ function Composer({
       </div>
       <div className="item-comments__composer-foot">
         {children}
+        {images.input}
+        {images.enabled && (
+          <button
+            type="button"
+            className="item-comments__button"
+            onClick={images.choose}
+            disabled={images.adding}
+            aria-label="Add an image"
+            title="Add an image. You can also paste one, or drop it on the text"
+          >
+            <ImagePlus size={12} aria-hidden="true" />
+          </button>
+        )}
         <span className="item-comments__count" role="status">
-          {text.length > MAX_COMMENT_TEXT - 200 && `${text.length} / ${MAX_COMMENT_TEXT}`}
+          {images.adding
+            ? 'Adding image…'
+            : text.length > MAX_COMMENT_TEXT - 200 && `${text.length} / ${MAX_COMMENT_TEXT}`}
         </span>
         {onCancel && (
           <button type="button" className="item-comments__button" onClick={onCancel}>
@@ -194,7 +235,7 @@ function Composer({
         <button
           type="submit"
           className="item-comments__button item-comments__button--primary"
-          disabled={empty || sending}
+          disabled={blocked}
           title={`${sendLabel} (Ctrl+Enter)`}
         >
           <Send size={12} aria-hidden="true" />
@@ -207,9 +248,11 @@ function Composer({
 
 function Message({
   comment,
+  imagePlace,
   onDelete,
 }: {
   comment: CommentEntry;
+  imagePlace: ImagePlace;
   /** Absent for someone who may not delete. */
   onDelete?: () => void;
 }) {
@@ -237,7 +280,18 @@ function Message({
               {segment.text}
             </span>
           ) : (
-            segment.text
+            imageSegments(segment.text).map((part, at) =>
+              'image' in part ? (
+                <DocumentImage
+                  key={`${index}:${at}`}
+                  hash={part.image}
+                  name={part.name}
+                  place={imagePlace}
+                />
+              ) : (
+                part.text
+              ),
+            )
           ),
         )}
       </p>
@@ -245,7 +299,15 @@ function Message({
   );
 }
 
-function Thread({ thread, comments }: { thread: CommentThreadEntry; comments: ItemComments }) {
+function Thread({
+  thread,
+  comments,
+  imagePlace,
+}: {
+  thread: CommentThreadEntry;
+  comments: ItemComments;
+  imagePlace: ImagePlace;
+}) {
   const [replying, setReplying] = useState(false);
   const { root } = thread;
   const mayResolve = comments.canResolve(root);
@@ -261,13 +323,18 @@ function Thread({ thread, comments }: { thread: CommentThreadEntry; comments: It
       }`}
       data-kind={thread.kind}
     >
-      <Message comment={root} onDelete={comments.canModerate ? () => remove(root) : undefined} />
+      <Message
+        comment={root}
+        imagePlace={imagePlace}
+        onDelete={comments.canModerate ? () => remove(root) : undefined}
+      />
       {thread.replies.length > 0 && (
         <ol className="item-comments__replies">
           {thread.replies.map((reply) => (
             <li key={`${reply.source}:${reply.id}`} className="item-comments__reply">
               <Message
                 comment={reply}
+                imagePlace={imagePlace}
                 onDelete={comments.canModerate ? () => remove(reply) : undefined}
               />
             </li>
@@ -282,6 +349,7 @@ function Thread({ thread, comments }: { thread: CommentThreadEntry; comments: It
           rows={2}
           autoFocus
           people={comments.people}
+          imagePlace={imagePlace}
           onSend={(text, mentions) => comments.reply(root, text, mentions)}
           onCancel={() => setReplying(false)}
         />
@@ -343,7 +411,11 @@ function Thread({ thread, comments }: { thread: CommentThreadEntry; comments: It
  * In a workspace, a comment can mention the people the document is shared
  * with, who are then notified (NotificationsMenu).
  */
-export function ItemCommentsPanel({ itemId, comments }: ItemCommentsPanelProps) {
+export function ItemCommentsPanel({
+  itemId,
+  comments,
+  imagePlace = 'document',
+}: ItemCommentsPanelProps) {
   const [kind, setKind] = useState<CommentKind>('comment');
   const { watch } = comments;
   // Other people's comments are followed while the item is open.
@@ -440,6 +512,7 @@ export function ItemCommentsPanel({ itemId, comments }: ItemCommentsPanelProps) 
               key={`${thread.root.source}:${thread.root.id}`}
               thread={thread}
               comments={comments}
+              imagePlace={imagePlace}
             />
           ))}
         </ol>
@@ -458,6 +531,7 @@ export function ItemCommentsPanel({ itemId, comments }: ItemCommentsPanelProps) 
         sendLabel="Comment"
         rows={2}
         people={comments.people}
+        imagePlace={imagePlace}
         onSend={(text, mentions) => comments.post({ itemId, text, kind, mentions })}
       >
         <MenuPicker

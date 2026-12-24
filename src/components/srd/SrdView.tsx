@@ -18,6 +18,7 @@ import { useSrdSnapshots } from './capture/useSrdSnapshots';
 import { SrdCaptureSurface } from './capture/SrdCaptureSurface';
 import { useSrdDocumentData } from './useSrdDocumentData';
 import { useSrdView } from './useSrdView';
+import { useTextImages } from './useTextImages';
 import { SRD_TEMPLATE_CATALOG } from '../../domain/srd/srdTemplateCatalog';
 import {
   SRD_MARKDOWN_DIAGRAM_FORMATS,
@@ -85,7 +86,8 @@ export default function SrdView({
     [requirementsSnapshot.items],
   );
   const snapshots = useSrdSnapshots({ diagramSnapshot, itemIds, framing: srd.framing });
-  const currentSrdData = useSrdDocumentData({
+  const textImages = useTextImages(requirementsSnapshot, srd.metadata.description);
+  const documentData = useSrdDocumentData({
     title,
     diagramSnapshot,
     requirementsSnapshot,
@@ -95,6 +97,10 @@ export default function SrdView({
     srd,
     images: snapshots.images,
   });
+  const currentSrdData = useMemo(
+    () => ({ ...documentData, textImages: textImages.shown }),
+    [documentData, textImages.shown],
+  );
   const {
     activePresetId,
     templateConfig,
@@ -151,7 +157,7 @@ export default function SrdView({
     handleRemoveItemSnapshot,
     handleBatchCaptureAllSnapshots,
     sortedSections,
-  } = useSrdView({ srdStore, srd, currentSrdData, snapshots });
+  } = useSrdView({ srdStore, srd, currentSrdData, textImages, snapshots });
 
   return (
     <div className="srd-view">
@@ -210,7 +216,7 @@ export default function SrdView({
             type="button"
             className="srd-btn-icon"
             onClick={handleDownloadMarkdown}
-            title="Download GitHub-Flavored Markdown, in a zip with its images if it has any"
+            title="Download GitHub-Flavored Markdown. If it has images you choose between a zip and one file."
             style={{ padding: '0.4rem 0.8rem', gap: '0.4rem', fontWeight: 500 }}
           >
             <FileDown size={16} />
@@ -224,7 +230,7 @@ export default function SrdView({
               options={SRD_MARKDOWN_DIAGRAM_FORMATS}
               placeholder="Images"
               width={170}
-              title="How diagrams are written into the exported Markdown. Images look exactly like the canvas, and come in a zip with the text; Mermaid is text that GitHub, GitLab and most wikis draw."
+              title="How diagrams are written into the exported Markdown. Images look exactly like the canvas; Mermaid is text that GitHub, GitLab and most wikis draw."
               onChange={(id) => handleMarkdownDiagramFormatChange(id as SrdMarkdownDiagramFormat)}
             />
           </div>

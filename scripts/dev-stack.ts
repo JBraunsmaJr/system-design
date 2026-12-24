@@ -1,6 +1,6 @@
 /**
  * Builds and runs the whole stack locally: nginx, the editor, the docs, the
- * store, the relay, PostgreSQL and Keycloak.
+ * store, the relay, PostgreSQL, SeaweedFS and Keycloak.
  *
  *   npm run stack            build what changed, start, and hot-reload src/
  *   npm run stack -- help    everything else it does
@@ -22,7 +22,8 @@ Commands
   stop             Stop the containers. Data is kept.
   logs [service]   Follow the logs.
   ps               Show what is running.
-  reset            Remove the containers and DELETE the local database.
+  reset            Remove the containers and DELETE the local database
+                   and images.
   help             Show this.
 
 Options for up
@@ -31,7 +32,8 @@ Options for up
   --poll           Watch files by polling. Try it if edits do not appear, which
                    happens when the source is on a Windows or network drive.
 
-Services: editor (nginx), frontend, docs, store, relay, postgres, keycloak`;
+Services: editor (nginx), frontend, docs, store, relay, postgres, bucket,
+keycloak`;
 
 function fail(message: string): never {
   console.error(message);
