@@ -222,7 +222,7 @@ export default function DemoExportDialog({
         {videos > 0 && (
           <p className="scenario-export__summary">
             {options.format === 'mp4'
-              ? 'Videos are played to their end, without sound.'
+              ? 'Videos are played to their end, with their sound.'
               : 'A video is shown as its first frame. Export an MP4 to have it play.'}
           </p>
         )}

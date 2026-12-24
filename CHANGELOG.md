@@ -27,8 +27,8 @@ American English.
 - [MINOR] **Attach any file.** Drop a test report, a log or an archive on a description or a comment, or click the
   paperclip, and anyone who can see the document can download it. In a workspace a file can be up to 50 MB; without one,
   up to 1 MB is kept inside the document. Exports carry images only, and name an attached file in its place.
-- [MINOR] **Videos in demos.** A demo's image segment also takes an MP4 or WebM video. It plays when you present, and in an
-  MP4 export, where it has no sound. PDF, PNG and GIF exports show its first frame.
+- [MINOR] **Videos in demos.** A demo's image segment also takes an MP4 or WebM video. It plays with its sound when you
+  present and in an MP4 export. PDF, PNG and GIF exports show its first frame.
 - [MINOR] **Saved files can be a zip.** Saving a document that has images asks whether you want a zip, with the images
   in a folder, or one `.json` with everything in it. Both open again anywhere. Files saved by this version do not open
   in earlier ones.

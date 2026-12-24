@@ -262,7 +262,9 @@ came from.
 In a video each beat is a still picture that fades into the next. The movement between code states is shown when
 presenting, and is not yet part of the video.
 
-A **video** plays to its end in an MP4 export, without its sound. A GIF, a PDF and PNG images show its first frame.
+A **video** plays to its end in an MP4 export, with its sound. A GIF, a PDF and PNG images show its first frame. Some
+browsers, such as Firefox and Chrome on Linux, cannot write AAC sound and use Opus instead. That plays in browsers but
+may be silent in PowerPoint, Keynote or QuickTime. The export says when this happens.
 
 ## Saving and sharing
 

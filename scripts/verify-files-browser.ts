@@ -4,7 +4,7 @@
  *  - a file of any kind is dropped on or attached to a description and a
  *    comment, downloads as it was, and is only named in an export;
  *  - a slide takes none; a demo takes a video, plays it when presenting, and
- *    an MP4 export plays it too;
+ *    an MP4 export plays it too, with its sound;
  *  - in a workspace files are kept by the store, and someone who may only
  *    view can download them.
  *
@@ -225,14 +225,22 @@ async function run() {
 
     // --- Demos ------------------------------------------------------------------------------
     console.log('\n=== A video in a demo ===');
-    // Red for its first second and blue after, recorded in the page.
+    // Red for its first second and blue after, with a 440 Hz tone, recorded in the page.
     const webm = Buffer.from(
       await solo.evaluate(async () => {
         const canvas = document.createElement('canvas');
         canvas.width = 320;
         canvas.height = 180;
         const context = canvas.getContext('2d')!;
-        const recorder = new MediaRecorder(canvas.captureStream(25), { mimeType: 'video/webm' });
+        const audio = new AudioContext();
+        await audio.resume();
+        const tone = new OscillatorNode(audio, { frequency: 440 });
+        const recorded = audio.createMediaStreamDestination();
+        tone.connect(new GainNode(audio, { gain: 0.5 })).connect(recorded);
+        tone.start();
+        const stream = canvas.captureStream(25);
+        stream.addTrack(recorded.stream.getAudioTracks()[0]);
+        const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
         const parts: Blob[] = [];
         recorder.ondataavailable = (event) => parts.push(event.data);
         const stopped = new Promise((done) => (recorder.onstop = done));
@@ -246,6 +254,7 @@ async function run() {
         recorder.stop();
         await stopped;
         clearInterval(timer);
+        await audio.close();
         const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
         let binary = '';
         for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -327,6 +336,38 @@ async function run() {
     check(
       sequence === 'red,blue' && blues > 2.5,
       `and plays it in place, to its end (${colors.seconds.toFixed(1)} s: ${colors.seen.join(' ')})`,
+    );
+    const heard = await solo.evaluate(async (base64) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const sound = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(bytes.buffer);
+      const data = sound.getChannelData(0);
+      // Loudness and pitch of each quarter of a second.
+      const parts: { loud: number; pitch: number }[] = [];
+      for (let from = 0; from + 12000 <= data.length; from += 12000) {
+        let [sum, rises] = [0, 0];
+        for (let i = from; i < from + 12000; i++) {
+          sum += data[i] ** 2;
+          if (i > from && data[i - 1] < 0 && data[i] >= 0) rises++;
+        }
+        parts.push({ loud: Math.sqrt(sum / 12000), pitch: rises * 4 });
+      }
+      return { parts, seconds: sound.duration };
+    }, mp4.bytes.toString('base64'));
+    const loud = heard.parts.map((part) => part.loud > 0.2);
+    // The beats before and after the video are silent, the video is not.
+    const [first, last] = [loud.indexOf(true), loud.lastIndexOf(true)];
+    const firstRed = colors.seen.indexOf('red');
+    check(
+      first >= 0 &&
+        Math.abs(first - firstRed) <= 1 &&
+        last - first >= 15 &&
+        loud.slice(first, last + 1).every(Boolean) &&
+        heard.parts.slice(first + 1, last).every((part) => Math.abs(part.pitch - 440) <= 8),
+      `with its sound, when it is on screen (${heard.parts.map((part) => (part.loud > 0.2 ? part.pitch : '-')).join(' ')})`,
+    );
+    check(
+      Math.abs(heard.seconds - colors.seconds) < 0.1,
+      `and the sound track is as long as the pictures (${heard.seconds.toFixed(2)} s)`,
     );
     await solo.locator('button:text-is("Close")').last().click();
     await sleep(1500);

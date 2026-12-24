@@ -105,7 +105,8 @@ title, so that someone knows what they are about to download without asking the 
 
 A **video** is what a demo's image segment holds when its media is a video. It is fetched whole before it plays, so
 the connection does not matter while presenting. In an MP4 export the encoder decodes it and draws it over the still of
-its beat, frame by frame, without sound. The other formats show the still.
+its beat, frame by frame. Their sound goes into one track, silent between videos: AAC, or Opus where the browser
+cannot write AAC. The other formats show the still.
 
 ## Exports
 

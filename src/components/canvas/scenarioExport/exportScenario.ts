@@ -219,6 +219,13 @@ async function exportVideo(ctx: EncodeContext, kind: 'gif' | 'mp4'): Promise<Exp
           response.stillClips
             ? `${response.stillClips === 1 ? 'One video is' : `${response.stillClips} videos are`} shown as a still, because this browser can't read ${response.stillClips === 1 ? 'it' : 'them'} for an export.`
             : '',
+          response.silentClips
+            ? `${response.silentClips === 1 ? 'One video has' : `${response.silentClips} videos have`} no sound, because this browser can't read or write it for an export.`
+            : '',
+          response.soundCodec === 'opus'
+            ? "This browser can't encode AAC, so the sound is Opus. " +
+              'It plays in browsers but may be silent in PowerPoint, Keynote or QuickTime.'
+            : '',
         ]
           .filter(Boolean)
           .join(' ') || undefined,
