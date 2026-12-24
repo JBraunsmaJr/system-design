@@ -16,6 +16,9 @@
  *    and removed there. Any other is the document's.
  *  - Deleting a workspace item here removes the document's copy of it, and
  *    with it the document's links to it. The item stays in the workspace.
+ *  - A workspace item's text names this document's own items by a link that
+ *    says which document it means (documentReferences.ts). Here it reads and
+ *    is edited as plain "#REQ-3"; a change goes to the workspace as links.
  *  - A workspace item's type is not converted from a document.
  *  - An item the workspace no longer has shows as the document last knew
  *    it, marked as removed, until its copy is deleted from the document.
@@ -25,12 +28,21 @@ import type {
   RequirementRelationship,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes.ts';
+import {
+  changedText,
+  withDocumentLinks,
+  withoutDocumentLinks,
+} from '../../domain/requirements/documentReferences.ts';
+import { ITEM_MARKDOWN_FIELDS } from '../../domain/requirements/requirementsRegistry.ts';
 import type { RequirementsStore } from './requirementsStore.ts';
+import type { DocumentIdentity } from './workspacePromotion.ts';
 
 export interface WorkspaceItemsSource {
   /** The workspace's items, while they can be read. Null: only the
    * document's copies are shown. */
   store: RequirementsStore | null;
+  /** The document these are laid over. */
+  document: DocumentIdentity;
   /**
    * Whether `store` is known to be what the workspace holds now. False
    * while it is only what this browser kept from last time: it shows, said
@@ -86,6 +98,7 @@ export function withWorkspaceItems(
     >();
     const copies = new Set<string>();
     const nextRemoved = new Map<string, { copy: RequirementItem; item: RequirementItem }>();
+    const here = { docId: source.document.docId, items: doc.items };
     const items = doc.items.map((copy) => {
       if (!copy.workspace) return copy;
       copies.add(copy.id);
@@ -106,9 +119,14 @@ export function withWorkspaceItems(
       }
       const label = live.categoryId ? labelOfWorkCategory.get(live.categoryId) : undefined;
       const categoryId = label ? documentCategoryByLabel.get(label.toLowerCase()) : undefined;
+      const text = changedText(live, (value) => withoutDocumentLinks(value, here));
       const was = laidOver.get(copy.id);
       const entry =
-        was && was.copy === copy && was.live === live && was.categoryId === categoryId
+        was &&
+        was.copy === copy &&
+        was.live === live &&
+        was.categoryId === categoryId &&
+        ITEM_MARKDOWN_FIELDS.every((field) => was.item[field] === (text?.[field] ?? live[field]))
           ? was
           : {
               copy,
@@ -116,6 +134,7 @@ export function withWorkspaceItems(
               categoryId,
               item: {
                 ...live,
+                ...text,
                 typeId: copy.typeId,
                 categoryId,
                 workspace: { takenAt: copy.workspace.takenAt, live: source.current !== false },
@@ -153,7 +172,14 @@ export function withWorkspaceItems(
     const { categoryId, workspace: _workspace, ...rest } = patch as Patch & { typeId?: string };
     void _workspace;
     delete (rest as { typeId?: string }).typeId;
-    if (Object.keys(rest).length > 0) target.updateItem(id, rest);
+    if (Object.keys(rest).length > 0) {
+      const { items } = document.getSnapshot();
+      const { docId, title } = source.document;
+      target.updateItem(id, {
+        ...rest,
+        ...changedText(rest, (text) => withDocumentLinks(text, { docId, title: title(), items })),
+      });
+    }
     if (!('categoryId' in patch)) return;
     const label = document.getSnapshot().categories.find((c) => c.id === categoryId)?.label;
     if (label) target.createAndAssignCategory(id, label);

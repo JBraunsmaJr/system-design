@@ -168,7 +168,8 @@ Three things that pattern does not give, which the store must add:
    - Promotion (`workspacePromotion.ts`) is one way: the item gets a workspace id, arrives there with its history
      followed by a `promoted` entry, and is replaced in the document by its copy, with links and `#ID` references
      rewritten in the same edit. Its former id is kept and searched. Links among the items promoted together go
-     with them; every other link stays in the document. A document's type is matched to the workspace's by name and
+     with them; every other link stays in the document. A `#ID` in its text that names an item staying behind becomes
+     a link naming the document (`documentReferences.ts`), shown as plain `#ID` in that document. A document's type is matched to the workspace's by name and
      added when missing. Comments move first, in the store, to the workspace's comment log (`commentRoutes.ts`,
      `/work/comments`, `/work/comment-moves`); if that fails nothing is promoted.
    - Tickets and epics can also be made in the workspace from a document, and added to a document from the

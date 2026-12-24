@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type * as Y from 'yjs';
+import type { DocumentMetaStore } from '../stores/yjsDocumentMetaStore.ts';
 import type { MilestonesStore } from '../stores/milestonesStore.ts';
 import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
 import type { RequirementsStore } from '../stores/requirementsStore.ts';
@@ -24,6 +25,7 @@ import type { PlanOrigin } from '../stores/planSource.ts';
 import type { WorkspaceItemsSource } from '../stores/workspaceItemsStore.ts';
 import {
   createWorkspaceItem,
+  type DocumentIdentity,
   promoteItems,
   referenceWorkspaceItems,
   refreshWorkspaceCopies,
@@ -62,6 +64,8 @@ export interface UseWorkspaceWorkOptions {
   /** The document's items, unwrapped: giving their sprints the workspace's
    * ids is not an undo step. */
   rawDocumentRequirementsStore: RequirementsStore;
+  /** What the document is called, for links to its items. */
+  documentMetaStore: Pick<DocumentMetaStore, 'getSnapshot'>;
   /** The team in use, for the text a new ticket starts with. */
   teamStore: TeamStore;
   /** Must be stable. */
@@ -123,6 +127,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
     documentProgramIncrementsStore,
     documentMilestonesStore,
     rawDocumentRequirementsStore,
+    documentMetaStore,
     teamStore,
     showToast,
   } = options;
@@ -358,6 +363,10 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
       ),
     [sparingly, readOnly, workspaceName, showToast],
   );
+  const documentIdentity = useMemo<DocumentIdentity>(
+    () => ({ docId, title: () => documentMetaStore.getSnapshot().title }),
+    [docId, documentMetaStore],
+  );
   const workspaceItems = useMemo<WorkspaceItemsSource>(
     () => ({
       store: work
@@ -365,11 +374,12 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
           ? undoableStore(work.requirements, workUndo)
           : work.requirements
         : null,
+      document: documentIdentity,
       current: synced,
       editable: workEditable,
       onRefused: refusedItem,
     }),
-    [work, workUndo, synced, workEditable, refusedItem],
+    [work, workUndo, documentIdentity, synced, workEditable, refusedItem],
   );
 
   // The document's copies are kept to what the workspace says, so that
@@ -425,6 +435,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
             ids,
             document: rawDocumentRequirementsStore,
             work: work.requirements,
+            source: documentIdentity,
             takeIds,
             // What was said about them goes first: if it cannot, they stay.
             beforeCommit: async (planned) => {
@@ -504,6 +515,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
     workEditable,
     doc,
     docId,
+    documentIdentity,
     rawDocumentRequirementsStore,
     teamStore,
     takeIds,

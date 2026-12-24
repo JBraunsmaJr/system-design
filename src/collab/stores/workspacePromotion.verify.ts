@@ -58,6 +58,8 @@ const shared = (): RequirementsStore => {
 };
 
 /** Hands out PLAT-1, PLAT-2, ... as the store would. */
+const PLAN = { docId: 'd1', title: () => 'Checkout plan' };
+const OTHER = { docId: 'd2', title: () => 'Another plan' };
 function sequence() {
   let next = 1;
   return async (count: number) => Array.from({ length: count }, () => `PLAT-${next++}`);
@@ -82,6 +84,7 @@ async function scenario(name: string, make: () => RequirementsStore) {
   const t1 = document.addChildItem(epic, 'ticket', 'Cart API')!;
   const t2 = document.addChildItem(epic, 'ticket', 'Payment form')!;
   const req = document.addItem('requirement');
+  document.updateItem(req, { title: 'Refunds' });
   document.addCustomType('Spike', 'SPIKE', '#ff8800', true);
   const spikeType = document.getSnapshot().itemTypes.find((type) => type.label === 'Spike')!;
   const spike = document.addItem(spikeType.id);
@@ -95,7 +98,13 @@ async function scenario(name: string, make: () => RequirementsStore) {
 
   // === Promotion ===
   later(1);
-  const promoted = await promoteItems({ ids: [epic, t1, req, spike], document, work, takeIds });
+  const promoted = await promoteItems({
+    ids: [epic, t1, req, spike],
+    document,
+    work,
+    source: PLAN,
+    takeIds,
+  });
   assert(
     promoted.map((p) => `${p.from}>${p.to}`).join() ===
       `${epic}>PLAT-1,${t1}>PLAT-2,${spike}>PLAT-3`,
@@ -119,8 +128,9 @@ async function scenario(name: string, make: () => RequirementsStore) {
     `${name}: its history too, then that it was promoted, and its old id is remembered`,
   );
   assert(
-    arrived.body === `Needs #${t2} and #${req}.`,
-    `${name}: what its text says of items still in the document is left as written`,
+    arrived.body ===
+      `Needs [#${t2}](?doc=d1&item=${t2} "Payment form, in Checkout plan") and [#${req}](?doc=d1&item=${req} "Refunds, in Checkout plan").`,
+    `${name}: what its text says of items still in the document becomes links into it`,
   );
   assert(
     ws.categories.some((c) => c.label === 'Payments' && c.id === arrived.categoryId),
@@ -160,13 +170,14 @@ async function scenario(name: string, make: () => RequirementsStore) {
     `${name}: a link to an item still in the document stays in the document`,
   );
   assert(
-    (await promoteItems({ ids: ['PLAT-2', req], document, work, takeIds })).length === 0,
+    (await promoteItems({ ids: ['PLAT-2', req], document, work, source: PLAN, takeIds })).length ===
+      0,
     `${name}: what is already the workspace's is not promoted again`,
   );
 
   // === One list ===
   let refusals = 0;
-  const source = { store: work, editable: true, onRefused: () => refusals++ };
+  const source = { store: work, document: PLAN, editable: true, onRefused: () => refusals++ };
   const plan = withWorkspaceItems(document, source);
   const seen = plan.getSnapshot();
   const live = seen.items.find((item) => item.id === 'PLAT-2')!;
@@ -251,6 +262,7 @@ async function scenario(name: string, make: () => RequirementsStore) {
   // === Out of reach ===
   const cached = withWorkspaceItems(document, {
     store: work,
+    document: PLAN,
     current: false,
     editable: false,
     onRefused: () => refusals++,
@@ -262,6 +274,7 @@ async function scenario(name: string, make: () => RequirementsStore) {
   );
   const offline = withWorkspaceItems(document, {
     store: null,
+    document: PLAN,
     editable: false,
     onRefused: () => refusals++,
   });
@@ -301,12 +314,54 @@ async function scenario(name: string, make: () => RequirementsStore) {
     `${name}: another document takes a copy of workspace items, adding the type it lacked`,
   );
   assert(referenceWorkspaceItems(['PLAT-2'], other, work).length === 0, `${name}: once each`);
-  const otherPlan = withWorkspaceItems(other, source);
+  const otherPlan = withWorkspaceItems(other, { ...source, document: OTHER });
   otherPlan.updateItem('PLAT-2', { title: 'Cart API v2' });
   assert(
     plan.getSnapshot().items.find((item) => item.id === 'PLAT-2')!.title === 'Cart API v2',
     `${name}: and a change made from one document shows in the other`,
   );
+
+  // === References in text ===
+  const bodyIn = (store: RequirementsStore, id = 'PLAT-2') =>
+    store.getSnapshot().items.find((item) => item.id === id)!.body;
+  const otherReq = other.addItem('requirement');
+  assert(
+    otherReq === req && bodyIn(otherPlan) === arrived.body,
+    `${name}: another document with a ${req} of its own still shows the link to the first's`,
+  );
+  plan.updateItem('PLAT-2', { body: `See #${req}, \`#${req}\` and #PLAT-1.` });
+  assert(
+    bodyIn(plan) === `See #${req}, \`#${req}\` and #PLAT-1.` &&
+      bodyIn(work) ===
+        `See [#${req}](?doc=d1&item=${req} "Refunds, in Checkout plan"), \`#${req}\` and #PLAT-1.`,
+    `${name}: a reference written later from the document reads plainly there and is a link in the workspace`,
+  );
+  otherPlan.updateItem('PLAT-2', { body: `${bodyIn(otherPlan)} Also #${req}.` });
+  assert(
+    bodyIn(plan) ===
+      `See #${req}, \`#${req}\` and #PLAT-1. Also [#${req}](?doc=d2&item=${req} "In Another plan").` &&
+      bodyIn(otherPlan).endsWith(`Also #${req}.`),
+    `${name}: and each document's references stay its own`,
+  );
+  const last = make();
+  const lastWork = make();
+  const a = last.addItem('ticket');
+  const b = last.addItem('ticket');
+  last.updateItem(a, { body: `After #${b}.` });
+  const lastIds = sequence();
+  const move = (id: string) =>
+    promoteItems({ ids: [id], document: last, work: lastWork, source: PLAN, takeIds: lastIds });
+  await move(a);
+  assert(
+    bodyIn(lastWork, 'PLAT-1').includes(`item=${b}`),
+    `${name}: a ticket left behind is linked`,
+  );
+  await move(b);
+  assert(
+    bodyIn(lastWork, 'PLAT-1') === 'After #PLAT-2.',
+    `${name}: and once it is promoted too, is named by its new id`,
+  );
+
   otherPlan.deleteItem('PLAT-3');
   assert(
     !other.getSnapshot().items.some((item) => item.id === 'PLAT-3') &&

@@ -22,7 +22,11 @@ import { highlightInReactNode } from '../../common/components/highlight/reactHig
 import type { ImagePlace } from '../../collab/trusted/imageLibrary';
 import { MarkdownLink, type MarkdownLinkProps } from '../images/MarkdownLink';
 import { imageUrlTransform, MARKDOWN_IMAGE } from '../images/markdownImages';
+import { getBaseAppUrl } from '../../domain/network/sessionLink';
+import { workspaceItemHref } from '../../domain/requirements/itemAddress';
+import { useItemPlace } from './itemPlaceContext';
 import { useItemPeek } from './useItemPeek';
+import { useWorkspaceTickets } from './workspaceTicketsContext';
 
 interface RequirementBodyProps {
   text: string;
@@ -157,7 +161,14 @@ export function RequirementBody({
   searchQuery,
   imagePlace = 'document',
 }: RequirementBodyProps) {
-  const resolved = resolveReferencesToMarkdownLinks(text, doc);
+  const workspaceTickets = useWorkspaceTickets();
+  const workspaceId = useItemPlace()?.workspaceId ?? null;
+  // A workspace item this document has no copy of opens in the workspace.
+  const resolved = resolveReferencesToMarkdownLinks(text, doc, (id) =>
+    workspaceId && workspaceTickets?.items.getSnapshot().items.some((item) => item.id === id)
+      ? workspaceItemHref(getBaseAppUrl(), workspaceId, id)
+      : null,
+  );
   const { peekHandlers, peekNode } = useItemPeek(doc, onNavigateToItem);
 
   const trimmedQuery = searchQuery?.trim();

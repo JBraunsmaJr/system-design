@@ -21,6 +21,11 @@ import {
   withPromotedText,
   workspaceCopyOf,
 } from '../../domain/requirements/workspaceItems.ts';
+import {
+  changedText,
+  replaceDocumentLinks,
+  withDocumentLinks,
+} from '../../domain/requirements/documentReferences.ts';
 import type { RequirementsStore } from './requirementsStore.ts';
 
 /**
@@ -46,12 +51,21 @@ export function ensureItemType(target: RequirementsStore, type: RequirementItemT
   return find() ?? type.id;
 }
 
+/** A document as links to its items name it. */
+export interface DocumentIdentity {
+  docId: string;
+  title(): string;
+}
+
 export interface PromoteOptions {
   /** The ids, in the document, of what to promote. */
   ids: readonly string[];
   /** The document's own items, and the workspace's. */
   document: RequirementsStore;
   work: RequirementsStore;
+  /** Which document it is, for what the promoted text says of items that
+   * stay in it. */
+  source: DocumentIdentity;
   /** Takes that many ids from the workspace's sequence (the store's to
    * hand out, so no two browsers give out the same one). */
   takeIds(count: number): Promise<string[]>;
@@ -71,6 +85,10 @@ export interface PromoteOptions {
  * promoted - and is replaced in the document by its copy. Links among the
  * promoted items go with them when the workspace knows the kind of link;
  * every other link stays in the document, now naming the new ids.
+ *
+ * What their text says of items that stay behind ("#ADR-2") becomes a link
+ * to that item in this document (documentReferences.ts), and links already
+ * in the workspace's text to an item promoted now name its new id.
  *
  * Items that cannot be promoted (workspaceItems.canPromote) are left out.
  * Returns the old and new id of each one that was.
@@ -120,14 +138,32 @@ export async function promoteItems(options: PromoteOptions): Promise<Promotion[]
   const moving = relationshipsAmong(doc.relationships, new Set(newIdOf.keys())).filter((r) =>
     known.has(r.typeId),
   );
+  const staying = {
+    docId: options.source.docId,
+    title: options.source.title(),
+    items: doc.items.filter((item) => !newIdOf.has(item.id)),
+  };
+  const relinked = work.getSnapshot().items.flatMap((item) => {
+    const patch = changedText(item, (text) =>
+      replaceDocumentLinks(text, staying.docId, (id) => {
+        const to = newIdOf.get(id);
+        return to ? `#${to}` : null;
+      }),
+    );
+    return patch ? [{ id: item.id, patch }] : [];
+  });
   work.importItems(
-    arriving.map((item) => withPromotedText(item, promotions)),
+    arriving.map((item) => {
+      const renamed = withPromotedText(item, promotions);
+      return { ...renamed, ...changedText(renamed, (text) => withDocumentLinks(text, staying)) };
+    }),
     moving.map((r) => ({
       ...r,
       fromItemId: newIdOf.get(r.fromItemId)!,
       toItemId: newIdOf.get(r.toItemId)!,
     })),
   );
+  if (relinked.length > 0) work.updateItems(relinked);
   for (const { id, label } of categories) work.createAndAssignCategory(id, label);
   document.markPromoted(
     promotions,

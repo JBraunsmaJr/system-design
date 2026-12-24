@@ -40,6 +40,10 @@ American English.
 - [MINOR] **Link to a ticket.** The link button on an open ticket, requirement or any other item copies a link that
   opens the notebook on it. A workspace ticket opens in the workspace's view for anyone in the workspace, after
   signing in if they have to, and a link made before a ticket moved to the workspace still finds it.
+- [PATCH] **References survive moving a ticket to the workspace.** A ticket whose text names a decision, a requirement or
+  anything else that stays in its document (`#ADR-2`) keeps a working link to it, in the workspace's view and in every
+  other document. References in tickets moved before this version become links when their text is next edited in the
+  document they came from.
 - [MINOR] **Jump to anything.** Press **Ctrl+K** (**Cmd+K** on macOS), type an id or a few words, and press Enter to
   go to a ticket, a component at any depth, a page, a demo or another document. In a workspace it also finds tickets
   the open document does not have. The Requirements view's search has a button that looks everywhere for the same words.

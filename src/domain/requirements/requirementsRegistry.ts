@@ -455,6 +455,16 @@ export function createCategory(
  * references to custom types' ids match too. */
 export const REFERENCE_PATTERN = /#([A-Za-z][A-Za-z0-9]*-\d+)\b/g;
 
+/**
+ * The same, or a whole link to an item of a named document, which holds an
+ * "#ID" of that document's (documentReferences.ts) and is matched first so
+ * that it is never taken for one of this document's.
+ */
+const REFERENCE_OR_DOCUMENT_LINK = new RegExp(
+  `\\[#[A-Za-z][A-Za-z0-9]*-\\d+\\]\\(\\?doc=[^\\s)]+(?: "[^"\\n]*")?\\)|${REFERENCE_PATTERN.source}`,
+  'g',
+);
+
 export interface ParsedReference {
   /** The full matched text including the #, e.g. "#REQ-3". */
   raw: string;
@@ -486,22 +496,39 @@ export function findReferences(text: string): ParsedReference[] {
  * "#ref:ID" URL scheme (not a real anchor) specifically so the rendering
  * layer can detect and intercept clicks on these - see RequirementBody's
  * custom `a` component override, which distinguishes this scheme from a
- * genuine external link and scrolls to the item instead of navigating. */
-export function resolveReferencesToMarkdownLinks(text: string, doc: RequirementsDocument): string {
+ * genuine external link and scrolls to the item instead of navigating.
+ * `addressOf` gives the address of an item that is not in `doc` but can be
+ * opened elsewhere, or null. */
+export function resolveReferencesToMarkdownLinks(
+  text: string,
+  doc: RequirementsDocument,
+  addressOf?: (id: string) => string | null,
+): string {
   const existingIds = new Set(doc.items.map((i) => i.id));
-  return text.replace(REFERENCE_PATTERN, (fullMatch, id: string) => {
-    if (!existingIds.has(id)) return fullMatch;
+  return text.replace(REFERENCE_OR_DOCUMENT_LINK, (fullMatch, id: string | undefined) => {
+    if (!id) return fullMatch;
+    if (!existingIds.has(id)) {
+      const address = addressOf?.(id);
+      return address ? `[${fullMatch}](${address})` : fullMatch;
+    }
     return `[${fullMatch}](#ref:${id})`;
   });
 }
 
-/** Updates all `#oldId` and `#ref:oldId` references in markdown text to `#newId` and `#ref:newId`. */
+/** Updates all `#oldId` and `#ref:oldId` references in markdown text to `#newId` and `#ref:newId`.
+ * A link to an item of a named document is left alone: its id is that document's. */
 export function updateItemReferencesInText(text: string, oldId: string, newId: string): string {
   if (!text || oldId === newId) return text;
   const escapedOldId = oldId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text
-    .replace(new RegExp(`#${escapedOldId}\\b`, 'g'), `#${newId}`)
-    .replace(new RegExp(`#ref:${escapedOldId}\\b`, 'g'), `#ref:${newId}`);
+  const isOld = new RegExp(`^#(ref:)?${escapedOldId}$`);
+  const either = new RegExp(
+    `${REFERENCE_OR_DOCUMENT_LINK.source}|#(?:ref:)?${escapedOldId}\\b`,
+    'g',
+  );
+  return text.replace(either, (match) => {
+    const old = isOld.exec(match);
+    return old ? `#${old[1] ?? ''}${newId}` : match;
+  });
 }
 
 /** Updates all `fromItemId` and `toItemId` occurrences of `oldId` to `newId` across relationships. */

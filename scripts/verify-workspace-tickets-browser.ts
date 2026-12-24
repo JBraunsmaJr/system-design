@@ -299,6 +299,36 @@ async function run() {
       ),
       'added, it shows there as the workspace\u2019s, beside the document\u2019s own TICKET-2',
     );
+    // Its text says "Part of #EPIC-2.": the first document's, though this
+    // one has an EPIC-2 of its own.
+    const reference = card(second, 'WORK-1').locator('.requirement-body a', {
+      hasText: '#EPIC-2',
+    });
+    check(
+      await eventually(
+        async () => (await reference.getAttribute('href')) === `?doc=${D}&item=EPIC-2`,
+      ),
+      'what its text refers to is a link into the document it came from',
+    );
+    const [opened] = await Promise.all([second.context().waitForEvent('page'), reference.click()]);
+    check(
+      await eventually(
+        async () =>
+          new URL(opened.url()).searchParams.get('doc') === D &&
+          (await cardIds(opened)).includes('EPIC-2') &&
+          !opened.url().includes('item='),
+        30000,
+      ),
+      'which opens that document on the item',
+    );
+    await opened.close();
+    await search(ada, 'WORK-1');
+    check(
+      (await card(ada, 'WORK-1')
+        .locator('.requirement-body__ref-link', { hasText: '#EPIC-2' })
+        .count()) === 1,
+      'and in that document it is an ordinary reference still',
+    );
     await card(second, 'WORK-1').locator('.status-picker__trigger').first().click();
     await second.click('.status-picker__option:has-text("In Progress")');
     await search(ada, 'WORK-1');
@@ -413,6 +443,18 @@ async function run() {
     check(
       (await card(ada, 'PLAT-3').locator('.workspace-badge__left').count()) === 0,
       'so none of them is left behind in the document',
+    );
+    await search(second, 'WORK-1');
+    check(
+      await eventually(async () =>
+        /workspace=.*item=PLAT-3$/.test(
+          (await card(second, 'WORK-1')
+            .locator('.requirement-body a', { hasText: '#PLAT-3' })
+            .getAttribute('href', { timeout: 1000 })
+            .catch(() => null)) ?? '',
+        ),
+      ),
+      'a ticket moved earlier names the epic by its new id, linked even where the document lacks it',
     );
 
     // --- The workspace's own view --------------------------------------------------

@@ -429,6 +429,7 @@ ${liveOther.position.demoId}`
     documentProgramIncrementsStore,
     documentMilestonesStore,
     rawDocumentRequirementsStore: openDoc.stores.requirements,
+    documentMetaStore: openDoc.stores.meta,
     teamStore,
     showToast,
   });

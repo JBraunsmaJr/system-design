@@ -200,7 +200,9 @@ that several documents plan the same piece of work and see the same status.
   button in a ticket's dialog. Each gets an id from the workspace's own
   numbering (`WORK-12`). References to the old id in the document are
   rewritten, the old id still finds it in search, and its history and
-  comments go with it. Moving is one way.
+  comments go with it. If its text names something that stays in the
+  document (`#ADR-2`), that becomes a link which opens the document on it.
+  Moving is one way.
 - **Promote the whole document.** Open the document switcher, choose the
   workspace the document is in, and choose **Promote this document**. Every
   ticket and epic the document has moves in one step, with

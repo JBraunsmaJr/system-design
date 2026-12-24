@@ -121,6 +121,19 @@ const breaks = (html: string) => (html.match(/<br\s*\/?>/g) ?? []).length;
     }),
   );
   assert(html.includes('REQ-1'), 'an item reference still renders');
+  const linked = renderToStaticMarkup(
+    React.createElement(RequirementBody, {
+      text: 'see [#REQ-1](?doc=d1&item=REQ-1 "First, in Plan")',
+      doc,
+      onNavigateToItem: () => {},
+    }),
+  );
+  assert(
+    linked.includes('href="?doc=d1&amp;item=REQ-1"') &&
+      linked.includes('title="First, in Plan"') &&
+      !linked.includes('ref-link'),
+    "a link to another document's item opens that document, not this one's item of the same id",
+  );
   assert(breaks(html) === 1, 'and the newline after it still breaks');
 }
 
