@@ -267,7 +267,8 @@ show it as **Removed from workspace**, as they last knew it, until it is
 deleted there too.
 
 **Open here when I start** makes this browser open on the workspace's view
-instead of the last document. **Back to the document** closes it.
+instead of the last document. A document you choose, there or anywhere else in
+the notebook, still opens directly. **Back to the document** closes the view.
 
 An owner chooses what the ids start with under **Ticket ids** in the
 workspace's settings. A new prefix applies to new tickets; existing ones

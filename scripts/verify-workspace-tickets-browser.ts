@@ -585,6 +585,33 @@ async function run() {
       await eventually(async () => (await ada.locator('.workspace-page').count()) === 1),
       'chosen to, the notebook opens on the workspace view',
     );
+    const otherDoc = new URL(second.url()).searchParams.get('doc');
+    const startHref = ada.url();
+    await ada.click('.workspace-page .store-admin__tab:has-text("Documents")');
+    await ada.waitForSelector('.workspace-page__document');
+    for (const button of await ada.locator('.workspace-page__document').all()) {
+      await Promise.all([
+        ada.waitForEvent('domcontentloaded', { timeout: 5000 }).catch(() => null),
+        button.click(),
+      ]);
+      if (new URL(ada.url()).searchParams.get('doc') === otherDoc) break;
+      // That was the document already open, which only closes the view.
+      await openWorkspacePage(ada);
+      await ada.click('.workspace-page .store-admin__tab:has-text("Documents")');
+    }
+    await ready(ada);
+    await sleep(1500);
+    check(
+      new URL(ada.url()).searchParams.get('doc') === otherDoc &&
+        (await ada.locator('.workspace-page').count()) === 0,
+      'and a document clicked there still opens, not the workspace view again',
+    );
+    await ada.goto(startHref);
+    await ready(ada);
+    check(
+      await eventually(async () => (await ada.locator('.workspace-page').count()) === 1),
+      'while the next start is on the workspace view',
+    );
     await ada.click('.workspace-page__landing input');
     await ada.click('.workspace-page__close');
     check(

@@ -3,7 +3,7 @@
  *
  * Run with: npx tsx --tsconfig tsconfig.app.json src/app/landing.verify.ts
  */
-import { LANDING_KEY, readLanding, writeLanding } from './landing';
+import { LANDING_KEY, noteOpening, readLanding, takeOpening, writeLanding } from './landing';
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -52,4 +52,16 @@ const broken = {
 writeLanding({ workspaceId: 'w1', name: '' }, broken);
 assert(readLanding(broken) === null, 'storage that fails is as if nothing were chosen');
 assert(readLanding(null) === null, 'as is none at all');
+
+assert(!takeOpening('d1', storage), 'starting the notebook is not opening a document');
+noteOpening('d1', storage);
+assert(takeOpening('d1', storage), 'a document someone chose is what the page opens on');
+assert(!takeOpening('d1', storage), 'once: loaded again, the page starts as usual');
+noteOpening('d1', storage);
+assert(
+  !takeOpening('d2', storage) && !takeOpening('d1', storage),
+  'and it says nothing of another document',
+);
+noteOpening('d1', broken);
+assert(!takeOpening('d1', broken) && !takeOpening('d1', null), 'nor without storage');
 if (failures > 0) console.error(`${failures} failure(s)`);

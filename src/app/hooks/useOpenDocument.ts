@@ -15,6 +15,7 @@ import { getStoreUrl } from '../../domain/storage/storeConfig';
 import { createDocumentLibrary } from '../../collab/sync/documentLibrary';
 import { reconciliationWindowMs } from '../../domain/network/reconciliationWindow';
 import { loadAutosave } from '../../domain/storage/autosave';
+import { noteOpening } from '../landing';
 import { acquireDocument } from '../../collab/sync/localDocument';
 import { releaseUndoController } from '../../collab/stores/undoManager';
 import {
@@ -100,6 +101,7 @@ export function useOpenDocument() {
   const openDocumentInTab = useCallback((docId: string) => {
     const url = new URL(withDocumentParam(withoutItemAddress(window.location.href), docId));
     url.hash = '';
+    noteOpening(docId);
     window.location.assign(url.toString());
   }, []);
 

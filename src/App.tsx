@@ -47,7 +47,8 @@ import { WorkspaceSettingsModal } from './components/workspace/WorkspaceSettings
 import { StoreAdministrationHost } from './components/workspace/StoreAdministrationHost';
 import { ExportImagesDialog } from './components/export/ExportImagesDialog';
 import { WorkspacePageHost } from './components/workspace/WorkspacePageHost';
-import { readLanding, writeLanding } from './app/landing';
+import { readLanding, takeOpening, writeLanding } from './app/landing';
+import { readDocumentParam } from './domain/storage/currentDocument';
 import { useTrustedWorkspaceSync } from './collab/trusted/useTrustedWorkspaceSync';
 import { useLivePresentation } from './components/demos/live/useLivePresentation';
 import { LiveBanner } from './components/demos/live/LiveBanner';
@@ -135,6 +136,9 @@ const ScenarioExportDialog = lazy(
  *   perf harness's canvasRenders counter). Never add state here that
  *   changes during a drag unless the canvas needs it.
  */
+/** This page load is a document someone chose to open. Read once. */
+const BOOT_IS_CHOSEN_DOCUMENT = takeOpening(readDocumentParam(globalThis.location?.href ?? ''));
+
 function App() {
   // --- The open document --------------------------------------------------
   const { openDocId, openDoc, documentStore, documentLibrary, openDocumentInTab } =
@@ -146,10 +150,15 @@ function App() {
   const [isAdministering, setIsAdministering] = useState(false);
   // A workspace's own view (WorkspacePage), over the document. This browser
   // can be set to open on one (landing.ts). A link to an item decides for
-  // itself: its workspace's view, or no view over its document.
+  // itself: its workspace's view, or no view over its document. A document
+  // someone chose to open opens, whatever the browser starts on.
   const [landing, setLanding] = useState(readLanding);
   const [workspacePageId, setWorkspacePageId] = useState<string | null>(() =>
-    BOOT_ITEM_ADDRESS ? BOOT_ITEM_ADDRESS.workspaceId : (readLanding()?.workspaceId ?? null),
+    BOOT_ITEM_ADDRESS
+      ? BOOT_ITEM_ADDRESS.workspaceId
+      : BOOT_IS_CHOSEN_DOCUMENT
+        ? null
+        : (readLanding()?.workspaceId ?? null),
   );
   const [workspacePageItemId, setWorkspacePageItemId] = useState<string | null>(
     BOOT_ITEM_ADDRESS?.workspaceId ? BOOT_ITEM_ADDRESS.itemId : null,

@@ -15,6 +15,42 @@ export interface Landing {
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+/** A document someone chose to open, noted for the page load that opens it. */
+const OPENING_KEY = 'system-design:opening-document';
+
+const tabStorage = (): Storage | null => {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Notes that `docId` is about to be opened in this tab because someone chose
+ * it. Opening a document loads the page again, which otherwise looks the same
+ * as starting the notebook: the address names a document either way.
+ */
+export function noteOpening(docId: string, to: Storage | null = tabStorage()): void {
+  try {
+    to?.setItem(OPENING_KEY, docId);
+  } catch {
+    // Storage is full or off: the page opens as when it starts.
+  }
+}
+
+/** Whether this page load is `docId` being opened by choice. The note is
+ * good for one load, so read it once. */
+export function takeOpening(docId: string | null, from: Storage | null = tabStorage()): boolean {
+  try {
+    const noted = from?.getItem(OPENING_KEY) ?? null;
+    from?.removeItem(OPENING_KEY);
+    return noted !== null && noted === docId;
+  } catch {
+    return false;
+  }
+}
+
 const storage = (): Storage | null => {
   try {
     return globalThis.localStorage ?? null;
