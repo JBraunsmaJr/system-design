@@ -4,11 +4,42 @@ import remarkBreaks from 'remark-breaks';
 import { resolveReferencesToMarkdownLinks } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import type { ImagePlace } from '../../collab/trusted/imageLibrary';
+import { MarkdownLink } from '../images/MarkdownLink';
 import { imageUrlTransform, MARKDOWN_IMAGE } from '../images/markdownImages';
 import { markdownPreviewSource } from '../../common/utils/markdownExcerpt';
 
 /** Same sentinel RequirementBody uses for #ID references turned into links. */
 const REF_SCHEME_PREFIX = '#ref:';
+
+/** Made once per place: see BodyLink in RequirementBody.tsx for why. */
+function peekComponents(imagePlace: ImagePlace): Components {
+  return {
+    img: MARKDOWN_IMAGE[imagePlace],
+    a: ({ href, children, node, ...rest }) => {
+      if (href?.startsWith(REF_SCHEME_PREFIX)) {
+        return <span className="item-peek__ref">{children}</span>;
+      }
+      return (
+        <MarkdownLink href={href} node={node} place={imagePlace} {...rest}>
+          {children}
+        </MarkdownLink>
+      );
+    },
+    // Wide tables scroll inside the card instead of stretching it.
+    table: ({ children, node: _n, ...rest }) => {
+      void _n;
+      return (
+        <div className="item-peek__table-wrap">
+          <table {...rest}>{children}</table>
+        </div>
+      );
+    },
+  };
+}
+const COMPONENTS = {
+  document: peekComponents('document'),
+  workspace: peekComponents('workspace'),
+};
 
 /**
  * An item's body rendered as markdown for the hover preview - same parser
@@ -31,35 +62,11 @@ export function ItemPeekBody({
   const { source, truncated } = markdownPreviewSource(markdown);
   if (!source) return null;
 
-  const components: Components = {
-    img: MARKDOWN_IMAGE[imagePlace],
-    a: ({ href, children, node: _n, ...rest }) => {
-      void _n;
-      if (href?.startsWith(REF_SCHEME_PREFIX)) {
-        return <span className="item-peek__ref">{children}</span>;
-      }
-      return (
-        <a href={href} target="_blank" rel="noreferrer" {...rest}>
-          {children}
-        </a>
-      );
-    },
-    // Wide tables scroll inside the card instead of stretching it.
-    table: ({ children, node: _n, ...rest }) => {
-      void _n;
-      return (
-        <div className="item-peek__table-wrap">
-          <table {...rest}>{children}</table>
-        </div>
-      );
-    },
-  };
-
   return (
     <div className={`item-peek__body${truncated ? ' is-truncated' : ''}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkBreaks]}
-        components={components}
+        components={COMPONENTS[imagePlace]}
         urlTransform={imageUrlTransform}
       >
         {resolveReferencesToMarkdownLinks(source, doc)}

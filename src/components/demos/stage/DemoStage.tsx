@@ -3,11 +3,12 @@ import ReactMarkdown from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import type { DemoBeat, PlanBeat } from '../../../domain/demos/demoBeats';
-import type { CodeState, SlideSegment } from '../../../domain/demos/demoTypes';
+import { type CodeState, isVideo, type SlideSegment } from '../../../domain/demos/demoTypes';
 import { DocumentImage } from '../../images/DocumentImage';
 import { OwnMarkdownImage } from '../../images/MarkdownImage';
 import { imageUrlTransform } from '../../images/markdownImages';
 import { CodeStage } from './CodeStage';
+import { DemoVideo } from './DemoVideo';
 import { PlanStage } from './PlanStage';
 import { ScenarioStage, type StageDiagram } from './ScenarioStage';
 import { useWorkspaceScenarios } from './workspaceScenariosContext';
@@ -26,6 +27,8 @@ export interface DemoStageProps {
   /** No entrance animation - for a capture, which must not catch one midway. */
   still?: boolean;
   className?: string;
+  /** Videos start by themselves: when presenting. */
+  playVideos?: boolean;
 }
 
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
@@ -73,6 +76,7 @@ export function DemoStage({
   emptyMessage = 'Nothing to show yet',
   still = false,
   className = '',
+  playVideos = false,
 }: DemoStageProps) {
   // A workspace's demo draws each scenario on its own document's diagram.
   const elsewhere = useWorkspaceScenarios();
@@ -105,7 +109,9 @@ export function DemoStage({
       case 'image':
         content = (
           <div className="demo-image">
-            {beat.media.dataUrl ? (
+            {isVideo(beat.media) ? (
+              <DemoVideo media={beat.media} title={beat.title} autoPlay={playVideos} />
+            ) : beat.media.dataUrl ? (
               <img src={beat.media.dataUrl} alt={beat.title} draggable={false} />
             ) : (
               <DocumentImage hash={beat.media.id} name={beat.title} />

@@ -5,17 +5,21 @@
  * With a store, an image is kept there, with the document or with the
  * workspace's work. Without one, or when it cannot be reached, a document
  * keeps small ones itself. Text names an image only by its hash, so finding
- * it means looking in each place it could be.
+ * it means looking in each place it could be. Attached files are kept and
+ * found in the same places, as they are.
  */
 import type { ImagesStore } from '../stores/yjsImagesStore.ts';
 import { StoreClientError } from '../access/storeErrors.ts';
 import type { ImagesOf, TrustedStoreClient } from './trustedStoreClient.ts';
 import { bytesToDataUrl, formatBytes, hashBytes } from '../../domain/demos/demoMedia.ts';
+import { fileTypeOf } from '../../domain/images/fileType.ts';
+import { blobOfDataUrl } from './moveImages.ts';
 import type { DemoMedia } from '../../domain/demos/demoTypes.ts';
 import {
   type DocumentImage,
   MAX_DOCUMENT_IMAGE_BYTES,
   MAX_DOCUMENT_IMAGES_BYTES,
+  MAX_SENT_FILE_BYTES,
   MAX_STORED_IMAGE_BYTES,
 } from '../../domain/images/documentImages.ts';
 
@@ -36,6 +40,8 @@ export type ImageLoad =
   /** `offline`: it may be there when the store is back. */
   | { ok: false; reason: 'missing' | 'offline'; message: string };
 
+export type FileLoad = { ok: true; blob: Blob } | Extract<ImageLoad, { ok: false }>;
+
 export type KeptImage =
   /** With its bytes (`dataUrl`) when the document has to keep them. */
   { ok: true; media: DemoMedia } | { ok: false; message: string };
@@ -51,6 +57,12 @@ export interface ImageLibrary {
   keep(file: File, place: ImagePlace): Promise<KeptImage>;
   /** keep, and in the document's images if it has to be. */
   add(file: File, place: ImagePlace): Promise<KeptImage>;
+  /** keep, for a file of any kind: as it is, whatever is in it. */
+  keepFile(file: File, place: ImagePlace): Promise<KeptImage>;
+  /** keepFile, and in the document if it has to be. */
+  attach(file: File, place: ImagePlace): Promise<KeptImage>;
+  /** An attached file, or a demo's video. */
+  loadFile(hash: string, place: ImagePlace): Promise<FileLoad>;
   /** Called when the document's own images change. */
   subscribe(listener: () => void): () => void;
   /** Tells the person something about their image. */
@@ -76,9 +88,18 @@ export interface ImageLibraryOptions {
   report: ImageLibrary['report'];
 }
 
+/** A file is not changed, and its type is what it is by its first bytes. */
+const asItIs: PrepareImage = async (file) => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return { bytes, mimeType: fileTypeOf(bytes) };
+};
+
 export function createImageLibrary(options: ImageLibraryOptions): ImageLibrary {
   const { client, docId, workspaceId, images, editable, prepare, cache, report } = options;
   const loading = new Map<string, Promise<ImageLoad>>();
+  /** Videos that have been fetched, since a demo goes back and forth. Other
+   * files are fetched when someone downloads them, and not kept. */
+  const videos = new Map<string, Blob>();
 
   const ofWorkspace: ImagesOf | null = workspaceId ? { workspaceId } : null;
   /** Where the store may have it, likeliest first. Text is copied between a
@@ -93,28 +114,44 @@ export function createImageLibrary(options: ImageLibraryOptions): ImageLibrary {
   // One hash is one image wherever it was found, so the cache needs no place.
   const peek = (hash: string) => images?.getSnapshot()[hash]?.dataUrl ?? cache.get(hash) ?? null;
 
-  async function fetchImage(hash: string, place: ImagePlace): Promise<ImageLoad> {
+  /** The first answer from the places the store may have it. */
+  async function fromStore(
+    place: ImagePlace,
+    noun: 'image' | 'file',
+    get: (of: ImagesOf) => Promise<Blob>,
+  ): Promise<FileLoad> {
     let offline = false;
     for (const of of client ? placesFor(place) : []) {
       try {
-        const blob = await client!.getImage(of, hash);
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        const dataUrl = bytesToDataUrl(bytes, blob.type || 'image/png');
-        cache.set(hash, dataUrl);
-        return { ok: true, dataUrl };
+        return { ok: true, blob: await get(of) };
       } catch (error) {
         if (error instanceof StoreClientError && error.reason === 'offline') offline = true;
       }
     }
     return offline
       ? { ok: false, reason: 'offline', message: 'The store cannot be reached' }
-      : { ok: false, reason: 'missing', message: 'This image is not available here' };
+      : { ok: false, reason: 'missing', message: `This ${noun} is not available here` };
   }
 
-  const keep: ImageLibrary['keep'] = async (file, place) => {
+  async function fetchImage(hash: string, place: ImagePlace): Promise<ImageLoad> {
+    const load = await fromStore(place, 'image', (of) => client!.getImage(of, hash));
+    if (!load.ok) return load;
+    const bytes = new Uint8Array(await load.blob.arrayBuffer());
+    const dataUrl = bytesToDataUrl(bytes, load.blob.type || 'image/png');
+    cache.set(hash, dataUrl);
+    return { ok: true, dataUrl };
+  }
+
+  /** What `prepare` makes of a file, in the store or else in the document. */
+  const keepAs = async (
+    kind: 'image' | 'file',
+    prepare: PrepareImage,
+    file: File,
+    place: ImagePlace,
+  ): Promise<KeptImage> => {
     if (!editable) return { ok: false, message: 'You can view this but not change it.' };
     const owner = client ? ownerOf(place) : null;
-    const name = file.name || 'image';
+    const name = file.name || kind;
     const unusable = { ok: false, message: 'Choose a PNG, JPEG, WebP or GIF image.' } as const;
     if (owner) {
       const image = await prepare(file, MAX_STORED_IMAGE_BYTES);
@@ -123,16 +160,19 @@ export function createImageLibrary(options: ImageLibraryOptions): ImageLibrary {
       const { mimeType } = image;
       const size = image.bytes.length;
       try {
-        await client!.putImage(
-          owner,
-          id,
-          new Blob([image.bytes as Uint8Array<ArrayBuffer>], { type: mimeType }),
-        );
-        cache.set(id, bytesToDataUrl(image.bytes, mimeType));
+        const blob = new Blob([image.bytes as Uint8Array<ArrayBuffer>], { type: mimeType });
+        if (kind === 'image') {
+          await client!.putImage(owner, id, blob);
+          cache.set(id, bytesToDataUrl(image.bytes, mimeType));
+        } else {
+          await client!.putFile(owner, id, blob);
+          if (mimeType.startsWith('video/')) videos.set(id, blob);
+        }
         return { ok: true, media: { id, name, mimeType, size } };
       } catch (error) {
         const known = error instanceof StoreClientError ? error : null;
-        if (known?.reason === 'too-large') {
+        // Also when it was a proxy in front of the store that refused it.
+        if (known?.reason === 'too-large' || known?.status === 413) {
           return {
             ok: false,
             message: `It is ${formatBytes(size)}, which is more than this store takes.`,
@@ -148,7 +188,7 @@ export function createImageLibrary(options: ImageLibraryOptions): ImageLibrary {
           return {
             ok: false,
             message: absent
-              ? 'This store does not keep images yet.'
+              ? `This store does not keep ${kind}s yet.`
               : 'The store cannot be reached. Try again when it is back.',
           };
         }
@@ -163,7 +203,7 @@ export function createImageLibrary(options: ImageLibraryOptions): ImageLibrary {
     if (size > MAX_DOCUMENT_IMAGE_BYTES) {
       return {
         ok: false,
-        message: `It is ${formatBytes(size)}. Images kept in the document are limited to ${formatBytes(MAX_DOCUMENT_IMAGE_BYTES)}.`,
+        message: `${owner ? 'The store cannot be reached. ' : ''}It is ${formatBytes(size)}. ${kind === 'image' ? 'Images' : 'Files'} kept in the document are limited to ${formatBytes(MAX_DOCUMENT_IMAGE_BYTES)}.`,
       };
     }
     const id = await hashBytes(image.bytes);
@@ -172,12 +212,21 @@ export function createImageLibrary(options: ImageLibraryOptions): ImageLibrary {
     if (!already[id] && total + size > MAX_DOCUMENT_IMAGES_BYTES) {
       return {
         ok: false,
-        message: `This document already keeps ${formatBytes(total)} of images, and takes ${formatBytes(MAX_DOCUMENT_IMAGES_BYTES)}. Add it to a workspace to keep more.`,
+        message: `This document already keeps ${formatBytes(total)} of images and files, and takes ${formatBytes(MAX_DOCUMENT_IMAGES_BYTES)}. Add it to a workspace to keep more.`,
       };
     }
     const { mimeType } = image;
     const dataUrl = bytesToDataUrl(image.bytes, mimeType);
     return { ok: true, media: { id, name, mimeType, size, dataUrl } };
+  };
+
+  const keep: ImageLibrary['keep'] = (file, place) => keepAs('image', prepare, file, place);
+  const keepFile: ImageLibrary['keepFile'] = async (file, place) => {
+    if (file.size === 0) return { ok: false, message: 'It is empty.' };
+    if (file.size > MAX_SENT_FILE_BYTES) {
+      return { ok: false, message: `It is ${formatBytes(file.size)}, which is too large to send.` };
+    }
+    return keepAs('file', asItIs, file, place);
   };
 
   return {
@@ -199,6 +248,21 @@ export function createImageLibrary(options: ImageLibraryOptions): ImageLibrary {
       const kept = await keep(file, place);
       if (kept.ok && kept.media.dataUrl) images?.add(kept.media as DocumentImage);
       return kept;
+    },
+    keepFile,
+    async attach(file, place) {
+      const kept = await keepFile(file, place);
+      if (kept.ok && kept.media.dataUrl) images?.add(kept.media as DocumentImage);
+      return kept;
+    },
+    async loadFile(hash, place) {
+      const own = images?.getSnapshot()[hash]?.dataUrl;
+      if (own) return { ok: true, blob: blobOfDataUrl(own) };
+      const seen = videos.get(hash);
+      if (seen) return { ok: true, blob: seen };
+      const load = await fromStore(place, 'file', (of) => client!.getFile(of, hash));
+      if (load.ok && load.blob.type.startsWith('video/')) videos.set(hash, load.blob);
+      return load;
     },
     subscribe: (listener) => images?.subscribe(listener) ?? (() => {}),
     report,

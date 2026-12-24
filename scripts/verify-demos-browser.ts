@@ -701,7 +701,7 @@ async function run() {
     await p.waitForSelector('.demo-editor__file-input', { state: 'attached' });
     check(
       (await p.textContent('.demos-preview .demo-stage__placeholder-message')) ===
-        'No image chosen yet',
+        'No image or video chosen yet',
       'a new image segment says it has no image',
     );
     await p.setInputFiles('.demo-editor__file-input', TOO_LARGE);

@@ -55,6 +55,8 @@ import {
   withSegmentUpdated,
 } from '../../domain/demos/demoEditing';
 import { useImages } from '../images/imagesContext';
+import { lookAtVideo } from '../images/videoFrames';
+import { INLINE_IMAGE_TYPES } from '../../domain/demos/demoMedia';
 import {
   type CodeState,
   type Demo,
@@ -234,11 +236,20 @@ export default function DemosView({
     edit((d) => withSegmentUpdated(d, segmentId, update));
 
   const onChooseImage = async (segmentId: string, file: File) => {
-    const result = await images
-      ?.keep(file, 'document')
-      .catch(() => ({ ok: false as const, message: 'The image could not be read.' }));
+    const video = !(INLINE_IMAGE_TYPES as readonly string[]).includes(file.type);
+    if (video && !(await lookAtVideo(file))) {
+      showToast(
+        'That video cannot be added',
+        'error',
+        'This browser cannot play it. An MP4 with H.264 video plays almost everywhere.',
+      );
+      return;
+    }
+    const result = await (
+      video ? images?.keepFile(file, 'document') : images?.keep(file, 'document')
+    )?.catch(() => ({ ok: false as const, message: 'It could not be read.' }));
     if (!result?.ok) {
-      showToast('That image cannot be added', 'error', result?.message);
+      showToast(`That ${video ? 'video' : 'image'} cannot be added`, 'error', result?.message);
       return;
     }
     edit(
@@ -272,7 +283,7 @@ export default function DemosView({
           <h2>No demos yet</h2>
           <p>
             A demo presents this document to an audience: scenario walkthroughs, slides, code and
-            images, played in order and exported as a video.
+            images and videos, played in order and exported as a video.
           </p>
           <Button
             variant="primary"
@@ -411,7 +422,7 @@ export default function DemosView({
             <Code2 size={13} /> Code
           </button>
           <button type="button" onClick={() => onAddSegment('image')} disabled={readOnly}>
-            <ImageIcon size={13} /> Image
+            <ImageIcon size={13} /> Image or video
           </button>
           <button
             type="button"
@@ -601,7 +612,7 @@ export default function DemosView({
               onMoveState={(stateId, direction) =>
                 edit((d) => withCodeStateMoved(d, segment.id, stateId, direction))
               }
-              onChooseImage={(file) => void onChooseImage(segment.id, file)}
+              onChooseImage={(file) => onChooseImage(segment.id, file)}
             />
           </>
         ) : (

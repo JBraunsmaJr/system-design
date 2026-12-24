@@ -1,5 +1,14 @@
 import type { RefObject } from 'react';
-import { Bold, ImagePlus, Italic, List, ListOrdered, ListTodo, Table } from 'lucide-react';
+import {
+  Bold,
+  ImagePlus,
+  Italic,
+  List,
+  ListOrdered,
+  ListTodo,
+  Paperclip,
+  Table,
+} from 'lucide-react';
 import type { AddImages } from '../images/useAddImages';
 import {
   insertLinePrefix,
@@ -11,7 +20,7 @@ interface MarkdownToolbarProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
   onChange: (value: string) => void;
-  images: Pick<AddImages, 'enabled' | 'adding' | 'choose'>;
+  images: Pick<AddImages, 'enabled' | 'filesEnabled' | 'adding' | 'choose' | 'chooseFiles'>;
 }
 
 /**
@@ -162,9 +171,21 @@ export function MarkdownToolbar({ textareaRef, value, onChange, images }: Markdo
           <ImagePlus size={13} />
         </button>
       )}
+      {images.filesEnabled && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={images.chooseFiles}
+          disabled={images.adding}
+          title="Attach a file of any kind. You can also drop one on the text"
+          aria-label="Attach a file"
+        >
+          <Paperclip size={13} />
+        </button>
+      )}
       {images.adding && (
         <span className="markdown-toolbar__note" role="status">
-          Adding image…
+          Adding…
         </span>
       )}
     </div>

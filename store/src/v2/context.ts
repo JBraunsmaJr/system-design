@@ -34,6 +34,8 @@ export interface V2Dependencies {
   images?: ImageStore;
   /** The largest image taken. */
   maxImageBytes?: number;
+  /** The largest file of any other kind taken. */
+  maxFileBytes?: number;
   workspaces: WorkspaceStore;
   catalog: DocumentCatalog;
   /** Document content: the update log, versions, deletion and retention. */
@@ -138,7 +140,7 @@ export async function resolveCaller(request: V2Request, deps: V2Dependencies): P
  * A request that changes something must come from the editor. Browsers send
  * `Origin` on every cross-site request that can carry a cookie, so a page on
  * another site cannot spend a signed-in person's session; and a body must be
- * JSON, or an image sent with PUT, neither of which a cross-site form can
+ * JSON, or an image or file sent with PUT, none of which a cross-site form can
  * send without a preflight this store would refuse.
  */
 export function assertSameSiteWrite(request: V2Request, deps: V2Dependencies) {
@@ -152,8 +154,8 @@ export function assertSameSiteWrite(request: V2Request, deps: V2Dependencies) {
   }
   const length = Number(request.request.headers['content-length'] ?? 0);
   const type = String(request.request.headers['content-type'] ?? '');
-  const isImage = request.method === 'PUT' && /^image\//i.test(type);
-  if (length > 0 && !isImage && !/^application\/json\b/i.test(type)) {
+  const isFile = request.method === 'PUT' && /^(image\/|application\/octet-stream\b)/i.test(type);
+  if (length > 0 && !isFile && !/^application\/json\b/i.test(type)) {
     fail(415, 'unsupported-media-type', 'Send the request body as application/json.');
   }
 }

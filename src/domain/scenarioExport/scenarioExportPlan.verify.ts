@@ -214,6 +214,16 @@ console.log('Testing timing...');
     ),
     'frames are contiguous',
   );
+  const played = buildTimeline(
+    steps.map((step, i) => (i === 1 ? { ...step, clipSeconds: 7 } : step)),
+    { secondsPerStep: 3, crossfade: true },
+  );
+  const clip = played.find((f) => f.kind === 'hold' && f.step === 1)!;
+  assert(clip.duration === 7, 'a step with a video is held until it ends, then faded from');
+  assert(
+    Math.abs(end(played) - (9 + 4.5)) < 1e-3,
+    'and a video shorter than its step changes nothing else',
+  );
   const mixes = faded.filter((f) => f.kind === 'fade').map((f) => (f.kind === 'fade' ? f.mix : 0));
   assert(
     mixes.every((m) => m > 0 && m < 1),

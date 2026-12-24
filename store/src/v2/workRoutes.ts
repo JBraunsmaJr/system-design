@@ -11,7 +11,7 @@
  *   POST   /v2/workspaces/:id/work/ids             take the next ids
  *   ...    /v2/workspaces/:id/work/comments        what is said about them: see commentRoutes.ts
  *   POST   /v2/workspaces/:id/work/comment-moves   take a promoted item's comments from a document
- *   ...    /v2/workspaces/:id/work/images          the pictures in them: see imageRoutes.ts
+ *   ...    /v2/workspaces/:id/work/images, /files  what is shown in and attached to them: see imageRoutes.ts
  *   ...    /v2/workspaces/:id/work/history         what happened to them: see workHistory.ts
  *
  * The work is kept as the team is (teamRoutes.ts): a log of CRDT updates
@@ -152,7 +152,10 @@ export async function workspaceWork(context: V2Context, workspaceId: string): Pr
   if (context.parts[3] === 'comment-moves' && context.parts.length === 4) {
     return moveCommentsToWorkspace(context, workspaceId);
   }
-  if (context.parts[3] === 'images') return workspaceWorkImages(context, workspaceId);
+  const kept = context.parts[3];
+  if (kept === 'images' || kept === 'files') {
+    return workspaceWorkImages(context, workspaceId, kept);
+  }
   if (context.parts[3] === 'history') return workspaceWorkHistory(context, workspaceId);
   if (context.parts[3] !== 'ids') {
     return workspaceLog(context, workspaceId, {

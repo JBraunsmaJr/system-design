@@ -1,4 +1,5 @@
 import type { PreparedImage, PrepareImage } from '../../collab/trusted/imageLibrary';
+import { imageTypeOf } from '../../domain/images/fileType';
 
 /** The most pixels an image has on its longer side. */
 const MAX_SIDE = 2560;
@@ -8,18 +9,6 @@ const ATTEMPTS = [
   { side: 1600, quality: 0.8 },
   { side: 1200, quality: 0.7 },
 ];
-
-/** What an image is by how it begins, whatever its file is called. The store
- * decides the same way (store/src/v2/imageRoutes.ts). */
-export function imageTypeOf(bytes: Uint8Array): string | null {
-  const starts = (at: number, text: string) =>
-    [...text].every((char, index) => bytes[at + index] === char.charCodeAt(0));
-  if (starts(0, '\x89PNG\r\n\x1a\n')) return 'image/png';
-  if (starts(0, '\xff\xd8\xff')) return 'image/jpeg';
-  if (starts(0, 'RIFF') && starts(8, 'WEBP')) return 'image/webp';
-  if (starts(0, 'GIF87a') || starts(0, 'GIF89a')) return 'image/gif';
-  return null;
-}
 
 async function drawnAt(bitmap: ImageBitmap, side: number, quality: number) {
   const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));

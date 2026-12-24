@@ -66,7 +66,8 @@ CREATE TABLE IF NOT EXISTS blob_data (
     FOREIGN KEY (doc_id, blob_id) REFERENCES blobs (doc_id, blob_id) ON DELETE CASCADE
 );
 
--- The pictures in a document, or in a workspace's tickets: the owner is the
+-- The pictures in a document, or in a workspace's tickets, and the files
+-- attached to them: the owner is the
 -- document either is kept as, and purging it takes these along. The bytes
 -- are here only when the store has no bucket for them.
 CREATE TABLE IF NOT EXISTS images (

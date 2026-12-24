@@ -1,6 +1,6 @@
 # Demos
 
-A **demo** is a presentation built from your document: scenario walkthroughs, slides, code and images, played in
+A **demo** is a presentation built from your document: scenario walkthroughs, slides, code, images and videos, played in
 order. Present it full screen to your team, or export it as a video or slides for people to watch later.
 
 A demo refers to what it shows rather than copying it. When a scenario changes, every demo that includes it shows the
@@ -11,13 +11,13 @@ change.
 Open the **Demos** tab and choose **New demo**. A demo is a list of **segments**, shown on the left. Add one with the
 buttons under **Add**; it is placed after the segment that is open.
 
-| Segment  | What it shows                                                                                                   |
-| -------- | --------------------------------------------------------------------------------------------------------------- |
-| Slide    | A title and a body written in Markdown, [images](./requirement#images) included. A **Title** layout centers it. |
-| Scenario | One of the document's [scenarios](./diagram#_3-scenarios-presentation-mode), by name.                           |
-| Code     | A code snippet that changes from one state to the next.                                                         |
-| Image    | One PNG, JPEG, WebP or GIF image. A large one is scaled down.                                                   |
-| Plan     | Part of the [plan](./timeline): a Gantt chart, a summary of a PI or a sprint, or where the features stand.      |
+| Segment        | What it shows                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------- |
+| Slide          | A title and a body written in Markdown, [images](./requirement#images) included. A **Title** layout centers it. |
+| Scenario       | One of the document's [scenarios](./diagram#_3-scenarios-presentation-mode), by name.                           |
+| Code           | A code snippet that changes from one state to the next.                                                         |
+| Image or video | One PNG, JPEG, WebP or GIF image, scaled down if it is large, or one MP4 or WebM video.                         |
+| Plan           | Part of the [plan](./timeline): a Gantt chart, a summary of a PI or a sprint, or where the features stand.      |
 
 To change the order, drag a segment up or down the list; a line shows where it will land. With the keyboard, focus a
 segment and press Alt+Up or Alt+Down. Press Escape while dragging to leave it where it was.
@@ -230,6 +230,14 @@ document can still leave some; it is not part of the saved file. Each person can
 document. Without a workspace it is part of the document and saved in its file, and the author is whatever name
 the person has given themselves.
 
+## Videos
+
+A video starts by itself when you reach it while presenting. Its controls appear when you point at it. The arrow keys and
+Space still move between beats. Everyone following a live presentation plays their own copy, and may have to turn the
+sound on themselves: browsers start a video silently for someone who has not clicked anything yet.
+
+MP4 with H.264 video plays almost everywhere. A video your browser cannot play is refused when you choose it.
+
 ## Exporting
 
 Choose **Export** to save the demo as an MP4 video, an animated GIF, PDF slides or a PNG image for each beat. The
@@ -254,8 +262,12 @@ came from.
 In a video each beat is a still picture that fades into the next. The movement between code states is shown when
 presenting, and is not yet part of the video.
 
+A **video** plays to its end in an MP4 export, without its sound. A GIF, a PDF and PNG images show its first frame.
+
 ## Saving and sharing
 
 Demos are part of the document. They are saved in its file, kept in step with everyone in a live session, and undo
 and redo apply to them. In a workspace the
-images are kept beside the document; otherwise they are inside it, up to 1 MB each.
+images and videos are kept beside the document; otherwise they are inside it, up to 1 MB each, which is a few seconds
+of video. In a workspace a video can be up to 50 MB unless your administrator chose another limit. A saved file does
+not take along the videos a workspace keeps.

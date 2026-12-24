@@ -143,6 +143,7 @@ async function main() {
       documents: store,
       images,
       maxImageBytes: config.maxImageBytes,
+      maxFileBytes: config.maxFileBytes,
       directory,
       // An administrator is someone listed in ADMIN_SUBJECTS, or in one of
       // ADMIN_GROUPS at their last sign-in.

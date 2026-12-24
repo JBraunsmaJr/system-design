@@ -316,6 +316,21 @@ images the same way. PNG, JPEG, WebP and GIF work.
 one `.json` file with everything in it. Both open again from **File**, for anyone, with or without your workspace.
 Whoever you give the file to can see its images.
 
+### Attached Files
+
+Attach a file of any kind to a description or a comment: a test report, a log, an archive, a screen recording. Drop it
+on the text, or click the paperclip. Its name and size show in the text, and clicking them downloads it.
+
+- An image that is dropped or pasted is shown. To attach one as it is, at its full size, use the paperclip.
+- **In a workspace** a file can be up to 50 MB unless your administrator chose another limit, and anyone who can see
+  the document can download it. Files follow the document into a workspace, and a ticket that moves to the workspace.
+- **Otherwise** it is kept inside the document, within the same limits as images: up to 1 MB each and 20 MB in all.
+- **Exports leave files out.** The SRD's PDF and the Markdown exports say "trace.zip (attached file)" in the file's
+  place. A file saved with **Save**, and a copy of the document made in the browser, do not take along the files a
+  workspace keeps either; download those from the workspace.
+
+Files are not checked for viruses. Treat one as you would an attachment in an email.
+
 ### Cross-Referencing Items (`#REQ-ID`)
 
 - Type `#` in the markdown editor to trigger auto-complete for any existing requirement ID.

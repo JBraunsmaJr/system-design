@@ -1,16 +1,26 @@
 /**
- * Images following what shows them (docs/store-images.md): a ticket moved to
+ * Images and attached files following the text they are in (docs/store-images.md): a ticket moved to
  * its workspace, and a document that has joined one.
  */
 import * as Y from 'yjs';
 import { StoreClientError } from '../access/storeErrors.ts';
 import { DEMO_MEDIA_MAP } from '../stores/yjsDemosStore.ts';
 import { IMAGES_MAP } from '../stores/yjsImagesStore.ts';
-import { bytesToDataUrl } from '../../domain/demos/demoMedia.ts';
+import { bytesToDataUrl, INLINE_IMAGE_TYPES } from '../../domain/demos/demoMedia.ts';
 import { type DemoMedia, parseDemoMedia } from '../../domain/demos/demoTypes.ts';
 import type { ImagesOf, TrustedStoreClient } from './trustedStoreClient.ts';
 
-type Client = Pick<TrustedStoreClient, 'putImage' | 'copyImage'>;
+type Client = Pick<TrustedStoreClient, 'putImage' | 'putFile' | 'copyImage'>;
+
+/** Sends one the document keeps, as the image or the file it is. */
+async function send(client: Client, to: ImagesOf, hash: string, dataUrl: string): Promise<void> {
+  const blob = blobOfDataUrl(dataUrl);
+  if ((INLINE_IMAGE_TYPES as readonly string[]).includes(blob.type)) {
+    await client.putImage(to, hash, blob);
+  } else {
+    await client.putFile(to, hash, blob);
+  }
+}
 
 /** The bytes in a data URL, without the network: a content policy may keep
  * fetch() from reading one. */
@@ -38,7 +48,7 @@ export async function copyImagesToWorkspace(
   for (const hash of hashes) {
     const image = parseDemoMedia(own.get(hash));
     if (image?.dataUrl) {
-      await client.putImage(to, hash, blobOfDataUrl(image.dataUrl));
+      await send(client, to, hash, image.dataUrl);
       continue;
     }
     try {
@@ -93,10 +103,10 @@ export async function moveImagesToStore(
   let moved = 0;
   const images = doc.getMap<unknown>(IMAGES_MAP);
   const media = doc.getMap<unknown>(DEMO_MEDIA_MAP);
-  const send = async (image: DemoMedia | null, key: string) => {
+  const sent = async (image: DemoMedia | null, key: string) => {
     if (stopped() || !image?.dataUrl || image.id !== key) return false;
     try {
-      await client.putImage(docId, key, blobOfDataUrl(image.dataUrl));
+      await send(client, docId, key, image.dataUrl);
     } catch (error) {
       const reason = error instanceof StoreClientError ? error.reason : null;
       // Out of reach or signed out: none of the others would go either.
@@ -109,11 +119,11 @@ export async function moveImagesToStore(
   };
   try {
     for (const key of [...images.keys()]) {
-      if (await send(parseDemoMedia(images.get(key)), key)) images.delete(key);
+      if (await sent(parseDemoMedia(images.get(key)), key)) images.delete(key);
     }
     for (const key of [...media.keys()]) {
       const image = parseDemoMedia(media.get(key));
-      if (!(await send(image, key)) || !media.has(key)) continue;
+      if (!(await sent(image, key)) || !media.has(key)) continue;
       const { dataUrl: _moved, ...rest } = image!;
       void _moved;
       media.set(key, rest);

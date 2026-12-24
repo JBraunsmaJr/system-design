@@ -3,6 +3,7 @@ import {
   Check,
   CornerDownRight,
   ImagePlus,
+  Paperclip,
   Presentation,
   RotateCcw,
   Send,
@@ -25,7 +26,8 @@ import {
 } from '../../../domain/requirements/mentions';
 import { describePlace } from '../../../domain/demos/feedback';
 import type { ImagePlace } from '../../../collab/trusted/imageLibrary';
-import { imageSegments } from '../../../domain/images/imageText';
+import { mediaSegments } from '../../../domain/images/imageText';
+import { AttachedFile } from '../../images/AttachedFile';
 import { DocumentImage } from '../../images/DocumentImage';
 import { useAddImages } from '../../images/useAddImages';
 import { MenuPicker } from '../MenuPicker';
@@ -222,9 +224,21 @@ function Composer({
             <ImagePlus size={12} aria-hidden="true" />
           </button>
         )}
+        {images.filesEnabled && (
+          <button
+            type="button"
+            className="item-comments__button"
+            onClick={images.chooseFiles}
+            disabled={images.adding}
+            aria-label="Attach a file"
+            title="Attach a file of any kind. You can also drop one on the text"
+          >
+            <Paperclip size={12} aria-hidden="true" />
+          </button>
+        )}
         <span className="item-comments__count" role="status">
           {images.adding
-            ? 'Adding image…'
+            ? 'Adding…'
             : text.length > MAX_COMMENT_TEXT - 200 && `${text.length} / ${MAX_COMMENT_TEXT}`}
         </span>
         {onCancel && (
@@ -280,12 +294,20 @@ function Message({
               {segment.text}
             </span>
           ) : (
-            imageSegments(segment.text).map((part, at) =>
+            mediaSegments(segment.text).map((part, at) =>
               'image' in part ? (
                 <DocumentImage
                   key={`${index}:${at}`}
                   hash={part.image}
                   name={part.name}
+                  place={imagePlace}
+                />
+              ) : 'file' in part ? (
+                <AttachedFile
+                  key={`${index}:${at}`}
+                  hash={part.file}
+                  name={part.name}
+                  size={part.size}
                   place={imagePlace}
                 />
               ) : (

@@ -81,6 +81,7 @@ to a quiet default.
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | recommended                   | The bucket images are kept in. All four or none: without them, images are kept in PostgreSQL. See _Images_.                                                                                                                                                                            |
 | `S3_REGION`                                                            | no                            | Default `us-east-1`. AWS needs the bucket's own; most other services ignore it.                                                                                                                                                                                                        |
 | `MAX_IMAGE_BYTES`                                                      | no                            | The largest image, after the editor has scaled it down. Default 10 MB.                                                                                                                                                                                                                 |
+| `MAX_FILE_BYTES`                                                       | no                            | The largest attached file or video. Default 50 MB. The store holds a file in memory while it passes through, so allow for several at once.                                                                                                                                             |
 | `PURGE_INTERVAL_MINUTES`                                               | no                            | How often deleted documents past their retention are removed. Default `60`.                                                                                                                                                                                                            |
 | `ALLOW_UNAUTHENTICATED`                                                | no                            | `true` runs with no sign-in at all: every request is one local administrator. Development only.                                                                                                                                                                                        |
 
@@ -174,10 +175,10 @@ A token lasts ten minutes and is used when the connection is made. A browser
 that is disconnected for longer is refused when it reconnects, until the
 document is reopened.
 
-## Images
+## Images and files
 
-People can add images to descriptions, comments and demos. The store keeps them in an S3-compatible bucket, or in
-PostgreSQL when none is configured. **A bucket is recommended**: images are many times larger than text, and would
+People can add images and videos to demos, and images and files of any kind to descriptions and comments. The store keeps them in an S3-compatible bucket, or in
+PostgreSQL when none is configured. **A bucket is recommended**: they are many times larger than text, and would
 otherwise grow the database and every backup of it.
 
 - **Any service with an S3 API works**: AWS, SeaweedFS, Garage, an existing MinIO. The files in
@@ -185,9 +186,11 @@ otherwise grow the database and every backup of it.
   the service does not make it for you.
 - **Keep the bucket private.** Only the store talks to it, and checks who may see an image each time one is asked for.
   Browsers never do, so it needs no public address and no CORS settings.
-- **The proxy has to let them through.** Allow request bodies as large as `MAX_IMAGE_BYTES`. nginx allows 1 MB unless
+- **The proxy has to let them through.** Allow request bodies as large as `MAX_FILE_BYTES`, 50 MB by default. nginx allows 1 MB unless
   told otherwise (`client_max_body_size`).
 - **An image follows what it is in.** It is removed with its document, once that is past its retention and not on hold.
+- **Files are not scanned.** The store keeps what it is given. It never lets a browser open an attached file as a page:
+  anything that is not an image or a video is only ever downloaded. If you need scanning, do it on the bucket.
 - **You can add a bucket later.** New images go there, and those already in PostgreSQL stay there and still show.
 
 ## Retention and legal hold

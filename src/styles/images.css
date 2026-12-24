@@ -44,3 +44,39 @@
 .markdown-toolbar button:disabled {
   opacity: 0.5;
 }
+
+/* A file attached to the text. */
+.attached-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 7px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-bg-hover);
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.attached-file:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.attached-file svg {
+  flex-shrink: 0;
+}
+
+.attached-file__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attached-file__size {
+  flex-shrink: 0;
+  color: var(--chrome-text-dim);
+}

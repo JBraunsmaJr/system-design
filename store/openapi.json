@@ -53,6 +53,10 @@
       "description": "The pictures in a document, or in a workspace's tickets. Whoever may read the one may see the other."
     },
     {
+      "name": "Files",
+      "description": "What is attached to a document's text or to a workspace's tickets: logs, archives, recordings. Whoever may read the one may download the other."
+    },
+    {
       "name": "Notifications",
       "description": "What the caller is to know about: comments that mention them, workspace tickets given to them and ones no longer blocked, and whether each has been read."
     },
@@ -3706,6 +3710,336 @@
         }
       }
     },
+    "/v2/documents/{docId}/files/{hash}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        },
+        {
+          "$ref": "#/components/parameters/FileHash"
+        }
+      ],
+      "get": {
+        "summary": "A file attached to a document",
+        "operationId": "readDocumentFile",
+        "tags": ["Files"],
+        "x-required-role": "viewer",
+        "description": "The bytes, through the store. The type is an image's or a video's when its first bytes say it is one, and `application/octet-stream` otherwise, sent as an attachment. A browser may keep it and must ask again before using it, with `If-None-Match`.",
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The one the caller holds, which they may still see."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Add a file to a document",
+        "operationId": "addDocumentFile",
+        "tags": ["Files"],
+        "x-required-role": "editor",
+        "description": "The body is the file itself, of any kind. It must be what it is addressed as. Adding the same one again changes nothing. At most MAX_FILE_BYTES, 50 MB by default.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "$ref": "#/components/schemas/File"
+                    }
+                  },
+                  "required": ["file"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/v2/documents/{docId}/files": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/DocId"
+        }
+      ],
+      "post": {
+        "summary": "Copy a file into a document",
+        "operationId": "copyDocumentFile",
+        "tags": ["Files"],
+        "x-required-role": "editor",
+        "description": "From a document or a workspace's tickets that the caller may read, for when a ticket is moved or a document duplicated.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "object",
+                    "description": "Where it is now: one of the two.",
+                    "properties": {
+                      "docId": {
+                        "type": "string"
+                      },
+                      "workspaceId": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "required": ["hash", "from"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "$ref": "#/components/schemas/File"
+                    }
+                  },
+                  "required": ["file"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/files/{hash}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "$ref": "#/components/parameters/FileHash"
+        }
+      ],
+      "get": {
+        "summary": "A file attached to a workspace's tickets",
+        "operationId": "readWorkFile",
+        "tags": ["Files"],
+        "x-required-role": "viewer",
+        "description": "The bytes, through the store. The type is an image's or a video's when its first bytes say it is one, and `application/octet-stream` otherwise, sent as an attachment. A browser may keep it and must ask again before using it, with `If-None-Match`.",
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The one the caller holds, which they may still see."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Add a file to a workspace's tickets",
+        "operationId": "addWorkFile",
+        "tags": ["Files"],
+        "x-required-role": "editor",
+        "description": "The body is the file itself, of any kind. It must be what it is addressed as. Adding the same one again changes nothing. At most MAX_FILE_BYTES, 50 MB by default.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "$ref": "#/components/schemas/File"
+                    }
+                  },
+                  "required": ["file"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/work/files": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Copy a file into a workspace's tickets",
+        "operationId": "copyWorkFile",
+        "tags": ["Files"],
+        "x-required-role": "editor",
+        "description": "From a document or a workspace's tickets that the caller may read, for when a ticket is moved or a document duplicated.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "hash": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "object",
+                    "description": "Where it is now: one of the two.",
+                    "properties": {
+                      "docId": {
+                        "type": "string"
+                      },
+                      "workspaceId": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "required": ["hash", "from"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "$ref": "#/components/schemas/File"
+                    }
+                  },
+                  "required": ["file"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/v2/documents/{docId}/comments": {
       "parameters": [
         {
@@ -5620,6 +5954,16 @@
         },
         "description": "SHA-256 of the image's bytes, in hex."
       },
+      "FileHash": {
+        "name": "hash",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "description": "SHA-256 of the file's bytes, in hex."
+      },
       "DocId": {
         "name": "docId",
         "in": "path",
@@ -6526,6 +6870,24 @@
           "mimeType": {
             "type": "string",
             "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"]
+          },
+          "size": {
+            "type": "integer",
+            "description": "In bytes."
+          }
+        },
+        "required": ["hash", "mimeType", "size"]
+      },
+      "File": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "description": "SHA-256 of the bytes, in hex."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "An image's or a video's type, or application/octet-stream."
           },
           "size": {
             "type": "integer",

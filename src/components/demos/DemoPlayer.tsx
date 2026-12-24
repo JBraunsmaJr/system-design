@@ -312,6 +312,7 @@ export function DemoPlayer({
           planBefore={planBefore}
           progress={progress}
           diagram={diagram}
+          playVideos
           emptyMessage="This demo has no segments yet"
         />
       </div>

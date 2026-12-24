@@ -25,9 +25,9 @@ export interface S3Config extends S3Credentials {
   bucket: string;
 }
 
-/** Long enough for the largest image over a slow link; a bucket that has
+/** Long enough for the largest file over a slow link; a bucket that has
  * stopped answering must not hold requests open for good. */
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 120_000;
 
 const unescapeXml = (text: string) =>
   text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi, (_, dec, hex, name) =>
@@ -70,7 +70,7 @@ export function createS3Bucket(config: S3Config): Bucket {
   return {
     async put(key, bytes, mimeType) {
       const response = await send('PUT', pathOf(key), bytes, mimeType);
-      if (!response.ok) await refused('keep an image', response);
+      if (!response.ok) await refused('keep a file', response);
       await response.body?.cancel();
     },
     async get(key) {
@@ -79,12 +79,12 @@ export function createS3Bucket(config: S3Config): Bucket {
         await response.body?.cancel();
         return null;
       }
-      if (!response.ok) await refused('return an image', response);
+      if (!response.ok) await refused('return a file', response);
       return new Uint8Array(await response.arrayBuffer());
     },
     async delete(key) {
       const response = await send('DELETE', pathOf(key));
-      if (!response.ok && response.status !== 404) await refused('remove an image', response);
+      if (!response.ok && response.status !== 404) await refused('remove a file', response);
       await response.body?.cancel();
     },
     async *list(prefix) {
@@ -96,7 +96,7 @@ export function createS3Bucket(config: S3Config): Bucket {
           `prefix=${awsEncode(prefix)}`,
         ].join('&');
         const response = await send('GET', `/?${query}`);
-        if (!response.ok) await refused('list its images', response);
+        if (!response.ok) await refused('list its files', response);
         const xml = await response.text();
         yield [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].flatMap(([, entry]) => {
           const key = tag(entry, 'Key');

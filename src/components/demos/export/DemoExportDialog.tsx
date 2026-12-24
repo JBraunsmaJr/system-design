@@ -5,7 +5,7 @@ import { Button } from '../../../common/components/button/Button';
 import { getBreadcrumbLabelsFlat } from '../../../collab/stores/diagramStore';
 import type { DemoBeat } from '../../../domain/demos/demoBeats';
 import { planDemoFrames, summarizeDemoFrames } from '../../../domain/demos/demoExportPlan';
-import type { Demo } from '../../../domain/demos/demoTypes';
+import { type Demo, isVideo as isVideoMedia } from '../../../domain/demos/demoTypes';
 import {
   buildTimeline,
   DEFAULT_EXPORT_OPTIONS,
@@ -77,6 +77,7 @@ export default function DemoExportDialog({
   );
   const frames = useMemo(() => plans.map((p) => p.frame), [plans]);
   const summary = useMemo(() => summarizeDemoFrames(plans), [plans]);
+  const videos = frozen.beats.filter((b) => b.kind === 'image' && isVideoMedia(b.media)).length;
   const isVideo = options.format === 'gif' || options.format === 'mp4';
   const duration = useMemo(() => {
     const timeline = buildTimeline(frames, options);
@@ -206,6 +207,9 @@ export default function DemoExportDialog({
         <p className="scenario-export__summary">
           {count(plans.length, 'beat', 'beats')}
           {isVideo && ` · about ${formatDuration(duration)}`}
+          {options.format === 'mp4' &&
+            videos > 0 &&
+            `, and longer for ${videos === 1 ? 'the video' : 'the videos'} in it`}
           {options.format === 'gif' && ' · 960×540'}
           {(options.format === 'mp4' || options.format === 'png') && ' · 1920×1080'}
         </p>
@@ -213,6 +217,13 @@ export default function DemoExportDialog({
           <p className="scenario-export__summary">
             Each beat is a still, with a fade to the next. Code changes and camera moves are
             animated when presenting, not yet in the video.
+          </p>
+        )}
+        {videos > 0 && (
+          <p className="scenario-export__summary">
+            {options.format === 'mp4'
+              ? 'Videos are played to their end, without sound.'
+              : 'A video is shown as its first frame. Export an MP4 to have it play.'}
           </p>
         )}
         {warnings.length > 0 && <p className="scenario-export__warning">{warnings.join(' ')}</p>}

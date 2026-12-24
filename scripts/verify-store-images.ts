@@ -47,6 +47,7 @@ const DATABASE_URL = process.env.DATABASE_URL ?? '';
 const S3 = process.env.S3_TEST_ENDPOINT ?? '';
 const EDITOR = 'https://editor.example';
 const MAX = 64 * 1024;
+const MAX_FILE = 128 * 1024;
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Sign-in is not under test here; sessions are made directly. */
@@ -156,6 +157,7 @@ async function run(label: string, backend: Backend, bucket: Bucket | null) {
       ...backend,
       images,
       maxImageBytes: MAX,
+      maxFileBytes: MAX_FILE,
       isAdmin: ({ groups }) => groups.includes('admins'),
       workspaceCreation: 'admins',
       publicUrl: () => origin,
@@ -288,6 +290,69 @@ async function run(label: string, backend: Backend, bucket: Bucket | null) {
       (await call(ed, 'PUT', at(doc, hash), picture, { origin: 'https://evil.example' })).status ===
         403,
       'and one another site had the browser send',
+    );
+
+    console.log('  -- files of any kind --');
+    const fileAt = (docId: string, of: string) => `/documents/${docId}/files/${of}`;
+    const asBytes = { 'content-type': 'application/octet-stream' };
+    const page = new TextEncoder().encode('<!doctype html><script>alert(1)</script>');
+    const attached = await call(ed, 'PUT', fileAt(doc, sha(page)), page, asBytes);
+    check(
+      attached.status === 201 &&
+        (attached.json.file as { mimeType: string }).mimeType === 'application/octet-stream',
+      'an editor attaches a file that is not an image',
+    );
+    for (const path of [fileAt(doc, sha(page)), at(doc, sha(page))]) {
+      const got = await call(vic, 'GET', path);
+      check(
+        sha(got.bytes) === sha(page) &&
+          got.headers.get('content-type') === 'application/octet-stream' &&
+          got.headers.get('content-disposition') === 'attachment',
+        `a viewer downloads it from ${path.includes('/files/') ? 'files' : 'images'}, never as a page`,
+      );
+    }
+    check(
+      (await call(out, 'GET', fileAt(doc, sha(page)))).status === 404 &&
+        (await call(vic, 'PUT', fileAt(doc, sha(page)), page, asBytes)).status === 403,
+      'someone outside cannot, and a viewer adds none',
+    );
+    const startsWith = (hex: string) =>
+      new Uint8Array(Buffer.concat([Buffer.from(hex, 'hex'), randomBytes(500)]));
+    const typeOf = async (bytes: Uint8Array) =>
+      (
+        (await call(ed, 'PUT', fileAt(doc, sha(bytes)), bytes, asBytes)).json.file as {
+          mimeType: string;
+        }
+      ).mimeType;
+    check(
+      (await typeOf(startsWith('000000206674797069736f6d'))) === 'video/mp4' &&
+        (await typeOf(startsWith('1a45dfa39f4286810142f7810142f2810442f381084282847765626d'))) ===
+          'video/webm' &&
+        (await typeOf(startsWith('000000206674797068656963'))) === 'application/octet-stream' &&
+        (await typeOf(png())) === 'image/png',
+      'videos and images are known by their first bytes, and a HEIC photo is not a video',
+    );
+    const big = png(MAX);
+    const tooBig = png(MAX_FILE);
+    check(
+      (await call(ed, 'PUT', fileAt(doc, sha(big)), big, asBytes)).status === 201 &&
+        (await call(ed, 'PUT', fileAt(doc, sha(tooBig)), tooBig, asBytes)).status === 413,
+      'files have a limit of their own',
+    );
+    check(
+      (
+        await call(ed, 'PUT', fileAt(doc, sha(page)), page, {
+          ...asBytes,
+          origin: 'https://evil.example',
+        })
+      ).status === 403,
+      'one another site had the browser send is refused',
+    );
+    const ticketFiles = `/workspaces/${A}/work/files`;
+    check(
+      (await call(ed, 'POST', ticketFiles, { hash: sha(page), from: { docId: doc } })).status ===
+        201 && sha((await call(vic, 'GET', `${ticketFiles}/${sha(page)}`)).bytes) === sha(page),
+      'a file goes with a ticket to the workspace',
     );
 
     console.log('  -- copying --');

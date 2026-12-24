@@ -67,8 +67,8 @@ services:
       # admins: only administrators create workspaces. anyone: anyone signed in.
       WORKSPACE_CREATION: ${WORKSPACE_CREATION:-admins}
       RETENTION_PERIOD: ${RETENTION_PERIOD:-30d}
-      # Where the images in documents and tickets are kept. Point these at a
-      # bucket you already have, or remove all four to keep images in
+      # Where the images and files in documents and tickets are kept. Point these at a
+      # bucket you already have, or remove all four to keep them in
       # PostgreSQL.
       S3_ENDPOINT: http://bucket:8333
       S3_BUCKET: notebook-images

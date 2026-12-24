@@ -39,6 +39,8 @@ const key = (of: ImagesOf, hash: string) =>
 /** A store that can be away, refuse, or be from before images. */
 function fakeStore() {
   const held = new Map<string, Blob>();
+  /** The ones that were sent as files, not images. */
+  const files = new Set<string>();
   let failWith: StoreClientError | null = null;
   const asked: string[] = [];
   const check = () => {
@@ -57,6 +59,14 @@ function fakeStore() {
       if (!blob) throw missing();
       return blob;
     },
+    async putFile(of: ImagesOf, hash: string, blob: Blob) {
+      check();
+      files.add(key(of, hash));
+      held.set(key(of, hash), blob);
+    },
+    async getFile(of: ImagesOf, hash: string) {
+      return client.getImage(of, hash);
+    },
     async copyImage(of: ImagesOf, from: ImagesOf, hash: string) {
       check();
       const blob = held.get(key(from, hash));
@@ -64,7 +74,13 @@ function fakeStore() {
       held.set(key(of, hash), blob);
     },
   } as unknown as TrustedStoreClient;
-  return { client, held, asked, fail: (error: StoreClientError | null) => (failWith = error) };
+  return {
+    client,
+    held,
+    files,
+    asked,
+    fail: (error: StoreClientError | null) => (failWith = error),
+  };
 }
 
 const OFFLINE = new StoreClientError('away', 'offline');
@@ -144,6 +160,41 @@ async function run() {
   assert(
     !reader.library.canAdd('document') && !(await reader.library.keep(file(), 'document')).ok,
     'someone who may only read cannot add one',
+  );
+
+  const log = new TextEncoder().encode('12:00 it broke');
+  const logHash = await hashBytes(log);
+  const logFile = () => new File([log], 'run.log', { type: 'text/html' });
+  const attached = await shared.library.attach(logFile(), 'document');
+  assert(
+    attached.ok &&
+      !attached.media.dataUrl &&
+      attached.media.mimeType === 'application/octet-stream' &&
+      store.files.has(key(D, logHash)),
+    'a file of any kind goes to the store as it is, whatever it says it is',
+  );
+  const got = await reader.library.loadFile(logHash, 'document');
+  assert(got.ok && (await got.blob.text()) === '12:00 it broke', 'and comes back the same');
+  const own = library();
+  assert(
+    (await own.library.attach(logFile(), 'document')).ok &&
+      (await own.library.loadFile(logHash, 'document')).ok,
+    'with no store the document keeps a small one',
+  );
+  const bigFile = await own.library.attach(
+    new File([new Uint8Array(MAX_DOCUMENT_IMAGE_BYTES + 1).fill(1)], 'big.zip'),
+    'document',
+  );
+  assert(!bigFile.ok && /Files kept/.test(bigFile.message), 'and refuses a large one');
+  assert(
+    !(await own.library.attach(new File([], 'empty.log'), 'document')).ok,
+    'an empty one is refused too',
+  );
+  const leaving = fakeStore();
+  await moveImagesToStore(leaving.client, own.doc, D);
+  assert(
+    leaving.files.has(key(D, logHash)) && Object.keys(own.images.getSnapshot()).length === 0,
+    'it moves to the store when the document joins a workspace',
   );
 
   console.log('\n=== When the store does not take it ===');

@@ -49,7 +49,9 @@ export interface StoreConfig {
   maxTotalBytes: number;
   /** The largest image taken. */
   maxImageBytes: number;
-  /** Where images are kept. Null keeps them in the database. */
+  /** The largest file of any other kind taken. */
+  maxFileBytes: number;
+  /** Where images and files are kept. Null keeps them in the database. */
   imageBucket: S3Config | null;
   /** How often the retention sweep runs. */
   purgeIntervalMs: number;
@@ -226,6 +228,7 @@ export function loadStoreConfig(env: Env = process.env): StoreConfig {
     maxBlobsPerDocument: positive(env, 'MAX_BLOBS_PER_DOCUMENT', 100_000),
     maxTotalBytes: positive(env, 'MAX_TOTAL_BYTES', Number.POSITIVE_INFINITY),
     maxImageBytes: positive(env, 'MAX_IMAGE_BYTES', 10 * 1024 * 1024),
+    maxFileBytes: positive(env, 'MAX_FILE_BYTES', 50 * 1024 * 1024),
     imageBucket: imageBucket(env),
     purgeIntervalMs: positive(env, 'PURGE_INTERVAL_MINUTES', 60) * 60_000,
     allowUnauthenticated,

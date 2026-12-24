@@ -9,17 +9,27 @@ import {
   useState,
 } from 'react';
 import type { ImagePlace } from '../../collab/trusted/imageLibrary';
-import { INLINE_IMAGE_TYPES } from '../../domain/demos/demoMedia';
-import { imageMarkdown, imageNameFrom } from '../../domain/images/imageText';
+import { formatBytes, INLINE_IMAGE_TYPES } from '../../domain/demos/demoMedia';
+import {
+  attachedNameFrom,
+  fileMarkdown,
+  imageMarkdown,
+  imageNameFrom,
+} from '../../domain/images/imageText';
+import { FilePicker } from './FilePicker';
 import { useImages } from './imagesContext';
 
 export interface AddImages {
   /** Whether images can be added here at all. */
   enabled: boolean;
+  /** Whether files of other kinds can be attached as well. */
+  filesEnabled: boolean;
   /** One is being prepared or sent. */
   adding: boolean;
-  /** Opens the file picker. */
+  /** Opens the file picker, for images to show. */
   choose(): void;
+  /** Opens it for files to attach, images too: as they are, to download. */
+  chooseFiles(): void;
   /**
    * Call when the textarea loses the focus, with what that ends. Choosing a
    * file takes the focus, and so may anything clicked while an image is on
@@ -37,7 +47,8 @@ export interface AddImages {
 }
 
 /**
- * Pasting, dropping and choosing images in a textarea of Markdown. The image
+ * Pasting, dropping and choosing images and other files in a textarea of
+ * Markdown. An image is shown and any other file attached. It
  * is kept first and the text changed after, so nobody ever sees text that
  * shows an image which is not there yet.
  */
@@ -46,15 +57,19 @@ export function useAddImages({
   value,
   onChange,
   place = 'document',
+  files: filesAllowed = true,
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
   onChange: (value: string) => void;
   place?: ImagePlace;
+  /** Off where the text is shown to an audience: a slide. */
+  files?: boolean;
 }): AddImages {
   const images = useImages();
   const enabled = images?.canAdd(place) ?? false;
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
   const busy = useRef(false);
   const choosing = useRef(false);
@@ -80,10 +95,10 @@ export function useAddImages({
     if (end && document.activeElement !== textareaRef.current) end();
   };
 
-  const add = async (files: readonly File[]) => {
+  const add = async (files: readonly File[], attach = false) => {
     if (!images || files.length === 0) return;
     if (busy.current) {
-      images.report('Another image is still being added', 'Add this one once it is done.');
+      images.report('Another file is still being added', 'Add this one once it is done.');
       return;
     }
     busy.current = true;
@@ -91,19 +106,32 @@ export function useAddImages({
     const added: string[] = [];
     try {
       for (const file of files) {
-        const kept = await images.add(file, place).catch(() => ({
-          ok: false as const,
-          message: 'The image could not be read.',
-        }));
-        if (kept.ok) added.push(imageMarkdown(imageNameFrom(file.name), kept.media.id));
-        else images.report(`${file.name || 'The image'} was not added`, kept.message);
+        const asImage = !attach && (INLINE_IMAGE_TYPES as readonly string[]).includes(file.type);
+        if (!asImage && !filesAllowed) {
+          images.report(
+            `${file.name || 'The file'} was not added`,
+            'Only PNG, JPEG, WebP and GIF images can be shown here.',
+          );
+          continue;
+        }
+        const kept = await (asImage ? images.add(file, place) : images.attach(file, place)).catch(
+          () => ({ ok: false as const, message: 'It could not be read.' }),
+        );
+        if (!kept.ok) {
+          images.report(`${file.name || 'The file'} was not added`, kept.message);
+        } else if (asImage) {
+          added.push(imageMarkdown(imageNameFrom(file.name), kept.media.id));
+        } else {
+          const { id, size } = kept.media;
+          added.push(fileMarkdown(attachedNameFrom(file.name), id, formatBytes(size)));
+        }
       }
     } finally {
       busy.current = false;
     }
     if (!mounted.current) {
       if (added.length > 0) {
-        images.report('The image was not added', 'The text was closed before it had arrived.');
+        images.report('The file was not added', 'The text was closed before it had arrived.');
       }
       return;
     }
@@ -128,12 +156,25 @@ export function useAddImages({
 
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
 
+  const onPick = (files: File[] | null, attach: boolean) => {
+    choosing.current = false;
+    // The picker took the focus; nobody left the text.
+    done.current = null;
+    textareaRef.current?.focus();
+    if (files) void add(files, attach);
+  };
+
   return {
     enabled,
+    filesEnabled: enabled && filesAllowed,
     adding,
     choose() {
       choosing.current = true;
       inputRef.current?.click();
+    },
+    chooseFiles() {
+      choosing.current = true;
+      fileInputRef.current?.click();
     },
     whenDone(end) {
       if (choosing.current || busy.current) done.current = end;
@@ -159,35 +200,21 @@ export function useAddImages({
       },
     },
     input: enabled && (
-      <input
-        ref={(element) => {
-          inputRef.current = element;
-          // React has no onCancel for a file input.
-          if (!element) return;
-          const onCancel = () => {
-            choosing.current = false;
-            done.current = null;
-            textareaRef.current?.focus();
-          };
-          element.addEventListener('cancel', onCancel);
-          return () => element.removeEventListener('cancel', onCancel);
-        }}
-        type="file"
-        multiple
-        accept={INLINE_IMAGE_TYPES.join(',')}
-        hidden
-        aria-label="Choose images"
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])];
-          // Cleared so choosing the same file again still counts.
-          event.target.value = '';
-          choosing.current = false;
-          // The picker took the focus; nobody left the text.
-          done.current = null;
-          textareaRef.current?.focus();
-          void add(files);
-        }}
-      />
+      <>
+        <FilePicker
+          inputRef={inputRef}
+          label="Choose images"
+          accept={INLINE_IMAGE_TYPES.join(',')}
+          onPick={(files) => onPick(files, false)}
+        />
+        {filesAllowed && (
+          <FilePicker
+            inputRef={fileInputRef}
+            label="Choose files to attach"
+            onPick={(files) => onPick(files, true)}
+          />
+        )}
+      </>
     ),
   };
 }

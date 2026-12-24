@@ -202,7 +202,7 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
             missing: false,
             title,
             narration,
-            message: 'No image chosen yet',
+            message: 'No image or video chosen yet',
           },
         ];
       }
@@ -215,7 +215,7 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
             missing: true,
             title,
             narration,
-            message: 'This image is not available here',
+            message: 'What this showed is not available here',
           },
         ];
       }

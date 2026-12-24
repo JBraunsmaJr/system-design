@@ -429,6 +429,16 @@ console.log('\n=== A running store answers as described ===');
       await run('addWorkImage', image);
       await run('readWorkImage');
       await run('copyDocumentImage', { body: { hash, from: { workspaceId: ids.workspaceId } } });
+      const file = {
+        body: new Uint8Array(png),
+        headers: { 'content-type': 'application/octet-stream' },
+      };
+      await run('addDocumentFile', file);
+      await run('readDocumentFile');
+      await run('copyWorkFile', { body: { hash, from: { docId: ids.docId } } });
+      await run('addWorkFile', file);
+      await run('readWorkFile');
+      await run('copyDocumentFile', { body: { hash, from: { workspaceId: ids.workspaceId } } });
     }
     await run('readWorkIds');
     await run('setWorkIdPrefix', { body: { prefix: 'PLAT' } });

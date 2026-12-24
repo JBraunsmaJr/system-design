@@ -42,6 +42,15 @@ export interface CapturedStep {
   /** The step's diagram, sized to the layout's diagram rectangle; null when
    * the step has nothing to show (its level was deleted, or is empty). */
   diagram: ImageBitmap | null;
+  /** A video to play over the picture, which shows its first frame. */
+  clip?: StepClip;
+}
+
+export interface StepClip {
+  blob: Blob;
+  seconds: number;
+  /** Where on the picture, as fractions of its width and height. */
+  at: { x: number; y: number; width: number; height: number };
 }
 
 interface DiagramSnapshot {

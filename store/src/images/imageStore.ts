@@ -1,5 +1,7 @@
 /**
- * The images in documents and in workspaces' tickets (docs/store-images.md).
+ * The images in documents and in workspaces' tickets, and the files attached
+ * to them (docs/store-images.md). Here a file is an image like any other;
+ * only the routes tell them apart.
  *
  * An image belongs to one owner: a document, or a workspace's work, by the
  * id of its log. It is addressed by the SHA-256 of its bytes, within that

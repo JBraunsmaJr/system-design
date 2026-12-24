@@ -24,7 +24,7 @@ import {
   wordAt,
 } from '../../domain/demos/codeMarks';
 import { parseEmphasis } from '../../domain/demos/codeMorph';
-import { formatBytes, INLINE_IMAGE_TYPES } from '../../domain/demos/demoMedia';
+import { formatBytes, INLINE_IMAGE_TYPES, VIDEO_TYPES } from '../../domain/demos/demoMedia';
 import { useAddImages } from '../images/useAddImages';
 import type {
   CodeSegment,
@@ -58,7 +58,7 @@ export interface SegmentEditorProps {
   onRemoveState: (stateId: string) => void;
   onMoveState: (stateId: string, direction: 'up' | 'down') => void;
   /** Reads the file and attaches it; reports a refusal itself. */
-  onChooseImage: (file: File) => void;
+  onChooseImage: (file: File) => Promise<void>;
 }
 
 function Field({
@@ -115,6 +115,7 @@ function SlideEditor({
     textareaRef: bodyRef,
     value: segment.body,
     onChange: (body) => onChange((s) => ({ ...s, body })),
+    files: false,
   });
   return (
     <>
@@ -222,49 +223,52 @@ function ImageEditor({
   media: Readonly<Record<string, DemoMedia>>;
   readOnly: boolean;
   onChange: (update: (s: ImageSegment) => ImageSegment) => void;
-  onChooseImage: (file: File) => void;
+  onChooseImage: (file: File) => Promise<void>;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(false);
   const image = segment.mediaId ? media[segment.mediaId] : undefined;
   const onFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     // Cleared so choosing the same file again still fires.
     event.target.value = '';
-    if (file) onChooseImage(file);
+    if (!file) return;
+    setAdding(true);
+    void onChooseImage(file).finally(() => setAdding(false));
   };
   return (
     <>
       <div className="demo-field">
-        <span className="demo-field__label">Image</span>
+        <span className="demo-field__label">Image or video</span>
         {image ? (
           <span className="demo-editor__file">
             {image.name} · {formatBytes(image.size)}
           </span>
         ) : segment.mediaId ? (
           <span className="demo-editor__warning">
-            This image is not available here. Choose it again to restore it.
+            What was chosen is not available here. Choose it again to restore it.
           </span>
         ) : null}
         <input
           ref={inputRef}
           type="file"
-          accept={INLINE_IMAGE_TYPES.join(',')}
+          accept={[...INLINE_IMAGE_TYPES, ...VIDEO_TYPES].join(',')}
           className="demo-editor__file-input"
           onChange={onFile}
-          aria-label="Choose an image"
+          aria-label="Choose an image or a video"
           tabIndex={-1}
         />
         <Button
           variant="secondary"
           size="sm"
           icon={<ImagePlus size={14} />}
-          disabled={readOnly}
+          disabled={readOnly || adding}
           onClick={() => inputRef.current?.click()}
         >
-          {image ? 'Replace image' : 'Choose image'}
+          {adding ? 'Adding…' : image ? 'Replace' : 'Choose image or video'}
         </Button>
         <span className="demo-field__hint">
-          PNG, JPEG, WebP or GIF. A large image is scaled down.
+          PNG, JPEG, WebP or GIF, or an MP4 or WebM video. A large image is scaled down.
         </span>
       </div>
       <Narration

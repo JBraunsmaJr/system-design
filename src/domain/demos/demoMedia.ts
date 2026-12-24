@@ -15,6 +15,10 @@ export const MAX_INLINE_IMAGE_BYTES = 1024 * 1024;
  * out: it can hold script and references to outside the file. */
 export const INLINE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
 
+/** What a demo can play. Whether a browser can play one of these depends on
+ * what is inside it, and is found out by trying. */
+export const VIDEO_TYPES = ['video/mp4', 'video/webm'] as const;
+
 export type MediaRejection = 'not-an-image' | 'too-large' | 'unreadable';
 
 export function describeMediaRejection(reason: MediaRejection): string {

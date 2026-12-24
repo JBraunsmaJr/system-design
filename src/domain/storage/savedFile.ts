@@ -1,24 +1,36 @@
 /**
  * A saved document with its images (docs/store-images.md): one `.json` with
  * them written in, or a zip of the `.json` and an `images` folder. Either
- * opens again anywhere, with no store and nobody signed in.
+ * opens again anywhere, with no store and nobody signed in. Attached files
+ * the document keeps itself go along, in a `files` folder.
  *
  * In the zip, an image's entry in the document says which file it is
  * (`file`) in place of its bytes. The text names images by hash either way.
  */
 import type { DiagramFile } from '../canvas/serialization.ts';
-import { bytesToDataUrl, hashBytes } from '../demos/demoMedia.ts';
-import { imageHashesIn, imageSegments } from '../images/imageText.ts';
+import { bytesToDataUrl, hashBytes, VIDEO_TYPES } from '../demos/demoMedia.ts';
+import { isVideo } from '../demos/demoTypes.ts';
+import { fileHashesIn, imageHashesIn, mediaSegments } from '../images/imageText.ts';
 import { sanitizeFileName } from '../../common/utils/string.ts';
 
-/** The images a file shows and does not carry: the ones a store has. */
+/** The images a file shows and does not carry: the ones a store has. Not
+ * videos or attached files, which stay there (filesNotIn). */
 export function imagesNotIn(file: DiagramFile): string[] {
   const { images = {}, demoMedia = {}, ...contents } = file;
   const inText = imageHashesIn(JSON.stringify(contents)).filter((hash) => !images[hash]);
   const inDemos = Object.values(demoMedia)
-    .filter((media) => !media.dataUrl)
+    .filter((media) => !media.dataUrl && !isVideo(media))
     .map((media) => media.id);
   return [...new Set([...inText, ...inDemos])];
+}
+
+/** How many attached files and videos a file names that stay in the store.
+ * They can be of any size, so a saved file does not take them along. */
+export function filesNotIn(file: DiagramFile): number {
+  const { images = {}, demoMedia = {}, ...contents } = file;
+  const attached = fileHashesIn(JSON.stringify(contents)).filter((hash) => !images[hash]);
+  const videos = Object.values(demoMedia).filter((media) => !media.dataUrl && isVideo(media));
+  return new Set([...attached, ...videos.map((media) => media.id)]).size;
 }
 
 export const hasImages = (file: DiagramFile): boolean =>
@@ -77,9 +89,10 @@ const bytesOf = (dataUrl: string) =>
 /** What the text calls each image, for naming its file. */
 function namesIn(value: unknown, names = new Map<string, string>()): Map<string, string> {
   if (typeof value === 'string') {
-    if (value.includes('](image:')) {
-      for (const part of imageSegments(value)) {
-        if ('image' in part && !names.has(part.image)) names.set(part.image, part.name);
+    if (/\]\((image|attachment):/.test(value)) {
+      for (const part of mediaSegments(value)) {
+        const hash = 'image' in part ? part.image : 'file' in part ? part.file : null;
+        if (hash && !names.has(hash)) names.set(hash, (part as { name: string }).name);
       }
     }
   } else if (value && typeof value === 'object') {
@@ -102,13 +115,19 @@ export async function zipSavedFile(file: DiagramFile, name: string): Promise<Uin
         if (!dataUrl) return [hash, rest];
         let path = pathOf.get(hash);
         if (!path) {
+          const isImage = rest.mimeType in EXTENSIONS;
+          const folder = isImage ? 'images' : 'files';
+          // An image's name in the text has no ending; a file's has.
+          const called = (isImage && names.get(hash)) || rest.name;
           const base = sanitizeFileName(
-            (names.get(hash) ?? rest.name.replace(/\.[a-z0-9]{1,5}$/i, '')).slice(0, 60),
-            'image',
+            called.replace(/\.[a-z0-9]{1,10}$/i, '').slice(0, 60),
+            isImage ? 'image' : 'file',
           );
-          const extension = EXTENSIONS[rest.mimeType] ?? 'png';
-          path = `images/${base}.${extension}`;
-          for (let n = 2; taken.has(path); n++) path = `images/${base}-${n}.${extension}`;
+          const ending = isImage
+            ? `.${EXTENSIONS[rest.mimeType]}`
+            : (/\.[a-z0-9]{1,10}$/i.exec(called)?.[0].toLowerCase() ?? '');
+          path = `${folder}/${base}${ending}`;
+          for (let n = 2; taken.has(path); n++) path = `${folder}/${base}-${n}${ending}`;
           taken.add(path);
           pathOf.set(hash, path);
           files.set(path, bytesOf(dataUrl));
@@ -147,7 +166,8 @@ export async function readSavedFile(bytes: Uint8Array): Promise<string> {
   const { strFromU8, unzipSync } = await import('fflate');
   const entries = unzipSync(bytes, {
     filter: ({ name }) =>
-      !name.startsWith('__MACOSX/') && (/\.json$/i.test(name) || /(^|\/)images\/[^/]+$/.test(name)),
+      !name.startsWith('__MACOSX/') &&
+      (/\.json$/i.test(name) || /(^|\/)(images|files)\/[^/]+$/.test(name)),
   });
   // The document is the .json nearest the top.
   const depth = (path: string) => path.split('/').length;
@@ -163,7 +183,9 @@ export async function readSavedFile(bytes: Uint8Array): Promise<string> {
     for (const [hash, entry] of Object.entries(list as Record<string, Record<string, unknown>>)) {
       if (typeof entry?.file !== 'string') continue;
       const image = entries[folder + entry.file];
-      const type = EXTENSIONS[String(entry.mimeType)] ? String(entry.mimeType) : 'image/png';
+      const said = String(entry.mimeType);
+      const known = said in EXTENSIONS || (VIDEO_TYPES as readonly string[]).includes(said);
+      const type = known ? said : 'application/octet-stream';
       if (image && (await hashBytes(image)) === hash) entry.dataUrl = bytesToDataUrl(image, type);
       delete entry.file;
     }

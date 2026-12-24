@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { Image, Link, Path, Rect, type Styles, Svg, Text, View } from '@react-pdf/renderer';
 import type { SrdTextImage } from '../../../domain/srd/srdTypes';
-import { imageHashOf } from '../../../domain/images/imageText';
+import { attachedFileNote, fileHashOf, imageHashOf } from '../../../domain/images/imageText';
 import type { Nodes, Paragraph, Parents, PhrasingContent, RootContent, Table } from 'mdast';
 import { parseMarkdown } from './srdPdfMarkdownTree';
 
@@ -85,7 +85,11 @@ function renderInline(nodes: PhrasingContent[], styles: PdfMarkdownStyles): Reac
             {renderInline(node.children, styles)}
           </Link>
         ) : (
-          <Fragment key={i}>{renderInline(node.children, styles)}</Fragment>
+          <Fragment key={i}>
+            {fileHashOf(node.url)
+              ? attachedFileNote(plainText(node))
+              : renderInline(node.children, styles)}
+          </Fragment>
         );
       case 'image':
         // One from another site would be fetched from there, and one that is

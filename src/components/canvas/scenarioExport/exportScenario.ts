@@ -153,7 +153,11 @@ const CODEC_NAMES: Record<string, string> = { avc: 'H.264', vp9: 'VP9', av1: 'AV
 async function exportVideo(ctx: EncodeContext, kind: 'gif' | 'mp4'): Promise<ExportResult> {
   const frames = await composeFrames(ctx);
   const timeline = buildTimeline(
-    ctx.steps.map((s) => s.plan),
+    // A GIF shows a video's first frame: it would be far too large with it.
+    ctx.steps.map((s) => ({
+      ...s.plan,
+      clipSeconds: kind === 'mp4' ? s.clip?.seconds : undefined,
+    })),
     ctx.options,
     CROSSFADE_FRAMES[kind],
   );
@@ -182,6 +186,18 @@ async function exportVideo(ctx: EncodeContext, kind: 'gif' | 'mp4'): Promise<Exp
           frames,
           timeline,
           ...size,
+          clips: ctx.steps.map(({ clip }) => {
+            if (!clip || kind === 'gif') return null;
+            const { diagram: d } = ctx.layout;
+            const [x, y] = [size.width / FRAME_WIDTH, size.height / FRAME_HEIGHT];
+            return {
+              blob: clip.blob,
+              x: (d.x + clip.at.x * d.width) * x,
+              y: (d.y + clip.at.y * d.height) * y,
+              width: clip.at.width * d.width * x,
+              height: clip.at.height * d.height * y,
+            };
+          }),
           // More pixels are asked for to see more detail: compress less to
           // keep it.
           highBitrate: ctx.options.quality !== 'standard',
@@ -195,10 +211,17 @@ async function exportVideo(ctx: EncodeContext, kind: 'gif' | 'mp4'): Promise<Exp
       blob: new Blob([response.bytes], { type }),
       fileName: exportFileName(ctx.scenarioTitle, kind),
       note:
-        kind === 'mp4' && codec && codec !== 'avc'
-          ? `This browser can't encode H.264, so the video is ${CODEC_NAMES[codec] ?? codec}. ` +
-            'It plays in browsers but may not in PowerPoint or Keynote.'
-          : undefined,
+        [
+          kind === 'mp4' && codec && codec !== 'avc'
+            ? `This browser can't encode H.264, so the video is ${CODEC_NAMES[codec] ?? codec}. ` +
+              'It plays in browsers but may not in PowerPoint or Keynote.'
+            : '',
+          response.stillClips
+            ? `${response.stillClips === 1 ? 'One video is' : `${response.stillClips} videos are`} shown as a still, because this browser can't read ${response.stillClips === 1 ? 'it' : 'them'} for an export.`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined,
     };
   } finally {
     worker.terminate();

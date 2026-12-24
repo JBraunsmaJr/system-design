@@ -365,7 +365,8 @@
   padding: 3cqh 3cqw;
 }
 
-.demo-image img {
+.demo-image img,
+.demo-image video {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;

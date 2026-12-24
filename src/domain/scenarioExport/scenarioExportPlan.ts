@@ -98,6 +98,12 @@ export interface ScenarioFramePlan {
   titleInPicture?: boolean;
 }
 
+/** A step as the timeline needs it. `clipSeconds` is the length of a video it
+ * plays, which it stays on screen for. */
+export type TimedStep = Pick<ScenarioFramePlan, 'title' | 'narration'> & {
+  clipSeconds?: number;
+};
+
 type FlatData = { parentPath?: string[] } | undefined;
 
 function parentPathOf(el: Node | Edge): string[] {
@@ -345,16 +351,18 @@ export type TimelineFrame =
  * so the total length is the same either way.
  */
 export function buildTimeline(
-  steps: readonly Pick<ScenarioFramePlan, 'title' | 'narration'>[],
+  steps: readonly TimedStep[],
   options: Pick<ScenarioExportOptions, 'secondsPerStep' | 'crossfade'>,
   fadeFrames: number = CROSSFADE_FRAMES.mp4,
 ): TimelineFrame[] {
   const frames: TimelineFrame[] = [];
   let t = 0;
   steps.forEach((step, i) => {
-    const hold = stepHoldSeconds(step, options.secondsPerStep);
+    const still = stepHoldSeconds(step, options.secondsPerStep);
     const fades = options.crossfade && i < steps.length - 1;
-    const fade = fades ? Math.min(CROSSFADE_SECONDS, hold / 2) : 0;
+    const fade = fades ? Math.min(CROSSFADE_SECONDS, still / 2) : 0;
+    // A video is played to its end, and faded from after it.
+    const hold = Math.max(still, (step.clipSeconds ?? 0) + fade);
     frames.push({ kind: 'hold', step: i, start: round(t), duration: round(hold - fade) });
     t += hold - fade;
     if (fades) {

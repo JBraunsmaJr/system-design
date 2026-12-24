@@ -202,6 +202,8 @@ const imagesAt = (of: ImagesOf) =>
     ? `/documents/${encodeURIComponent(of)}/images`
     : `/workspaces/${encodeURIComponent(of.workspaceId)}/work/images`;
 
+const filesAt = (of: ImagesOf) => imagesAt(of).replace(/images$/, 'files');
+
 const commentsAt = (of: CommentsOf) =>
   typeof of === 'string'
     ? `/documents/${encodeURIComponent(of)}/comments`
@@ -294,7 +296,30 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
       }
     },
 
-    /** Copies one the caller may read to where they may write, without it
+    /** Adds a file of any kind, under the SHA-256 of its bytes. */
+    async putFile(of: ImagesOf, hash: string, file: Blob): Promise<void> {
+      await answer(
+        await reach(`${filesAt(of)}/${id(hash)}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/octet-stream' },
+          body: file,
+        }),
+      );
+    },
+
+    /** The file. Its type is what the store found it to be: an image, a video
+     * or only bytes. */
+    async getFile(of: ImagesOf, hash: string): Promise<Blob> {
+      const response = await reach(`${filesAt(of)}/${id(hash)}`, {});
+      if (!response.ok) await answer(response);
+      try {
+        return await response.blob();
+      } catch (error) {
+        throw new StoreClientError(`The file did not arrive: ${String(error)}`, 'offline');
+      }
+    },
+
+    /** Copies one of either kind that the caller may read to where they may write, without it
      * passing through the browser. */
     async copyImage(of: ImagesOf, from: ImagesOf, hash: string): Promise<void> {
       await request(imagesAt(of), {

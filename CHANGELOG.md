@@ -24,13 +24,19 @@ American English.
   button. In a workspace images are kept beside the document, and only people who can see the document can see them;
   without one they are kept inside the document, up to 1 MB each. Large images are scaled down. They are included in
   the SRD's PDF, in both Markdown exports, and in demos.
+- [MINOR] **Attach any file.** Drop a test report, a log or an archive on a description or a comment, or click the
+  paperclip, and anyone who can see the document can download it. In a workspace a file can be up to 50 MB; without one,
+  up to 1 MB is kept inside the document. Exports carry images only, and name an attached file in its place.
+- [MINOR] **Videos in demos.** A demo's image segment also takes an MP4 or WebM video. It plays when you present, and in an
+  MP4 export, where it has no sound. PDF, PNG and GIF exports show its first frame.
 - [MINOR] **Saved files can be a zip.** Saving a document that has images asks whether you want a zip, with the images
   in a folder, or one `.json` with everything in it. Both open again anywhere. Files saved by this version do not open
   in earlier ones.
 - [MINOR] **For administrators: a bucket for images.** The store keeps images in any S3-compatible bucket when
   `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` are set, and in PostgreSQL otherwise, so
   nothing has to change to upgrade. The workspace deployment files now include one, which needs `IMAGE_STORE_SECRET` in
-  `.env`. Back the bucket up as well as the database.
+  `.env`. Back the bucket up as well as the database. Attached files and videos are kept there too, up to
+  `MAX_FILE_BYTES` each (50 MB). Your proxy has to let bodies of that size through: `client_max_body_size` in nginx.
 - [MINOR] **Link to a ticket.** The link button on an open ticket, requirement or any other item copies a link that
   opens the notebook on it. A workspace ticket opens in the workspace's view for anyone in the workspace, after
   signing in if they have to, and a link made before a ticket moved to the workspace still finds it.

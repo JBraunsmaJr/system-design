@@ -6,6 +6,7 @@ import type { ImageLibrary } from '../../collab/trusted/imageLibrary';
 import {
   imageHashesIn,
   imageSegments,
+  withFilesNoted,
   withImageNames,
   withImagesAs,
 } from '../../domain/images/imageText';
@@ -64,11 +65,12 @@ export function imageNames(text: string, hashes: readonly string[]): string[] {
   return hashes.map((hash) => names.get(hash) || 'image');
 }
 
-/** Markdown with its images written in, for downloadMarkdown to embed or to
+/** Markdown with its images written in and its attached files only named, for downloadMarkdown to embed or to
  * take out into files. Null when the person would rather stop. */
 export const fillMarkdownImages =
   (library: ImageLibrary | null) =>
-  async (markdown: string): Promise<string | null> => {
+  async (text: string): Promise<string | null> => {
+    const markdown = withFilesNoted(text);
     const hashes = imageHashesIn(markdown);
     if (hashes.length === 0) return markdown;
     const { found, missing } = await gatherImages(library, hashes);

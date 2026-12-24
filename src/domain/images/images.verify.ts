@@ -10,6 +10,7 @@ import { bytesToDataUrl, hashBytes } from '../demos/demoMedia.ts';
 import type { DemosDocument } from '../demos/demoTypes.ts';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../requirements/requirementsTypes.ts';
 import {
+  filesNotIn,
   hasImages,
   imagesNotIn,
   readSavedFile,
@@ -19,12 +20,18 @@ import {
 import { EMPTY_TEAM_DOCUMENT } from '../timeline/teamTypes.ts';
 import type { DocumentImage } from './documentImages.ts';
 import {
+  attachedNameFrom,
   excerptWithImageNames,
+  fileHashOf,
+  fileMarkdown,
   imageHashesIn,
   imageHashOf,
   imageMarkdown,
   imageNameFrom,
   imageSegments,
+  mediaHashesIn,
+  mediaSegments,
+  withFilesNoted,
   withImageNames,
 } from './imageText.ts';
 
@@ -82,6 +89,48 @@ async function run() {
   assert(
     excerptWithImageNames(`See ${imageMarkdown('Login', a.id)}`.slice(0, 40)) === 'See [Login]',
     'also where the text was cut off in the middle of one',
+  );
+
+  console.log('\n=== Attached files ===');
+  assert(
+    attachedNameFrom('Trace [2] #REQ-3.tar.gz') === 'Trace 2 REQ-3.tar.gz' &&
+      attachedNameFrom('Run [7].log') === 'Run 7.log' &&
+      attachedNameFrom('__init__.py') === 'init.py' &&
+      attachedNameFrom('test_results_1.xml') === 'test_results_1.xml' &&
+      attachedNameFrom('') === 'file',
+    'a file keeps its name and its ending, and nothing Markdown would read',
+  );
+  assert(
+    attachedNameFrom(`${'long '.repeat(40)}.zip`).length <= 80 &&
+      attachedNameFrom(`${'long '.repeat(40)}.zip`).endsWith('.zip'),
+    'a very long name is cut before its ending',
+  );
+  const link = fileMarkdown('trace.zip', b.id, '2.3 MB');
+  assert(fileHashOf(`attachment:${b.id}`) === b.id && fileHashOf('file:///x') === null, 'found');
+  assert(
+    JSON.stringify(mediaSegments(`See ${link}, ${imageMarkdown('one', a.id)}`)) ===
+      JSON.stringify([
+        { text: 'See ' },
+        { file: b.id, name: 'trace.zip', size: '2.3 MB' },
+        { text: ', ' },
+        { image: a.id, name: 'one' },
+      ]),
+    'text is cut where one is attached',
+  );
+  assert(
+    imageHashesIn(link).length === 0 &&
+      mediaHashesIn(JSON.stringify({ body: link })).join() === b.id,
+    'it is not an image, and is found in a document written out as JSON',
+  );
+  assert(
+    withFilesNoted(`See ${link}.`) === 'See trace.zip (attached file).',
+    'an export has only its name',
+  );
+  assert(
+    excerptWithImageNames(`See ${link}`) === 'See [trace.zip]' &&
+      excerptWithImageNames(`See ${link}`.slice(0, 50)) === 'See [trace.zip]' &&
+      excerptWithImageNames(`See ${link}`.slice(0, 98)) === 'See [trace.zip]',
+    'and so has the beginning of a comment, wherever it was cut off',
   );
 
   console.log('\n=== A file ===');
@@ -145,6 +194,48 @@ async function run() {
     parseDiagramFile(JSON.stringify(partly)).demoMedia?.[c.id]?.dataUrl === undefined &&
       c.id in (parseDiagramFile(JSON.stringify(partly)).demoMedia ?? {}),
     'a reference to an image in a store survives a file too',
+  );
+
+  const logBytes = new TextEncoder().encode('it broke');
+  const log: DocumentImage = {
+    id: await hashBytes(logBytes),
+    name: 'Run 7.log',
+    mimeType: 'application/octet-stream',
+    size: logBytes.length,
+    dataUrl: bytesToDataUrl(logBytes, 'application/octet-stream'),
+  };
+  const withFiles = {
+    ...file,
+    requirements: {
+      ...requirements,
+      items: [
+        ...requirements.items,
+        {
+          id: 'REQ-3',
+          typeId: 'requirement',
+          title: 'T',
+          body: `${fileMarkdown('Run 7.log', log.id, '8 B')} ${fileMarkdown('big.zip', unused.id, '9 MB')}`,
+        },
+      ],
+    },
+  };
+  const kept = parseDiagramFile(JSON.stringify({ ...withFiles, images: { [log.id]: log } }));
+  assert(kept.images?.[log.id]?.dataUrl === log.dataUrl, 'a file the document keeps is in it too');
+  assert(
+    !imagesNotIn(kept).includes(unused.id) && filesNotIn(kept) === 1,
+    'one a store keeps stays there, and is counted',
+  );
+  const filesZip = await zipSavedFile(kept, 'my-doc');
+  assert(
+    'my-doc/files/run-7.log' in unzipSync(filesZip) &&
+      parseDiagramFile(await readSavedFile(filesZip)).images?.[log.id]?.dataUrl === log.dataUrl,
+    'in a zip it is a file with its own ending, and comes back the same',
+  );
+  const clip = { id: unused.id, name: 'run.webm', mimeType: 'video/webm', size: 9 };
+  assert(
+    !imagesNotIn({ ...file, demoMedia: { [clip.id]: clip } }).includes(clip.id) &&
+      filesNotIn({ ...file, demoMedia: { [clip.id]: clip } }) === 1,
+    'nor is a demo\u2019s video fetched for a saved file',
   );
 
   console.log('\n=== A zip ===');

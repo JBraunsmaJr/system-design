@@ -1,6 +1,7 @@
-# Images in the store: design note
+# Images and files in the store: design note
 
-Status: **built**. Images only; video and other files come later, if at all. Replaces the media section
+Status: **built**, for images first and then for files of any kind and for videos in demos. Where this says image, a file
+is treated the same unless [Files and videos](#files-and-videos) says otherwise. Replaces the media section
 of [demos.md](demos.md) where the two differ, which is on what a saved file carries.
 
 ## What it has to do
@@ -17,7 +18,7 @@ private and needs no public address.
 
 The alternative is a signed bucket URL. It saves the store the traffic, but the link works for anyone who has it until it
 expires, whatever has happened to their access since, and the bucket has to be reachable by browsers. Images are small
-enough for the traffic not to matter. Video would reopen this.
+enough for the traffic not to matter. A video or a file is at most 50 MB, and goes the same way.
 
 | Request                                           | Who                                  |
 | ------------------------------------------------- | ------------------------------------ |
@@ -86,13 +87,33 @@ cannot be fetched shows its name and why, and is asked for again every 15 second
 - **Offline, or the store is away.** An image is embedded if it fits the limits and moved when the store is back.
 - **Images on other sites**, `![x](https://…)`, are not changed by any of this.
 
+## Files and videos
+
+A file is attached to a description or a comment as `[trace.zip](attachment:<hash> "2.3 MB")`: a link, with its size as the
+title, so that someone knows what they are about to download without asking the store.
+
+- **Kept with the images.** Same table, same bucket, same access, same lifecycle. The routes differ, `files` for `images`:
+  they take anything, up to `MAX_FILE_BYTES` (50 MB), and send it unchanged.
+- **Never opened.** The store works out the type itself: an image, a video, or `application/octet-stream`, which it sends as
+  an attachment. What the file claimed to be is not repeated, so an HTML file cannot run as a page of the store's.
+- **Held in memory** on its way through the store, and in the browser. That is what the limit is for. Streaming would lift
+  it, and is not built.
+- **Not in exports.** Only images are. An export has the file's name in its place. Nor are the files and videos a store
+  keeps written into a saved file or a copy made in the browser, since they can be of any size: the reference stays,
+  and **Save** says how many were left. The ones a document keeps itself are part of it, and go along.
+- **Not on slides.** A slide is for an audience, who cannot download anything.
+
+A **video** is what a demo's image segment holds when its media is a video. It is fetched whole before it plays, so
+the connection does not matter while presenting. In an MP4 export the encoder decodes it and draws it over the still of
+its beat, frame by frame, without sound. The other formats show the still.
+
 ## Exports
 
 | Export     | Images                                                                        |
 | ---------- | ----------------------------------------------------------------------------- |
 | PDF        | Drawn. WebP and GIF become JPEG first: the PDF library lacks both.            |
 | Markdown   | The person chooses: a zip with an `images` folder, or one file with base64    |
-| Demo       | Embedded                                                                      |
+| Demo       | Embedded. Videos play in an MP4 and are a still in the other formats          |
 | Saved file | The person chooses: a zip with an `images` folder, or one `.json` with base64 |
 
 A **saved file** is what **File > Save** writes and the editor opens again, unlike an export, which is only read. The
@@ -107,13 +128,13 @@ each one is, and opening the zip puts them back. An image whose bytes are not th
 
 ## Where it is
 
-| Part                                           | Where                                                        |
-| ---------------------------------------------- | ------------------------------------------------------------ |
-| Routes, both kinds of storage, purge and sweep | `store/src/images/`, `store/src/v2/imageRoutes.ts`           |
-| Text, limits, saved files                      | `src/domain/images/`, `src/domain/storage/savedFile.ts`      |
-| Finding, keeping and moving them               | `src/collab/trusted/imageLibrary.ts`, `moveImages.ts`        |
-| Adding, showing and gathering them for exports | `src/components/images/`                                     |
-| Tests                                          | `scripts/verify-store-images.ts`, `verify-images-browser.ts` |
+| Part                                           | Where                                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Routes, both kinds of storage, purge and sweep | `store/src/images/`, `store/src/v2/imageRoutes.ts`                                      |
+| Text, limits, saved files                      | `src/domain/images/`, `src/domain/storage/savedFile.ts`                                 |
+| Finding, keeping and moving them               | `src/collab/trusted/imageLibrary.ts`, `moveImages.ts`                                   |
+| Adding, showing and gathering them for exports | `src/components/images/`                                                                |
+| Tests                                          | `scripts/verify-store-images.ts`, `verify-images-browser.ts`, `verify-files-browser.ts` |
 
 The store is tested against PostgreSQL and SeaweedFS.
 

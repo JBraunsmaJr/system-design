@@ -498,6 +498,12 @@ console.log('=== Reading a file ===');
     ],
     {
       good: { ...image, id: 'good' },
+      video: {
+        ...image,
+        id: 'video',
+        mimeType: 'video/mp4',
+        dataUrl: 'data:video/mp4;base64,AAAA',
+      },
       wrongKey: { ...image, id: 'other' },
       script: { ...image, id: 'script', dataUrl: 'data:text/html;base64,AAAA' },
       remote: { ...image, id: 'remote', dataUrl: 'https://example.com/a.png' },
@@ -520,8 +526,8 @@ console.log('=== Reading a file ===');
   );
   assert(img.kind === 'image' && img.mediaId === null, 'a bad image reference reads as no image');
   assert(
-    same(Object.keys(messy.media), ['good']),
-    'media must be an inline image filed under its own id',
+    same(Object.keys(messy.media), ['good', 'video']),
+    'media must be an inline image or video filed under its own id',
   );
 
   const b: Demo = { ...sampleDemo(), id: 'b', createdAt: '2025-01-01T00:00:00.000Z' };

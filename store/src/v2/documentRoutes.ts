@@ -15,7 +15,7 @@
  *   ...    /v2/documents/:docId/poker              see pokerRoutes.ts
  *   ...    /v2/documents/:docId/feedback           see feedbackRoutes.ts
  *   ...    /v2/documents/:docId/comments           see commentRoutes.ts
- *   ...    /v2/documents/:docId/images             see imageRoutes.ts
+ *   ...    /v2/documents/:docId/images, /files     see imageRoutes.ts
  *   PUT    /v2/documents/:docId/hold               (administrators)
  *   DELETE /v2/documents/:docId/hold               (administrators)
  *   POST   /v2/documents/:docId/purge              (administrators)
@@ -159,7 +159,7 @@ export async function documentRoutes(context: V2Context): Promise<void> {
   // Feedback and comments have items under them; nothing else here goes deeper.
   if (tail === 'feedback') return documentFeedback(context, docId);
   if (tail === 'comments') return documentComments(context, docId);
-  if (tail === 'images') return documentImages(context, docId);
+  if (tail === 'images' || tail === 'files') return documentImages(context, docId, tail);
   if (context.parts.length > 3) fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
   if (tail === 'people') return documentPeople(context, docId);
   const seenVersion = positiveIntHeader(context.request, 'if-document-version');

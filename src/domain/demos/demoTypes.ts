@@ -62,7 +62,7 @@ export interface CodeSegment extends DemoSegmentBase {
   states: CodeState[];
 }
 
-/** One image. */
+/** One image, or one video: `isVideo` of its media says which. */
 export interface ImageSegment extends DemoSegmentBase {
   kind: 'image';
   /** A key of DemosDocument.media; null until an image is chosen. */
@@ -126,7 +126,7 @@ export interface Demo {
 }
 
 /**
- * An image a demo shows. Addressed by the SHA-256 of its bytes, so
+ * An image or a video a demo shows. Addressed by the SHA-256 of its bytes, so
  * the same image added twice - or imported again from a file - is one entry.
  */
 export interface DemoMedia {
@@ -140,6 +140,9 @@ export interface DemoMedia {
    * does (docs/store-images.md): it is then fetched by its hash. */
   dataUrl?: string;
 }
+
+export const isVideo = (media: Pick<DemoMedia, 'mimeType'>): boolean =>
+  media.mimeType.startsWith('video/');
 
 export interface DemosDocument {
   demos: Demo[];
@@ -159,7 +162,7 @@ export const SEGMENT_KIND_LABELS: Record<DemoSegmentKind, string> = {
   scenario: 'Scenario',
   slide: 'Slide',
   code: 'Code',
-  image: 'Image',
+  image: 'Image or video',
   plan: 'Plan',
 };
 
@@ -283,11 +286,15 @@ export function parseDemo(raw: unknown): Demo | null {
   };
 }
 
+/** What may be written into a document: images, videos, and attached files,
+ * which are all kept as plain bytes. Never a type a browser would run. */
+const INLINE_DATA_URL = /^data:(image\/|video\/|application\/octet-stream[;,])/;
+
 export function parseDemoMedia(raw: unknown): DemoMedia | null {
   if (!isRecord(raw) || typeof raw.id !== 'string') return null;
   // Inline, or kept by the store: never an address of somewhere else.
   const stored = raw.dataUrl === undefined && /^[0-9a-f]{64}$/.test(raw.id);
-  const inline = typeof raw.dataUrl === 'string' && raw.dataUrl.startsWith('data:image/');
+  const inline = typeof raw.dataUrl === 'string' && INLINE_DATA_URL.test(raw.dataUrl);
   if (!stored && !inline) return null;
   return {
     id: raw.id,

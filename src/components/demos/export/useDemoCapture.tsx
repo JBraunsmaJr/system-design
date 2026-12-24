@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getFontEmbedCSS, toPng } from 'html-to-image';
-import type { DemoBeat } from '../../../domain/demos/demoBeats';
+import type { DemoBeat, ImageBeat } from '../../../domain/demos/demoBeats';
+import { isVideo } from '../../../domain/demos/demoTypes';
+import type { ImageLibrary } from '../../../collab/trusted/imageLibrary';
+import { blobOfDataUrl } from '../../../collab/trusted/moveImages';
+import { lookAtVideo } from '../../images/videoFrames';
 import type { DemoFramePlan } from '../../../domain/demos/demoExportPlan';
 import type { FrameLayout } from '../../../domain/scenarioExport/scenarioExportPlan';
 import {
@@ -37,7 +41,49 @@ async function bitmapFromDataUrl(dataUrl: string): Promise<ImageBitmap> {
 /** The images a beat shows that are not in the beat itself. */
 function beatImages(beat: DemoBeat): string[] {
   if (beat.kind === 'slide') return imageHashesIn(beat.segment.body);
-  return beat.kind === 'image' && !beat.media.dataUrl ? [beat.media.id] : [];
+  return beat.kind === 'image' && !beat.media.dataUrl && !isVideo(beat.media)
+    ? [beat.media.id]
+    : [];
+}
+
+/** A video's beat as its first frame, and the video; or, when it cannot be
+ * had or played, as a note that says so. */
+async function videoOf(
+  beat: ImageBeat,
+  images: ImageLibrary | null,
+): Promise<{ beat: DemoBeat; clip: { blob: Blob; seconds: number } | null }> {
+  const { media } = beat;
+  const load = media.dataUrl
+    ? ({ ok: true, blob: blobOfDataUrl(media.dataUrl) } as const)
+    : await images?.loadFile(media.id, 'document').catch(() => null);
+  const look = load?.ok ? await lookAtVideo(load.blob) : null;
+  if (!load?.ok || !look) {
+    const { key, index, segmentId, segmentIndex, segmentTitle, title, narration } = beat;
+    const message = load?.ok
+      ? 'This browser cannot play this video'
+      : (load?.message ?? 'This video is not available here');
+    const place = { key, index, segmentId, segmentIndex, segmentTitle, title, narration };
+    return { beat: { ...place, kind: 'placeholder', missing: true, message }, clip: null };
+  }
+  const still = { ...media, mimeType: 'image/jpeg', dataUrl: look.poster };
+  return { beat: { ...beat, media: still }, clip: { blob: load.blob, seconds: look.seconds } };
+}
+
+/** Where the stage shows its picture, as fractions of the stage. */
+function pictureOn(stage: HTMLElement) {
+  const img = stage.querySelector<HTMLImageElement>('.demo-image img');
+  if (!img?.naturalWidth) return null;
+  const outer = stage.getBoundingClientRect();
+  const box = img.getBoundingClientRect();
+  // object-fit: contain, for a box that is not the picture's own shape.
+  const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+  const [width, height] = [img.naturalWidth * scale, img.naturalHeight * scale];
+  return {
+    x: (box.left + (box.width - width) / 2 - outer.left) / outer.width,
+    y: (box.top + (box.height - height) / 2 - outer.top) / outer.height,
+    width: width / outer.width,
+    height: height / outer.height,
+  };
 }
 
 interface Still {
@@ -156,15 +202,26 @@ export function useDemoCapture(diagram: StageDiagram) {
           onProgress?.(results.length, plans.length);
           // What it shows from the store is here before it is drawn.
           await Promise.all(beatImages(plan.beat).map((hash) => images?.load(hash, 'document')));
-          await showStill(plan.beat, width, height);
+          let beat = plan.beat;
+          let clip: { blob: Blob; seconds: number } | null = null;
+          if (beat.kind === 'image' && isVideo(beat.media)) {
+            // A video is drawn as its first frame, which an encoder that can
+            // plays it over.
+            const video = await videoOf(beat, images);
+            beat = video.beat;
+            clip = video.clip;
+          }
+          await showStill(beat, width, height);
           if (signal?.aborted) throw new ExportCancelledError();
           const stage = stageRef.current;
           let image: ImageBitmap | null = null;
+          let at: ReturnType<typeof pictureOn> = null;
           if (stage) {
             // An image beat is not rendered until its picture has decoded.
             await Promise.all(
               Array.from(stage.querySelectorAll('img'), (img) => img.decode().catch(() => {})),
             );
+            if (clip) at = pictureOn(stage);
             const dataUrl = await toPng(stage, {
               width,
               height,
@@ -174,7 +231,11 @@ export function useDemoCapture(diagram: StageDiagram) {
             });
             image = await bitmapFromDataUrl(dataUrl);
           }
-          results.push({ plan: plan.frame, diagram: image });
+          results.push({
+            plan: plan.frame,
+            diagram: image,
+            ...(clip && at ? { clip: { ...clip, at } } : {}),
+          });
           i++;
         }
         onProgress?.(plans.length, plans.length);

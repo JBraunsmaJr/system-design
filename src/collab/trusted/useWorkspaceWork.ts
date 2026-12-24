@@ -33,7 +33,7 @@ import { readOnlyStore, undoableStore, undoControllerFor } from '../stores/undoM
 import type { ToastType } from '../../common/components/toast/Toast';
 import type { ProgramIncrement } from '../../domain/timeline/programIncrements.ts';
 import type { ScheduleAdoption } from '../../domain/timeline/scheduleAdoption.ts';
-import { imageHashesIn } from '../../domain/images/imageText.ts';
+import { mediaHashesIn } from '../../domain/images/imageText.ts';
 import { copyImagesToWorkspace } from './moveImages.ts';
 import { createTrustedStoreClient, type TrustedStoreClient } from './trustedStoreClient.ts';
 import {
@@ -436,7 +436,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
                 doc,
                 docId,
                 workspaceId,
-                imageHashesIn(
+                mediaHashesIn(
                   JSON.stringify([
                     items.filter((item) => moving.has(item.id)),
                     (comments ?? []).filter((comment) =>

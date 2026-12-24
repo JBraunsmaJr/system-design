@@ -37,6 +37,7 @@ import { askDocumentImages, askMarkdownImages } from '../../components/export/ex
 import { fillMarkdownImages, gatherImages } from '../../components/images/gatherImages';
 import type { ImageLibrary } from '../../collab/trusted/imageLibrary';
 import {
+  filesNotIn,
   hasImages,
   imagesNotIn,
   readSavedFile,
@@ -178,8 +179,18 @@ export function useFileActions({
 
   const onSave = useCallback(() => {
     const built = buildCurrentFile();
+    const staying = filesNotIn(built);
+    const sayWhatStayed = () => {
+      if (staying === 0) return;
+      showToast(
+        `Saved without ${staying === 1 ? 'one attached file or video' : `${staying} attached files and videos`}`,
+        'info',
+        'The workspace keeps them. The file names them, and they can be opened from the document there.',
+      );
+    };
     if (!hasImages(built) && imagesNotIn(built).length === 0) {
       downloadDiagram(built);
+      sayWhatStayed();
       return;
     }
     const save = async () => {
@@ -196,6 +207,7 @@ export function useFileActions({
       } else {
         downloadDiagram(file);
       }
+      sayWhatStayed();
       if (missing > 0) {
         showToast(
           `Saved without ${missing === 1 ? 'one image' : `${missing} images`}`,
