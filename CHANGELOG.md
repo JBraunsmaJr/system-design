@@ -37,6 +37,10 @@ American English.
   nothing has to change to upgrade. The workspace deployment files now include one, which needs `IMAGE_STORE_SECRET` in
   `.env`. Back the bucket up as well as the database. Attached files and videos are kept there too, up to
   `MAX_FILE_BYTES` each (50 MB). Your proxy has to let bodies of that size through: `client_max_body_size` in nginx.
+- [MINOR] **Plan > Breakdown replaces Dependencies.** It shows each objective of a program increment, the epics under it
+  and their tickets in the order they can be done, with a line from each blocker to what waits on it. Bright red marks
+  work started or planned before its blocker is finished. Link epics and tickets to an objective from there; work tied
+  to none is listed apart. It follows **Parent of** links, so objectives linked in another way have to be linked again.
 - [MINOR] **Link to a ticket.** The link button on an open ticket, requirement or any other item copies a link that
   opens the notebook on it. A workspace ticket opens in the workspace's view for anyone in the workspace, after
   signing in if they have to, and a link made before a ticket moved to the workspace still finds it.

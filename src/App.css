@@ -22,7 +22,7 @@
 @import './styles/gantt.css'; /* Gantt chart (incl. board/Gantt risk states) */
 @import './styles/team.css'; /* Team view, member & points pickers, sprint matrix, settings */
 @import './styles/capacity.css'; /* Sprint capacity bar, reservations & buffer allocation */
-@import './styles/dependencies.css'; /* Dependencies */
+@import './styles/breakdown.css'; /* Plan > Breakdown */
 @import './styles/plan.css'; /* Plan tab: section links, board filter, backlog column */
 @import './styles/features.css'; /* Plan > Features */
 @import './styles/poker.css'; /* Plan: planning poker */

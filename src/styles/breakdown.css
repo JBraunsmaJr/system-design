@@ -1,0 +1,486 @@
+/* ---------- Plan > Breakdown: objectives, their epics, and the order of the work ---------- */
+
+.breakdown {
+  --breakdown-card: 250px;
+  --line-problem: var(--blocked);
+  --line-waiting: color-mix(in srgb, var(--blocked) 45%, var(--chrome-border));
+  --line-done: color-mix(in srgb, var(--chrome-text-dim) 60%, transparent);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.breakdown__toolbar {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.breakdown__space {
+  flex: 1;
+}
+
+.breakdown__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  cursor: pointer;
+}
+
+.breakdown__check:hover {
+  color: var(--chrome-text);
+}
+
+.breakdown__check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.breakdown__fold-all {
+  background: transparent;
+  border: none;
+  padding: 3px 4px;
+  font-size: var(--text-xs);
+  color: var(--accent);
+}
+
+.breakdown__fold-all:hover {
+  text-decoration: underline;
+}
+
+.breakdown__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.breakdown__key::before {
+  content: '';
+  width: 22px;
+  border-top: 2px solid var(--line-done);
+}
+
+.breakdown__key.is-problem::before {
+  border-top-width: 3px;
+  border-color: var(--line-problem);
+}
+
+.breakdown__key.is-waiting::before {
+  border-color: var(--line-waiting);
+}
+
+.breakdown__warning {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 16px;
+  font-size: var(--text-xs);
+  color: var(--blocked);
+  background: color-mix(in srgb, var(--blocked) 6%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--blocked) 30%, transparent);
+}
+
+.breakdown__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  /* So that what is in it can be as wide as what is seen of it (cqw). */
+  container-type: inline-size;
+}
+
+/* Headings stay in sight beside a chain wider than the window. */
+.breakdown-section__head,
+.breakdown-group__head {
+  position: sticky;
+  left: 0;
+  flex-wrap: wrap;
+  max-width: calc(100cqw - 2px);
+}
+
+.breakdown-group__head {
+  left: 25px;
+  max-width: calc(100cqw - 38px);
+}
+
+.breakdown__content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.breakdown__empty {
+  padding: 40px;
+  margin: 0;
+  text-align: center;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
+}
+
+.breakdown__hint {
+  margin: 0;
+  padding: 4px 2px;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.breakdown__facts {
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.breakdown__facts strong {
+  color: var(--chrome-text);
+}
+
+.breakdown__progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.breakdown__bar {
+  width: 80px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-border);
+}
+
+.breakdown__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--success);
+}
+
+.breakdown__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  white-space: nowrap;
+}
+
+.breakdown__count.is-problem {
+  color: var(--blocked);
+  font-weight: 600;
+}
+
+.breakdown__fold {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 3px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-xs);
+  color: var(--chrome-text-dim);
+}
+
+.breakdown__fold:hover {
+  background: var(--chrome-bg-hover);
+  color: var(--chrome-text);
+}
+
+/* --- An objective --- */
+
+.breakdown-section {
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-md);
+}
+
+.breakdown-section__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 9%, var(--chrome-bg-raised));
+}
+
+.breakdown-section.is-untied {
+  border-style: dashed;
+}
+
+.breakdown-section.is-untied .breakdown-section__head {
+  background: transparent;
+}
+
+.breakdown-section__title,
+.breakdown-group__title {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--chrome-text);
+  text-align: left;
+  font-weight: 600;
+}
+
+.breakdown-section__title {
+  font-size: var(--text-md);
+}
+
+.breakdown-group__title {
+  font-size: var(--text-sm);
+}
+
+button.breakdown-section__title:hover,
+button.breakdown-group__title:hover {
+  text-decoration: underline;
+}
+
+.breakdown-section__title .breakdown-card__id {
+  color: var(--accent);
+}
+
+.breakdown-section__commitment {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+
+.breakdown-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+
+/* --- An epic --- */
+
+.breakdown-group {
+  padding-left: 10px;
+  border-left: 2px solid var(--violet);
+}
+
+.breakdown-group__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.breakdown-group__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 32px;
+  /* As wide as is seen, or as its chain: a list beside a short one is not
+     put where only a longer one elsewhere reaches. */
+  max-width: max(calc(100cqw - 38px), calc(var(--columns) * (var(--breakdown-card) + 56px)));
+  padding: 10px 0 4px;
+}
+
+/* The gap between columns is COLUMN_GAP in BreakdownView.tsx. */
+.breakdown-group__ordered {
+  display: grid;
+  gap: 12px 56px;
+  align-items: start;
+}
+
+.breakdown-group__any {
+  flex: 1 1 calc(var(--breakdown-card) + 22px);
+  padding: 8px 10px 10px;
+  border: 1px dashed var(--chrome-border);
+  border-radius: var(--radius-md);
+}
+
+.breakdown-group__any-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--chrome-text-dim);
+}
+
+.breakdown-group__any-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--breakdown-card));
+  gap: 10px;
+}
+
+/* --- A ticket --- */
+
+.breakdown-card {
+  --state: var(--chrome-text-dim);
+  position: relative;
+  min-width: 0;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--chrome-border);
+  border-left: 3px solid var(--state);
+  border-radius: var(--radius-sm);
+}
+
+.breakdown-card.is-done {
+  --state: var(--success);
+}
+
+.breakdown-card.is-in-progress {
+  --state: var(--warning);
+}
+
+.breakdown-card.is-ready {
+  --state: var(--accent);
+}
+
+.breakdown-card.is-blocked {
+  --state: var(--line-waiting);
+}
+
+.breakdown-card.is-problem {
+  --state: var(--blocked);
+}
+
+/* Of another increment: there for context. */
+.breakdown-card.is-elsewhere {
+  border-style: dashed;
+  background: var(--chrome-bg);
+}
+
+.breakdown-card.is-elsewhere .breakdown-card__open {
+  opacity: 0.65;
+}
+
+.breakdown-card:hover,
+.breakdown-card.is-lit {
+  border-color: var(--accent);
+  border-left-color: var(--state);
+}
+
+.breakdown-card.is-lit {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.breakdown-card__open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 10px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--chrome-text);
+  text-align: left;
+}
+
+.breakdown-card__open:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.breakdown-card__top,
+.breakdown-card__facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-2xs);
+  color: var(--chrome-text-dim);
+}
+
+.breakdown-card__id {
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+}
+
+.breakdown-card__state {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--state);
+}
+
+.breakdown-card.is-blocked:not(.is-problem) .breakdown-card__state {
+  color: color-mix(in srgb, var(--blocked) 55%, var(--chrome-text-dim));
+}
+
+.breakdown-card__state svg {
+  flex-shrink: 0;
+}
+
+.breakdown-card__state span,
+.breakdown-card__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.breakdown-card__title {
+  font-size: var(--text-xs-plus);
+  font-weight: 500;
+}
+
+.breakdown-card__action {
+  padding: 0 10px 8px;
+}
+
+/* --- The lines from a blocker to what waits on it --- */
+
+.breakdown__lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.breakdown__line {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.breakdown__line.is-done {
+  stroke: var(--line-done);
+}
+
+.breakdown__line.is-waiting {
+  stroke: var(--line-waiting);
+}
+
+.breakdown__line.is-problem {
+  stroke: var(--line-problem);
+  stroke-width: 2.5;
+}
+
+.breakdown__lines.has-chain .breakdown__line:not(.is-lit) {
+  opacity: 0.3;
+}
+
+.breakdown__line.is-lit {
+  stroke-width: 2.5;
+}
+
+.breakdown__arrow.is-done path {
+  fill: var(--line-done);
+}
+
+.breakdown__arrow.is-waiting path {
+  fill: var(--line-waiting);
+}
+
+.breakdown__arrow.is-problem path {
+  fill: var(--line-problem);
+}

@@ -195,7 +195,8 @@ the **Objectives** section of a PI on the Plan tab. An open objective has four m
 - The **note** under the menus says why the realized value is what it is.
 
 Nothing is locked by date: enter the business value when you plan and the realized value whenever the PI is reviewed.
-Link an objective to the epics and tickets that deliver it with ordinary relationships. Deleting a PI leaves its
+Make an objective the **Parent of** the epics and tickets that deliver it, from the item or in
+[Plan > Breakdown](timeline.md#the-breakdown-section), which shows them under it. Deleting a PI leaves its
 objectives in place with no PI.
 
 ### Comments

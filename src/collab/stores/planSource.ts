@@ -1,7 +1,7 @@
 /**
  * Where a plan's work and schedule come from.
  *
- * The Plan tab - Board, Gantt, Retro, Features, Dependencies, Team - and the
+ * The Plan tab - Board, Gantt, Retro, Features, Breakdown, Team - and the
  * Requirements view read and write four things: the work items, the program
  * increments and their sprints, the markers, and the team. Today all four
  * are the open document's, except the team, which is the workspace's when

@@ -82,6 +82,24 @@ globals.localStorage = {
   assert(prefs.filter === SHOW_EVERYTHING, 'a malformed filter becomes show-everything');
 }
 
+// === Breakdown ===
+{
+  const saved = { piId: null, onlyBlocked: true };
+  savePlanBoardPrefs('breakdown', { breakdown: saved });
+  assert(
+    JSON.stringify(loadPlanBoardPrefs('breakdown').breakdown) === JSON.stringify(saved),
+    'what the breakdown shows is kept, every increment included',
+  );
+  entries.set(
+    'system-design-editor:plan-board:bad-breakdown',
+    JSON.stringify({ breakdown: { piId: 4, hideDone: 'yes' } }),
+  );
+  assert(
+    JSON.stringify(loadPlanBoardPrefs('bad-breakdown').breakdown) === '{}',
+    'and malformed values are dropped',
+  );
+}
+
 // === normalizeBoardFilter ===
 {
   assert(normalizeBoardFilter(null) === SHOW_EVERYTHING, 'null is show-everything');

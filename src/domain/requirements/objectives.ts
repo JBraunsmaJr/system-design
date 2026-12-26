@@ -20,7 +20,7 @@
  * delivering one costs nothing. This is SAFe's predictability measure.
  *
  * What an objective is delivered by (epics, tickets) is recorded with the
- * ordinary relationships between items, not here.
+ * "Parent of" relationship, not here (see breakdown.ts).
  *
  * Like the decision and verification fields these are flat optional fields
  * on the item, each written on its own, so two people changing different

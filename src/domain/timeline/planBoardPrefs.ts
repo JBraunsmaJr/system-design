@@ -20,6 +20,16 @@ export interface PlanBoardPrefs {
   people?: BoardPeopleFilter;
   /** The board fills the window, one program increment at a time. */
   focusMode?: boolean;
+  /** What Plan > Breakdown is showing. */
+  breakdown?: BreakdownPrefs;
+}
+
+export interface BreakdownPrefs {
+  /** Null for every increment. Left out until one is chosen, which is the
+   * increment under way. */
+  piId?: string | null;
+  hideDone?: boolean;
+  onlyBlocked?: boolean;
 }
 
 const KEY_PREFIX = 'system-design-editor:plan-board:';
@@ -40,6 +50,16 @@ export function normalizeBoardFilter(value: unknown): BoardFilter {
   return { piId, sprintIds: ids };
 }
 
+function normalizeBreakdownPrefs(value: unknown): BreakdownPrefs {
+  if (!value || typeof value !== 'object') return {};
+  const { piId, hideDone, onlyBlocked } = value as Record<string, unknown>;
+  return {
+    ...(piId === null || typeof piId === 'string' ? { piId } : {}),
+    ...(hideDone === true ? { hideDone } : {}),
+    ...(onlyBlocked === true ? { onlyBlocked } : {}),
+  };
+}
+
 /** Returns {} for a missing, unreadable or malformed entry - including
  * outside a browser, where localStorage doesn't exist at all. Each field is
  * validated on its own, so one bad field doesn't discard the other. */
@@ -56,6 +76,7 @@ export function loadPlanBoardPrefs(documentId?: string): PlanBoardPrefs {
     if (typeof parsed.sortByPriority === 'boolean') prefs.sortByPriority = parsed.sortByPriority;
     if ('people' in parsed) prefs.people = normalizeBoardPeopleFilter(parsed.people);
     if (typeof parsed.focusMode === 'boolean') prefs.focusMode = parsed.focusMode;
+    if ('breakdown' in parsed) prefs.breakdown = normalizeBreakdownPrefs(parsed.breakdown);
     return prefs;
   } catch {
     return {};

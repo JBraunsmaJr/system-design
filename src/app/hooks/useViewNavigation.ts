@@ -95,7 +95,7 @@ export function useViewNavigation({
   // The Plan tab groups timeline, team and dependencies (see
   // planNavigation.ts). Board/Gantt used to be TimelineView's own state;
   // it lives here so the sub-navigation can switch to Gantt from Team or
-  // Dependencies, where TimelineView is not mounted to be told.
+  // Breakdown, where TimelineView is not mounted to be told.
   const [planChartMode, setPlanChartMode] = useState<PlanChartMode>('board');
   // Where the Plan tab reopens. A ref, not state: nothing renders from it.
   const lastPlanViewRef = useRef<ViewMode>('timeline');

@@ -6,14 +6,14 @@ The **Timeline** module provides a collaborative Program Increment (PI) planning
 
 Planning lives under the **Plan** tab, which has five sections:
 
-| Section          | What it is for                                                                                        |
-| ---------------- | ----------------------------------------------------------------------------------------------------- |
-| **Board**        | Program increments, sprint columns and the backlog. This page.                                        |
-| **Gantt**        | The same work laid out across sprints. See [Board and Gantt](#_5-board-and-gantt).                    |
-| **Retro**        | What happened in a sprint: what was added, carried over, and where time went. See [Retro](#_8-retro). |
-| **Features**     | Where each epic stands, and who champions it. See [Features & Champions](#_7-features-champions).     |
-| **Dependencies** | Which items are done, ready or blocked. See [Dependencies](#_6-dependencies-blockers).                |
-| **Team**         | People, time off and capacity. See [Team & Capacity](/guide/team).                                    |
+| Section       | What it is for                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Board**     | Program increments, sprint columns and the backlog. This page.                                               |
+| **Gantt**     | The same work laid out across sprints. See [Board and Gantt](#_5-board-and-gantt).                           |
+| **Retro**     | What happened in a sprint: what was added, carried over, and where time went. See [Retro](#_8-retro).        |
+| **Features**  | Where each epic stands, and who champions it. See [Features & Champions](#_7-features-champions).            |
+| **Breakdown** | What each objective is made of, in what order, and what is blocked. See [Breakdown](#the-breakdown-section). |
+| **Team**      | People, time off and capacity. See [Team & Capacity](/guide/team).                                           |
 
 The Plan tab reopens on whichever section you last used.
 
@@ -356,11 +356,28 @@ Scheduling mistakes, such as scheduling a dependent ticket before its prerequisi
 
 ![Visualize Risks](../images/timeline/visualize-risks.png)
 
-### The Dependencies section
+### The Breakdown section
 
-The **Dependencies** section of the Plan tab draws every workable item as a card, linked to the items it depends on
-and laid out left to right in the order work can happen. Each card shows whether the item is done, in progress, ready
-to start, or still waiting on something else, so it answers "what can we pick up next?" directly.
+The **Breakdown** section of the Plan tab shows what a program increment is meant to achieve and how its work gets
+there. It opens on the increment under way; choose another, or all of them, under **Show**.
+
+- **Top to bottom is what belongs to what**: each [objective](#pi-objectives-business-value), the epics that deliver
+  it, and their tickets. This follows the _Parent of_ relationship and no other.
+- **Left to right is what comes first**: a ticket is always to the right of what it waits on under the same objective.
+  Tickets with no blocking relationships are beside them, under **Any order**.
+- **Lines run from each blocker to what waits on it.** Bright red is out of order: work started before its blocker was
+  finished, or planned for a sprint its blocker will not be finished by. Dark red is ordinary waiting. Gray is a
+  blocker that is finished.
+
+Epics start folded, except those with something out of order. Point at a ticket to pick out everything it waits on and
+everything waiting on it; click it to open it. **Only blocked** leaves what is blocked and what it waits on.
+
+**Tying work to objectives.** Click **Link an epic** on an objective, or **Link to objective** on an epic or ticket
+listed under **Not tied to an objective**. That list is not a list of mistakes: upkeep and bugs often serve no
+objective. An epic that supports two objectives is shown and counted under the first, and the second says where it is.
+
+Tickets of the same epic that are planned in another increment, or in none, are shown with a dashed border and are not
+counted.
 
 ---
 

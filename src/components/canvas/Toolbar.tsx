@@ -229,7 +229,7 @@ export function Toolbar({
             type="button"
             className={isPlanView(viewMode) ? 'active' : undefined}
             onClick={onOpenPlan}
-            title="Plan - sprints, Gantt, dependencies and team capacity"
+            title="Plan - sprints, Gantt, breakdown and team capacity"
           >
             <CalendarRange size={13} />
             <span className="toolbar__label">Plan</span>

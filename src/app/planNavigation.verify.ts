@@ -37,10 +37,7 @@ function assert(condition: boolean, message: string) {
     planSectionFor('team', 'gantt') === 'team' && planSectionFor('team', 'board') === 'team',
     'team is Team whatever the timeline last showed',
   );
-  assert(
-    planSectionFor('dependencies', 'board') === 'dependencies',
-    'dependencies is Dependencies',
-  );
+  assert(planSectionFor('dependencies', 'board') === 'breakdown', 'dependencies is Breakdown');
   assert(
     planSectionFor('diagram', 'board') === null && planSectionFor('srd', 'gantt') === null,
     'views outside Plan have no section',
@@ -62,8 +59,8 @@ function assert(condition: boolean, message: string) {
   }
   assert(
     planTargetFor('team').chartMode === undefined &&
-      planTargetFor('dependencies').chartMode === undefined,
-    'Team and Dependencies leave the timeline mode alone',
+      planTargetFor('breakdown').chartMode === undefined,
+    'Team and Breakdown leave the timeline mode alone',
   );
   assert(
     new Set(PLAN_SECTIONS.map((s) => s.id)).size === PLAN_SECTIONS.length &&

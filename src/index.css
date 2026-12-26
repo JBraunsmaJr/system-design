@@ -41,6 +41,7 @@
        darker/hover:  color-mix(in srgb, var(--accent) 90%, var(--black))
        tinted surface color-mix(in srgb, var(--violet) 10%, var(--chrome-bg)) */
   --danger: #f0578c; /* errors, destructive actions, over capacity */
+  --blocked: #e5484d; /* Plan > Breakdown: what is in the way of what */
   --warning: #f59e0b; /* reservations, PTO, in-progress, dependencies */
   --caution: #f2994a; /* at-risk scheduling (softer than blocked) */
   --success: #10b981; /* available capacity, done, connected */

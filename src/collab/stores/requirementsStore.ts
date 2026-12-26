@@ -559,7 +559,7 @@ export function createLocalRequirementsStore(
  * A RequirementsStore that owns no state of its own - same purpose and
  * reasoning as createAdapterTeamStore in teamStore.ts. Requirements is
  * mutated by THREE separate views today (RequirementsView, TimelineView,
- * DependenciesView), each with its own inline transforms - this adapter
+ * BreakdownView), each with its own inline transforms - this adapter
  * gives all three a single, shared, named-operation interface instead,
  * constructed once in App.tsx and passed to all three, while
  * `requirements` itself stays exactly where it already lives in the

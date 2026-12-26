@@ -36,7 +36,7 @@ import { TimelineView } from './components/timeline/TimelineView';
 import { TeamView } from './components/team/TeamView';
 import { PlanNav } from './components/plan/PlanNav';
 import { planSectionFor } from './app/planNavigation';
-import { DependenciesView } from './components/dependencies/DependenciesView';
+import { BreakdownView } from './components/plan/breakdown/BreakdownView';
 import { FeaturesView } from './components/plan/FeaturesView';
 import { DocumentManager } from './components/workspace/DocumentManager';
 import { DurabilityIndicator } from './components/workspace/DurabilityIndicator';
@@ -1408,9 +1408,12 @@ ${liveOther.position.demoId}`
                 />
               )}
               {viewMode === 'dependencies' && (
-                <DependenciesView
+                <BreakdownView
                   requirementsStore={plan.requirements}
                   comments={itemComments}
+                  documentId={activeDocId}
+                  canEdit={viewOnlyIn === null}
+                  showToast={showToast}
                   programIncrements={planNow.programIncrements}
                   team={planNow.team}
                   diagramRoot={diagramTree}
