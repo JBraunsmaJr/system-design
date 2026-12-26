@@ -297,8 +297,6 @@ export function RetroView({
                 {finished ? 'at the end' : 'as of today'}
                 {retro.reestimated > 0 &&
                   ` · ${tickets(retro.reestimated)} re-estimated after the start`}
-                {retro.returns > 0 &&
-                  ` · sent back ${retro.returns === 1 ? 'once' : `${retro.returns} times`}`}
               </p>
 
               {(retro.addedAndDone.count > 0 || retro.startedEarly.count > 0) && (
