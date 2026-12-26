@@ -217,6 +217,8 @@ export function BreakdownView({
   const addObjective = () => {
     if (!objectiveTypeId) return;
     const id = requirementsStore.addItem(objectiveTypeId);
+    // A workspace may have no id to give yet; it says so.
+    if (!id) return;
     if (piId) requirementsStore.updateItem(id, { objectivePiId: piId });
     setOpenItemId(id);
   };

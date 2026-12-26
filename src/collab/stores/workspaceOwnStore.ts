@@ -12,8 +12,9 @@
  *    number is never given twice, and that is all that is promised.
  *  - Its id does not say its type, so converting it to another type keeps
  *    the id.
- *  - Only work and epics belong to a workspace (requirements, decisions,
- *    risks and the rest stay in documents), so those are the types offered.
+ *  - Only work, epics and objectives belong to a workspace (requirements,
+ *    decisions, risks and the rest stay in documents), so those are the
+ *    types offered.
  */
 import { createdEntry } from '../../domain/requirements/itemHistory.ts';
 import { PARENT_OF_RELATIONSHIP_TYPE_ID } from '../../domain/requirements/requirementsRegistry.ts';
@@ -21,6 +22,7 @@ import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes.ts';
+import { canBelongToWorkspace } from '../../domain/requirements/workspaceItems.ts';
 import type { RequirementsStore } from './requirementsStore.ts';
 
 export interface IdPool {
@@ -85,8 +87,7 @@ export function createIdPool(
 type Patch = Partial<Omit<RequirementItem, 'id' | 'typeId'>>;
 
 /**
- * `store`, offering only the types a workspace's items can be: work, and
- * epics, work first. A type something already here uses is kept whatever
+ * `store`, offering only the types a workspace's items can be, work first. A type something already here uses is kept whatever
  * it is.
  */
 export function onlyWorkTypes(store: RequirementsStore): RequirementsStore {
@@ -100,7 +101,7 @@ export function onlyWorkTypes(store: RequirementsStore): RequirementsStore {
       seen = doc;
       const used = new Set(doc.items.map((item) => item.typeId));
       const itemTypes = doc.itemTypes.filter(
-        (type) => type.isWorkable || type.id === 'epic' || used.has(type.id),
+        (type) => canBelongToWorkspace(type) || used.has(type.id),
       );
       // Work first: a ticket is what is made here most.
       itemTypes.sort((a, b) => Number(b.isWorkable) - Number(a.isWorkable));

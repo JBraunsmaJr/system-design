@@ -28,8 +28,8 @@ with it.
 | Topic               | Decision                                                                                                                                                                                                                                                                                                                                                |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | External tracker    | No sync, in either direction. Export stays good enough to leave.                                                                                                                                                                                                                                                                                        |
-| Where work lives    | Tickets and epics can belong to the workspace. Documents reference them. The workspace is the source of truth.                                                                                                                                                                                                                                          |
-| What moves          | Workable items and epics (with their champions). Requirements, decisions, risks and the rest stay in documents.                                                                                                                                                                                                                                         |
+| Where work lives    | Tickets, epics and objectives can belong to the workspace. Documents reference them. The workspace is the source of truth.                                                                                                                                                                                                                              |
+| What moves          | Workable items, epics (with their champions) and the objectives they deliver: the program increments an objective is for are the workspace's. Requirements, decisions, risks and the rest stay in documents.                                                                                                                                            |
 | Creating            | Work can be created in the workspace with no document, or planned in a document and promoted.                                                                                                                                                                                                                                                           |
 | Promotion           | One way. A promoted item cannot go back into a document.                                                                                                                                                                                                                                                                                                |
 | Offline             | Workspace items cannot be changed without the store. A document shows what it last knew of them, read-only.                                                                                                                                                                                                                                             |
@@ -67,7 +67,7 @@ with it.
 | History, by whom    | Until items live in the workspace, the editor records history in the document, in the same edit as the change: it works for a standalone file, and is only as trustworthy as the document's editors. For workspace items the store records it. What a document recorded goes with its tickets when they are promoted, marked as recorded by the editor. |
 | Comments, promoted  | What was said about a ticket moves with it on promotion, into a comment log the workspace keeps.                                                                                                                                                                                                                                                        |
 | Item types          | One list of item types per workspace. On promotion a document's type is matched to the workspace's by name, and added when the workspace has none by that name.                                                                                                                                                                                         |
-| Links across        | A link between a workspace item and an item still in a document is kept in the document. The workspace holds only links between workspace items.                                                                                                                                                                                                        |
+| Links across        | A link between a workspace item and an item still in a document is kept in the document, and moves to the workspace once both ends are there. The workspace holds only links between workspace items.                                                                                                                                                   |
 
 ### Not planned
 
@@ -167,8 +167,9 @@ Three things that pattern does not give, which the store must add:
      workspace items the document has taken.
    - Promotion (`workspacePromotion.ts`) is one way: the item gets a workspace id, arrives there with its history
      followed by a `promoted` entry, and is replaced in the document by its copy, with links and `#ID` references
-     rewritten in the same edit. Its former id is kept and searched. Links among the items promoted together go
-     with them; every other link stays in the document. A `#ID` in its text that names an item staying behind becomes
+     rewritten in the same edit. Its former id is kept and searched. Links between workspace items go
+     to the workspace, also when the two were promoted at different times (`moveWorkspaceLinks`); every other link
+     stays in the document. A `#ID` in its text that names an item staying behind becomes
      a link naming the document (`documentReferences.ts`), shown as plain `#ID` in that document. A document's type is matched to the workspace's by name and
      added when missing. Comments move first, in the store, to the workspace's comment log (`commentRoutes.ts`,
      `/work/comments`, `/work/comment-moves`); if that fails nothing is promoted.
@@ -179,10 +180,10 @@ Three things that pattern does not give, which the store must add:
      a workspace item's type is not converted from a document; deleting one from a document removes only the copy,
      and nothing yet deletes it from the workspace (that belongs to the workspace view).
 6. **Workspace view.** Done. A page over the document (`WorkspacePage.tsx`), opened from the document switcher:
-   every ticket and epic the workspace has (Tickets), its plan across all documents (Board, Gantt, Retro) and its
+   every ticket and epic the workspace has (Tickets), its plan across all documents (Board, Gantt, Retro, Breakdown) and its
    documents. It is the Requirements and Plan views handed the workspace's stores (`useWorkspacePage.ts`), opened by
    workspace id with no document. Items made there take ids the store handed out ahead of time
-   (`workspaceOwnStore.ts`); only work types and epics are offered. Deleting an item there shows it as removed in
+   (`workspaceOwnStore.ts`); only work types, epics and objectives are offered. Deleting an item there shows it as removed in
    the documents that used it. A browser can be set to open on a workspace's view (`landing.ts`).
    - Not yet: comments in the workspace view (they show in documents), a workspace item's links to items inside
      documents ("in _document name_"), and columns of the ticket table that only mean something in a document.

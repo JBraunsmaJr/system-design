@@ -1,7 +1,7 @@
 /**
  * Work that belongs to a workspace, as a document sees it.
  *
- * A ticket or an epic can belong to the workspace rather than to one
+ * A ticket, an epic or an objective can belong to the workspace rather than to one
  * document (docs/workspace-ticketing.md). A document that uses one keeps a
  * small copy of it among its own items, marked with `workspace`: its id,
  * type, title, status, points, sprint and assignee, as they were when the
@@ -24,6 +24,7 @@ import {
   updateItemReferencesInRelationships,
   updateItemReferencesInText,
 } from './requirementsRegistry.ts';
+import { isObjectiveType } from './objectives.ts';
 import { buildHierarchyIndex } from './requirementsHierarchy.ts';
 import type {
   RequirementItem,
@@ -70,7 +71,7 @@ export function parseFormerIds(raw: unknown): string[] | undefined {
 }
 
 /** What a copy keeps of an item. */
-const COPIED = [
+export const COPIED_FIELDS = [
   'title',
   'status',
   'points',
@@ -78,6 +79,11 @@ const COPIED = [
   'assigneeId',
   'releaseId',
   'foundInReleaseId',
+  // An objective is nothing without its increment and its value.
+  'objectivePiId',
+  'objectiveCommitment',
+  'businessValue',
+  'realizedBusinessValue',
 ] as const;
 
 /** The copy of `item`, as of `takenAt`, under a type the document has. */
@@ -93,7 +99,7 @@ export function workspaceCopyOf(
     body: '',
     workspace: { takenAt },
   };
-  for (const field of COPIED) {
+  for (const field of COPIED_FIELDS) {
     if (item[field] !== undefined)
       (copy as unknown as Record<string, unknown>)[field] = item[field];
   }
@@ -113,7 +119,7 @@ export function copyRefresh(
   takenAt: string,
 ): Partial<RequirementItem> | null {
   const patch: Record<string, unknown> = {};
-  for (const field of COPIED) {
+  for (const field of COPIED_FIELDS) {
     if (copy[field] !== live[field]) patch[field] = live[field];
   }
   if (Object.keys(patch).length === 0) return null;
@@ -177,15 +183,23 @@ export function withPromotedText<T extends RequirementItem>(
 }
 
 /**
- * Whether an item can be promoted: work and epics move to the workspace;
- * requirements, decisions, risks and the rest stay in documents.
+ * Whether items of a type can belong to a workspace: work, epics, and the
+ * objectives they deliver, since the program increments an objective is for
+ * are the workspace's. Requirements, decisions, risks and the rest stay in
+ * documents.
  */
+export function canBelongToWorkspace(
+  type: Pick<RequirementItemType, 'id' | 'prefix' | 'isWorkable'>,
+): boolean {
+  return type.isWorkable || type.id === 'epic' || isObjectiveType(type);
+}
+
+/** Whether an item can be promoted. */
 export function canPromote(
   item: RequirementItem,
-  type: Pick<RequirementItemType, 'id' | 'isWorkable'> | undefined,
+  type: Pick<RequirementItemType, 'id' | 'prefix' | 'isWorkable'> | undefined,
 ): boolean {
-  if (!type || isWorkspaceItem(item)) return false;
-  return type.isWorkable || type.id === 'epic';
+  return type !== undefined && !isWorkspaceItem(item) && canBelongToWorkspace(type);
 }
 
 /** Links whose two ends are both among `ids`. */

@@ -498,6 +498,8 @@ export function TimelineView({
   const onAddObjective = (piId: string) => {
     if (!objectiveTypeId) return;
     const id = requirementsStore.addItem(objectiveTypeId);
+    // A workspace may have no id to give yet; it says so.
+    if (!id) return;
     requirementsStore.updateItem(id, { objectivePiId: piId });
     setSelectedItemId(id);
   };

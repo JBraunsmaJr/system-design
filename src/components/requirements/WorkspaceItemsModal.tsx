@@ -5,10 +5,11 @@ import { BaseModal } from '../../common/components/modal/BaseModal';
 import { Button } from '../../common/components/button/Button';
 import type { WorkspaceTickets } from '../../collab/trusted/useWorkspaceWork';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
+import { canBelongToWorkspace } from '../../domain/requirements/workspaceItems';
 import { FilterMenu } from './FilterMenu';
 
 /**
- * The workspace's tickets and epics that this document does not use yet:
+ * The workspace's tickets, epics and objectives that this document does not use yet:
  * choose some to plan and link to here, or make a new one. What is added is
  * a reference - the item stays the workspace's, and a change to it here
  * shows in every document that uses it.
@@ -31,7 +32,7 @@ export function WorkspaceItemsModal({
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [title, setTitle] = useState('');
   const creatable = useMemo(
-    () => workspace.itemTypes.filter((type) => type.isWorkable || type.id === 'epic'),
+    () => workspace.itemTypes.filter(canBelongToWorkspace),
     [workspace.itemTypes],
   );
   const [typeId, setTypeId] = useState<string | null>(null);
@@ -179,8 +180,8 @@ export function WorkspaceItemsModal({
         <div className="workspace-items__move-all">
           <span>
             {movable === 1
-              ? 'This document has 1 ticket or epic of its own.'
-              : `This document has ${movable} tickets and epics of its own.`}
+              ? 'This document has 1 ticket, epic or objective of its own.'
+              : `This document has ${movable} tickets, epics and objectives of its own.`}
           </span>
           <Button
             variant="secondary"

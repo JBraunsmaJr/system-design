@@ -1,17 +1,20 @@
 /**
  * Moving work between a document and its workspace (workspaceItems.ts):
  *
- *  - promoteItems: tickets and epics of a document become the workspace's;
+ *  - promoteItems: tickets, epics and objectives of a document become the
+ *    workspace's;
  *  - referenceWorkspaceItems: a document takes a copy of workspace items it
  *    did not have, so it can plan and link to them;
- *  - refreshWorkspaceCopies: a document's copies are brought up to date.
+ *  - refreshWorkspaceCopies: a document's copies are brought up to date;
+ *  - moveWorkspaceLinks: links between workspace items go to the workspace.
  *
- * All three work on the stores unwrapped: none is an undo step.
+ * All of them work on the stores unwrapped: none is an undo step.
  */
 import { createdEntry, historyNow, promotedEntry } from '../../domain/requirements/itemHistory.ts';
 import type {
   RequirementItem,
   RequirementItemType,
+  RequirementRelationship,
 } from '../../domain/requirements/requirementsTypes.ts';
 import {
   canPromote,
@@ -26,20 +29,25 @@ import {
   replaceDocumentLinks,
   withDocumentLinks,
 } from '../../domain/requirements/documentReferences.ts';
+import { isObjectiveType } from '../../domain/requirements/objectives.ts';
 import type { RequirementsStore } from './requirementsStore.ts';
 
 /**
  * The id of `type` in `target`: a built-in under its own id, any other by
  * its name, and added there when `target` has none by that name. A
  * workspace has one list of types; each document has its own; a name is
- * what they have in common.
+ * what they have in common. A type a team made for its objectives is the
+ * other's Objective type, so that they stay objectives.
  */
 export function ensureItemType(target: RequirementsStore, type: RequirementItemType): string {
   const find = () => {
     const types = target.getSnapshot().itemTypes;
     if (type.isBuiltIn && types.some((t) => t.id === type.id)) return type.id;
     const label = type.label.trim().toLowerCase();
-    return types.find((t) => t.label.trim().toLowerCase() === label)?.id;
+    return (
+      types.find((t) => t.label.trim().toLowerCase() === label) ??
+      (isObjectiveType(type) ? types.find(isObjectiveType) : undefined)
+    )?.id;
   };
   const found = find();
   if (found) return found;
@@ -83,8 +91,9 @@ export interface PromoteOptions {
  * Promotes items: each gets an id of the workspace's, arrives there with
  * everything it had - its history too, followed by an entry saying it was
  * promoted - and is replaced in the document by its copy. Links among the
- * promoted items go with them when the workspace knows the kind of link;
- * every other link stays in the document, now naming the new ids.
+ * promoted items, and between them and items promoted before, go to the
+ * workspace when it knows the kind of link; every other link stays in the
+ * document, now naming the new ids.
  *
  * What their text says of items that stay behind ("#ADR-2") becomes a link
  * to that item in this document (documentReferences.ts), and links already
@@ -170,7 +179,33 @@ export async function promoteItems(options: PromoteOptions): Promise<Promotion[]
     at,
     moving.map((r) => r.id),
   );
+  moveWorkspaceLinks(document, work);
   return promotions;
+}
+
+/**
+ * Moves the links a document holds between two workspace items to the
+ * workspace, where they belong: a ticket's to its epic, when the two were
+ * promoted at different times. Until then the workspace, and every other
+ * document, does not know of them. A link keeps its id, so two people
+ * doing this at once make one link. Returns how many left the document.
+ */
+export function moveWorkspaceLinks(document: RequirementsStore, work: RequirementsStore): number {
+  const doc = document.getSnapshot();
+  const ws = work.getSnapshot();
+  const there = new Set(ws.items.map((item) => item.id));
+  const both = new Set(
+    doc.items.filter((item) => item.workspace && there.has(item.id)).map((item) => item.id),
+  );
+  const kinds = new Set(ws.relationshipTypes.map((type) => type.id));
+  const moving = relationshipsAmong(doc.relationships, both).filter((r) => kinds.has(r.typeId));
+  if (moving.length === 0) return 0;
+  const keyOf = (r: RequirementRelationship) => `${r.typeId}|${r.fromItemId}|${r.toItemId}`;
+  const known = new Set(ws.relationships.map(keyOf));
+  const missing = moving.filter((r) => !known.has(keyOf(r)));
+  if (missing.length > 0) work.importItems([], missing);
+  for (const { id } of moving) document.deleteRelationship(id);
+  return moving.length;
 }
 
 /**

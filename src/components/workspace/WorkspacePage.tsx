@@ -1,5 +1,6 @@
 import { EMPTY_DEMOS_DOCUMENT } from '../../domain/demos/demoTypes';
 import { type PlanSources, planToday } from '../../domain/demos/planViews';
+import { BreakdownView } from '../plan/breakdown/BreakdownView';
 import { WorkspaceDemosTab } from './WorkspaceDemosTab';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -25,12 +26,17 @@ import { TeamProviders } from '../team/TeamProviders';
 import { TeamView } from '../team/TeamView';
 import { TimelineView } from '../timeline/TimelineView';
 
-type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'team' | 'demos' | 'documents';
+type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'breakdown' | 'team' | 'demos' | 'documents';
 const TABS: readonly { id: Tab; label: string; hint: string }[] = [
-  { id: 'tickets', label: 'Tickets', hint: 'Every ticket and epic the workspace has' },
+  { id: 'tickets', label: 'Tickets', hint: 'Every ticket, epic and objective the workspace has' },
   { id: 'board', label: 'Board', hint: 'Sprints and the backlog, across every document' },
   { id: 'gantt', label: 'Gantt', hint: 'Work laid out across sprints' },
   { id: 'retro', label: 'Retro', hint: 'How a sprint or a program increment went' },
+  {
+    id: 'breakdown',
+    label: 'Breakdown',
+    hint: 'What each objective is made of, in what order, and what is blocked',
+  },
   {
     id: 'team',
     label: 'Team',
@@ -405,6 +411,15 @@ export function WorkspacePage({
                 focusItemId={focusFound ?? jumpItemId}
                 onFocusHandled={onItemShown}
                 onSearchEverywhere={setJumpQuery}
+              />
+            ) : tab === 'breakdown' ? (
+              <BreakdownView
+                requirementsStore={page.requirements}
+                programIncrements={programIncrements}
+                team={page.team}
+                documentId={key}
+                canEdit={page.editable}
+                showToast={showToast}
               />
             ) : (
               <TimelineView

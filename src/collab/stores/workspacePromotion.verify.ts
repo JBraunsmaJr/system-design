@@ -26,6 +26,7 @@ import { createLocalRequirementsStore, type RequirementsStore } from './requirem
 import { withWorkspaceItems } from './workspaceItemsStore';
 import {
   ensureItemType,
+  moveWorkspaceLinks,
   promoteItems,
   referenceWorkspaceItems,
   refreshWorkspaceCopies,
@@ -360,6 +361,75 @@ async function scenario(name: string, make: () => RequirementsStore) {
   assert(
     bodyIn(lastWork, 'PLAT-1') === 'After #PLAT-2.',
     `${name}: and once it is promoted too, is named by its new id`,
+  );
+
+  // === Objectives, and links between items promoted at different times ===
+  const goals = make();
+  const goalsWork = make();
+  const goal = goals.addItem('objective');
+  goals.updateItem(goal, {
+    title: 'Checkout is live',
+    objectivePiId: 'pi1',
+    businessValue: 8,
+    objectiveCommitment: 'stretch',
+  });
+  const feature = goals.addChildItem(goal, 'epic', 'Checkout')!;
+  const step = goals.addChildItem(feature, 'ticket', 'Cart')!;
+  const goalIds = sequence();
+  const moveGoal = (id: string) =>
+    promoteItems({ ids: [id], document: goals, work: goalsWork, source: PLAN, takeIds: goalIds });
+  await moveGoal(feature);
+  assert(
+    goals.getSnapshot().relationships.length === 2 &&
+      goalsWork.getSnapshot().relationships.length === 0,
+    `${name}: an epic promoted alone keeps its links in the document`,
+  );
+  await moveGoal(step);
+  await moveGoal(goal);
+  const linksOf = (store: RequirementsStore) =>
+    store
+      .getSnapshot()
+      .relationships.map((r) => `${r.fromItemId}>${r.toItemId}`)
+      .sort()
+      .join();
+  assert(
+    linksOf(goals) === '' && linksOf(goalsWork) === 'PLAT-1>PLAT-2,PLAT-3>PLAT-1',
+    `${name}: once what is at the other end is promoted too, the link is the workspace's`,
+  );
+  const goalThere = goalsWork.getSnapshot().items.find((item) => item.id === 'PLAT-3')!;
+  const goalCopy = goals.getSnapshot().items.find((item) => item.id === 'PLAT-3')!;
+  assert(
+    [goalThere, goalCopy].every(
+      (item) =>
+        item.typeId === 'objective' &&
+        item.objectivePiId === 'pi1' &&
+        item.businessValue === 8 &&
+        item.objectiveCommitment === 'stretch',
+    ),
+    `${name}: an objective is promoted with its increment and value, which its copy keeps`,
+  );
+  // Links left behind by an earlier version, one of them made twice.
+  goals.addRelationship(PARENT, 'PLAT-3', 'PLAT-2');
+  goals.addRelationship(PARENT, 'PLAT-1', 'PLAT-2');
+  const ownReq = goals.addItem('requirement');
+  goals.addRelationship(PARENT, ownReq, 'PLAT-2');
+  assert(
+    moveWorkspaceLinks(goals, goalsWork) === 2 &&
+      linksOf(goalsWork) === 'PLAT-1>PLAT-2,PLAT-3>PLAT-1,PLAT-3>PLAT-2' &&
+      linksOf(goals) === `${ownReq}>PLAT-2` &&
+      moveWorkspaceLinks(goals, goalsWork) === 0,
+    `${name}: links the document still held go once each, and one to its own item stays`,
+  );
+  assert(
+    ensureItemType(goalsWork, {
+      id: 'team-goal',
+      label: 'PI Goal',
+      prefix: 'OBJ',
+      color: '#ffffff',
+      isBuiltIn: false,
+      isWorkable: false,
+    }) === 'objective',
+    `${name}: a team's own objective type is the workspace's Objective`,
   );
 
   otherPlan.deleteItem('PLAT-3');

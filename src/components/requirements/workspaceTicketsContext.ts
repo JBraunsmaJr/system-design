@@ -5,8 +5,8 @@ import { getItemType } from '../../domain/requirements/requirementsRegistry';
 import { canPromote, promotableDescendants } from '../../domain/requirements/workspaceItems';
 
 /**
- * What the open document can do with its workspace's tickets and epics
- * (useWorkspaceWork): move its own there, take a copy of the workspace's,
+ * What the open document can do with its workspace's tickets, epics
+ * and objectives (useWorkspaceWork): move its own there, take a copy of the workspace's,
  * make new ones. A context for the reason the workflow is one: it is
  * wanted on a card, in a dialog and in the bulk edit bar, none of which has
  * another reason to know about the workspace.
@@ -26,7 +26,7 @@ export function promoteQuestion(count: number, workspaceName: string): string {
 
 /**
  * Moves items to the workspace after asking: that it is meant, and, where
- * an epic among them has work items left under it, whether those go too.
+ * an epic or objective among them has items left under it, whether those go too.
  */
 export function promoteAfterAsking(
   tickets: WorkspaceTickets,
@@ -39,14 +39,14 @@ export function promoteAfterAsking(
   const along =
     under.length > 0 &&
     window.confirm(
-      `Also move the ${under.length} work ${under.length === 1 ? 'item' : 'items'} under ${ids.length === 1 ? ids[0] : 'them'}?
+      `Also move the ${under.length} ${under.length === 1 ? 'item' : 'items'} under ${ids.length === 1 ? ids[0] : 'them'}?
 
-OK moves ${under.length === 1 ? 'it' : 'them'} too. Cancel leaves ${under.length === 1 ? 'it' : 'them'} in this document, still under ${ids.length === 1 ? ids[0] : 'the same epics'}.`,
+OK moves ${under.length === 1 ? 'it' : 'them'} too. Cancel leaves ${under.length === 1 ? 'it' : 'them'} in this document, still under ${ids.length === 1 ? ids[0] : 'the same items'}.`,
     );
   void tickets.promote(along ? [...ids, ...under] : ids);
 }
 
-/** The document's own tickets and epics: everything that can be moved. */
+/** The document's own tickets, epics and objectives: everything that can be moved. */
 export function allPromotable(doc: RequirementsDocument): string[] {
   return doc.items
     .filter((item) => canPromote(item, getItemType(doc, item.typeId)))
@@ -54,7 +54,7 @@ export function allPromotable(doc: RequirementsDocument): string[] {
 }
 
 /**
- * Moves every ticket and epic the document has to the workspace, after
+ * Moves every ticket, epic and objective the document has to the workspace, after
  * asking once. Whether it went ahead.
  */
 export function promoteAllAfterAsking(
@@ -65,8 +65,8 @@ export function promoteAllAfterAsking(
   if (ids.length === 0) return false;
   const all =
     ids.length === 1
-      ? "this document's one ticket or epic"
-      : `all ${ids.length} of this document's tickets and epics`;
+      ? "this document's one ticket, epic or objective"
+      : `all ${ids.length} of this document's tickets, epics and objectives`;
   if (
     !window.confirm(
       `Move ${all} to ${tickets.workspaceName}?

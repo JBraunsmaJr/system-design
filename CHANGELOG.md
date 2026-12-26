@@ -41,6 +41,11 @@ American English.
   and their tickets in the order they can be done, with a line from each blocker to what waits on it. Bright red marks
   work started or planned before its blocker is finished. Link epics and tickets to an objective from there; work tied
   to none is listed apart. It follows **Parent of** links, so objectives linked in another way have to be linked again.
+- [MINOR] **Breakdown and objectives in a workspace.** The workspace's view has a Breakdown tab across all of its
+  documents. Objectives can now belong to the workspace: move a document's there with its tickets and epics, or add
+  them in the workspace's view.
+- [PATCH] A ticket moved to the workspace at another time than its epic was not under that epic in the workspace's view
+  or in other documents. It is now, also for those moved before, once their document is opened by someone who can edit.
 - [MINOR] **Link to a ticket.** The link button on an open ticket, requirement or any other item copies a link that
   opens the notebook on it. A workspace ticket opens in the workspace's view for anyone in the workspace, after
   signing in if they have to, and a link made before a ticket moved to the workspace still finds it.

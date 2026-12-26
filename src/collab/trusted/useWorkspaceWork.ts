@@ -26,6 +26,7 @@ import type { WorkspaceItemsSource } from '../stores/workspaceItemsStore.ts';
 import {
   createWorkspaceItem,
   type DocumentIdentity,
+  moveWorkspaceLinks,
   promoteItems,
   referenceWorkspaceItems,
   refreshWorkspaceCopies,
@@ -83,7 +84,7 @@ export interface SchedulePlacing {
   finish(placed: Record<string, string | null>): void;
 }
 
-/** What a document can do with its workspace's tickets and epics. */
+/** What a document can do with its workspace's tickets, epics and objectives. */
 export interface WorkspaceTickets {
   workspaceName: string;
   /** Whether they can be changed now: not by a viewer, nor out of reach
@@ -384,7 +385,8 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
 
   // The document's copies are kept to what the workspace says, so that
   // what it shows without the store is what was last known. A moment after
-  // a change, and only where a copy is behind.
+  // a change, and only where a copy is behind. Links between two workspace
+  // items that the document still holds go to the workspace.
   useEffect(() => {
     if (!work || !workEditable || !documentSynced) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -394,6 +396,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
         () => {
           timer = null;
           refreshWorkspaceCopies(rawDocumentRequirementsStore, work.requirements);
+          moveWorkspaceLinks(rawDocumentRequirementsStore, work.requirements);
         },
         COPY_REFRESH_MS + Math.random() * COPY_REFRESH_MS,
       );

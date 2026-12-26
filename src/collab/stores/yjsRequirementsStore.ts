@@ -1,5 +1,9 @@
 import { parseReleaseId } from '../../domain/timeline/releases.ts';
-import { parseFormerIds, parseWorkspaceCopy } from '../../domain/requirements/workspaceItems';
+import {
+  COPIED_FIELDS,
+  parseFormerIds,
+  parseWorkspaceCopy,
+} from '../../domain/requirements/workspaceItems';
 import { parseItemLinks } from '../../domain/requirements/itemLinks';
 import {
   createdEntry,
@@ -1374,16 +1378,7 @@ export function createYjsRequirementsStore(
           const m = storageKey ? items.get(storageKey) : undefined;
           if (!m) continue;
           // What is left is the copy: see workspaceCopyOf for what it keeps.
-          const keep = new Set([
-            'typeId',
-            'title',
-            'status',
-            'points',
-            'sprintId',
-            'assigneeId',
-            'releaseId',
-            'foundInReleaseId',
-          ]);
+          const keep = new Set<string>(['typeId', ...COPIED_FIELDS]);
           const formerIds = [...(parseFormerIds(m.get('formerIds')) ?? []), from];
           for (const key of [...m.keys()]) if (!keep.has(key)) m.delete(key);
           m.set('id', to);

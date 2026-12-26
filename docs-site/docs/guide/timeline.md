@@ -379,6 +379,9 @@ objective. An epic that supports two objectives is shown and counted under the f
 Tickets of the same epic that are planned in another increment, or in none, are shown with a dashed border and are not
 counted.
 
+A workspace has a Breakdown of its own, across all of its documents: see
+[The workspace's own view](/guide/workspaces#the-workspace-s-own-view).
+
 ---
 
 ## 7. Features & Champions

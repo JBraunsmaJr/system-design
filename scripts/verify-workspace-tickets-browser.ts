@@ -10,7 +10,8 @@
  *  - someone who may only view sees it and is not offered the move;
  *  - an owner chooses what the workspace's ids start with;
  *  - the workspace's own view shows all of it, makes tickets with no
- *    document, and can be where the notebook opens.
+ *    document, breaks its objectives down into their epics and tickets, and
+ *    can be where the notebook opens.
  *
  * Run with: npx tsx scripts/verify-workspace-tickets-browser.ts
  * TICKETS_OUT names a directory to save screenshots in.
@@ -529,6 +530,46 @@ async function run() {
       "its board has the workspace's sprints with its tickets in them",
     );
     await shot(ada, '05-workspace-board');
+    // WORK-1 was moved on its own, before the epic it is under: PLAT-3.
+    const section = (name: string) =>
+      ada.locator(`.workspace-page [data-breakdown-objective="${name}"]`);
+    await ada.click('.workspace-page .store-admin__tab:has-text("Breakdown")');
+    await ada.click('.workspace-page .breakdown__toolbar .filter-menu__trigger');
+    await ada.click('text="Show all program increments"');
+    await ada.keyboard.press('Escape');
+    await ada.click('.workspace-page button:text-is("Unfold all")');
+    check(
+      await eventually(
+        async () =>
+          (await section('untied')
+            .locator('.breakdown-group:has-text("PLAT-3") [data-breakdown-item="WORK-1"]')
+            .count()) === 1,
+      ),
+      'its Breakdown tab has the epic with its tickets, one moved before it included',
+    );
+    await ada.click('.workspace-page button:text-is("Objective")');
+    await ada.waitForSelector('.requirement-detail-modal');
+    await ada.keyboard.press('Escape');
+    await ada.waitForSelector('.requirement-detail-modal', { state: 'detached' });
+    const objectiveId = await ada
+      .locator('.workspace-page [data-breakdown-objective]')
+      .first()
+      .getAttribute('data-breakdown-objective');
+    check(/^PLAT-\d+$/.test(objectiveId ?? ''), `an objective is made there (${objectiveId})`);
+    await ada.click(`[aria-label^="Link an epic to ${objectiveId}"]`);
+    await ada.click('[role="menuitemradio"]:has-text("PLAT-3")');
+    check(
+      await eventually(
+        async () =>
+          (await section(objectiveId!).locator('[data-breakdown-item="WORK-1"]').count()) === 1,
+      ),
+      'and an epic linked to it moves under it with its tickets',
+    );
+    check(
+      await eventually(async () => (await ada.locator('.workspace-page [data-edge]').count()) > 0),
+      'with the lines between them',
+    );
+    await shot(ada, '05-workspace-breakdown');
     await ada.click('.workspace-page .store-admin__tab:has-text("Team")');
     await ada.waitForSelector('.workspace-page .team-view');
     await ada.click('.workspace-page .team-view__header-action');
@@ -654,6 +695,22 @@ async function run() {
     await vic.click('.workspace-page .add-item-dropdown__primary-btn');
     await sleep(600);
     check((await pageIds(vic)).length === seenByVic, 'and cannot add to it');
+
+    await vic.click('.workspace-page .store-admin__tab:has-text("Breakdown")');
+    check(
+      await eventually(
+        async () => (await vic.locator('.workspace-page .breakdown-section').count()) > 0,
+      ),
+      'they see the breakdown',
+    );
+    check(
+      (await vic
+        .locator(
+          '.workspace-page button:text-is("Objective"), .workspace-page [aria-label^="Link "]',
+        )
+        .count()) === 0,
+      'and are not offered changing it',
+    );
 
     // --- Automation ---------------------------------------------------------------
     console.log('\n=== A service account ===');

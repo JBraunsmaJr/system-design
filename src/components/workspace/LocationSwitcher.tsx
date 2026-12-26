@@ -439,7 +439,7 @@ function LocationMenu({
                 {
                   className: 'location-menu__promote',
                   trailing: <span className="location-menu__count">{promotion.count}</span>,
-                  title: `Moves all ${promotion.count} of this document's tickets and epics to ${workspace.name}, so every document there can plan them. Requirements, decisions and the rest stay in the document.`,
+                  title: `Moves all ${promotion.count} of this document's tickets, epics and objectives to ${workspace.name}, so every document there can plan them. Requirements, decisions and the rest stay in the document.`,
                 },
               )}
             </>

@@ -192,11 +192,12 @@ writes the workspace's schedule into the file.
 
 ## Tickets that belong to the workspace
 
-A ticket or an epic can belong to the workspace instead of one document, so
-that several documents plan the same piece of work and see the same status.
+A ticket, an epic or an objective can belong to the workspace instead of one
+document, so that several documents plan the same piece of work and see the
+same status.
 
 - **Move one there.** In the Requirements tab, choose **Select**, select the
-  work items or epics, and choose **Move to workspace**; or use the building
+  work items, epics or objectives, and choose **Move to workspace**; or use the building
   button in a ticket's dialog. Each gets an id from the workspace's own
   numbering (`WORK-12`). References to the old id in the document are
   rewritten, the old id still finds it in search, and its history and
@@ -205,12 +206,12 @@ that several documents plan the same piece of work and see the same status.
   Moving is one way.
 - **Promote the whole document.** Open the document switcher, choose the
   workspace the document is in, and choose **Promote this document**. Every
-  ticket and epic the document has moves in one step, with
+  ticket, epic and objective the document has moves in one step, with
   the links between them. Requirements, decisions and the rest stay in the
   document. The same action is at the bottom of the workspace tickets dialog
   in the Requirements toolbar, as **Move all to the workspace**.
-- **An epic and its tickets.** Moving an epic offers to move the work items
-  under it too. If you leave some behind they stay under the epic and still
+- **An epic and its tickets.** Moving an epic or an objective offers to move
+  what is under it too. If you leave some behind they stay under the epic and still
   count toward it; the epic's **Workspace** mark says how many were not
   moved.
 - **Use one in another document.** The building button in the Requirements
@@ -222,7 +223,8 @@ that several documents plan the same piece of work and see the same status.
   Deleting it from a document only stops that document using it.
 - **Links.** A link between two workspace tickets is the workspace's. A link
   between a workspace ticket and one of the document's own, such as an epic
-  and a ticket under it that was not moved, stays in the document.
+  and a ticket under it that was not moved, stays in the document. It becomes
+  the workspace's once the other end is moved too.
 - **Sharing one.** The link button on an open ticket copies a link that
   opens it in the workspace's own view, for anyone in the workspace.
 - **Types.** The workspace has one list of item types. A document's type is
@@ -247,10 +249,16 @@ A document shows the workspace tickets it uses. To see all of them, choose
 also in the document switcher: choose the workspace, then **Open workspace
 view**. The view that opens has:
 
-- **Tickets**: every ticket and epic the workspace has. New ones made here
+- **Tickets**: every ticket, epic and objective the workspace has. New ones made here
   belong to the workspace from the start and need no document.
 - **Board**, **Gantt** and **Retro**: the workspace's plan across all of its
   documents, as on a document's [Plan](/guide/timeline) tab.
+- **Breakdown**: each of the workspace's objectives, the epics under it and
+  their tickets in the order they can be done, as in a document's
+  [Breakdown](/guide/timeline#the-breakdown-section). It shows what belongs
+  to the workspace: move a document's objectives there, or add them here with
+  **+ Objective**. An objective still in a document is not shown, and its
+  epics are under **Not tied to an objective**.
 - **Team**: the workspace's members, their time off and the working-day
   settings. It is the same team every document in the workspace shows on its
   Team page, so time off entered in either place counts everywhere.
