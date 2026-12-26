@@ -318,8 +318,8 @@ export function RetroView({
                 <section className="retro-section" data-section="time">
                   <h3 className="features__group-title">Where time went</h3>
                   <p className="retro-section__hint">
-                    Working days in each status, across every ticket. Building leaves out the
-                    assignee&apos;s time off.
+                    Working days in each status, across every ticket. Assignee&apos;s
+                    time off is automatically accounted for.
                   </p>
                   <ul className="retro-stages">
                     {retro.timeByStatus.map((entry) => (
