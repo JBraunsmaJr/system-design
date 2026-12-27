@@ -20,176 +20,106 @@ American English.
 
 ## [Unreleased]
 
-- [MINOR] **Images in descriptions, comments and slides.** Paste one, drop it on the text, or choose it with the image
-  button. In a workspace images are kept beside the document, and only people who can see the document can see them;
-  without one they are kept inside the document, up to 1 MB each. Large images are scaled down. They are included in
-  the SRD's PDF, in both Markdown exports, and in demos.
-- [MINOR] **Attach any file.** Drop a test report, a log or an archive on a description or a comment, or click the
-  paperclip, and anyone who can see the document can download it. In a workspace a file can be up to 50 MB; without one,
-  up to 1 MB is kept inside the document. Exports carry images only, and name an attached file in its place.
-- [MINOR] **Videos in demos.** A demo's image segment also takes an MP4 or WebM video. It plays with its sound when you
-  present and in an MP4 export. PDF, PNG and GIF exports show its first frame.
-- [MINOR] **Saved files can be a zip.** Saving a document that has images asks whether you want a zip, with the images
-  in a folder, or one `.json` with everything in it. Both open again anywhere. Files saved by this version do not open
-  in earlier ones.
-- [MINOR] **For administrators: a bucket for images.** The store keeps images in any S3-compatible bucket when
-  `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` are set, and in PostgreSQL otherwise, so
-  nothing has to change to upgrade. The workspace deployment files now include one, which needs `IMAGE_STORE_SECRET` in
-  `.env`. Back the bucket up as well as the database. Attached files and videos are kept there too, up to
-  `MAX_FILE_BYTES` each (50 MB). Your proxy has to let bodies of that size through: `client_max_body_size` in nginx.
-- [MINOR] **Plan > Breakdown replaces Dependencies.** It shows each objective of a program increment, the epics under it
-  and their tickets in the order they can be done, with a line from each blocker to what waits on it. Bright red marks
-  work started or planned before its blocker is finished. Link epics and tickets to an objective from there; work tied
-  to none is listed apart. It follows **Parent of** links, so objectives linked in another way have to be linked again.
-- [MINOR] **Breakdown and objectives in a workspace.** The workspace's view has a Breakdown tab across all of its
-  documents. Objectives can now belong to the workspace: move a document's there with its tickets and epics, or add
-  them in the workspace's view.
-- [PATCH] A ticket moved to the workspace at another time than its epic was not under that epic in the workspace's view
-  or in other documents. It is now, also for those moved before, once their document is opened by someone who can edit.
-- [MINOR] **Link to a ticket.** The link button on an open ticket, requirement or any other item copies a link that
-  opens the notebook on it. A workspace ticket opens in the workspace's view for anyone in the workspace, after
-  signing in if they have to, and a link made before a ticket moved to the workspace still finds it.
-- [PATCH] With **Open here when I start** checked, choosing a document in the workspace's view opens that document. It
-  used to open the workspace's view again.
-- [PATCH] The SRD has the descriptions and images of tickets that belong to the workspace, in the preview and in both
-  exports. It used to have only their titles. An epic in a demo also shows its workspace tickets again.
-- [PATCH] **References survive moving a ticket to the workspace.** A ticket whose text names a decision, a requirement or
-  anything else that stays in its document (`#ADR-2`) keeps a working link to it, in the workspace's view and in every
-  other document. References in tickets moved before this version become links when their text is next edited in the
-  document they came from.
-- [MINOR] **Jump to anything.** Press **Ctrl+K** (**Cmd+K** on macOS), type an id or a few words, and press Enter to
-  go to a ticket, a component at any depth, a page, a demo or another document. In a workspace it also finds tickets
-  the open document does not have. The Requirements view's search has a button that looks everywhere for the same words.
-- [MINOR] **Markdown exports with images can be a zip.** The SRD's Markdown export used to put each diagram inside the
-  text as thousands of characters. You can now choose a zip with the Markdown file and an `images` folder that it links
-  to, or the single file as before. An export with no images is always a single `.md` file. The Requirements view's export
-  works the same way.
-- [MINOR] **Templates for new items.** Under **Team > Settings > Templates** a team writes the text a bug, a ticket or
-  any other type starts with. A type can have several: new items start with the default, and the others are offered
-  while the description is being written. In a workspace every document shares them. Choosing a template or changing an
-  item's type never replaces something a person has written.
-- [MINOR] **Notifications for workspace tickets.** The bell now also says when someone assigns you a workspace ticket,
-  and when one of yours is no longer blocked. You are not told about your own changes, and a notification goes away when
-  it stops being true. The workspace's own view has the bell too.
-- [PATCH] When many people made workspace tickets at the same moment, some were refused an id and had to try again.
-- [PATCH] A store that had just restarted could record every workspace ticket as newly created when the workspace's log
-  was next tidied. It no longer does.
-- [MINOR] **Automation & CI guide.** A new page in the guide shows the calls a pipeline makes, with examples for
-  curl, GitHub Actions and GitLab CI. **Workspace settings > Automation** now shows the address to call, with a
-  **Copy** button, and the id of each status beside its name.
-- [PATCH] The list that opens from a sprint's **+** button is wider, and shows a long title on up to three lines
-  instead of cutting it off.
-- [PATCH] A workspace made before a built-in type existed, such as **Bug**, now gains it when it is next opened.
-- [MINOR] **Bugs.** There is now a **Bug** type beside **Ticket**. A bug is planned like a ticket, has its own ids
-  (`BUG-1`), is marked with a bug icon wherever work is listed on the plan, and has **Found in** for the release it
-  was found in. Tickets no longer show **Found in** unless one already says where it was found.
-- [MINOR] **What to work on next.** **What's next** above the board lists what to pick up mid-sprint: unstarted work
-  in the sprint first, then backlog work that could start and fits the room left, then work that is waiting and what
-  it waits on. Choose a person to see their own work first and their own room. **Start** takes a ticket and moves it
-  to in progress; **Add** pulls one into the sprint.
-- [PATCH] **A calmer ticket dialog.** A ticket's dialog now shows only its id, type and category in the header, with
-  status, priority, scope, sprint, assignee and points in a row beneath the title, as the Requirements view has them.
-- [MINOR] **Plan a sprint from the backlog.** Choose **Next up** in the backlog and it lists what could go into the
-  sprint next, best candidates first, saying why: priority, what it unblocks, the epic it continues. Work that is
-  waiting on something else is listed apart with what it waits on. **Add** puts a candidate into the sprint.
-- [MINOR] **Deprioritize work.** Mark a ticket or an epic **Deprioritized** under **Scope**, and everything beneath it
-  and everything that depends on it is marked with it. **Keep in scope** overrides that for one item. A sprint shows
-  how much of its work is deprioritized, with **Move to backlog** to take it all out, and the retrospective lists
-  what was deprioritized.
-- [MINOR] **Five statuses to start with.** A team that has not set its own statuses now has **Backlog**, **To Do**,
-  **In Progress**, **In Review** and **Done**. New work starts in **Backlog**, and work with no status now reads as
-  **Backlog** instead of **To Do**. Teams that have set their own statuses are not affected.
-- [PATCH] **Easier to find the workspace view.** A **Workspace view** button sits beside the workspace's name in the
-  toolbar, and the document switcher has **Open workspace view** and **Workspace settings** as named items. Settings
-  now use a cog icon.
-- [PATCH] The checkboxes under **Statuses automation may set** no longer flicker when one is ticked.
-- [MINOR] **A retrospective in a demo.** A **Plan** segment can now show a **Retrospective** of a sprint or a whole
-  PI: what was committed, added after the start, removed, done and carried over, and why work was added. Leave it on
-  the latest sprint and it stays current from one review to the next. **Step through** what changed to give each
-  list of tickets the stage, and optionally show the working days spent in each status. It works in a document's
-  demos and in a workspace's.
-- [MINOR] **Tickets that belong to a workspace.** Move a document's tickets and epics to its workspace (**Select**,
-  then **Move to workspace**) so several documents can plan the same work. Each gets an id from the workspace's own
-  numbering, whose prefix an owner sets in the workspace's settings; the old id still finds it, and its history and
-  comments move with it. Other documents add it from the workspace's list, where new workspace tickets can also be
-  created, and a change made from one document shows in all of them. Without the store, a document shows what it
-  last knew of them, read-only. Self-hosted stores need this version of the store.
-- [MINOR] **Releases.** A Release marker now says what ships in it. Tickets name a release, epics a target release
-  that their tickets take by default, and a release can be marked as shipped in one action. A done ticket in a
-  shipped release reads **Delivered**; one still open is flagged to be moved. A shipped release reports how long done
-  work waited to ship, and tickets can name the release they were found in.
-- [MINOR] **Demos in the workspace view.** The workspace's own view has a **Demos** tab. A workspace demo shows the
-  workspace's plan and can include scenarios from any document in the workspace, and a release's demo outline there
-  can link to one. Self-hosted stores need this version of the store.
-- [MINOR] **Team in the workspace view.** The workspace's own view has a **Team** tab for its members, time off and
-  working-day settings: the same team every document in the workspace uses.
-- [MINOR] **Promote a whole document to its workspace.** **Promote this document**, in the document
-  switcher under the document's workspace, moves every ticket and epic the document has in one step. The workspace
-  tickets dialog offers the same as **Move all to the workspace**.
-- [MINOR] **Service accounts for automation.** An owner can create service accounts in a workspace's settings. A
-  pipeline carrying one's token can add pull request links to the workspace's tickets through the store's API and,
-  if allowed, set a ticket to a status the owner has chosen. Tokens are shown once and can be revoked. Changes are
-  recorded under the service account's name. Self-hosted stores need this version of the store.
-- [MINOR] **Release demo outline.** A release lays out its own demo: per epic, what shipped, what slipped and what is
-  next, generated from the plan. Add a note and one of the document's demos to each epic, and copy the outline as
-  Markdown.
-- [MINOR] **History of workspace tickets is recorded by the store.** Each change to a workspace ticket's status,
-  sprint or estimate is written down by the store, with when and who made it, and cannot be edited afterward. The
-  retrospective and time in each status use that record. Self-hosted stores need this version of the store.
-- [MINOR] **A view of the whole workspace.** From the document switcher, open a workspace's own view: every ticket
-  and epic it has, and its board, Gantt and retrospective across all of its documents. Tickets can be created there
-  without a document. **Open here when I start** makes a browser open on it.
-- [MINOR] **Pull request links on tickets.** Paste a pull request, merge request or any other link into a ticket's
-  dialog. Pull requests on GitHub, GitLab, Bitbucket and Azure DevOps are named the way their host names them
-  (`acme/api #7`). A link never changes a ticket's status.
-- [MINOR] **One schedule per workspace.** A workspace's documents now share their program increments, sprints and
-  markers, as they already share a team. The first document in a workspace brings its schedule; one that joins later
-  is asked where the tickets of its own sprints go. A change made from one document shows in the others. Self-hosted
-  stores need this version of the store; with an older one, documents keep their own schedules.
-- [MINOR] **Retrospectives.** **Plan > Retro** looks back over a sprint or a program increment: what was committed
-  to, what was added after it started and why, what was removed, finished, dropped and carried over, the points at the
-  start against the end, and the working days spent in each status. Adding a ticket to a sprint that is already
-  running asks for a reason, which can be skipped and given later. A ticket's dialog and its Gantt bar show its time
-  in each status. Tickets now keep a history of their status, sprint and estimate changes, saved with the document;
-  it starts with this version, so earlier changes are not shown. Reports are about the work, never per person.
-- [MINOR] **Your team's own statuses.** **Team > Settings > Statuses** lets a team name the statuses its tickets move
-  through - _In review_, _Testing_, _Cancelled_ - in place of the fixed To Do, In Progress and Done. Each status says
-  what it means (not started, in progress, in verification, done or dropped), which is how progress, capacity and
-  feature status count it: only done work counts as completed, and dropped work counts toward nothing. In a workspace
-  the statuses are shared by every document in it.
-- [MINOR] **Edit on the diagram with the Inspector closed.** Right-click a node or boundary and choose **Rename**, or
-  select it and press **F2**, to type its name where it sits. **Tags** in the same menu tags every node you
-  right-clicked. **Edit details** opens the Inspector on what you right-clicked; if you keep the Inspector closed, it
-  closes again when you click back on the diagram.
-- [MINOR] **Edge labels are typed on the edge.** Double-click a label, choose **Edit label** in the right-click menu,
-  or press **F2** with the edge selected - or double-click the line itself, which also works for an edge with no
-  label. Double-clicking a label used to re-center it; that is now **Reset label
-  position** in the right-click menu and the Inspector.
-- [PATCH] **Edges inside a boundary can be edited again.** Once such an edge was selected, its label could not be
-  dragged and it could not be bent: the press landed on the line and moved the canvas instead. On any selected edge,
-  the handle for adding a first bend no longer sits on top of the label.
-- [MINOR] **Sub-diagrams hide the inputs and outputs you are not using.** Ports that nothing inside is wired to are
-  hidden until you choose **Show unwired** next to the path at the top of the canvas, which says how many there are.
-  Wired ports always show, and the parent node still counts what is unwired. The choice is per person.
-- [MINOR] **Plan board: filter by assignee and champion.** **Assignee** and **Champion** above the board narrow the
-  cards, in the backlog, the sprints and the Gantt chart, to the people checked. A sprint with hidden cards counts
-  them as "3 of 14"; capacity always describes the whole sprint.
-- [MINOR] **Planning poker.** In a workspace, **Planning poker** on the Plan tab lets the team estimate together. You
-  go through a program increment's unestimated items one after another - an epic at a time, blockers first - with each
-  item shown in full. Votes stay hidden until the person who started the session reveals them, and the number you
-  settle on becomes the item's points. Hidden means hidden: the store does not send anyone else's vote to your browser
-  before the reveal. Needs the store updated to this version.
-- [PATCH] **Fewer requests to the store.** A workspace document that nobody had ever presented a demo of asked the
-  store "is anyone presenting?" in a continuous loop. It now waits to be told, as intended.
-- [MINOR] **Plan board: focus mode.** **Focus** above the board gives the whole window to one program increment and
-  its tickets: the app's header and tabs are covered, the planning detail above the sprints is left out, and each
-  sprint scrolls its own cards under a header that stays in place. **Esc** or **Exit focus** returns.
-- [PATCH] **Plan board: one kind of filter.** **Show**, **Sprints** and **Epic** above the board are now the same menus as
-  **Assignee** and **Champion**. The row of sprint buttons became the **Sprints** checklist, so the toolbar stays on
-  one line.
-- [MINOR] **Plan board: sprints no longer list their epics.** The stack of epic progress cards under each sprint's
-  capacity bar is gone, leaving the column to its markers and its tickets. Each ticket still shows its epic, the
-  **Epic** filter narrows the board to one, and **Features** shows where every epic stands.
+### Workspaces
+
+- [MINOR] Tickets, epics and objectives can belong to a workspace, so several documents can plan the same work. Pick some
+  with **Select** > **Move to workspace**, or use **Promote this document** in the document switcher to move them all.
+  - They get a new id from the workspace. The old id still finds them, and history, comments and references like
+    `#ADR-2` come along.
+  - Change one from any document and the rest see it. If the store isn't available you get the last known version,
+    read-only.
+- [MINOR] Workspaces have their own view, with every ticket and epic across all documents plus the board, breakdown,
+  Gantt, retro, demos and team. Open it with the **Workspace view** button in the toolbar. Check **Open here when I
+  start** if you want to land there.
+- [MINOR] Documents in a workspace share one schedule (program increments, sprints and markers), same as they already
+  share a team. The first document brings its schedule. When another one joins later, you're asked where the tickets in
+  its sprints should go.
+- [MINOR] Added planning poker for workspaces. Go through a program increment's unestimated items as a team. Votes stay
+  hidden until whoever started the session reveals them, and the number you settle on becomes the points.
+- [MINOR] The bell now tells you when someone assigns you a workspace ticket, or when one of yours is no longer blocked.
+- [MINOR] Added service accounts, so a pipeline can add pull request links to workspace tickets and set their status if
+  you allow it. Owners create them in the workspace's settings. The new Automation & CI page in the guide has examples
+  for curl, GitHub Actions and GitLab CI.
+
+### Planning
+
+- [MINOR] **Plan > Breakdown** replaces Dependencies. It goes top-down: objectives, then their epics, then tickets in
+  the order they can be done. Lines show what's blocking what, and they're bright red if something was started or planned
+  before its blocker is finished.
+  - Anything not tied to an objective is listed separately, and you can link it from there.
+  - It only follows **Parent of** links. If you linked objectives some other way, you'll need to link them again.
+- [MINOR] Added **What's next** above the board for when you need something to pick up mid-sprint. Choose a person to see
+  their work first. **Start** assigns the ticket and moves it to in progress, **Add** pulls it into the sprint.
+- [MINOR] Added **Next up** in the backlog to help fill the next sprint. It puts the best candidates first and says why,
+  and keeps blocked work separate.
+- [MINOR] Teams can set their own statuses under **Team > Settings > Statuses**. Each one is marked as not started, in
+  progress, in verification, done or dropped, and that's what progress and capacity go by.
+  - The defaults are now Backlog, To Do, In Progress, In Review and Done. Work without a status shows as Backlog instead
+    of To Do.
+- [MINOR] Tickets and epics can be marked **Deprioritized**, which also marks everything under them and everything that
+  depends on them. Use **Keep in scope** on anything that should stay. **Move to backlog** on a sprint clears it all out.
+- [MINOR] Added a **Bug** type with its own ids (`BUG-1`) and icon. **Found in** is now on bugs instead of tickets, but
+  tickets that already have it filled in keep it. Existing workspaces get the type the next time they're opened.
+- [MINOR] Teams can set up templates for new items under **Team > Settings > Templates**. A type can have more than one.
+  Switching templates or types won't overwrite anything you've written.
+- [MINOR] Pull requests, merge requests or any other link can be added to a ticket. They never change its status.
+- [MINOR] The board can be filtered by assignee and champion. The other filters are the same kind of menu now, so the
+  toolbar fits on one line.
+- [MINOR] Added **Focus** on the board, which gives the whole window to one program increment. **Esc** gets you out.
+- [MINOR] Sprints no longer list epics above their tickets. Use the **Epic** filter or **Features** for that.
+- [PATCH] Cleaned up the ticket dialog. Status, priority, sprint, assignee and points are in a row under the title.
+- [PATCH] The list under a sprint's **+** button is wider and no longer cuts off long titles so quickly.
+
+### Retros, releases and demos
+
+- [MINOR] Added **Plan > Retro** for looking back at a sprint or program increment: what was committed, added, removed,
+  finished, dropped and carried over, and how long work sat in each status.
+  - Adding a ticket to a sprint that's already running asks why. You can skip it and fill it in later.
+  - History starts with this version, so older changes won't show up. For workspace tickets the store keeps it, and
+    nobody can edit it afterward.
+  - It's about the work. There's nothing per person.
+- [MINOR] A retro can be shown in a demo's **Plan** segment. Leave it on the latest sprint and it stays up to date.
+- [MINOR] Release markers now say what ships in them. Set a release on a ticket, or on an epic to cover its tickets. Mark
+  it as shipped and done tickets show as **Delivered**, while anything still open is flagged to be moved.
+- [MINOR] A release can build its own demo outline: what shipped, what slipped and what's next for each epic. Add notes,
+  link demos and copy it as Markdown.
+- [MINOR] Demos can include MP4 and WebM videos. Sound plays when you present and in the MP4 export. PDF, PNG and GIF
+  exports use the first frame.
+
+### Images, files and links
+
+- [MINOR] Images can be added to descriptions, comments and slides. Paste, drop or use the image button. They show up in
+  the SRD, Markdown exports and demos.
+- [MINOR] Any file can be attached to a description or comment. Exports only list its name.
+- [MINOR] In a workspace, files can be up to 50 MB and only people who can see the document can see what's in it.
+  Outside of one, images and files are limited to 1 MB each. Large images are scaled down.
+- [MINOR] Documents with images can be saved as a zip or as a single `.json`. Older versions can't open files saved by
+  this one.
+- [MINOR] Markdown exports can be a zip too, with an `images` folder instead of thousands of characters stuffed into the
+  text.
+- [MINOR] Press **Ctrl+K** (**Cmd+K** on macOS) to jump to a ticket, component, page, demo or another document.
+- [MINOR] Added a link button to tickets, requirements and other items. The link opens the notebook right on that item.
+
+### Diagram
+
+- [MINOR] You can edit with the Inspector closed. Right-click a node or boundary to rename or tag it, or press **F2** to
+  rename.
+- [MINOR] Double-click an edge to type its label right there. Double-clicking used to re-center the label. That's now
+  **Reset label position** in the right-click menu.
+- [MINOR] Sub-diagrams hide inputs and outputs that aren't wired to anything. **Show unwired** at the top brings them
+  back.
+- [PATCH] Fixed edges inside a boundary not being editable once selected. You can drag the label and bend the line again.
+
+### If you run a store
+
+- [MINOR] Upgrade the store along with the editor. Most of the workspace features above need it.
+- [MINOR] Images and files are kept in PostgreSQL unless you point the store at an S3-compatible bucket with
+  `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. If you use a bucket, back it up too.
+  - The workspace deployment files now come with a bucket and need `IMAGE_STORE_SECRET` in `.env`.
+  - `MAX_FILE_BYTES` sets the size limit for files and videos (50 MB by default). Your proxy has to allow it as well,
+    which is `client_max_body_size` in nginx.
+- [PATCH] Fixed the editor constantly asking the store if anyone was presenting when a document had never had a demo
+  presented.
 
 ## [1.5.0] - 2026-12-10
 
