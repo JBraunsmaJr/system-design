@@ -143,6 +143,8 @@ export async function promoteItems(options: PromoteOptions): Promise<Promotion[]
   if (promotions.length === 0) return [];
 
   const newIdOf = new Map(promotions.map((p) => [p.from, p.to]));
+  // The links among them arrive in the same write as they do; those to items
+  // promoted before follow (moveWorkspaceLinks).
   const known = new Set(work.getSnapshot().relationshipTypes.map((type) => type.id));
   const moving = relationshipsAmong(doc.relationships, new Set(newIdOf.keys())).filter((r) =>
     known.has(r.typeId),
@@ -204,7 +206,12 @@ export function moveWorkspaceLinks(document: RequirementsStore, work: Requiremen
   const known = new Set(ws.relationships.map(keyOf));
   const missing = moving.filter((r) => !known.has(keyOf(r)));
   if (missing.length > 0) work.importItems([], missing);
-  for (const { id } of moving) document.deleteRelationship(id);
+  // Together: there can be hundreds the first time.
+  document.markPromoted(
+    [],
+    historyNow(),
+    moving.map((r) => r.id),
+  );
   return moving.length;
 }
 

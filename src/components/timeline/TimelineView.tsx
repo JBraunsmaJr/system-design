@@ -22,7 +22,9 @@ import {
   type ScheduleConflictSeverity,
 } from '../../domain/timeline/scheduleConflicts';
 import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
+import { addObjective } from '../../collab/stores/addObjective';
 import type { RequirementsStore } from '../../collab/stores/requirementsStore';
+import { useItemDialogActions } from './useItemDialogActions';
 import type { ProgramIncrementsStore } from '../../collab/stores/programIncrementsStore';
 import type { MilestonesStore } from '../../collab/stores/milestonesStore';
 import { createLocalMilestonesStore } from '../../collab/stores/milestonesStore';
@@ -400,16 +402,7 @@ export function TimelineView({
     moveToSprint(id, patch);
   };
 
-  const onConvertItemType = (id: string, newTypeId: string) => {
-    const newId = requirementsStore.convertItemType(id, newTypeId);
-    if (selectedItemId === id && newId) {
-      setSelectedItemId(newId);
-    }
-  };
-
-  const onDeleteItem = (id: string) => {
-    requirementsStore.deleteItem(id);
-  };
+  const dialogActions = useItemDialogActions(requirementsStore, setSelectedItemId);
 
   const onAddMilestone = (candidate: Omit<Milestone, 'id' | 'createdAt' | 'updatedAt'>) => {
     return activeMilestonesStore.addMilestone(candidate);
@@ -421,16 +414,6 @@ export function TimelineView({
 
   const onDeleteMilestone = (id: string) => {
     activeMilestonesStore.deleteMilestone(id);
-  };
-
-  const onCreateAndAssignCategory = (itemId: string, label: string) => {
-    const trimmed = label.trim();
-    if (!trimmed) return;
-    requirementsStore.createAndAssignCategory(itemId, trimmed);
-  };
-
-  const onDeleteCategory = (categoryId: string) => {
-    requirementsStore.deleteCategory(categoryId);
   };
 
   const onMoveItemToSprint = (itemId: string, targetSprintId: string): string | null => {
@@ -454,18 +437,6 @@ export function TimelineView({
     }
     moveToSprint(itemId, { sprintId: targetSprintId });
     return null;
-  };
-
-  const onAddRelationship = (
-    typeId: string,
-    fromItemId: string,
-    toItemId: string,
-  ): string | null => {
-    return requirementsStore.addRelationship(typeId, fromItemId, toItemId);
-  };
-
-  const onDeleteRelationship = (relationshipId: string) => {
-    requirementsStore.deleteRelationship(relationshipId);
   };
 
   // Grouped once per render for both count badges and the visual board
@@ -494,14 +465,10 @@ export function TimelineView({
 
   // An objective is added to a PI from that PI's card, and opened so its
   // title and business value can be filled in straight away.
-  const objectiveTypeId = requirements.itemTypes.find(isObjectiveType)?.id;
+  const canAddObjective = requirements.itemTypes.some(isObjectiveType);
   const onAddObjective = (piId: string) => {
-    if (!objectiveTypeId) return;
-    const id = requirementsStore.addItem(objectiveTypeId);
-    // A workspace may have no id to give yet; it says so.
-    if (!id) return;
-    requirementsStore.updateItem(id, { objectivePiId: piId });
-    setSelectedItemId(id);
+    const id = addObjective(requirementsStore, piId);
+    if (id) setSelectedItemId(id);
   };
 
   const selectedItem = selectedItemId
@@ -890,7 +857,7 @@ export function TimelineView({
                   onUpdateDetails={(patch) => programIncrementsStore.updatePIDetails(pi.id, patch)}
                   onDelete={() => onDeletePI(pi.id)}
                   onAddSprint={() => onAddSprint(pi.id)}
-                  onAddObjective={objectiveTypeId ? () => onAddObjective(pi.id) : undefined}
+                  onAddObjective={canAddObjective ? () => onAddObjective(pi.id) : undefined}
                   onUpdateSprintName={(sprintId, name) => onUpdateSprintName(pi.id, sprintId, name)}
                   onUpdateSprintEnd={(sprintId, endDate) =>
                     onUpdateSprintEnd(pi.id, sprintId, endDate)
@@ -944,16 +911,10 @@ export function TimelineView({
           onCreateLinkedNode={onCreateLinkedNode}
           onClose={() => setSelectedItemId(null)}
           onUpdateItem={onUpdateItem}
-          onConvertItemType={onConvertItemType}
-          onDeleteItem={onDeleteItem}
           comments={comments}
           onNavigateToRequirement={onNavigateToRequirement}
-          onSelectItem={(id) => setSelectedItemId(id)}
           onSelectMilestone={(id) => setSelectedMilestoneId(id)}
-          onCreateAndAssignCategory={onCreateAndAssignCategory}
-          onDeleteCategory={onDeleteCategory}
-          onAddRelationship={onAddRelationship}
-          onDeleteRelationship={onDeleteRelationship}
+          {...dialogActions}
         />
       )}
 

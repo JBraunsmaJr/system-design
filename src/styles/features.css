@@ -193,20 +193,6 @@
   color: var(--chrome-text-dim);
 }
 
-.feature-row__bar {
-  flex: 0 0 160px;
-  height: 6px;
-  border-radius: var(--radius-sm);
-  background: var(--chrome-border);
-  overflow: hidden;
-}
-
-.feature-row__bar-done {
-  display: block;
-  height: 100%;
-  background: var(--success);
-}
-
 .feature-row__marker {
   display: inline-flex;
   align-items: center;

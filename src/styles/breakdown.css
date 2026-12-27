@@ -2,6 +2,7 @@
 
 .breakdown {
   --breakdown-card: 250px;
+  --progress-bar-width: 80px;
   --line-problem: var(--blocked);
   --line-waiting: color-mix(in srgb, var(--blocked) 45%, var(--chrome-border));
   --line-done: color-mix(in srgb, var(--chrome-text-dim) 60%, transparent);
@@ -153,20 +154,6 @@
   gap: 8px;
 }
 
-.breakdown__bar {
-  width: 80px;
-  height: 5px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--chrome-border);
-}
-
-.breakdown__bar > span {
-  display: block;
-  height: 100%;
-  background: var(--success);
-}
-
 .breakdown__count {
   display: inline-flex;
   align-items: center;
@@ -287,14 +274,18 @@ button.breakdown-group__title:hover {
   gap: 16px 32px;
   /* As wide as is seen, or as its chain: a list beside a short one is not
      put where only a longer one elsewhere reaches. */
-  max-width: max(calc(100cqw - 38px), calc(var(--columns) * (var(--breakdown-card) + 56px)));
+  max-width: max(
+    calc(100cqw - 38px),
+    calc(var(--columns) * (var(--breakdown-card) + var(--breakdown-gap)))
+  );
   padding: 10px 0 4px;
 }
 
-/* The gap between columns is COLUMN_GAP in BreakdownView.tsx. */
+/* The gap between columns is COLUMN_GAP in BreakdownView.tsx; half of that
+   between rows is BETWEEN_ROWS in BreakdownLines.tsx. */
 .breakdown-group__ordered {
   display: grid;
-  gap: 12px 56px;
+  gap: 12px var(--breakdown-gap);
   align-items: start;
 }
 

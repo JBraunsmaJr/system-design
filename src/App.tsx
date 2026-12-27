@@ -1415,6 +1415,7 @@ ${liveOther.position.demoId}`
                   canEdit={viewOnlyIn === null}
                   showToast={showToast}
                   programIncrements={planNow.programIncrements}
+                  milestones={planNow.milestones}
                   team={planNow.team}
                   diagramRoot={diagramTree}
                   onNavigateToNode={onNavigateToNode}

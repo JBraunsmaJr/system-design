@@ -130,8 +130,13 @@ try {
     await page.waitForSelector('.breakdown');
   };
   await open();
-  await page.click('.breakdown .filter-menu__trigger');
-  await page.click('.filter-menu__option:has-text("PI 2026.4")');
+  const shownIncrement = () => textOf(page.locator('.breakdown .filter-menu__trigger'));
+  const pickIncrement = async () => {
+    await page.click('.breakdown .filter-menu__trigger');
+    await page.click('.filter-menu__option:has-text("PI 2026.4")');
+  };
+  // Which one it opens on depends on the day this is run.
+  if (!/PI 2026.4/.test(await shownIncrement())) await pickIncrement();
 
   console.log('=== Objectives, and what is under them ===');
   check(
@@ -304,9 +309,15 @@ try {
   await open();
   check(
     (await page.locator('.breakdown__check:has-text("Only blocked") input').isChecked()) &&
-      /PI 2026.4/.test(await textOf(page.locator('.breakdown .filter-menu__trigger'))),
+      /PI 2026.4/.test(await shownIncrement()),
     'the filter and the increment are remembered',
   );
+  await pickIncrement();
+  check(
+    await eventually(async () => /All program increments/.test(await shownIncrement())),
+    'picking the increment showing goes back to all of them, as on the Board',
+  );
+  await pickIncrement();
   await page.click('.breakdown__check:has-text("Only blocked")');
 
   await page.click('.breakdown__toolbar button:has-text("Objective")');

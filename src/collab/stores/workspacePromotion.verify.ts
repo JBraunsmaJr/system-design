@@ -432,6 +432,13 @@ async function scenario(name: string, make: () => RequirementsStore) {
     `${name}: a team's own objective type is the workspace's Objective`,
   );
 
+  goals.addCustomType('Sub-epic', 'SUB', '#ffffff', false);
+  const subEpic = goals.getSnapshot().itemTypes.find((type) => type.label === 'Sub-epic')!;
+  assert(
+    (await moveGoal(goals.addItem(subEpic.id))).length === 1,
+    `${name}: a team's own type of epic can be promoted, as it is an epic everywhere else`,
+  );
+
   otherPlan.deleteItem('PLAT-3');
   assert(
     !other.getSnapshot().items.some((item) => item.id === 'PLAT-3') &&

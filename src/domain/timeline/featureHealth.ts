@@ -21,22 +21,26 @@
  * never a reason for anything: champions are optional.
  */
 import {
-  descendantIdsOf,
   type ItemChampions,
   resolveChampions,
   statedFeatureStatus,
 } from '../requirements/champions.ts';
-import { buildHierarchyIndex, isEpicItem } from '../requirements/requirementsHierarchy.ts';
+import {
+  ancestorIdsOf,
+  buildHierarchyIndex,
+  descendantIdsOf,
+  isEpicItem,
+} from '../requirements/requirementsHierarchy.ts';
 import { isItemWorkable } from '../requirements/requirementsRegistry.ts';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes.ts';
 import { getMilestoneColor, getMilestoneRelatedItemIds, type Milestone } from './milestones.ts';
 import {
-  computeSprintDateRanges,
   getSprintActiveReservations,
   type ProgramIncrement,
-  type Sprint,
+  type SprintInfo,
+  sprintInfoById,
 } from './programIncrements.ts';
-import { findScheduleConflicts } from './scheduleConflicts.ts';
+import { openScheduleBlocks } from './scheduleConflicts.ts';
 import {
   computeSprintCapacity,
   formatISODate,
@@ -143,13 +147,6 @@ export interface FeatureHealthSources {
   team: TeamDocument;
   /** ISO date: the day it is being asked on. */
   today: string;
-}
-
-interface SprintInfo {
-  sprint: Sprint;
-  pi: ProgramIncrement;
-  startDate: string;
-  endDate: string;
 }
 
 const pointsOf = (item: RequirementItem) =>
@@ -288,22 +285,6 @@ export function unstartedWorkAtRisk(
   return atRisk;
 }
 
-function sprintInfoById(pis: readonly ProgramIncrement[]): Map<string, SprintInfo> {
-  const result = new Map<string, SprintInfo>();
-  for (const pi of pis) {
-    const ranges = computeSprintDateRanges(pi);
-    pi.sprints.forEach((sprint, i) => {
-      result.set(sprint.id, {
-        sprint,
-        pi,
-        startDate: ranges[i].startDate,
-        endDate: ranges[i].endDate,
-      });
-    });
-  }
-  return result;
-}
-
 const SHORT_DATE = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
@@ -326,35 +307,17 @@ export function computeFeatureHealth(sources: FeatureHealthSources): FeatureHeal
   const sprints = sprintInfoById(sources.programIncrements);
   const cannotFinish = unstartedWorkAtRisk(sources, sprints);
 
-  const ranges = new Map<string, { startDate: string; endDate: string }>();
-  for (const item of requirements.items) {
-    const sprint = item.sprintId ? sprints.get(item.sprintId) : undefined;
-    if (sprint) ranges.set(item.id, { startDate: sprint.startDate, endDate: sprint.endDate });
-  }
-  const conflicts = findScheduleConflicts(
-    requirements.items,
-    requirements.relationships,
-    requirements.relationshipTypes,
-    requirements.itemTypes,
-    ranges,
-  ).filter((c) => c.severity === 'blocked' && isOpen(workflow, c.blocker));
+  const conflicts = openScheduleBlocks(requirements, sprints, workflow);
 
   const isEpic = (item: RequirementItem) => isEpicItem(requirements, item);
   const features = requirements.items.filter((item) => {
     if (!isEpic(item)) return false;
     if (champions.get(item.id)?.inherited === false) return true;
     // Top-level: no epic anywhere above it.
-    const seen = new Set<string>([item.id]);
-    const stack = [...(index.parentsByChildId.get(item.id) ?? [])];
-    while (stack.length > 0) {
-      const id = stack.pop()!;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const parent = itemById.get(id);
-      if (parent && isEpic(parent)) return false;
-      stack.push(...(index.parentsByChildId.get(id) ?? []));
-    }
-    return true;
+    return !ancestorIdsOf(item.id, index).some((id) => {
+      const above = itemById.get(id);
+      return above !== undefined && isEpic(above);
+    });
   });
 
   const result = features.map((epic): FeatureHealth => {

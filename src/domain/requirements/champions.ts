@@ -152,19 +152,3 @@ export function resolveChampions(
   }
   return result;
 }
-
-/** Everything beneath an item, at any depth, in the order met. The item
- * itself is not included. */
-export function descendantIdsOf(itemId: string, index: HierarchyIndex): string[] {
-  const seen = new Set<string>([itemId]);
-  const result: string[] = [];
-  const stack = [...(index.childrenByParentId.get(itemId) ?? [])].reverse();
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    result.push(id);
-    stack.push(...[...(index.childrenByParentId.get(id) ?? [])].reverse());
-  }
-  return result;
-}

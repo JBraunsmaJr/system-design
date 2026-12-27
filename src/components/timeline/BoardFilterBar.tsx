@@ -7,6 +7,7 @@ import {
 } from '../../domain/timeline/boardFilter';
 import type { ProgramIncrement } from '../../domain/timeline/programIncrements';
 import { FilterMenu } from '../requirements/FilterMenu';
+import { ProgramIncrementFilter } from './ProgramIncrementFilter';
 
 interface BoardFilterBarProps {
   programIncrements: readonly ProgramIncrement[];
@@ -38,19 +39,11 @@ export function BoardFilterBar({
 
   return (
     <div className="board-filter">
-      <FilterMenu
-        single
-        label="Show"
-        anyText="All program increments"
-        options={programIncrements.map((p) => ({ value: p.id, label: p.name || 'Untitled PI' }))}
-        selected={pi ? [pi.id] : NONE}
-        // Picking the one already showing goes back to all of them, where
-        // "all" is on offer.
-        onToggle={(piId) =>
-          onChange(selectProgramIncrement(piId === pi?.id && !requireOne ? null : piId))
-        }
-        onClear={() => onChange(selectProgramIncrement(null))}
-        clearText={requireOne ? null : 'Show all program increments'}
+      <ProgramIncrementFilter
+        programIncrements={programIncrements}
+        piId={pi?.id ?? null}
+        requireOne={requireOne}
+        onChange={(piId) => onChange(selectProgramIncrement(piId))}
       />
 
       {pi && pi.sprints.length > 1 && (

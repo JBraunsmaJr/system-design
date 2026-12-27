@@ -4,8 +4,8 @@
  * A ticket, an epic or an objective can belong to the workspace rather than to one
  * document (docs/workspace-ticketing.md). A document that uses one keeps a
  * small copy of it among its own items, marked with `workspace`: its id,
- * type, title, status, points, sprint and assignee, as they were when the
- * copy was taken. The copy is what makes a link from a document item to a
+ * its type and a few fields (COPIED_FIELDS), as they were when the copy was
+ * taken. The copy is what makes a link from a document item to a
  * workspace item an ordinary link inside the document, and it is what the
  * document shows - read-only, and said to be possibly out of date - when
  * the store cannot be reached. While it can, the workspace's own item is
@@ -25,7 +25,7 @@ import {
   updateItemReferencesInText,
 } from './requirementsRegistry.ts';
 import { isObjectiveType } from './objectives.ts';
-import { buildHierarchyIndex } from './requirementsHierarchy.ts';
+import { buildHierarchyIndex, isEpicType } from './requirementsHierarchy.ts';
 import type {
   RequirementItem,
   RequirementItemType,
@@ -189,15 +189,15 @@ export function withPromotedText<T extends RequirementItem>(
  * documents.
  */
 export function canBelongToWorkspace(
-  type: Pick<RequirementItemType, 'id' | 'prefix' | 'isWorkable'>,
+  type: Pick<RequirementItemType, 'id' | 'label' | 'prefix' | 'isWorkable'>,
 ): boolean {
-  return type.isWorkable || type.id === 'epic' || isObjectiveType(type);
+  return type.isWorkable || isEpicType(type) || isObjectiveType(type);
 }
 
 /** Whether an item can be promoted. */
 export function canPromote(
   item: RequirementItem,
-  type: Pick<RequirementItemType, 'id' | 'prefix' | 'isWorkable'> | undefined,
+  type: Pick<RequirementItemType, 'id' | 'label' | 'prefix' | 'isWorkable'> | undefined,
 ): boolean {
   return type !== undefined && !isWorkspaceItem(item) && canBelongToWorkspace(type);
 }

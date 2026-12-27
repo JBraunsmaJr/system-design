@@ -428,3 +428,19 @@
   flex-shrink: 0;
   margin-left: 0;
 }
+
+/* ---------- How much is done (ProgressBar.tsx) ---------- */
+
+.progress-bar {
+  flex: 0 0 var(--progress-bar-width, 160px);
+  height: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--chrome-border);
+  overflow: hidden;
+}
+
+.progress-bar__done {
+  display: block;
+  height: 100%;
+  background: var(--success);
+}

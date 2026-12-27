@@ -156,6 +156,30 @@ export function computeSprintDateRanges(pi: ProgramIncrement): SprintDateRange[]
   return ranges;
 }
 
+/** A sprint with the program increment it is in and its dates. */
+export interface SprintInfo {
+  sprint: Sprint;
+  pi: ProgramIncrement;
+  startDate: string;
+  endDate: string;
+}
+
+export function sprintInfoById(pis: readonly ProgramIncrement[]): Map<string, SprintInfo> {
+  const result = new Map<string, SprintInfo>();
+  for (const pi of pis) {
+    const ranges = computeSprintDateRanges(pi);
+    pi.sprints.forEach((sprint, i) => {
+      result.set(sprint.id, {
+        sprint,
+        pi,
+        startDate: ranges[i].startDate,
+        endDate: ranges[i].endDate,
+      });
+    });
+  }
+  return result;
+}
+
 function daysBetweenInclusive(startIso: string, endIso: string): number {
   return parseISODate(endIso) - parseISODate(startIso) + 1;
 }

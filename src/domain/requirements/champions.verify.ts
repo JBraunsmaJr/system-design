@@ -9,14 +9,13 @@ import {
   canAddChampion,
   canHaveChampions,
   DEFAULT_MAX_CHAMPIONS,
-  descendantIdsOf,
   maxChampionsOf,
   normalizeChampionIds,
   resolveChampions,
   withChampionAdded,
   withChampionRemoved,
 } from './champions.ts';
-import { buildHierarchyIndex } from './requirementsHierarchy.ts';
+import { buildHierarchyIndex, descendantIdsOf } from './requirementsHierarchy.ts';
 import { BUILT_IN_ITEM_TYPES, BUILT_IN_RELATIONSHIP_TYPES } from './requirementsRegistry.ts';
 import type { RequirementItem, RequirementsDocument } from './requirementsTypes.ts';
 import {

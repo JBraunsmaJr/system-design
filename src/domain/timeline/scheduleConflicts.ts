@@ -3,7 +3,10 @@ import type {
   RequirementRelationship,
   RelationshipType,
   RequirementItemType,
+  RequirementsDocument,
 } from '../requirements/requirementsTypes';
+import { isOpen, type Workflow } from '../requirements/workflow';
+import type { SprintInfo } from './programIncrements';
 import { getBlockingEdges } from '../requirements/requirementsRegistry';
 
 /**
@@ -136,6 +139,30 @@ export function findScheduleConflicts(
   }
 
   return conflicts;
+}
+
+/**
+ * The conflicts that stand in the way now: work planned for a sprint that an
+ * unfinished blocker will not be finished by. One in the same sprint can
+ * still be done first, and a finished or dropped blocker blocks nothing.
+ */
+export function openScheduleBlocks(
+  doc: RequirementsDocument,
+  sprints: ReadonlyMap<string, SprintInfo>,
+  workflow: Workflow,
+): ScheduleConflict[] {
+  const ranges = new Map<string, { startDate: string; endDate: string }>();
+  for (const item of doc.items) {
+    const sprint = item.sprintId ? sprints.get(item.sprintId) : undefined;
+    if (sprint) ranges.set(item.id, { startDate: sprint.startDate, endDate: sprint.endDate });
+  }
+  return findScheduleConflicts(
+    doc.items,
+    doc.relationships,
+    doc.relationshipTypes,
+    doc.itemTypes,
+    ranges,
+  ).filter((c) => c.severity === 'blocked' && isOpen(workflow, c.blocker));
 }
 
 export interface HypotheticalScheduleConflict {

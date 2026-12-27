@@ -1,4 +1,8 @@
-import type { RequirementItem, RequirementsDocument } from './requirementsTypes.ts';
+import type {
+  RequirementItem,
+  RequirementItemType,
+  RequirementsDocument,
+} from './requirementsTypes.ts';
 import { PARENT_OF_RELATIONSHIP_TYPE_ID } from './requirementsRegistry.ts';
 
 /**
@@ -38,20 +42,50 @@ export function buildHierarchyIndex(
   return { childrenByParentId, parentsByChildId };
 }
 
+/** Everything reachable from `itemId` by following `next`, depth first
+ * and in the order met. The item itself is not included. */
+export function reachableFrom(
+  itemId: string,
+  next: ReadonlyMap<string, readonly string[]>,
+): string[] {
+  const seen = new Set<string>([itemId]);
+  const result: string[] = [];
+  const stack = [...(next.get(itemId) ?? [])].reverse();
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    result.push(id);
+    stack.push(...[...(next.get(id) ?? [])].reverse());
+  }
+  return result;
+}
+
+/** Everything beneath an item, at any depth. */
+export const descendantIdsOf = (itemId: string, index: HierarchyIndex): string[] =>
+  reachableFrom(itemId, index.childrenByParentId);
+
+/** Everything above an item, at any height. */
+export const ancestorIdsOf = (itemId: string, index: HierarchyIndex): string[] =>
+  reachableFrom(itemId, index.parentsByChildId);
+
 /**
- * Whether an item is an epic for grouping purposes: the built-in Epic
+ * Whether a type is an epic for grouping purposes: the built-in Epic
  * type, or any type whose label mentions "epic" (so a custom "Sub-epic"
  * or "Initiative Epic" type groups the same way). The timeline uses a
  * similar id-based heuristic; this one also checks the label because
  * custom type ids are opaque ("custom-3").
  */
+export function isEpicType(type: Pick<RequirementItemType, 'id' | 'label'>): boolean {
+  return type.id === 'epic' || type.label.toLowerCase().includes('epic');
+}
+
 export function isEpicItem(
   doc: Pick<RequirementsDocument, 'itemTypes'>,
   item: RequirementItem,
 ): boolean {
-  if (item.typeId === 'epic') return true;
-  const label = doc.itemTypes.find((t) => t.id === item.typeId)?.label ?? item.typeId;
-  return label.toLowerCase().includes('epic');
+  const { typeId } = item;
+  return isEpicType(doc.itemTypes.find((t) => t.id === typeId) ?? { id: typeId, label: typeId });
 }
 
 export interface EpicTreeNode {

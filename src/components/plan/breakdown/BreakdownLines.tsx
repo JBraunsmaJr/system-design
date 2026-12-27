@@ -7,7 +7,7 @@ interface Point {
 }
 
 const CORNER = 7;
-/** Half the room between two rows, where a line passes cards. */
+/** Half the room between two rows (breakdown.css), where a line passes cards. */
 const BETWEEN_ROWS = 6;
 
 /** A line along right angles, its corners rounded. */
@@ -60,8 +60,11 @@ function route(from: DOMRect, to: DOMRect, gap: number, lane: number): string {
 }
 
 export interface BreakdownLinesProps {
-  /** The lines to draw. A new array whenever the cards may have moved. */
   edges: readonly BreakdownEdge[];
+  /** Something that is another whenever the cards may have moved. */
+  layout: unknown;
+  /** Lines between epics are drawn only for the chain, except problems. */
+  hideCrossing: boolean;
   /** The gap between two columns, in pixels. */
   gap: number;
   /** The items whose lines stand out. */
@@ -72,13 +75,12 @@ const RANK = { done: 0, waiting: 1, problem: 2 } as const;
 
 /**
  * The lines from each blocker to what waits on it, drawn over the element
- * this is put in, which has the cards. They are laid out by
- * the browser, so they are measured where they are, and again whenever what
- * they are in changes size.
+ * this is put in, which has the cards. They are laid out by the browser, so
+ * they are measured where they are, and again whenever what they are in
+ * changes size - but not when only which lines show, or stand out, changes.
  */
-export function BreakdownLines({ edges, gap, chain }: BreakdownLinesProps) {
+export function BreakdownLines({ edges, layout, hideCrossing, gap, chain }: BreakdownLinesProps) {
   const [paths, setPaths] = useState<ReadonlyMap<string, string>>(new Map());
-
   const svgRef = useRef<SVGSVGElement>(null);
 
   useLayoutEffect(() => {
@@ -96,12 +98,12 @@ export function BreakdownLines({ edges, gap, chain }: BreakdownLinesProps) {
       }
       const laneOf = new Map<string, number>();
       const next = new Map<string, string>();
-      for (const { blockerId, blockedId } of edges) {
+      for (const { key, blockerId, blockedId } of edges) {
         const from = cards.get(blockerId);
         const to = cards.get(blockedId);
         if (!from || !to) continue;
         if (!laneOf.has(blockerId)) laneOf.set(blockerId, laneOf.size);
-        next.set(`${blockerId}>${blockedId}`, route(from, to, gap, laneOf.get(blockerId)!));
+        next.set(key, route(from, to, gap, laneOf.get(blockerId)!));
       }
       setPaths(next);
     };
@@ -109,14 +111,14 @@ export function BreakdownLines({ edges, gap, chain }: BreakdownLinesProps) {
     const observer = new ResizeObserver(measure);
     observer.observe(content);
     return () => observer.disconnect();
-  }, [edges, gap]);
+  }, [edges, gap, layout]);
 
   const isLit = (edge: BreakdownEdge) =>
     chain !== null && chain.has(edge.blockerId) && chain.has(edge.blockedId);
   // What matters most is drawn last, over the rest.
-  const drawn = [...edges].sort(
-    (a, b) => Number(isLit(a)) - Number(isLit(b)) || RANK[a.kind] - RANK[b.kind],
-  );
+  const drawn = edges
+    .filter((edge) => !hideCrossing || !edge.crosses || edge.kind === 'problem' || isLit(edge))
+    .sort((a, b) => Number(isLit(a)) - Number(isLit(b)) || RANK[a.kind] - RANK[b.kind]);
   return (
     <svg ref={svgRef} className={`breakdown__lines${chain ? ' has-chain' : ''}`} aria-hidden="true">
       <defs>
@@ -138,14 +140,13 @@ export function BreakdownLines({ edges, gap, chain }: BreakdownLinesProps) {
         ))}
       </defs>
       {drawn.map((edge) => {
-        const key = `${edge.blockerId}>${edge.blockedId}`;
-        const d = paths.get(key);
+        const d = paths.get(edge.key);
         return (
           d && (
             <path
-              key={key}
+              key={edge.key}
               d={d}
-              data-edge={key}
+              data-edge={edge.key}
               className={`breakdown__line is-${edge.kind}${isLit(edge) ? ' is-lit' : ''}`}
               markerEnd={`url(#breakdown-arrow-${edge.kind})`}
             />

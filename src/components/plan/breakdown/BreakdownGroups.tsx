@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { type CSSProperties, memo, type ReactNode } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -12,16 +12,24 @@ import type {
   BreakdownGroup,
   BreakdownProgress,
   BreakdownTicket,
+  PlacedTicket,
 } from '../../../domain/timeline/breakdown';
 import { getItemType } from '../../../domain/requirements/requirementsRegistry';
-import type { RequirementsDocument } from '../../../domain/requirements/requirementsTypes';
+import type {
+  RequirementItem,
+  RequirementsDocument,
+} from '../../../domain/requirements/requirementsTypes';
 import { resolveStatus } from '../../../domain/requirements/workflow';
 import { useWorkflow } from '../../requirements/workflowContext';
+import { ProgressBar } from '../ProgressBar';
 
-/** What the cards and the lists of them share. */
+/** What the cards and the lists of them share. The functions must be stable:
+ * a card is drawn again only when something about it changes, and what is
+ * pointed at changes all the time. */
 export interface CardContext {
   doc: RequirementsDocument;
-  onOpen: (itemId: string) => void;
+  /** Opens an item; from a card, with the group it is in. */
+  onOpen: (itemId: string, groupKey?: string) => void;
   onHover: (itemId: string | null) => void;
   /** The items in the chain being looked at. */
   chain: ReadonlySet<string> | null;
@@ -38,17 +46,25 @@ const ICONS = {
 const briefly = (ids: readonly string[]) =>
   ids.length > 1 ? `${ids[0]} +${ids.length - 1}` : ids.join();
 
-function TicketCard({
+interface TicketCardProps extends Pick<CardContext, 'onOpen' | 'onHover'> {
+  ticket: BreakdownTicket | PlacedTicket;
+  groupKey: string;
+  /** Its type's color. */
+  color?: string;
+  isLit: boolean;
+  /** What else it offers. Must be stable. */
+  action?: (itemId: string) => ReactNode;
+}
+
+const TicketCard = memo(function TicketCard({
   ticket,
-  context,
-  style,
+  groupKey,
+  color,
+  isLit,
+  onOpen,
+  onHover,
   action,
-}: {
-  ticket: BreakdownTicket;
-  context: CardContext;
-  style?: CSSProperties;
-  action?: ReactNode;
-}) {
+}: TicketCardProps) {
   const workflow = useWorkflow();
   const { item, state, problem, openBlockerIds } = ticket;
   const Icon = problem ? AlertTriangle : ICONS[state];
@@ -76,28 +92,27 @@ function TicketCard({
         `is-${state}`,
         problem && 'is-problem',
         !ticket.here && 'is-elsewhere',
-        context.chain?.has(item.id) && 'is-lit',
+        isLit && 'is-lit',
       ]
         .filter(Boolean)
         .join(' ')}
       data-breakdown-item={item.id}
-      style={style}
-      onMouseEnter={() => context.onHover(item.id)}
-      onMouseLeave={() => context.onHover(null)}
+      style={
+        'column' in ticket ? { gridColumn: ticket.column + 1, gridRow: ticket.row + 1 } : undefined
+      }
+      onMouseEnter={() => onHover(item.id)}
+      onMouseLeave={() => onHover(null)}
     >
       <button
         type="button"
         className="breakdown-card__open"
-        onClick={() => context.onOpen(item.id)}
-        onFocus={() => context.onHover(item.id)}
-        onBlur={() => context.onHover(null)}
+        onClick={() => onOpen(item.id, groupKey)}
+        onFocus={() => onHover(item.id)}
+        onBlur={() => onHover(null)}
         title={about}
       >
         <span className="breakdown-card__top">
-          <span
-            className="breakdown-card__id"
-            style={{ color: getItemType(context.doc, item.typeId)?.color }}
-          >
+          <span className="breakdown-card__id" style={{ color }}>
             {item.id}
           </span>
           <span className="breakdown-card__state">
@@ -111,25 +126,16 @@ function TicketCard({
           {item.points !== undefined && <span>{item.points} pts</span>}
         </span>
       </button>
-      {action && <div className="breakdown-card__action">{action}</div>}
+      {action && <div className="breakdown-card__action">{action(item.id)}</div>}
     </div>
   );
-}
+});
 
 export function Progress({ of, name }: { of: BreakdownProgress; name: string }) {
   if (of.total === 0) return <span className="breakdown__facts">Nothing planned here</span>;
   return (
     <span className="breakdown__progress">
-      <span
-        className="breakdown__bar"
-        role="progressbar"
-        aria-label={`${name} progress`}
-        aria-valuemin={0}
-        aria-valuemax={of.total}
-        aria-valuenow={of.done}
-      >
-        <span style={{ width: `${(of.done / of.total) * 100}%` }} />
-      </span>
+      <ProgressBar done={of.done} total={of.total} name={name} />
       <span className="breakdown__facts">
         {of.done} of {of.total} done
         {of.points > 0 && ` · ${of.donePoints} of ${of.points} pts`}
@@ -138,7 +144,7 @@ export function Progress({ of, name }: { of: BreakdownProgress; name: string }) 
   );
 }
 
-export function Fold({
+function Fold({
   isOpen,
   onToggle,
   label,
@@ -161,6 +167,40 @@ export function Fold({
   );
 }
 
+/** An objective, or what is tied to none: a heading that folds what is
+ * under it. */
+export function BreakdownSection({
+  id,
+  name,
+  heading,
+  isUntied = false,
+  isOpen,
+  onToggle,
+  children,
+}: {
+  id: string;
+  /** What folding it is called to a screen reader. */
+  name: string;
+  heading: ReactNode;
+  isUntied?: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={`breakdown-section${isUntied ? ' is-untied' : ''}`}
+      data-breakdown-objective={id}
+    >
+      <header className="breakdown-section__head">
+        <Fold isOpen={isOpen} onToggle={onToggle} label={name} />
+        {heading}
+      </header>
+      {isOpen && <div className="breakdown-section__body">{children}</div>}
+    </section>
+  );
+}
+
 export interface GroupRowProps {
   group: BreakdownGroup;
   /** What a group with no epic is called. */
@@ -172,7 +212,7 @@ export interface GroupRowProps {
   action?: ReactNode;
   /** After the epic's title. */
   note?: ReactNode;
-  /** On each card. */
+  /** On each card. Must be stable. */
   ticketAction?: (itemId: string) => ReactNode;
 }
 
@@ -190,13 +230,17 @@ export function GroupRow({
 }: GroupRowProps) {
   const { epic } = group;
   const isEmpty = group.ordered.length + group.anyOrder.length === 0;
-  const card = (ticket: BreakdownTicket, style?: CSSProperties) => (
+  const colorOf = (item: RequirementItem) => getItemType(context.doc, item.typeId)?.color;
+  const card = (ticket: BreakdownTicket | PlacedTicket) => (
     <TicketCard
       key={ticket.item.id}
       ticket={ticket}
-      context={context}
-      style={style}
-      action={ticketAction?.(ticket.item.id)}
+      groupKey={group.key}
+      color={colorOf(ticket.item)}
+      isLit={context.chain?.has(ticket.item.id) ?? false}
+      onOpen={context.onOpen}
+      onHover={context.onHover}
+      action={ticketAction}
     />
   );
   return (
@@ -210,10 +254,7 @@ export function GroupRow({
             onClick={() => context.onOpen(epic.id)}
             title={`Open ${epic.id}`}
           >
-            <span
-              className="breakdown-card__id"
-              style={{ color: getItemType(context.doc, epic.typeId)?.color }}
-            >
+            <span className="breakdown-card__id" style={{ color: colorOf(epic) }}>
               {epic.id}
             </span>
             {epic.title || 'Untitled'}
@@ -247,17 +288,13 @@ export function GroupRow({
                     gridTemplateColumns: `repeat(${group.columns}, var(--breakdown-card))`,
                   }}
                 >
-                  {group.ordered.map((ticket) =>
-                    card(ticket, { gridColumn: ticket.column + 1, gridRow: ticket.row + 1 }),
-                  )}
+                  {group.ordered.map(card)}
                 </div>
               )}
               {group.anyOrder.length > 0 && (
                 <div className="breakdown-group__any">
                   <span className="breakdown-group__any-label">Any order</span>
-                  <div className="breakdown-group__any-cards">
-                    {group.anyOrder.map((ticket) => card(ticket))}
-                  </div>
+                  <div className="breakdown-group__any-cards">{group.anyOrder.map(card)}</div>
                 </div>
               )}
             </div>

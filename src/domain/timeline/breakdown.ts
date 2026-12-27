@@ -26,15 +26,17 @@ import {
   summarizeObjectives,
 } from '../requirements/objectives.ts';
 import {
+  ancestorIdsOf,
   buildHierarchyIndex,
   type HierarchyIndex,
   isEpicItem,
+  reachableFrom,
 } from '../requirements/requirementsHierarchy.ts';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes.ts';
 import { DEFAULT_WORKFLOW, type Workflow } from '../requirements/workflow.ts';
 import { computeDependencyGraph, type DependencyNode } from './dependencyGraph.ts';
-import { computeSprintDateRanges, type ProgramIncrement } from './programIncrements.ts';
-import { describeConflictBriefly, findScheduleConflicts } from './scheduleConflicts.ts';
+import { type ProgramIncrement, sprintInfoById } from './programIncrements.ts';
+import { describeConflictBriefly, openScheduleBlocks } from './scheduleConflicts.ts';
 
 export type BreakdownState = 'done' | 'in-progress' | 'ready' | 'blocked';
 
@@ -110,6 +112,8 @@ export interface UntiedGroup extends BreakdownGroup {
 export type BreakdownEdgeKind = 'problem' | 'waiting' | 'done';
 
 export interface BreakdownEdge {
+  /** "blocker>blocked". */
+  key: string;
   blockerId: string;
   blockedId: string;
   kind: BreakdownEdgeKind;
@@ -186,7 +190,7 @@ function gatherer(
     placed.set(item.id, underId);
     const group: Gathered = { key: item.id, epic: item, depth, ids: [], elsewhere: [] };
     out.push(group);
-    below(item.id, item.id, group, depth + 1, out, group.elsewhere);
+    below(item.id, item.id, group, depth + 1, out);
   }
 
   /** What is under `parentId`: work into `group`, epics as groups after it. */
@@ -196,7 +200,6 @@ function gatherer(
     group: Gathered,
     epicDepth: number,
     out: Gathered[],
-    elsewhere: SharedItem[],
   ): void {
     for (const id of index.childrenByParentId.get(parentId) ?? []) {
       const item = itemById.get(id);
@@ -205,7 +208,7 @@ function gatherer(
       const already = placed.get(id);
       if (already !== undefined) {
         if (already !== underId && id !== underId && (epicItem || isWork(id))) {
-          elsewhere.push({ item, underId: already });
+          group.elsewhere.push({ item, underId: already });
         }
         continue;
       }
@@ -216,39 +219,18 @@ function gatherer(
       // Work, or something between an epic and its work: a requirement.
       placed.set(id, underId);
       if (isWork(id)) group.ids.push(id);
-      below(id, underId, group, epicDepth, out, elsewhere);
+      below(id, underId, group, epicDepth, out);
     }
   }
 
   return { placed, epic, below };
 }
 
-/** The objectives above an item, at any height. */
-function objectivesAbove(
-  doc: RequirementsDocument,
-  index: HierarchyIndex,
-  itemById: ReadonlyMap<string, RequirementItem>,
-  id: string,
-): RequirementItem[] {
-  const seen = new Set([id]);
-  const queue = [id];
-  const found: RequirementItem[] = [];
-  while (queue.length > 0) {
-    for (const parentId of index.parentsByChildId.get(queue.pop()!) ?? []) {
-      if (seen.has(parentId)) continue;
-      seen.add(parentId);
-      queue.push(parentId);
-      const parent = itemById.get(parentId);
-      if (parent && isObjectiveItem(doc, parent)) found.push(parent);
-    }
-  }
-  return found;
-}
-
 /**
  * Columns and rows. The column is a ticket's rank: the length of the longest
- * chain under its objective that has to come first. A ticket goes on the row of what it
- * waits on when that is free, so that a chain reads straight across.
+ * chain under its objective that has to come first. A ticket goes on the row
+ * of what it waits on when that is free, so that a chain reads straight
+ * across.
  */
 function placeInOrder(
   nodeById: ReadonlyMap<string, DependencyNode>,
@@ -280,42 +262,17 @@ function placeInOrder(
   return { placed, columns };
 }
 
-export function computeBreakdown(options: BreakdownOptions): Breakdown {
-  const { requirements: doc, programIncrements, piId, hideDone, onlyBlocked } = options;
-  const workflow = options.workflow ?? DEFAULT_WORKFLOW;
-  const graph = computeDependencyGraph(doc, workflow);
-  const nodeById = new Map(graph.nodes.map((node) => [node.item.id, node]));
-  const itemById = new Map(doc.items.map((item) => [item.id, item]));
-  const index = buildHierarchyIndex(doc);
-
-  // --- Each work item on its own ---
-  const sprintById = new Map<
-    string,
-    { name: string; pi: ProgramIncrement; range: { startDate: string; endDate: string } }
-  >();
-  for (const pi of programIncrements) {
-    const ranges = computeSprintDateRanges(pi);
-    pi.sprints.forEach((sprint, i) =>
-      sprintById.set(sprint.id, { name: sprint.name, pi, range: ranges[i] }),
-    );
-  }
-  const rangeByItemId = new Map<string, { startDate: string; endDate: string }>();
-  for (const { item } of graph.nodes) {
-    const sprint = item.sprintId ? sprintById.get(item.sprintId) : undefined;
-    if (sprint) rangeByItemId.set(item.id, sprint.range);
-  }
-  const isDone = (id: string) => nodeById.get(id)?.state === 'done';
+/** Each work item on its own: where it stands, and what is wrong with it. */
+function ticketsOf(
+  doc: RequirementsDocument,
+  nodes: readonly DependencyNode[],
+  { programIncrements, piId }: Pick<BreakdownOptions, 'programIncrements' | 'piId'>,
+  workflow: Workflow,
+): Map<string, BreakdownTicket> {
+  const sprints = sprintInfoById(programIncrements);
+  const doneIds = new Set(nodes.filter((n) => n.state === 'done').map((n) => n.item.id));
   const lateBlockers = new Map<string, { ids: string[]; text: string }>();
-  for (const conflict of findScheduleConflicts(
-    doc.items,
-    doc.relationships,
-    doc.relationshipTypes,
-    doc.itemTypes,
-    rangeByItemId,
-  )) {
-    // One in the same sprint can still be done first.
-    if (conflict.severity !== 'blocked') continue;
-    if (!nodeById.has(conflict.blocker.id) || isDone(conflict.blocker.id)) continue;
+  for (const conflict of openScheduleBlocks(doc, sprints, workflow)) {
     const known = lateBlockers.get(conflict.item.id);
     if (known) known.ids.push(conflict.blocker.id);
     else {
@@ -328,7 +285,7 @@ export function computeBreakdown(options: BreakdownOptions): Breakdown {
 
   const ticketOf = (node: DependencyNode): BreakdownTicket => {
     const { item } = node;
-    const openBlockerIds = [...new Set(node.blockerIds)].filter((id) => !isDone(id));
+    const openBlockerIds = [...new Set(node.blockerIds)].filter((id) => !doneIds.has(id));
     const late = lateBlockers.get(item.id);
     let problem: BreakdownProblem | null = null;
     if (node.isBlockedDespiteProgress) {
@@ -340,20 +297,29 @@ export function computeBreakdown(options: BreakdownOptions): Breakdown {
     } else if (node.state === 'locked' && late) {
       problem = { kind: 'planned-early', blockerIds: late.ids, text: late.text };
     }
-    const sprint = item.sprintId ? sprintById.get(item.sprintId) : undefined;
-    const here = piId === null || sprint?.pi.id === piId;
+    const planned = item.sprintId ? sprints.get(item.sprintId) : undefined;
+    const here = piId === null || planned?.pi.id === piId;
     return {
       item,
       state: node.state === 'locked' ? 'blocked' : node.state === 'unlocked' ? 'ready' : node.state,
       openBlockerIds: node.state === 'done' ? [] : openBlockerIds,
       problem,
       here,
-      when: sprint ? (here ? sprint.name : `${sprint.pi.name} · ${sprint.name}`) : null,
+      when: planned
+        ? here
+          ? planned.sprint.name
+          : `${planned.pi.name} · ${planned.sprint.name}`
+        : null,
     };
   };
-  const tickets = new Map(graph.nodes.map((node) => [node.item.id, ticketOf(node)]));
+  return new Map(nodes.map((node) => [node.item.id, ticketOf(node)]));
+}
 
-  // --- What the filters leave ---
+/** What the filters leave. */
+function wantedIds(
+  tickets: ReadonlyMap<string, BreakdownTicket>,
+  { hideDone, onlyBlocked }: Pick<BreakdownOptions, 'hideDone' | 'onlyBlocked'>,
+): Set<string> {
   const wanted = new Set<string>();
   for (const [id, ticket] of tickets) {
     if (!onlyBlocked) wanted.add(id);
@@ -362,12 +328,54 @@ export function computeBreakdown(options: BreakdownOptions): Breakdown {
       for (const blockerId of ticket.openBlockerIds) wanted.add(blockerId);
     }
   }
-  if (hideDone) for (const id of [...wanted]) if (isDone(id)) wanted.delete(id);
+  if (hideDone)
+    for (const id of [...wanted]) if (tickets.get(id)?.state === 'done') wanted.delete(id);
+  return wanted;
+}
+
+/** The lines between the tickets shown, one for each two. */
+function edgesBetween(
+  groups: readonly BreakdownGroup[],
+  tickets: ReadonlyMap<string, BreakdownTicket>,
+  links: readonly { fromItemId: string; toItemId: string }[],
+): BreakdownEdge[] {
+  /** Every ticket shown -> its group. */
+  const groupOf = new Map<string, string>();
+  for (const group of groups) {
+    for (const { item } of [...group.ordered, ...group.anyOrder]) groupOf.set(item.id, group.key);
+  }
+  const edges = new Map<string, BreakdownEdge>();
+  for (const { fromItemId: blockerId, toItemId: blockedId } of links) {
+    const key = `${blockerId}>${blockedId}`;
+    if (edges.has(key) || !groupOf.has(blockerId) || !groupOf.has(blockedId)) continue;
+    const blocked = tickets.get(blockedId)!;
+    edges.set(key, {
+      key,
+      blockerId,
+      blockedId,
+      kind: !blocked.openBlockerIds.includes(blockerId)
+        ? 'done'
+        : blocked.problem?.blockerIds.includes(blockerId)
+          ? 'problem'
+          : 'waiting',
+      crosses: groupOf.get(blockerId) !== groupOf.get(blockedId),
+    });
+  }
+  return [...edges.values()];
+}
+
+export function computeBreakdown(options: BreakdownOptions): Breakdown {
+  const { requirements: doc, programIncrements, piId, onlyBlocked } = options;
+  const workflow = options.workflow ?? DEFAULT_WORKFLOW;
+  const graph = computeDependencyGraph(doc, workflow);
+  const itemById = new Map(doc.items.map((item) => [item.id, item]));
+  const index = buildHierarchyIndex(doc);
+  const tickets = ticketsOf(doc, graph.nodes, options, workflow);
+  const wanted = wantedIds(tickets, options);
 
   // --- Where each goes ---
   const linked = new Set(graph.edges.flatMap((edge) => [edge.fromItemId, edge.toItemId]));
   const gather = gatherer(doc, index, (id) => tickets.has(id));
-  const groupOf = new Map<string, string>();
 
   const layOut = (gathered: Gathered[]): BreakdownGroup[] => {
     const own = gathered.map((group) => group.ids.map((id) => tickets.get(id)!));
@@ -384,7 +392,6 @@ export function computeBreakdown(options: BreakdownOptions): Breakdown {
           progress = addProgress(progress, progressOf(own[j]));
         }
         const shown = own[i].filter((ticket) => wanted.has(ticket.item.id));
-        for (const ticket of shown) groupOf.set(ticket.item.id, group.key);
         const { placed, columns } = placeInOrder(
           ranked,
           shown.filter((ticket) => linked.has(ticket.item.id)),
@@ -427,7 +434,7 @@ export function computeBreakdown(options: BreakdownOptions): Breakdown {
         elsewhere: [],
       };
       const epics: Gathered[] = [];
-      gather.below(objective.id, objective.id, direct, 0, epics, direct.elsewhere);
+      gather.below(objective.id, objective.id, direct, 0, epics);
       const gathered = direct.ids.length > 0 ? [direct, ...epics] : epics;
       return {
         objective,
@@ -441,14 +448,13 @@ export function computeBreakdown(options: BreakdownOptions): Breakdown {
     })
     .filter((section) => !onlyBlocked || section.groups.length > 0);
 
-  // Epics under no objective shown: those at the top first, so that a
-  // sub-epic comes after its own; then any only reachable through a circle.
+  // Epics under no objective shown: those with no epic above them first, so
+  // that a sub-epic comes after its own; then any only reachable through a
+  // circle.
   const epics = doc.items.filter((item) => isEpicItem(doc, item));
-  const isSubEpic = (item: RequirementItem) =>
-    (index.parentsByChildId.get(item.id) ?? []).some((id) => {
-      const parent = itemById.get(id);
-      return parent !== undefined && isEpicItem(doc, parent);
-    });
+  const above = (item: RequirementItem) =>
+    ancestorIdsOf(item.id, index).flatMap((id) => itemById.get(id) ?? []);
+  const isSubEpic = (item: RequirementItem) => above(item).some((i) => isEpicItem(doc, i));
   const untiedEpics: Gathered[] = [];
   for (const item of [...epics.filter((e) => !isSubEpic(e)), ...epics.filter(isSubEpic)]) {
     if (!gather.placed.has(item.id)) gather.epic(item, 0, '', untiedEpics);
@@ -465,39 +471,19 @@ export function computeBreakdown(options: BreakdownOptions): Breakdown {
     .filter((group) => piId === null || group.progress.total > 0)
     .map((group) => ({
       ...group,
-      otherObjectives: group.epic ? objectivesAbove(doc, index, itemById, group.epic.id) : [],
+      otherObjectives: group.epic
+        ? above(group.epic).filter((item) => isObjectiveItem(doc, item))
+        : [],
     }));
-
-  // --- The lines between them ---
-  const shownIds = new Set(
-    [...objectives.flatMap((section) => section.groups), ...untied].flatMap((group) => [
-      ...group.ordered.map((ticket) => ticket.item.id),
-      ...group.anyOrder.map((ticket) => ticket.item.id),
-    ]),
-  );
-  const seen = new Set<string>();
-  const edges: BreakdownEdge[] = [];
-  for (const { fromItemId: blockerId, toItemId: blockedId } of graph.edges) {
-    const key = `${blockerId}>${blockedId}`;
-    if (seen.has(key) || !shownIds.has(blockerId) || !shownIds.has(blockedId)) continue;
-    seen.add(key);
-    const blocked = tickets.get(blockedId)!;
-    edges.push({
-      blockerId,
-      blockedId,
-      kind: !blocked.openBlockerIds.includes(blockerId)
-        ? 'done'
-        : blocked.problem?.blockerIds.includes(blockerId)
-          ? 'problem'
-          : 'waiting',
-      crosses: groupOf.get(blockerId) !== groupOf.get(blockedId),
-    });
-  }
 
   return {
     objectives,
     untied,
-    edges,
+    edges: edgesBetween(
+      [...objectives.flatMap((section) => section.groups), ...untied],
+      tickets,
+      graph.edges,
+    ),
     inCycle: graph.nodes.filter((node) => node.inCycle).map((node) => node.item.id),
   };
 }
@@ -507,22 +493,16 @@ export function chainOf(
   id: string,
   edges: readonly Pick<BreakdownEdge, 'blockerId' | 'blockedId'>[],
 ): Set<string> {
-  const chain = new Set([id]);
-  for (const [from, to] of [
-    ['blockedId', 'blockerId'],
-    ['blockerId', 'blockedId'],
-  ] as const) {
-    const queue = [id];
-    const seen = new Set(queue);
-    while (queue.length > 0) {
-      const current = queue.pop()!;
-      for (const edge of edges) {
-        if (edge[from] !== current || seen.has(edge[to])) continue;
-        seen.add(edge[to]);
-        chain.add(edge[to]);
-        queue.push(edge[to]);
-      }
-    }
+  const blockersOf = new Map<string, string[]>();
+  const blockedBy = new Map<string, string[]>();
+  const add = (to: Map<string, string[]>, from: string, other: string) => {
+    const known = to.get(from);
+    if (known) known.push(other);
+    else to.set(from, [other]);
+  };
+  for (const { blockerId, blockedId } of edges) {
+    add(blockersOf, blockedId, blockerId);
+    add(blockedBy, blockerId, blockedId);
   }
-  return chain;
+  return new Set([id, ...reachableFrom(id, blockersOf), ...reachableFrom(id, blockedBy)]);
 }

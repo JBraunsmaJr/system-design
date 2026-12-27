@@ -416,6 +416,7 @@ export function WorkspacePage({
               <BreakdownView
                 requirementsStore={page.requirements}
                 programIncrements={programIncrements}
+                milestones={milestones}
                 team={page.team}
                 documentId={key}
                 canEdit={page.editable}

@@ -14,6 +14,7 @@ import {
   type FeatureHealth,
   type FeatureStatus,
 } from '../../domain/timeline/featureHealth';
+import { ProgressBar } from './ProgressBar';
 import { FeatureStatusPicker, FeatureStatusPill } from './FeatureStatusPicker';
 import { ChampionAvatars, ChampionPicker } from '../team/ChampionPicker';
 import { useMyTeamMemberId } from '../team/myTeamMember';
@@ -51,7 +52,6 @@ function FeatureRow({
   onOpenItem: (itemId: string) => void;
 }) {
   const { epic, status, stated } = feature;
-  const share = feature.total > 0 ? feature.done / feature.total : 0;
   const facts = [
     feature.total > 0 && `${feature.done} of ${plural(feature.total, 'item')} done`,
     feature.points > 0 && `${feature.donePoints} of ${feature.points} pts`,
@@ -94,16 +94,7 @@ function FeatureRow({
 
       {feature.total > 0 && (
         <div className="feature-row__progress">
-          <span
-            className="feature-row__bar"
-            role="progressbar"
-            aria-label={`${epic.id} progress`}
-            aria-valuemin={0}
-            aria-valuemax={feature.total}
-            aria-valuenow={feature.done}
-          >
-            <span className="feature-row__bar-done" style={{ width: `${share * 100}%` }} />
-          </span>
+          <ProgressBar done={feature.done} total={feature.total} name={epic.id} />
           <span className="feature-row__facts">{facts.join(' · ')}</span>
           {feature.nextMarker && (
             <span className="feature-row__marker" title="The next marker this is due for">
