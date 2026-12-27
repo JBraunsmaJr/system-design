@@ -348,6 +348,29 @@ async function run() {
       check((await edgeLabel('e1')) === originalLabel, 'one undo reverts the reconnection');
     }
 
+    console.log('\n=== A press puts the description popup away ===');
+    {
+      // Left open, it covers whatever is dragged beneath it, and the next
+      // press lands on the popup instead. That took a slow machine to see.
+      const popups = () => a.locator('.doc-popup').count();
+      const db = a.locator('.react-flow__node[data-id="n-db"]');
+      const popupAfterEntering = async (buttons: number) => {
+        await a.mouse.move(5, 5);
+        await a.waitForSelector('.doc-popup', { state: 'detached' });
+        await db.dispatchEvent('mouseover', { bubbles: true, buttons });
+        await sleep(600); // past the 300 ms hover delay
+        return popups();
+      };
+      check((await popupAfterEntering(1)) === 0, 'dragging across a node does not open it');
+      check((await popupAfterEntering(0)) === 1, 'hovering the node does');
+      await db.hover();
+      await a.mouse.down();
+      await sleep(600);
+      check((await popups()) === 0, 'pressing closes it, and it stays closed while held');
+      await a.mouse.up();
+      await a.click('.react-flow__pane', { position: { x: 5, y: 5 } });
+    }
+
     console.log('\n=== Bends: one write per gesture, one undo each (WS4-R1/R2 for edges) ===');
     {
       const bendCount = () =>

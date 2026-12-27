@@ -34,6 +34,8 @@ export async function waitForPort(port: number, timeoutMs = 60000): Promise<void
   }
 }
 
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
 export interface DevServers {
   appUrl: string;
   relayUrl: string;
@@ -57,6 +59,7 @@ export async function startDevServers(options: {
       throw new Error(`Port ${port} is already in use. Stop whatever is serving it and re-run.`);
   }
   const children: ChildProcess[] = [];
+  let stopped = false;
   const pipe = (child: ChildProcess, tag: string) => {
     if (options.quiet) return;
     child.stdout?.on('data', (d) => process.stdout.write(`[${tag}] ${d}`));
@@ -87,6 +90,10 @@ export async function startDevServers(options: {
   children.push(vite);
 
   const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    process.off('exit', stop);
+    for (const signal of STOP_SIGNALS) process.off(signal, stopOnSignal);
     for (const child of children) {
       if (child.pid === undefined) continue;
       if (process.platform === 'win32') {
@@ -104,6 +111,16 @@ export async function startDevServers(options: {
       }
     }
   };
+  const stopOnSignal = (signal: NodeJS.Signals) => {
+    stop();
+    process.kill(process.pid, signal);
+  };
+  // However the suite ends - a browser that will not launch, an uncaught
+  // error, Ctrl+C - its servers go with it. Outside Windows they are in their
+  // own process groups, so nothing else would stop them, and the next run
+  // would find their ports taken.
+  process.once('exit', stop);
+  for (const signal of STOP_SIGNALS) process.once(signal, stopOnSignal);
   try {
     await Promise.all([waitForPort(options.signalingPort), waitForPort(options.vitePort)]);
   } catch (err) {

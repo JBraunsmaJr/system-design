@@ -85,6 +85,22 @@ export function useDiagramHoverDocumentation({
     };
   }, [clearHoverTimer, clearLeaveTimer]);
 
+  /*
+   * A press starts a click or a drag, not a hover. A popup left open, or
+   * one whose timer was still running, would cover what is being dragged
+   * and catch the next press on it. Listens in the capture phase because
+   * drag handles stop the event from bubbling. A press inside the popup is
+   * someone selecting its text.
+   */
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('.doc-popup')) return;
+      closeDocumentation();
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
+  }, [closeDocumentation]);
+
   // Live updates (FR-015): Re-evaluate documentation when nodes/edges change
   let currentDoc: DiagramDocumentation | null = null;
   let currentTitle: string | undefined;
@@ -128,7 +144,8 @@ export function useDiagramHoverDocumentation({
   // Mouse handlers for Nodes
   const handleNodeMouseEnter = useCallback(
     (event: React.MouseEvent, node: Node<ArchNodeData>) => {
-      if (disabled) return;
+      // With a button held, the pointer is dragging something across this.
+      if (disabled || event.buttons) return;
       clearLeaveTimer();
       const extracted = extractNodeDocumentation(node);
       if (!hasDocumentation(extracted.documentation)) {
@@ -194,7 +211,8 @@ export function useDiagramHoverDocumentation({
   // Mouse handlers for Edges
   const handleEdgeMouseEnter = useCallback(
     (event: React.MouseEvent, edge: Edge<ArchEdgeData>) => {
-      if (disabled) return;
+      // With a button held, the pointer is dragging something across this.
+      if (disabled || event.buttons) return;
       clearLeaveTimer();
       const extracted = extractEdgeDocumentation(edge);
       if (!hasDocumentation(extracted.documentation)) {

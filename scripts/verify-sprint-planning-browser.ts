@@ -151,7 +151,7 @@ async function setScope(page: Page, card: ReturnType<Page['locator']>, option: s
   await page.waitForSelector('.requirement-detail-modal', { state: 'detached' });
 }
 
-const servers = await startDevServers({ vitePort: 5241, signalingPort: 14527, quiet: true });
+const servers = await startDevServers({ vitePort: 5285, signalingPort: 14571, quiet: true });
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });

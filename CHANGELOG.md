@@ -109,6 +109,7 @@ American English.
 - [MINOR] Sub-diagrams hide inputs and outputs that aren't wired to anything. **Show unwired** at the top brings them
   back.
 - [PATCH] Fixed edges inside a boundary not being editable once selected. You can drag the label and bend the line again.
+- [PATCH] Fixed description popups opening while you're dragging something and getting in the way.
 
 ### If you run a store
 
