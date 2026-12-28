@@ -31,8 +31,7 @@ const hasPriorities =
 
 // Commits from before images in text (schema 0.11) have no such module; for
 // them no text shows one.
-const hasImages =
-  (await import('./src/domain/images/documentImages').catch(() => null)) !== null;
+const hasImages = (await import('./src/domain/images/documentImages').catch(() => null)) !== null;
 
 // A 1x1 PNG; its id is the SHA-256 of its bytes, as the editor would compute it.
 const PIXEL_PNG =
