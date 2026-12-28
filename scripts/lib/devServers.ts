@@ -7,6 +7,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import { connect } from 'net';
+import { freePort } from './freePort';
 
 function tryConnect(host: string, port: number): Promise<boolean> {
   return new Promise<boolean>((res) => {
@@ -24,17 +25,24 @@ function tryConnect(host: string, port: number): Promise<boolean> {
 
 /** Resolves once either loopback family accepts on `port` - see
  * verify-session-link.ts for why both are probed. */
-export async function waitForPort(port: number, timeoutMs = 60000): Promise<void> {
+export async function waitForPort(
+  port: number,
+  timeoutMs = 60000,
+  signal?: AbortSignal,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const results = await Promise.all([tryConnect('127.0.0.1', port), tryConnect('::1', port)]);
-    if (results.some(Boolean)) return;
+    if (results.some(Boolean) || signal?.aborted) return;
     if (Date.now() > deadline) throw new Error(`Timed out waiting for port ${port}`);
     await new Promise((res) => setTimeout(res, 250));
   }
 }
 
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+const START_ATTEMPTS = 3;
+/** How much of a server's output is kept, to show if it fails to start. */
+const KEPT_OUTPUT = 4000;
 
 export interface DevServers {
   appUrl: string;
@@ -42,52 +50,70 @@ export interface DevServers {
   stop(): void;
 }
 
-export async function startDevServers(options: {
-  vitePort: number;
-  signalingPort: number;
-  quiet?: boolean;
-}): Promise<DevServers> {
-  // A server already on either port would be measured instead of this
-  // checkout's - and silently, since waitForPort cannot tell them apart. That
-  // is exactly how a previous run's leftover Vite made this suite pass against
-  // code that was not in the working tree.
-  for (const port of [options.vitePort, options.signalingPort]) {
-    const busy = (await Promise.all([tryConnect('127.0.0.1', port), tryConnect('::1', port)])).some(
-      Boolean,
-    );
-    if (busy)
-      throw new Error(`Port ${port} is already in use. Stop whatever is serving it and re-run.`);
+/**
+ * Starts both servers on free ports. A server that exits while starting is
+ * tried again on new ports, in case something took the port first; if it
+ * keeps exiting, the error says what it printed.
+ */
+export async function startDevServers(options: { verbose?: boolean } = {}): Promise<DevServers> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await startOnce(options.verbose ?? false);
+    } catch (err) {
+      if (attempt === START_ATTEMPTS || !(err instanceof ServerExited)) throw err;
+      console.warn(`${err.message}\nTrying again on other ports.`);
+    }
   }
+}
+
+class ServerExited extends Error {}
+
+async function startOnce(verbose: boolean): Promise<DevServers> {
+  const vitePort = await freePort();
+  const signalingPort = await freePort();
   const children: ChildProcess[] = [];
   let stopped = false;
-  const pipe = (child: ChildProcess, tag: string) => {
-    if (options.quiet) return;
-    child.stdout?.on('data', (d) => process.stdout.write(`[${tag}] ${d}`));
-    child.stderr?.on('data', (d) => process.stderr.write(`[${tag}] ${d}`));
-  };
 
-  // Each child leads its own process group so stop() can take down the whole
-  // tree: with shell: true, killing the child kills only the shell and leaves
-  // Vite running on the port.
-  const signaling = spawn(process.execPath, ['node_modules/y-webrtc/bin/server.js'], {
-    env: { ...process.env, PORT: String(options.signalingPort) },
-    detached: process.platform !== 'win32',
-  });
-  pipe(signaling, 'signaling');
-  children.push(signaling);
-
-  // VITE_PERF_INSTRUMENTATION=1 defines window.__PERF__, which these scripts
-  // use to load fixtures and navigate - never rely on a local .env for it.
-  const vite = spawn(
-    process.execPath,
-    ['node_modules/vite/bin/vite.js', '--port', String(options.vitePort), '--strictPort'],
-    {
-      env: { ...process.env, VITE_PERF_INSTRUMENTATION: '1' },
+  /** Starts a server; resolves once it is listening on `port`. */
+  const start = async (name: string, port: number, args: string[], env: NodeJS.ProcessEnv) => {
+    const child = spawn(process.execPath, args, {
+      env: { ...process.env, ...env },
+      // Each child leads its own process group so stop() can take down
+      // everything it started as well.
       detached: process.platform !== 'win32',
-    },
-  );
-  pipe(vite, 'vite');
-  children.push(vite);
+    });
+    children.push(child);
+    // Always read, even when not shown: a server blocks once nobody empties
+    // the pipe it writes to.
+    let output = '';
+    const keep = (data: Buffer) => {
+      output = (output + String(data)).slice(-KEPT_OUTPUT);
+      if (verbose) process.stdout.write(`[${name}] ${data}`);
+    };
+    child.stdout?.on('data', keep);
+    child.stderr?.on('data', keep);
+
+    const giveUp = new AbortController();
+    const exited = new Promise<never>((_, reject) => {
+      child.once('error', reject);
+      // 'close', not 'exit': by then everything it printed has been read.
+      child.once('close', (code) =>
+        reject(new ServerExited(`${name} exited (${code}) before it was ready:\n${output.trim()}`)),
+      );
+    });
+    try {
+      await Promise.race([waitForPort(port, 60000, giveUp.signal), exited]);
+    } catch (err) {
+      if (err instanceof ServerExited) throw err;
+      throw new Error(`${name} did not start: ${(err as Error).message}\n${output.trim()}`, {
+        cause: err,
+      });
+    } finally {
+      giveUp.abort();
+      // Exiting later, as when stopped, is no longer a failure to start.
+      exited.catch(() => {});
+    }
+  };
 
   const stop = () => {
     if (stopped) return;
@@ -95,7 +121,7 @@ export async function startDevServers(options: {
     process.off('exit', stop);
     for (const signal of STOP_SIGNALS) process.off(signal, stopOnSignal);
     for (const child of children) {
-      if (child.pid === undefined) continue;
+      if (child.pid === undefined || child.exitCode !== null) continue;
       if (process.platform === 'win32') {
         try {
           spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
@@ -117,19 +143,40 @@ export async function startDevServers(options: {
   };
   // However the suite ends - a browser that will not launch, an uncaught
   // error, Ctrl+C - its servers go with it. Outside Windows they are in their
-  // own process groups, so nothing else would stop them, and the next run
-  // would find their ports taken.
+  // own process groups, so nothing else would stop them.
   process.once('exit', stop);
   for (const signal of STOP_SIGNALS) process.once(signal, stopOnSignal);
+
   try {
-    await Promise.all([waitForPort(options.signalingPort), waitForPort(options.vitePort)]);
+    await Promise.all([
+      start('relay', signalingPort, ['node_modules/y-webrtc/bin/server.js'], {
+        PORT: String(signalingPort),
+      }),
+      start(
+        'vite',
+        vitePort,
+        [
+          'node_modules/vite/bin/vite.js',
+          '--port',
+          String(vitePort),
+          '--strictPort',
+          // Vite allows one dev server per project unless told otherwise.
+          // Suites run side by side, each with its own, and someone may have
+          // `npm run dev` open as well.
+          '--bypass-lock',
+        ],
+        // Defines window.__PERF__, which these scripts use to load fixtures
+        // and navigate - never rely on a local .env for it.
+        { VITE_PERF_INSTRUMENTATION: '1' },
+      ),
+    ]);
   } catch (err) {
     stop();
     throw err;
   }
   return {
-    appUrl: `http://localhost:${options.vitePort}`,
-    relayUrl: `ws://localhost:${options.signalingPort}`,
+    appUrl: `http://localhost:${vitePort}`,
+    relayUrl: `ws://localhost:${signalingPort}`,
     stop,
   };
 }

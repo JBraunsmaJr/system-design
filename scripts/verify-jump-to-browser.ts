@@ -34,7 +34,7 @@ async function run() {
   let servers: DevServers | undefined;
   let browser: Browser | undefined;
   try {
-    servers = await startDevServers({ vitePort: 5264, signalingPort: 14550, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.on('pageerror', (error) => check(false, `page threw: ${error.message}`));

@@ -107,7 +107,7 @@ async function run() {
     return c;
   };
   try {
-    servers = await startDevServers({ vitePort: 5186, signalingPort: 14453, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({ headless: true });
     const app = `${servers.appUrl}/system-design/`;
 

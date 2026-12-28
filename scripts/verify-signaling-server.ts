@@ -33,6 +33,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import WebSocket from 'ws';
+import { freePort } from './lib/freePort';
 
 let failures = 0;
 function assert(cond: boolean, msg: string) {
@@ -44,7 +45,7 @@ function assert(cond: boolean, msg: string) {
   }
 }
 
-function waitFor(cond: () => boolean, timeoutMs = 3000): Promise<void> {
+function waitFor(cond: () => boolean, timeoutMs = 20000): Promise<void> {
   return new Promise((resolve, reject) => {
     const start = Date.now();
     const check = () => {
@@ -73,7 +74,7 @@ function killServer(proc: ChildProcess | null) {
   }
 }
 
-const PORT = 14444;
+const PORT = await freePort();
 let server: ChildProcess | null = null;
 
 // Hard safety net regardless of what happens below - a hung WebSocket
@@ -83,7 +84,7 @@ const hardExit = setTimeout(() => {
   console.error('HARD TIMEOUT - forcing exit');
   killServer(server);
   process.exit(1);
-}, 8000);
+}, 60000);
 
 try {
   // Both relays are checked against the same protocol expectations:

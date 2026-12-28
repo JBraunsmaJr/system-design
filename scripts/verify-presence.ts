@@ -37,6 +37,7 @@
 import * as Y from 'yjs';
 import { encodeAwarenessUpdate, applyAwarenessUpdate } from 'y-protocols/awareness';
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
+import { freePort } from './lib/freePort';
 import { startCollabSession, parsePresenceState } from '../src/collab/sync/session';
 
 let failures = 0;
@@ -182,7 +183,7 @@ function assert(cond: boolean, msg: string) {
   );
 }
 
-function waitFor(cond: () => boolean, timeoutMs = 3000): Promise<void> {
+function waitFor(cond: () => boolean, timeoutMs = 20000): Promise<void> {
   return new Promise((resolve, reject) => {
     const start = Date.now();
     const check = () => {
@@ -211,13 +212,13 @@ function killServer(proc: ChildProcess | null) {
   }
 }
 
-const PORT = 14449;
+const PORT = await freePort();
 let server: ChildProcess | null = null;
 const hardExit = setTimeout(() => {
   console.error('HARD TIMEOUT - forcing exit');
   killServer(server);
   process.exit(1);
-}, 10000);
+}, 60000);
 
 try {
   server = spawn(process.execPath, ['node_modules/y-webrtc/bin/server.js'], {

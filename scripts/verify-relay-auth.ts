@@ -10,7 +10,9 @@
  * exactly as it did.
  */
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
+import type { AddressInfo } from 'net';
 import WebSocket from 'ws';
+import { freePort } from './lib/freePort';
 import { mintRoomToken, verifyRoomToken, RoomTokenError } from '../store/src/auth/roomTokens.ts';
 
 let failures = 0;
@@ -147,7 +149,7 @@ function connect(
 
 console.log('\n=== A relay that requires them ===');
 {
-  const port = 14471;
+  const port = await freePort();
   const relay = await startRelay(port, SECRET);
   try {
     const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as {
@@ -241,7 +243,7 @@ console.log('\n=== A relay that requires them ===');
 console.log('\n=== A relay that does not ===');
 {
   // The deployment shape this project has always had: unchanged.
-  const port = 14472;
+  const port = await freePort();
   const relay = await startRelay(port, null);
   try {
     const health = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as {
@@ -280,14 +282,16 @@ console.log('\n=== The client asking for a token ===');
     relayTokenSecret: SECRET,
   });
   const open = createHttpService({ allowUnauthenticated: true });
-  await new Promise<void>((resolve) => withRelayAuth.listen(14473, '127.0.0.1', resolve));
-  await new Promise<void>((resolve) => open.listen(14474, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => withRelayAuth.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => open.listen(0, '127.0.0.1', resolve));
+  const urlOf = (server: typeof open) =>
+    `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   try {
     const room = 'room-from-client';
     const urls = ['ws://relay.example:4444'];
 
-    const authorized = await authorizeRelayUrls({ storeUrl: 'http://127.0.0.1:14473', room, urls });
+    const authorized = await authorizeRelayUrls({ storeUrl: urlOf(withRelayAuth), room, urls });
     check(
       authorized.urls[0].includes('token='),
       'a relay that requires tokens gets one on the URL',
@@ -299,7 +303,7 @@ console.log('\n=== The client asking for a token ===');
       'and it is a token for this room',
     );
 
-    const untouched = await authorizeRelayUrls({ storeUrl: 'http://127.0.0.1:14474', room, urls });
+    const untouched = await authorizeRelayUrls({ storeUrl: urlOf(open), room, urls });
     check(untouched.urls[0] === urls[0], 'a relay that does not is left alone');
 
     const noStore = await authorizeRelayUrls({ storeUrl: null, room, urls });

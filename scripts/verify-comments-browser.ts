@@ -128,7 +128,7 @@ async function run() {
   let store: Awaited<ReturnType<typeof startStore>> | undefined;
 
   try {
-    servers = await startDevServers({ vitePort: 5231, signalingPort: 14517, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({ headless: true });
     const appOrigin = servers.appUrl;
     store = await startStore(appOrigin);

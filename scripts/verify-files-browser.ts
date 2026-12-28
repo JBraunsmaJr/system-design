@@ -57,7 +57,7 @@ async function run() {
   let browser: Browser | undefined;
   let store: Awaited<ReturnType<typeof startImageStore>> | undefined;
   try {
-    servers = await startDevServers({ vitePort: 5281, signalingPort: 14567, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({ headless: true });
     const appOrigin = servers.appUrl;
     store = await startImageStore(appOrigin);

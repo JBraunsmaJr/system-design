@@ -68,7 +68,7 @@ const PICKER = `(() => {
 })();`;
 
 async function main() {
-  const servers = await startDevServers({ vitePort: 5189, signalingPort: 14456, quiet: true });
+  const servers = await startDevServers();
   const browser = await launch();
   log(`browser ${browser.version()} on ${process.platform}`);
   browser.on('disconnected', () => log('EVENT browser disconnected'));

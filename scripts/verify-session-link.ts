@@ -1,20 +1,14 @@
 import { chromium } from 'playwright';
 import { startDevServers, type DevServers } from './lib/devServers';
 
-const SIGNALING_PORT = 14447;
-const VITE_PORT = 5180;
-
 async function run() {
   console.log('Starting local signaling server and vite server...');
   let servers: DevServers | undefined;
   let browser: import('playwright').Browser | undefined;
 
   try {
-    // Shared with verify-document-browser.ts: refuses a port that is already
-    // serving (a leftover run would otherwise be tested instead of this
-    // checkout) and stops the whole process tree afterward.
-    servers = await startDevServers({ vitePort: VITE_PORT, signalingPort: SIGNALING_PORT });
-    console.log(`Signaling server on :${SIGNALING_PORT}, vite on :${VITE_PORT}`);
+    servers = await startDevServers({ verbose: true });
+    console.log(`Relay at ${servers.relayUrl}, app at ${servers.appUrl}`);
 
     browser = await chromium.launch({ headless: true });
     const context1 = await browser.newContext({
@@ -33,7 +27,7 @@ async function run() {
 
     // 1. Page 1 loads diagram and configures relay
     console.log('Loading page 1...');
-    await page1.goto(`http://localhost:${VITE_PORT}`);
+    await page1.goto(servers.appUrl);
     await page1.waitForSelector('.collab-panel__trigger');
     // Fail loudly rather than letting optional chaining swallow a missing harness.
     await page1.waitForFunction("typeof window.__PERF__?.loadFixture === 'function'", null, {
@@ -56,7 +50,7 @@ async function run() {
     }
     await page1.waitForSelector('#collab-panel-signaling-url', { timeout: 10000 });
 
-    await page1.fill('#collab-panel-signaling-url', `ws://localhost:${SIGNALING_PORT}`);
+    await page1.fill('#collab-panel-signaling-url', servers.relayUrl);
     await page1.click('.collab-panel__primary-action:not(.collab-panel__resume)');
 
     // Open collab panel on page 1 to check active session
@@ -92,7 +86,7 @@ async function run() {
 
     // 2. Page 2 joins by pasting the copied link directly into the join input
     console.log('Loading page 2 and joining via pasted link...');
-    await page2.goto(`http://localhost:${VITE_PORT}`);
+    await page2.goto(servers.appUrl);
     await page2.waitForSelector('.collab-panel__trigger');
 
     await page2.click('.collab-panel__trigger');

@@ -110,7 +110,7 @@ const joins = async (page: Page, from: string, to: string) => {
   return at !== null && at.every((off) => Math.abs(off) < 4);
 };
 
-const servers = await startDevServers({ vitePort: 5283, signalingPort: 14569, quiet: true });
+const servers = await startDevServers();
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });

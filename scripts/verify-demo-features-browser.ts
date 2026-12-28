@@ -155,7 +155,7 @@ const opened = (page: Page, id: string) =>
     );
   }, id);
 
-const servers = await startDevServers({ vitePort: 5241, signalingPort: 14527, quiet: true });
+const servers = await startDevServers();
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

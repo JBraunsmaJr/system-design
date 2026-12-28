@@ -116,7 +116,7 @@ async function run() {
   let browser: Browser | undefined;
   try {
     // Ports no other suite uses, so suites never collide when run together.
-    servers = await startDevServers({ vitePort: 5197, signalingPort: 14466, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({
       headless: true,
       executablePath: process.env.CHROMIUM_PATH || undefined,

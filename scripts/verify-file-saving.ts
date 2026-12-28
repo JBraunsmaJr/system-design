@@ -221,7 +221,7 @@ async function run() {
     return c;
   };
   try {
-    servers = await startDevServers({ vitePort: 5187, signalingPort: 14454, quiet: true });
+    servers = await startDevServers();
     browser = await launchBrowser();
     const app = `${servers.appUrl}/system-design/`;
 

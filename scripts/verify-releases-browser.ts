@@ -73,7 +73,7 @@ async function run() {
   let servers: DevServers | undefined;
   let browser: Browser | undefined;
   try {
-    servers = await startDevServers({ vitePort: 5248, signalingPort: 14534, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({
       headless: true,
       executablePath: process.env.CHROMIUM_PATH || undefined,

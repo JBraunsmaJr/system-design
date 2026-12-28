@@ -108,7 +108,7 @@ async function run() {
   let browser: Browser | undefined;
   const file = runningShowcase();
   try {
-    servers = await startDevServers({ vitePort: 5245, signalingPort: 14531, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({
       headless: true,
       executablePath: process.env.CHROMIUM_PATH || undefined,

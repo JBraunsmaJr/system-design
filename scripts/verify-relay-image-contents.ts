@@ -20,6 +20,7 @@ import { builtinModules } from 'module';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join, relative, resolve } from 'path';
+import { freePort } from './lib/freePort';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -153,7 +154,7 @@ console.log('\n=== Assembled as the image assembles it ===');
     return { child, health: null, output: () => output };
   };
 
-  const open = await start(14481, null);
+  const open = await start(await freePort(), null);
   check(
     open.health !== null,
     `it starts from exactly those files (${open.health ? 'serving /health' : open.output().slice(0, 160)})`,
@@ -164,7 +165,7 @@ console.log('\n=== Assembled as the image assembles it ===');
   );
   open.child.kill();
 
-  const locked = await start(14482, 'x'.repeat(48));
+  const locked = await start(await freePort(), 'x'.repeat(48));
   check(
     locked.health?.authentication === 'required',
     'and with RELAY_TOKEN_SECRET set, it requires a token',

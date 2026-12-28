@@ -96,7 +96,7 @@ async function run() {
   rmSync(FAILURES, { recursive: true, force: true });
   try {
     // Ports no other suite uses.
-    servers = await startDevServers({ vitePort: 5198, signalingPort: 14467, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({
       headless: true,
       executablePath: process.env.CHROMIUM_PATH || undefined,

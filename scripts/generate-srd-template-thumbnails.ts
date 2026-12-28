@@ -22,7 +22,7 @@ async function run() {
   let browser: Browser | undefined;
   try {
     // Ports no other script or suite uses.
-    servers = await startDevServers({ vitePort: 5199, signalingPort: 14468, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({
       headless: true,
       executablePath: process.env.CHROMIUM_PATH || undefined,

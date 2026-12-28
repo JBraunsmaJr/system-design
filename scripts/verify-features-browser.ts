@@ -156,7 +156,7 @@ const shot = async (page: Page, name: string) => {
   if (OUT) await page.screenshot({ path: join(OUT, `features-${name}.png`) });
 };
 
-const servers = await startDevServers({ vitePort: 5240, signalingPort: 14526, quiet: true });
+const servers = await startDevServers();
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

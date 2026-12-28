@@ -217,7 +217,7 @@ const fits = (page: Page) =>
     return parts.length > 0 && (!chart || chart.scrollHeight <= chart.clientHeight + 1);
   });
 
-const servers = await startDevServers({ vitePort: 5237, signalingPort: 14523, quiet: true });
+const servers = await startDevServers();
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

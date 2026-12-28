@@ -7,6 +7,7 @@
  */
 import { spawn, type ChildProcess } from 'child_process';
 import { resolve } from 'path';
+import { freePort } from './lib/freePort';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -18,7 +19,10 @@ function check(condition: boolean, message: string) {
 }
 
 const root = resolve('.');
-const PORT = Number(process.env.STORE_TEST_PORT ?? 8099);
+const PORT = await freePort();
+const SETTINGS_PORT = await freePort();
+/** For the starts that are refused, so nothing ever listens on it. */
+const REFUSED_PORT = await freePort();
 
 function start(env: Record<string, string>): {
   child: ChildProcess;
@@ -125,18 +129,18 @@ console.log('\n=== Settings reach the running process ===');
   // environment - so a relay requiring tokens sat beside a store that could
   // not issue them, and nobody could join a session.
   const running = start({
-    PORT: String(PORT + 2),
-    PUBLIC_URL: `http://localhost:${PORT + 2}`,
+    PORT: String(SETTINGS_PORT),
+    PUBLIC_URL: `http://localhost:${SETTINGS_PORT}`,
     ALLOW_UNAUTHENTICATED: 'true',
     RELAY_TOKEN_SECRET: 'r'.repeat(64),
   });
-  const health = await waitForHealth(PORT + 2);
+  const health = await waitForHealth(SETTINGS_PORT);
   const body = health ? ((await health.json()) as { relayAuthentication?: string }) : {};
   check(
     body.relayAuthentication === 'required',
     `RELAY_TOKEN_SECRET in the environment makes the store issue relay tokens (${body.relayAuthentication})`,
   );
-  const token = await fetch(`http://127.0.0.1:${PORT + 2}/v1/rooms/some-room/token`, {
+  const token = await fetch(`http://127.0.0.1:${SETTINGS_PORT}/v1/rooms/some-room/token`, {
     method: 'POST',
   });
   check(token.status === 200, `and it does issue one (${token.status})`);
@@ -150,18 +154,18 @@ console.log('\n=== It refuses to start badly configured ===');
   const cases: [string, Record<string, string>, RegExp][] = [
     [
       'with no public address',
-      { PORT: String(PORT + 1), ALLOW_UNAUTHENTICATED: 'true' },
+      { PORT: String(REFUSED_PORT), ALLOW_UNAUTHENTICATED: 'true' },
       /PUBLIC_URL is required/,
     ],
     [
       'with no sign-in configured',
-      { PORT: String(PORT + 1), PUBLIC_URL: `http://localhost:${PORT + 1}` },
+      { PORT: String(REFUSED_PORT), PUBLIC_URL: `http://localhost:${REFUSED_PORT}` },
       /No sign-in is configured/,
     ],
     [
       'with a cross-origin editor over plain HTTP',
       {
-        PORT: String(PORT + 1),
+        PORT: String(REFUSED_PORT),
         PUBLIC_URL: 'http://store.example.gov',
         ALLOWED_ORIGINS: 'http://design.example.gov',
         ALLOW_UNAUTHENTICATED: 'true',
@@ -171,8 +175,8 @@ console.log('\n=== It refuses to start badly configured ===');
     [
       'with a relay secret too short to be one',
       {
-        PORT: String(PORT + 1),
-        PUBLIC_URL: `http://localhost:${PORT + 1}`,
+        PORT: String(REFUSED_PORT),
+        PUBLIC_URL: `http://localhost:${REFUSED_PORT}`,
         ALLOW_UNAUTHENTICATED: 'true',
         RELAY_TOKEN_SECRET: 'short',
       },
@@ -181,8 +185,8 @@ console.log('\n=== It refuses to start badly configured ===');
     [
       'with an unparseable retention period',
       {
-        PORT: String(PORT + 1),
-        PUBLIC_URL: `http://localhost:${PORT + 1}`,
+        PORT: String(REFUSED_PORT),
+        PUBLIC_URL: `http://localhost:${REFUSED_PORT}`,
         ALLOW_UNAUTHENTICATED: 'true',
         RETENTION_PERIOD: 'forever-ish',
       },

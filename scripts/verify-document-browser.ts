@@ -73,7 +73,7 @@ async function run() {
   let servers: DevServers | undefined;
   let browser: Browser | undefined;
   try {
-    servers = await startDevServers({ vitePort: 5181, signalingPort: 14448, quiet: true });
+    servers = await startDevServers();
     browser = await chromium.launch({ headless: true });
     const perms = { permissions: ['clipboard-read', 'clipboard-write'] };
     const a = await (await browser.newContext(perms)).newPage();
