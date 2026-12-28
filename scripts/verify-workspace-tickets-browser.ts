@@ -520,6 +520,25 @@ async function run() {
       (await pageIds(ada)).length === before + 1 && made > 0,
       "a ticket made there takes the workspace's next id, with no document",
     );
+    {
+      // A second tab the store gives no ids to, so nothing can be made in it.
+      const early = await ada.context().newPage();
+      await early.route('**/work/ids', (route) =>
+        route.request().method() === 'POST' ? route.abort() : route.continue(),
+      );
+      await early.goto(`${appOrigin}/system-design/`);
+      await ready(early);
+      if ((await early.locator('.workspace-page').count()) === 0) await openWorkspacePage(early);
+      const searchBox = early.locator('.workspace-page .requirements-view__search-input');
+      await searchBox.fill('WORK-1');
+      await early.click('.workspace-page .add-item-dropdown__primary-btn');
+      check(
+        await eventually(async () => (await early.locator('text="Not created yet"').count()) > 0),
+        'with no id from the store yet, adding a ticket says it was not created',
+      );
+      check((await searchBox.inputValue()) === 'WORK-1', 'and leaves the search as it was');
+      await early.close();
+    }
     await shot(ada, '04-workspace-tickets');
     await ada.click('.workspace-page .store-admin__tab:has-text("Board")');
     check(
@@ -695,6 +714,12 @@ async function run() {
     await vic.click('.workspace-page .add-item-dropdown__primary-btn');
     await sleep(600);
     check((await pageIds(vic)).length === seenByVic, 'and cannot add to it');
+    const vicSearch = vic.locator('.workspace-page .requirements-view__search-input');
+    await vicSearch.fill('WORK-1');
+    await vic.click('.workspace-page .add-item-dropdown__primary-btn');
+    await sleep(600);
+    check((await vicSearch.inputValue()) === 'WORK-1', 'and trying to leaves their search alone');
+    await vicSearch.fill('');
 
     await vic.click('.workspace-page .store-admin__tab:has-text("Breakdown")');
     check(

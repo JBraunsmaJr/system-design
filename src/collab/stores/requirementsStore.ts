@@ -104,7 +104,9 @@ export interface RequirementsStore {
   /** Creates a new, empty item of the given type and returns its
    * generated id (e.g. "REQ-6"), the same shape callers need today to
    * scroll to / focus the new item immediately after creating it. `body`
-   * is what it starts with, a template's text (withItemTemplates.ts). */
+   * is what it starts with, a template's text (withItemTemplates.ts).
+   * Returns '' when nothing was made, as when a workspace has no id to
+   * give yet (workspaceOwnStore.ts). */
   addItem(typeId: string, body?: string): string;
   /** Creates a new item of `typeId` (with `title`, if given) already
    * linked as a child of `parentId` via "Parent of" - one operation, so

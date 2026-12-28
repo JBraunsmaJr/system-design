@@ -562,6 +562,8 @@ export function RequirementsView({
 
   const onAddItem = (typeId: string) => {
     const id = requirementsStoreRef.current.addItem(typeId);
+    // Nothing was made, and the store has said why: leave the list as it is.
+    if (!id) return;
     /*
      * New items should be immediately visible even if a search is
      * narrowing the list, and land at the bottom of their group - scroll
