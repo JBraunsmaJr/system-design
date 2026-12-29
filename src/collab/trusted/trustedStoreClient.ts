@@ -8,6 +8,7 @@
  * Errors are StoreClientError, with a reason the editor can act on:
  * "offline", "conflict", "forbidden" and so on.
  */
+import { heldReadsOf } from './heldReads';
 import type { MergeRequestAnswer } from '../../domain/requirements/mergeRequests.ts';
 import type { WorkHistoryApi } from './workHistory.ts';
 import { StoreClientError, type StoreClientErrorReason } from '../access/storeErrors.ts';
@@ -241,12 +242,20 @@ const commentsAt = (of: CommentsOf) =>
     ? `/documents/${encodeURIComponent(of)}/comments`
     : `/workspaces/${encodeURIComponent(of.workspaceId)}/work/comments`;
 
+interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  keepalive?: boolean;
+  signal?: AbortSignal;
+}
+
 export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
   const call =
     options.fetch ??
     ((input: RequestInfo | URL, init?: RequestInit) =>
       fetch(input, { ...init, credentials: 'include' }));
   const base = `${options.baseUrl.replace(/\/+$/, '')}/v2`;
+  const heldReads = heldReadsOf(base);
   const id = encodeURIComponent;
   const pokerPath = (place: PokerPlace) =>
     'docId' in place
@@ -265,7 +274,20 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
 
   async function request(
     path: string,
-    init: { method?: string; body?: unknown; keepalive?: boolean; signal?: AbortSignal } = {},
+    init: RequestOptions = {},
+  ): Promise<{ body: Record<string, unknown>; version: number | null }> {
+    // Only so many are held at once, or they leave no connection for a save.
+    return /[?&]wait=/.test(path)
+      ? heldReads.run(
+          (held) => send(held ? path : path.replace(/([?&])wait=[^&]*&?/, '$1'), init),
+          init.signal,
+        )
+      : send(path, init);
+  }
+
+  async function send(
+    path: string,
+    init: RequestOptions,
   ): Promise<{ body: Record<string, unknown>; version: number | null }> {
     return answer(
       await reach(path, {

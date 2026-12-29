@@ -150,6 +150,10 @@ site avoids it.
 After signing in, the store sends people back to the page they started
 from, if that page is on the store's own origin or one in `ALLOWED_ORIGINS`.
 
+**Serve the store over HTTP/2** if your proxy can. Browsers send at most six requests at a time to one address over
+HTTP/1.1, and a workspace keeps some open to hear about changes. It works without HTTP/2, but other people's changes can
+take a couple of seconds longer to show.
+
 ## Sessions and the relay
 
 Saving goes through the store. A live session is separate: the people who

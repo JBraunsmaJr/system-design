@@ -33,6 +33,7 @@ American English.
   - Team notes carry over to the next scrum until you check them off.
 - [MINOR] Planning poker is now on the workspace board too, so you can estimate the workspace's tickets without opening
   a document.
+- [PATCH] Fixed saves and other changes in a workspace sometimes taking up to 20 seconds to go through.
 - [MINOR] Tickets can show what their GitLab merge requests are waiting on: failed pipelines, conflicts, unresolved
   threads, requested changes and approvals. It's in the scrum and when you open a ticket. An owner adds a GitLab
   token in the workspace's settings.
@@ -41,6 +42,8 @@ American English.
 
 - [MINOR] Set `GITLAB_URL` and `SECRETS_KEY` on the store to let workspaces connect to your self-hosted GitLab. Both
   are optional. See [Workspace Store](docs-site/docs/deployment/workspace-store.md#gitlab).
+- [PATCH] The example nginx config now turns on HTTP/2. If you copied it earlier, add `http2 on;` under `listen 443 ssl;`
+  (needs nginx 1.25.1 or later).
 
 ## [1.6.0] - 2026-12-28
 
