@@ -250,7 +250,10 @@ also in the document switcher: choose the workspace, then **Open workspace
 view**. The view that opens has:
 
 - **Tickets**: every ticket, epic and objective the workspace has. New ones made here
-  belong to the workspace from the start and need no document.
+  belong to the workspace from the start and need no document. Each has its
+  [comments](./requirement#comments), here and when opened from the other tabs. They are the
+  same ones you see on that ticket in a document. To mention someone with `@`, comment from
+  a document.
 - **Board**, **Gantt** and **Retro**: the workspace's plan across all of its
   documents, as on a document's [Plan](/guide/timeline) tab.
 - **Breakdown**: each of the workspace's objectives, the epics under it and
@@ -281,6 +284,39 @@ the notebook, still opens directly. **Back to the document** closes the view.
 An owner chooses what the ids start with under **Ticket ids** in the
 workspace's settings. A new prefix applies to new tickets; existing ones
 keep their ids, and no number is ever used twice.
+
+### Scrum
+
+On the workspace's **Board**, choose **Scrum** to go through the team one person at a time, full screen. It always
+shows the sprint that is running. If two are, it shows both.
+
+- **Next** marks the person done and goes to whoever is next. **Back**, or choosing someone at the top, marks nobody.
+  The left and right arrow keys do the same as **Back** and **Next**. **Clear done mark** is there for a misclick.
+- Someone with the whole day off is skipped, but can still be chosen.
+- **Shuffle order** mixes the order once per scrum. Turned off, it is the order on the Team page. Changing it partway
+  only moves people who haven't gone.
+- **Status** shows a person's tickets by status, with anything unfinished from earlier sprints underneath. **Stuck** shows
+  only the tickets that need something, with the reason, and skips people who have none. Your browser remembers which
+  one you used.
+- A tag on a ticket, such as **In Progress → In Review**, is what changed since the last scrum. The first time, it is
+  since the previous working day.
+- Click a ticket to open it. Comments about that ticket go there.
+- **Team notes** are for everything else. A note stays on the list at every scrum until someone checks it off. Older ones
+  are under **Earlier notes**.
+- **Wrap-up** comes last: tickets nobody has, the notes still open with **Copy as Markdown**, and who hasn't gone.
+
+Who has gone, the order and the notes are saved in the workspace for the day, so you can close it and pick up where you
+were. **Start over** clears who has gone. Viewers can open it, move around and read the notes, but only editors
+change anything. It isn't a shared session: one person presents, and other people's screens don't follow.
+
+#### Merge requests
+
+If the workspace is connected to GitLab, each ticket that [links to a merge request](./requirement) shows what that is
+waiting for: a failed pipeline, merge conflicts, requested changes, unresolved threads or approvals. It also points out a
+ticket that is still open when its merge request was merged. This is on the ticket's own dialog too.
+
+GitLab is asked when the scrum opens and when you choose **Refresh**. If it can't be reached the scrum
+works without it and says so at the top.
 
 ### Notifications
 
@@ -355,6 +391,20 @@ The editor asks before a change that would take away your own access or
 leave the workspace with no owner.
 
 **Rename** changes the workspace's name for everyone.
+
+### Connecting GitLab
+
+If your server is set up for it, an owner sees **GitLab** in the workspace's settings. Paste an access token there and
+the workspace's tickets show [what their merge requests are waiting for](#merge-requests).
+
+Use a **group or project access token** limited to this team's projects, with the `read_api` scope and the
+**Reporter** role. A personal token works, but it sees everything that person sees and stops when they leave.
+
+Everyone in the workspace sees merge request summaries through this one token, including people with no access to the
+project in GitLab. They see states, counts and who asked for changes, not titles or what was written.
+
+The token is tried before it is saved, and never shown again. **Test** tries it, **Replace** swaps it, for example
+before it expires, and **Remove** deletes it from the server. It still works in GitLab until you revoke it there.
 
 ## Losing a laptop
 

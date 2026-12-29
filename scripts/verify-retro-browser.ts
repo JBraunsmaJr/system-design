@@ -32,6 +32,12 @@ function check(condition: boolean, message: string) {
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+/**
+ * The day it is here and in the browser: a Friday after an ordinary week.
+ * Time is counted in working days, so with the real date the days the
+ * tickets were worked on could all be a weekend and a holiday.
+ */
+const NOW = new Date(2026, 9, 23, 12).getTime();
 const isoDate = (ms: number) => {
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -55,7 +61,7 @@ interface Item {
  */
 function runningShowcase(): { path: string; late: string; building: string; sprintName: string } {
   const doc = JSON.parse(readFileSync(resolve('northwind-showcase.json'), 'utf8'));
-  const now = Date.now();
+  const now = NOW;
   const pi = doc.programIncrements[1];
   pi.startDate = isoDate(now - 6 * DAY);
   // The sprint is moved to today and the team's time off is not: on some days
@@ -118,6 +124,7 @@ async function run() {
       failures++;
       console.error(`  FAIL: page threw: ${e.message}`);
     });
+    await p.clock.setFixedTime(NOW);
     await p.goto(servers.appUrl);
     await p.waitForSelector('.collab-panel__trigger');
     await p.setInputFiles('input[type="file"][accept^="application/json"]', file.path);

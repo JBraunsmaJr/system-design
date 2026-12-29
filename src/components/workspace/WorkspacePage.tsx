@@ -16,7 +16,9 @@ import type { ToastType } from '../../common/components/toast/Toast';
 import type { TrustedDocument, TrustedWorkspace } from '../../collab/trusted/trustedStoreClient';
 import { findAddressedItem } from '../../domain/requirements/itemAddress';
 import { useWorkspacePage } from '../../collab/trusted/useWorkspacePage';
+import { createLocalRequirementsStore } from '../../collab/stores/requirementsStore';
 import type { UndoButtons } from '../../collab/stores/undoManager';
+import { useItemComments } from '../requirements/comments/useItemComments';
 import { workflowOf } from '../../domain/requirements/workflow';
 import { RequirementsView } from '../requirements/RequirementsView';
 import type { Notification } from '../../domain/requirements/notifications';
@@ -25,6 +27,7 @@ import { useImageLibrary } from '../images/imagesContext';
 import { TeamProviders } from '../team/TeamProviders';
 import { TeamView } from '../team/TeamView';
 import { TimelineView } from '../timeline/TimelineView';
+import { useMergeRequests } from '../timeline/scrum/useMergeRequests';
 
 type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'breakdown' | 'team' | 'demos' | 'documents';
 const TABS: readonly { id: Tab; label: string; hint: string }[] = [
@@ -159,6 +162,27 @@ export function WorkspacePage({
     page.requirements ? page.requirements.subscribe : neverChanges,
     page.requirements ? page.requirements.getSnapshot : noRequirements,
   );
+
+  // What people said about the workspace's items, which anyone in it can add
+  // to. While the items cannot be changed their own store is the one used,
+  // so that a delete it refuses does not take the comments with it.
+  const { comments, guardedStore } = useItemComments({
+    storeUrl,
+    docId: null,
+    inWorkspace: true,
+    workspaceId,
+    readOnly,
+    requirementsStore: page.requirements ?? NO_STORE,
+    documentComments: undefined,
+    authorName: '',
+  });
+  const requirementsStore = page.requirements && page.editable ? guardedStore : page.requirements;
+
+  const scrumSource = useMemo(
+    () => (page.scrum ? { store: page.scrum, canEdit: page.editable } : null),
+    [page.scrum, page.editable],
+  );
+  const mergeRequests = useMergeRequests(page.client, workspaceId);
 
   const itemPlace = useMemo(() => ({ docId: null, workspaceId }), [workspaceId]);
   const focusFound = focusItemId
@@ -358,7 +382,7 @@ export function WorkspacePage({
               </ul>
             )}
           </div>
-        ) : !page.requirements || !page.programIncrements || !page.milestones ? (
+        ) : !requirementsStore || !page.programIncrements || !page.milestones ? (
           <p className="workspace-page__note">Opening the workspace...</p>
         ) : (
           <TeamProviders
@@ -403,7 +427,8 @@ export function WorkspacePage({
               )
             ) : tab === 'tickets' ? (
               <RequirementsView
-                requirementsStore={page.requirements}
+                requirementsStore={requirementsStore}
+                comments={comments}
                 programIncrements={programIncrements}
                 milestones={milestones}
                 team={page.team}
@@ -414,7 +439,8 @@ export function WorkspacePage({
               />
             ) : tab === 'breakdown' ? (
               <BreakdownView
-                requirementsStore={page.requirements}
+                requirementsStore={requirementsStore}
+                comments={comments}
                 programIncrements={programIncrements}
                 milestones={milestones}
                 team={page.team}
@@ -426,11 +452,14 @@ export function WorkspacePage({
               <TimelineView
                 key={tab}
                 programIncrementsStore={page.programIncrements}
-                requirementsStore={page.requirements}
+                requirementsStore={requirementsStore}
+                comments={comments}
                 milestonesStore={page.milestones}
                 team={page.team}
                 chartMode={tab}
                 documentId={key}
+                scrumSource={scrumSource}
+                mergeRequests={mergeRequests}
               />
             )}
           </TeamProviders>
@@ -450,6 +479,8 @@ export function WorkspacePage({
   );
 }
 
+/** Stands in until the workspace's own is open. Nothing is written to it. */
+const NO_STORE = createLocalRequirementsStore();
 const noRequirements = () => EMPTY_REQUIREMENTS_DOCUMENT;
 const noDemos = () => EMPTY_DEMOS_DOCUMENT;
 const NONE: never[] = [];

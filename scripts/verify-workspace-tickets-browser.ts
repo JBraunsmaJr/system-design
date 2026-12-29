@@ -9,6 +9,8 @@
  *  - a new ticket is made in the workspace from a document;
  *  - someone who may only view sees it and is not offered the move;
  *  - an owner chooses what the workspace's ids start with;
+ *  - people talk about a ticket in the workspace's own view, also someone who
+ *    may only view, and deleting a ticket there takes what was said with it;
  *  - the workspace's own view shows all of it, makes tickets with no
  *    document, breaks its objectives down into their epics and tickets, and
  *    can be where the notebook opens.
@@ -212,7 +214,13 @@ async function run() {
     // --- Promotion ---------------------------------------------------------------
     console.log('=== A ticket is moved to the workspace ===');
     const ada = await openBrowser();
-    ada.on('dialog', (dialog) => void dialog.accept());
+    // What the last question said, and whether it is answered yes.
+    let asked = '';
+    let agrees = true;
+    ada.on('dialog', (dialog) => {
+      asked = dialog.message();
+      void (agrees ? dialog.accept() : dialog.dismiss());
+    });
     await signInAs(ada, 'ada', [ADMIN_GROUP]);
     await createWorkspace(ada, 'Platform Team');
     await ada.keyboard.press('Escape');
@@ -736,6 +744,117 @@ async function run() {
         .count()) === 0,
       'and are not offered changing it',
     );
+
+    // --- Comments in the workspace view ---------------------------------------------
+    console.log('\n=== Comments in the workspace view ===');
+    const toTickets = async (page: Page) => {
+      await page.click('.workspace-page .store-admin__tab:has-text("Tickets")');
+      await page.waitForSelector('.workspace-page .requirements-view__search-input');
+      await page.click('.workspace-page button:has(span:text-is("Cards"))');
+    };
+    /** A ticket's card in the view: its comments are on it. */
+    const ticket = (page: Page, id: string) =>
+      page.locator(`.workspace-page [data-requirement-id="${id}"]`).first();
+    const says = (page: Page, id: string, text: string) =>
+      eventually(async () =>
+        ((await ticket(page, id).locator('.item-comments').textContent()) ?? '').includes(text),
+      );
+    const workComments = async () =>
+      (await api<Comments>(ada, 'GET', `/workspaces/${W}/work/comments`)).comments.items;
+
+    await openWorkspacePage(ada);
+    await toTickets(ada);
+    await toTickets(vic);
+    check(
+      await says(ada, 'WORK-1', 'Is the relay idempotent?'),
+      'what was said about a ticket in a document shows on it',
+    );
+    await ticket(vic, 'WORK-1')
+      .locator('.item-comments__composer textarea')
+      .fill('Said by a viewer, with no document.');
+    await ticket(vic, 'WORK-1').locator('button[type="submit"]').click();
+    check(
+      await says(ada, 'WORK-1', 'Said by a viewer, with no document.'),
+      'someone who may only view can comment, and it arrives for the others',
+    );
+    check(
+      (await workComments()).some(
+        (c) => c.itemId === 'WORK-1' && c.text === 'Said by a viewer, with no document.',
+      ),
+      'and it is kept with the workspace',
+    );
+    check(
+      (await ticket(vic, 'WORK-1').locator('.item-comments__delete').count()) === 0 &&
+        (await ticket(ada, 'WORK-1').locator('.item-comments__delete').count()) > 0,
+      'only someone who may edit can delete comments',
+    );
+    await ticket(ada, 'WORK-1').locator('button:has-text("Reply")').first().click();
+    await ticket(ada, 'WORK-1').locator('textarea[aria-label="Reply"]').fill('It is now.');
+    await ticket(ada, 'WORK-1').locator('textarea[aria-label="Reply"]').press('Control+Enter');
+    check(await says(vic, 'WORK-1', 'It is now.'), 'a reply arrives too');
+    await ticket(ada, 'WORK-1').locator('button:has-text("Resolve")').first().click();
+    check(
+      await eventually(
+        async () =>
+          (await ticket(vic, 'WORK-1').locator('.item-comments__thread.is-resolved').count()) === 1,
+      ),
+      'and a thread that needed resolution can be resolved',
+    );
+    await shot(ada, '06-workspace-comments');
+
+    await ada.click('.workspace-page .store-admin__tab:has-text("Board")');
+    await ada.locator('.pi-board-item:has(.pi-board-item__id:text-is("WORK-1"))').first().click();
+    check(
+      await eventually(async () =>
+        (
+          (await ada.locator('.requirement-detail-modal .item-comments').textContent()) ?? ''
+        ).includes('Said by a viewer, with no document.'),
+      ),
+      'a ticket opened from the board shows them as well',
+    );
+    await shot(ada, '06-workspace-board-comments');
+    await ada.keyboard.press('Escape');
+    await toTickets(ada);
+
+    const known = await pageIds(ada);
+    await ada.click('.workspace-page .add-item-dropdown__primary-btn');
+    const short = await eventuallyValue(
+      async () => (await pageIds(ada)).find((id) => !known.includes(id)) ?? null,
+    );
+    await ticket(ada, short!)
+      .locator('.item-comments__composer textarea')
+      .fill('Goes with the ticket.');
+    await ticket(ada, short!).locator('.item-comments__composer button[type="submit"]').click();
+    check(await says(vic, short!, 'Goes with the ticket.'), 'a new ticket can be commented on');
+
+    await ticket(vic, short!).locator('.requirement-card__delete').click();
+    await sleep(800);
+    check(
+      (await workComments()).some((c) => c.itemId === short) &&
+        (await pageIds(ada)).includes(short!),
+      'someone who may only view cannot delete it, and what was said about it stays',
+    );
+    asked = '';
+    agrees = false;
+    await ticket(ada, short!).locator('.requirement-card__delete').click();
+    await sleep(800);
+    check(
+      /comment will be deleted with it/.test(asked) &&
+        (await pageIds(ada)).includes(short!) &&
+        (await workComments()).some((c) => c.itemId === short),
+      'deleting it says its comment goes too, and saying no keeps both',
+    );
+    agrees = true;
+    await ticket(ada, short!).locator('.requirement-card__delete').click();
+    check(
+      await eventually(
+        async () =>
+          !(await pageIds(ada)).includes(short!) &&
+          (await workComments()).every((c) => c.itemId !== short),
+      ),
+      'saying yes deletes both',
+    );
+    await ada.click('.workspace-page__close');
 
     // --- Automation ---------------------------------------------------------------
     console.log('\n=== A service account ===');

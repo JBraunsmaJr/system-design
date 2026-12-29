@@ -53,6 +53,12 @@ export interface StoreConfig {
   maxFileBytes: number;
   /** Where images and files are kept. Null keeps them in the database. */
   imageBucket: S3Config | null;
+  /**
+   * GITLAB_URL and SECRETS_KEY: the GitLab workspaces may connect to, and
+   * what the tokens they connect with are encrypted with. Null when there is
+   * none to connect to.
+   */
+  gitlab: { url: string; secretsKey: string } | null;
   /** How often the retention sweep runs. */
   purgeIntervalMs: number;
   /** Development only: no sign-in at all. */
@@ -230,9 +236,34 @@ export function loadStoreConfig(env: Env = process.env): StoreConfig {
     maxImageBytes: positive(env, 'MAX_IMAGE_BYTES', 10 * 1024 * 1024),
     maxFileBytes: positive(env, 'MAX_FILE_BYTES', 50 * 1024 * 1024),
     imageBucket: imageBucket(env),
+    gitlab: gitlab(env),
     purgeIntervalMs: positive(env, 'PURGE_INTERVAL_MINUTES', 60) * 60_000,
     allowUnauthenticated,
     retiredSettings: RETIRED_SETTINGS.filter((name) => env[name]?.trim()),
+  };
+}
+
+/** Tokens are never kept unencrypted, so there is no GitLab without a key. */
+function gitlab(env: Env): StoreConfig['gitlab'] {
+  const secretsKey = env.SECRETS_KEY?.trim() ?? '';
+  if (secretsKey && secretsKey.length < 32) {
+    throw new ConfigError(
+      `SECRETS_KEY is ${secretsKey.length} characters; use at least 32 random ones (openssl rand -hex 32). It is what the workspaces' GitLab tokens are encrypted with.`,
+    );
+  }
+  const address = env.GITLAB_URL?.trim();
+  if (!address) return null;
+  const at = url('GITLAB_URL', address);
+  if (!/^https?:/.test(at)) {
+    throw new ConfigError(`GITLAB_URL must start with https:// or http://, not "${address}".`);
+  }
+  return {
+    url: at,
+    secretsKey: required(
+      env,
+      'SECRETS_KEY',
+      'with GITLAB_URL set, workspaces save GitLab tokens, and this is what they are encrypted with (openssl rand -hex 32).',
+    ),
   };
 }
 
@@ -288,6 +319,9 @@ export function describeConfig(config: StoreConfig): string[] {
     config.imageBucket
       ? `Images: bucket "${config.imageBucket.bucket}" at ${config.imageBucket.endpoint}`
       : 'Images: with the documents',
+    config.gitlab
+      ? `GitLab: ${config.gitlab.url}, with a token each workspace's owners set`
+      : 'GitLab: not connected',
     config.providers.length
       ? `Sign-in: ${config.providers
           .map(

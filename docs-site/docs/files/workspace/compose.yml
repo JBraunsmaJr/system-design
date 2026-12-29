@@ -67,6 +67,9 @@ services:
       # admins: only administrators create workspaces. anyone: anyone signed in.
       WORKSPACE_CREATION: ${WORKSPACE_CREATION:-admins}
       RETENTION_PERIOD: ${RETENTION_PERIOD:-30d}
+      # Optional: your GitLab, and the key its access tokens are kept under.
+      GITLAB_URL: ${GITLAB_URL:-}
+      SECRETS_KEY: ${SECRETS_KEY:-}
       # Where the images and files in documents and tickets are kept. Point these at a
       # bucket you already have, or remove all four to keep them in
       # PostgreSQL.

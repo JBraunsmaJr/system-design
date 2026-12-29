@@ -24,6 +24,8 @@ import { createPostgresDocumentCatalog } from './postgresDocumentCatalog.ts';
 import { createS3Bucket } from './images/bucket.ts';
 import { createImageStore, createMemoryImageRows, type ImageRows } from './images/imageStore.ts';
 import { createPostgresImageRows } from './images/postgresImageRows.ts';
+import { createGitlabClient } from './gitlab.ts';
+import { createSecretBox } from './secrets.ts';
 import { createV2Api } from './v2/api.ts';
 import pg from 'pg';
 
@@ -138,6 +140,12 @@ async function main() {
     relayTokenSecret: config.relayTokenSecret,
     v2: createV2Api({
       relayTokenSecret: config.relayTokenSecret,
+      gitlab: config.gitlab
+        ? {
+            client: createGitlabClient({ url: config.gitlab.url }),
+            secrets: createSecretBox(config.gitlab.secretsKey),
+          }
+        : null,
       workspaces,
       catalog,
       documents: store,

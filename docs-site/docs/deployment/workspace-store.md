@@ -83,6 +83,8 @@ to a quiet default.
 | `MAX_IMAGE_BYTES`                                                      | no                            | The largest image, after the editor has scaled it down. Default 10 MB.                                                                                                                                                                                                                 |
 | `MAX_FILE_BYTES`                                                       | no                            | The largest attached file or video. Default 50 MB. The store holds a file in memory while it passes through, so allow for several at once.                                                                                                                                             |
 | `PURGE_INTERVAL_MINUTES`                                               | no                            | How often deleted documents past their retention are removed. Default `60`.                                                                                                                                                                                                            |
+| `GITLAB_URL`                                                           | no                            | Your GitLab, such as `https://gitlab.example.gov`. Workspaces can then show what their tickets' merge requests are waiting for. See _GitLab_.                                                                                                                                          |
+| `SECRETS_KEY`                                                          | with `GITLAB_URL`             | Encrypts the GitLab tokens workspaces save. At least 32 characters: `openssl rand -hex 32`.                                                                                                                                                                                            |
 | `ALLOW_UNAUTHENTICATED`                                                | no                            | `true` runs with no sign-in at all: every request is one local administrator. Development only.                                                                                                                                                                                        |
 
 `CRYPTO_MODE`, `RECOVERY_PUBLIC_KEY`, `RECOVERY_PUBLIC_KEY_FILE`, `AUTO_ACCESS`
@@ -192,6 +194,30 @@ otherwise grow the database and every backup of it.
 - **Files are not scanned.** The store keeps what it is given. It never lets a browser open an attached file as a page:
   anything that is not an image or a video is only ever downloaded. If you need scanning, do it on the bucket.
 - **You can add a bucket later.** New images go there, and those already in PostgreSQL stay there and still show.
+
+## GitLab
+
+With `GITLAB_URL` and `SECRETS_KEY` set, a workspace's [scrum](/guide/workspaces#scrum) and its tickets show what
+their merge requests are waiting for: failed pipelines, conflicts, unresolved threads, missing approvals. Without
+them, everything else works the same.
+
+- **Each workspace has its own token.** An owner pastes it in the workspace's settings, so you don't need one for the
+  whole store. [Connecting GitLab](/guide/workspaces#connecting-gitlab) says which kind to make.
+- **The store asks GitLab, browsers don't.** The store has to be able to reach `GITLAB_URL`. People don't need a GitLab
+  account to see the summary.
+- **It only asks when someone needs it**: when a scrum or a ticket is opened, or on **Refresh**. There is nothing to
+  schedule, and nothing to set up in GitLab besides the token. An answer is reused for a minute.
+- **Only GitLab gets the token.** It is sent to `GITLAB_URL` and nowhere else, whatever a ticket links to, and never to a
+  browser.
+- **Only states and counts come back**, and who asked for changes. The store never passes on
+  or saves the text of a merge request or its threads.
+- **Keep `SECRETS_KEY` safe, and apart from the database backups.** Tokens are encrypted with it, so a backup alone
+  does not give them away. If you lose or change it, nothing else is affected, but each workspace has to paste its
+  token again.
+- **If GitLab uses your own certificate authority**, set `NODE_EXTRA_CA_CERTS` on the store to its certificate, as for
+  an identity provider.
+
+The approvals count needs GitLab Premium or Ultimate. On other tiers it is left out.
 
 ## Retention and legal hold
 

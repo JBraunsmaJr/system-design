@@ -55,12 +55,13 @@ import type { TeamDocument, TeamMember } from './teamTypes.ts';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Local midnight at the start of an ISO date. */
-function startOfDay(iso: string): number {
+export function startOfDay(iso: string): number {
   const [year, month, day] = iso.split('-').map(Number);
   return new Date(year, month - 1, day).getTime();
 }
 
-const isoDateOf = (ms: number): string => {
+/** The local day an instant is on. */
+export const isoDateOf = (ms: number): string => {
   const date = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;

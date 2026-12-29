@@ -43,6 +43,9 @@ export type CommentThreadEntry = CommentThread<CommentEntry>;
  * In a workspace they go through the store, which is what lets someone who
  * may only read the document take part: they are kept beside the document,
  * not in it. Anywhere else they are part of the document.
+ *
+ * The workspace view has no document: there they are the workspace's, about
+ * its own items.
  */
 export interface ItemComments {
   /** Every item's threads, by item id, oldest thread first. */
@@ -94,20 +97,23 @@ export interface ItemComments {
 export interface ItemCommentsOptions {
   /** The store, when the open document is in a workspace there. */
   storeUrl: string | null;
-  docId: string;
+  /** The open document. Null in the workspace view, which has none: what is
+   * said there is all the workspace's, so `workspaceId` is needed. */
+  docId: string | null;
   inWorkspace: boolean;
   /** The workspace the document is in: what is said about the items that
    * belong to it is kept there. */
   workspaceId?: string | null;
-  /** May read the workspace document but not change it. */
+  /** May read the workspace document, or the workspace, but not change it. */
   readOnly: boolean;
-  /** The document's own store, unguarded. */
+  /** The document's own store, or the workspace's in its view; unguarded. */
   requirementsStore: RequirementsStore;
   /** What is kept in the document. */
   documentComments: readonly ItemComment[] | undefined;
   /** This person's name, for comments kept in the document. */
   authorName: string;
-  feedback: DemoFeedback;
+  /** Left out where no item was made from feedback on a demo. */
+  feedback?: DemoFeedback;
   /** The comment a notification pointed at, until it has been shown. */
   focusCommentId?: string | null;
   onFocusHandled?: () => void;
@@ -134,6 +140,8 @@ interface StoreState {
 
 const NO_COMMENTS: readonly ItemComment[] = [];
 const NO_PEOPLE: readonly CommentMention[] = [];
+const NO_FEEDBACK: readonly FeedbackEntry[] = [];
+const ignore = () => {};
 const idsOf = (mentions: readonly CommentMention[] | undefined) =>
   mentions && mentions.length > 0 ? { mentions: mentions.map((m) => m.id) } : {};
 
@@ -231,7 +239,9 @@ export function useItemComments(options: ItemCommentsOptions): {
    */
   guardedStore: RequirementsStore;
 } {
-  const { storeUrl, docId, requirementsStore, authorName, readOnly, feedback } = options;
+  const { storeUrl, docId, requirementsStore, authorName, readOnly } = options;
+  const feedbackItems = options.feedback?.items ?? NO_FEEDBACK;
+  const setFeedbackStatus = options.feedback?.setStatus ?? ignore;
   const documentComments = options.documentComments ?? NO_COMMENTS;
   const viaStore = options.inWorkspace && !!storeUrl;
   const client = useMemo(
@@ -248,7 +258,7 @@ export function useItemComments(options: ItemCommentsOptions): {
     () => (workspaceId ? { workspaceId } : null),
     [workspaceId],
   );
-  const ofDocument = useFollowedComments(client, docId, docId, 'store', watching);
+  const ofDocument = useFollowedComments(client, docId, docId ?? '', 'store', watching);
   const ofWork = useFollowedComments(
     client,
     ofWorkspace,
@@ -262,13 +272,14 @@ export function useItemComments(options: ItemCommentsOptions): {
   const acceptWork = ofWork.accept;
 
   // Who can be mentioned, asked for when comments come on screen: it only
-  // matters to someone about to write one.
-  const [known, setKnown] = useState<{ docId: string; people: CommentMention[] }>({
+  // matters to someone about to write one. Nobody in the workspace view: a
+  // mention's notification opens a document, and there is none.
+  const [known, setKnown] = useState<{ docId: string | null; people: CommentMention[] }>({
     docId,
     people: [],
   });
   useEffect(() => {
-    if (!client || !watching) return;
+    if (!client || !docId || !watching) return;
     const controller = new AbortController();
     client.mentionablePeople(docId, controller.signal).then(
       (list) => {
@@ -301,14 +312,14 @@ export function useItemComments(options: ItemCommentsOptions): {
 
   const feedbackByItem = useMemo(() => {
     const byItem = new Map<string, FeedbackEntry[]>();
-    for (const item of feedback.items) {
+    for (const item of feedbackItems) {
       if (!item.requirementId) continue;
       const list = byItem.get(item.requirementId);
       if (list) list.push(item);
       else byItem.set(item.requirementId, [item]);
     }
     return byItem;
-  }, [feedback.items]);
+  }, [feedbackItems]);
 
   const openCountByItem = useMemo(() => {
     const counts = new Map<string, number>();
@@ -339,12 +350,15 @@ export function useItemComments(options: ItemCommentsOptions): {
     },
     [accept, acceptWork],
   );
-  /** Whose comments one kept in the store is among. */
+  /** Whose comments one kept in the store is among. Without a document they
+   * are all the workspace's. */
   const whose = useCallback(
     (source: CommentEntry['source']): CommentsOf =>
-      source === 'workspace' && ofWorkspace ? ofWorkspace : docId,
+      source === 'workspace' && ofWorkspace ? ofWorkspace : docId!,
     [ofWorkspace, docId],
   );
+  /** Where the store keeps what is said about the items of what is open. */
+  const ownSource: CommentEntry['source'] = docId === null ? 'workspace' : 'store';
 
   const author = useMemo(() => ({ name: authorName.trim() || 'Someone' }), [authorName]);
 
@@ -357,7 +371,7 @@ export function useItemComments(options: ItemCommentsOptions): {
         const about = requirementsStore
           .getSnapshot()
           .items.find((item) => item.id === draft.itemId);
-        const source = ofWorkspace && about?.workspace ? 'workspace' : 'store';
+        const source = ofWorkspace && about?.workspace ? 'workspace' : ownSource;
         return send(
           () =>
             client.addComment(whose(source), {
@@ -365,7 +379,7 @@ export function useItemComments(options: ItemCommentsOptions): {
               text,
               kind: draft.kind,
               ...idsOf(draft.mentions),
-              ...(source === 'workspace' ? { docId } : {}),
+              ...(source === 'workspace' && docId ? { docId } : {}),
             }),
           source,
         );
@@ -381,7 +395,7 @@ export function useItemComments(options: ItemCommentsOptions): {
       });
       return true;
     },
-    [client, send, docId, requirementsStore, author, ofWorkspace, whose],
+    [client, send, docId, requirementsStore, author, ofWorkspace, ownSource, whose],
   );
 
   const reply = useCallback<ItemComments['reply']>(
@@ -396,7 +410,7 @@ export function useItemComments(options: ItemCommentsOptions): {
               parentId: thread.id,
               text,
               ...idsOf(mentions),
-              ...(thread.source === 'workspace' ? { docId } : {}),
+              ...(thread.source === 'workspace' && docId ? { docId } : {}),
             }),
           thread.source,
         );
@@ -470,7 +484,6 @@ export function useItemComments(options: ItemCommentsOptions): {
     setWatchers((n) => n + 1);
     return () => setWatchers((n) => n - 1);
   }, []);
-  const setFeedbackStatus = feedback.setStatus;
 
   const guardedStore = useMemo<RequirementsStore>(() => {
     /** Takes an item's comments to its new id, wherever they are kept. */
@@ -484,15 +497,18 @@ export function useItemComments(options: ItemCommentsOptions): {
         requirementsStore.moveComments(fromItemId, toItemId);
       }
       if (client && moved.some((c) => c.source === 'store')) {
-        void send(() => client.moveItemComments(docId, fromItemId, toItemId));
+        void send(() => client.moveItemComments(whose('store'), fromItemId, toItemId));
       }
     };
     return {
       ...requirementsStore,
       deleteItem: (id) => {
-        // What the workspace keeps about an item of its own stays: deleting
-        // one here removes only this document's copy of it.
-        const about = allRef.current.filter((c) => c.itemId === id && c.source !== 'workspace');
+        // What the workspace keeps about an item of its own stays when one is
+        // deleted from a document: that removes only the document's copy. In
+        // the workspace view it is the item itself that goes.
+        const about = allRef.current.filter(
+          (c) => c.itemId === id && (c.source === 'document' || c.source === ownSource),
+        );
         if (about.length === 0) {
           requirementsStore.deleteItem(id);
           return;
@@ -504,20 +520,22 @@ export function useItemComments(options: ItemCommentsOptions): {
           requirementsStore.removeComments(inDocument);
           requirementsStore.deleteItem(id);
         };
-        if (!client || !about.some((c) => c.source === 'store')) {
+        if (!client || !about.some((c) => c.source === ownSource)) {
           finish();
           return;
         }
         // The store's go first: if they cannot be removed the item stays,
         // so that nothing is left said about an item that is gone.
-        void send(() => client.removeItemComments(docId, id)).then((removed) => {
-          if (removed) finish();
-          else {
-            window.alert(
-              `${id} was not deleted, because its comments could not be. Check your connection and try again.`,
-            );
-          }
-        });
+        void send(() => client.removeItemComments(whose(ownSource), id), ownSource).then(
+          (removed) => {
+            if (removed) finish();
+            else {
+              window.alert(
+                `${id} was not deleted, because its comments could not be. Check your connection and try again.`,
+              );
+            }
+          },
+        );
       },
       convertItemType: (id, newTypeId, body) => {
         const newId = requirementsStore.convertItemType(id, newTypeId, body);
@@ -538,7 +556,7 @@ export function useItemComments(options: ItemCommentsOptions): {
         return converted;
       },
     };
-  }, [requirementsStore, client, send, docId]);
+  }, [requirementsStore, client, send, whose, ownSource]);
 
   const focusCommentId = options.focusCommentId ?? null;
   const focusHandledRef = useRef(options.onFocusHandled);

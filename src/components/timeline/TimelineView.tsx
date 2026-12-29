@@ -11,6 +11,7 @@ import {
   Plus,
   Spade,
   User,
+  Users,
 } from 'lucide-react';
 import { useMyTeamMemberId } from '../team/myTeamMember';
 import { computeSprintDateRanges, todayISO } from '../../domain/timeline/programIncrements';
@@ -33,7 +34,7 @@ import {
   getAllEpicsWithInferredSchedule,
   getChildItemsForParent,
 } from '../../domain/timeline/epicScheduling';
-import type { TeamDocument } from '../../domain/timeline/teamTypes';
+import { EMPTY_TEAM_DOCUMENT, type TeamDocument } from '../../domain/timeline/teamTypes';
 import type { SubDiagram } from '../../domain/canvas/types';
 import type { DiagramPath } from '../../domain/canvas/subDiagramTree';
 import type { PresenceInfo } from '../../collab/sync/session';
@@ -60,6 +61,8 @@ import { UNASSIGNED_FILTER_VALUE } from '../../domain/requirements/requirementsF
 import { FilterMenu } from '../requirements/FilterMenu';
 import { PlanningPokerModal } from './poker/PlanningPokerModal';
 import { type PlanningPokerSource, usePlanningPoker } from './poker/usePlanningPoker';
+import { ScrumView, type ScrumSource } from './scrum/ScrumView';
+import type { MergeRequests } from './scrum/useMergeRequests';
 import { sortByWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { isObjectiveType } from '../../domain/requirements/objectives';
 import { RequirementDetailModal } from './RequirementDetailModal';
@@ -105,6 +108,10 @@ interface TimelineViewProps {
   /** Where this document's planning poker session is held: the store of
    * the workspace it is in. Null anywhere else, and nothing is offered. */
   pokerSource?: PlanningPokerSource | null;
+  /** The workspace's scrums. Null for a document's board, which has none. */
+  scrumSource?: ScrumSource | null;
+  /** What GitLab says about the tickets' merge requests, in a workspace. */
+  mergeRequests?: MergeRequests;
 }
 
 const NO_EPIC: readonly string[] = [];
@@ -124,6 +131,8 @@ export function TimelineView({
   documentId,
   comments,
   pokerSource = null,
+  scrumSource = null,
+  mergeRequests,
 }: TimelineViewProps) {
   const workflow = useWorkflow();
   // Estimating together (see poker/). Followed while the Plan tab is open,
@@ -131,6 +140,7 @@ export function TimelineView({
   const poker = usePlanningPoker(pokerSource);
   const [isPokerOpen, setIsPokerOpen] = useState(false);
   const [isNextOpen, setIsNextOpen] = useState(false);
+  const [isScrumOpen, setIsScrumOpen] = useState(false);
   const fallbackMilestonesStore = useMemo(() => createLocalMilestonesStore([]), []);
   const activeMilestonesStore = milestonesStore ?? fallbackMilestonesStore;
 
@@ -227,6 +237,7 @@ export function TimelineView({
     selectedMilestoneId !== null ||
     isAddingMilestone ||
     isPokerOpen ||
+    isScrumOpen ||
     isNextOpen;
   useEffect(() => {
     if (!isFocused || hasDialogOpen) return;
@@ -741,6 +752,18 @@ export function TimelineView({
           </button>
         )}
 
+        {scrumSource && chartMode === 'board' && (
+          <button
+            type="button"
+            className="timeline-view__scrum"
+            onClick={() => setIsScrumOpen(true)}
+            title="Go through the team one person at a time, full screen"
+          >
+            <Users size={12} />
+            Scrum
+          </button>
+        )}
+
         <PresenceAvatarStack peers={peers} requirements={requirements} />
       </div>
 
@@ -899,6 +922,20 @@ export function TimelineView({
         />
       )}
 
+      {scrumSource && isScrumOpen && (
+        <ScrumView
+          source={scrumSource}
+          mergeRequests={mergeRequests}
+          requirements={requirements}
+          programIncrements={programIncrements}
+          team={team ?? EMPTY_TEAM_DOCUMENT}
+          documentId={documentId}
+          isCovered={selectedItemId !== null || selectedMilestoneId !== null}
+          onOpenItem={setSelectedItemId}
+          onExit={() => setIsScrumOpen(false)}
+        />
+      )}
+
       {selectedItem && (
         <RequirementDetailModal
           item={selectedItem}
@@ -912,6 +949,7 @@ export function TimelineView({
           onClose={() => setSelectedItemId(null)}
           onUpdateItem={onUpdateItem}
           comments={comments}
+          mergeRequests={mergeRequests}
           onNavigateToRequirement={onNavigateToRequirement}
           onSelectMilestone={(id) => setSelectedMilestoneId(id)}
           {...dialogActions}

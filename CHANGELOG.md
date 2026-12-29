@@ -20,6 +20,26 @@ American English.
 
 ## [Unreleased]
 
+### Workspaces
+
+- [MINOR] You can now read and write ticket comments in the workspace view. Before, you had to open a document that
+  used the ticket.
+- [MINOR] Added a scrum mode to the workspace board. Click **Scrum** and go through the team one person at a time, full
+  screen, with their tickets for the current sprint.
+  - Go next, back, or jump to anyone. It remembers who has gone, so you can close it and pick up where you were.
+  - Keep the team's order or shuffle it. People who are off that day get skipped.
+  - **Status** shows everything a person has. **Stuck** only shows tickets that need something and why.
+  - Tickets that changed since the last scrum are tagged with what changed.
+  - Team notes carry over to the next scrum until you check them off.
+- [MINOR] Tickets can show what their GitLab merge requests are waiting on: failed pipelines, conflicts, unresolved
+  threads, requested changes and approvals. It's in the scrum and when you open a ticket. An owner adds a GitLab
+  token in the workspace's settings.
+
+### Deployment
+
+- [MINOR] Set `GITLAB_URL` and `SECRETS_KEY` on the store to let workspaces connect to your self-hosted GitLab. Both
+  are optional. See [Workspace Store](docs-site/docs/deployment/workspace-store.md#gitlab).
+
 ## [1.6.0] - 2026-12-28
 
 ### Workspaces

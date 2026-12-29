@@ -138,6 +138,10 @@ services:
       # RELAY_TOKEN_SECRET: <openssl rand -hex 32>
       # immediate | a duration (7d, 6m, 7y) | indefinite. Default 30d.
       RETENTION_PERIOD: 30d
+      # Optional: shows what tickets' merge requests are waiting for. Each
+      # workspace adds its own token in its settings; the key encrypts them.
+      # GITLAB_URL: https://gitlab.example.gov
+      # SECRETS_KEY: <openssl rand -hex 32>
     ports:
       - '8080:8080'
 

@@ -441,7 +441,8 @@
 
 /* ---------- Automation: a workspace's service accounts ---------- */
 
-.workspace-automation {
+.workspace-automation,
+.workspace-gitlab {
   display: grid;
   gap: 8px;
 }

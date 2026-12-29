@@ -13,6 +13,7 @@
  *   - as a store administrator, archive it and bring it back.
  */
 import { WorkspaceTicketIds } from './WorkspaceTicketIds';
+import { WorkspaceGitlab } from './WorkspaceGitlab';
 import { WorkspaceAutomation } from './WorkspaceAutomation';
 import { useWorkflow } from '../requirements/workflowContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -332,6 +333,15 @@ export function WorkspaceSettingsModal(props: WorkspaceSettingsModalProps) {
                 workspaceId={selected.workspaceId}
                 canChange={!selected.archivedAt}
                 workflow={currentIn?.workspaceId === workspaceId ? workflow : null}
+              />
+            )}
+
+            {selected.role === 'owner' && (
+              <WorkspaceGitlab
+                key={selected.workspaceId}
+                client={client}
+                workspaceId={selected.workspaceId}
+                canChange={!selected.archivedAt}
               />
             )}
 

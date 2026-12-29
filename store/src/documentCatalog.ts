@@ -115,6 +115,15 @@ export function workspaceAutomationLogId(workspaceId: string): string {
 }
 
 /**
+ * Where a workspace's GitLab token is kept, encrypted (v2/gitlabRoutes.ts).
+ */
+export const WORKSPACE_GITLAB_LOG_PREFIX = 'workspace-gitlab:';
+
+export function workspaceGitlabLogId(workspaceId: string): string {
+  return `${WORKSPACE_GITLAB_LOG_PREFIX}${workspaceId}`;
+}
+
+/**
  * Where the store records what happened to a workspace's items
  * (v2/workHistory.ts): a log beside the work's own.
  */
@@ -190,6 +199,12 @@ export function requireDocId(docId: unknown): string {
   if (typeof docId === 'string' && docId.startsWith(WORKSPACE_DEMOS_LOG_PREFIX)) {
     throw new CatalogError(
       `A document id cannot start with "${WORKSPACE_DEMOS_LOG_PREFIX}": those name a workspace's demos. Give the document a new id.`,
+      'invalid',
+    );
+  }
+  if (typeof docId === 'string' && docId.startsWith(WORKSPACE_GITLAB_LOG_PREFIX)) {
+    throw new CatalogError(
+      `A document id cannot start with "${WORKSPACE_GITLAB_LOG_PREFIX}": those name a workspace's connection to GitLab. Give the document a new id.`,
       'invalid',
     );
   }

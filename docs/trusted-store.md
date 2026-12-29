@@ -113,6 +113,9 @@ Served under `/v2`, beside the existing API, which is unchanged. Sign-in still g
 | `POST /v2/workspaces/:id/automation/items/:itemId/links`                                                                       | service account, `links`  | Add a link to an item, such as a pull request                                                                                                                                                                                                                                                          |
 | `DELETE /v2/workspaces/:id/automation/items/:itemId/links?url=`                                                                | service account, `links`  | Remove a link by its address                                                                                                                                                                                                                                                                           |
 | `PUT /v2/workspaces/:id/automation/items/:itemId/status`                                                                       | service account, `status` | Set an item's status to one the workspace allows                                                                                                                                                                                                                                                       |
+| `GET /v2/workspaces/:id/gitlab`                                                                                                | viewer                    | Whether the workspace is connected to the store's GitLab; for an owner, also when the token was saved, by whom and when it expires                                                                                                                                                                     |
+| `PUT`, `DELETE /v2/workspaces/:id/gitlab/token`, `POST /v2/workspaces/:id/gitlab/test`                                         | owner                     | Save the token GitLab is asked with, once GitLab accepts it; remove it; try it again                                                                                                                                                                                                                   |
+| `POST /v2/workspaces/:id/gitlab/merge-requests`                                                                                | viewer                    | What the merge requests linked to the named tickets are waiting for                                                                                                                                                                                                                                    |
 | `GET`, `POST /v2/workspaces/:id/work/comments`, `PATCH .../comments/:commentId`                                                | viewer                    | Read what is said about the workspace's own items; comment or reply; resolve, reopen or change the kind of a thread you started (or any, as an editor)                                                                                                                                                 |
 | `DELETE .../work/comments/:commentId`, `DELETE`, `PUT .../work/comments?itemId=`, `POST /v2/workspaces/:id/work/comment-moves` | editor                    | Remove a comment or everything said about an item; point comments at an item's new id; move a promoted item's comments from a document of the workspace into the workspace's                                                                                                                           |
 
@@ -176,6 +179,24 @@ curl -X PUT "$STORE/v2/workspaces/$WORKSPACE/automation/items/PLAT-12/status" \
   -H "Authorization: Bearer $NOTEBOOK_TOKEN" -H "Content-Type: application/json" \
   -d '{"status": "in-review"}'
 ```
+
+### GitLab
+
+`store/src/v2/gitlabRoutes.ts` asks GitLab (`store/src/gitlab.ts`) what merge requests are waiting for.
+
+- The caller names tickets, never addresses. The links are read from the workspace's own items, and those not under
+  `GITLAB_URL` are left out, so the store can't be used to reach anything else.
+- Redirects are followed by hand and only within `GITLAB_URL`: GitLab redirects renamed projects, and the token must not
+  follow one to another host.
+- The token is encrypted (`store/src/secrets.ts`, AES-256-GCM under a key derived from `SECRETS_KEY`) and bound to its
+  workspace's id, so one copied to another workspace does not open. It is kept under `workspace-gitlab:<workspace id>`,
+  as the last entry only: replacing or removing it leaves no older copy in the log.
+- No route returns it, and owners are told only who saved it and when.
+- Answers are held in memory for a minute (five seconds for **Refresh**), per workspace. They are never written down.
+- At most six requests to GitLab run at once, each for up to ten seconds. After one goes unanswered or the token is
+  refused, the rest are not sent.
+
+`scripts/verify-store-gitlab.ts` checks all of this against a stand-in for GitLab.
 
 ## Progress
 

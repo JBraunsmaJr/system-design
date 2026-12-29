@@ -6,6 +6,7 @@ import { canPromote } from '../../domain/requirements/workspaceItems';
 import { ItemLinksSection } from '../requirements/ItemLinksSection';
 import { formatRetroDays, itemStatusTime } from '../../domain/timeline/retrospective';
 import { EMPTY_TEAM_DOCUMENT } from '../../domain/timeline/teamTypes';
+import { describeLink } from '../../domain/requirements/itemLinks';
 import { useWorkflow } from '../requirements/workflowContext';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
@@ -58,6 +59,8 @@ import { ScopePicker } from '../requirements/ScopePicker';
 import { hasScope } from '../../domain/requirements/scope';
 import { ObjectiveFields } from '../requirements/ObjectiveFields';
 import { ItemCommentsPanel } from '../requirements/comments/ItemCommentsPanel';
+import { MergeRequestLines } from './scrum/MergeRequestLines';
+import type { MergeRequests } from './scrum/useMergeRequests';
 import type { ItemComments } from '../requirements/comments/useItemComments';
 import { isObjectiveItem } from '../../domain/requirements/objectives';
 import {
@@ -91,6 +94,8 @@ interface RequirementDetailModalProps {
   onDeleteRelationship?: (relationshipId: string) => void;
   /** What people said about the items. Left out, none are shown. */
   comments?: ItemComments;
+  /** What GitLab says about its merge requests, in a workspace. */
+  mergeRequests?: MergeRequests;
 }
 
 export function RequirementDetailModal({
@@ -114,12 +119,23 @@ export function RequirementDetailModal({
   onAddRelationship,
   onDeleteRelationship,
   comments,
+  mergeRequests,
 }: RequirementDetailModalProps) {
   const workflow = useWorkflow();
   const workspaceTickets = useWorkspaceTickets();
   const [openedAt] = useState(() => Date.now());
   const spent = itemStatusTime(item, team ?? EMPTY_TEAM_DOCUMENT, openedAt);
   const [isEditing, setIsEditing] = useState(false);
+
+  // GitLab is asked when the ticket is opened, and again when a link is added.
+  const requestUrls = (item.links ?? [])
+    .filter((link) => describeLink(link).kind === 'pull-request')
+    .map((link) => link.url)
+    .join(' ');
+  const checkMergeRequests = mergeRequests?.check;
+  useEffect(() => {
+    if (requestUrls !== '') checkMergeRequests?.([item.id]);
+  }, [checkMergeRequests, requestUrls, item.id]);
 
   // Close edit mode on Escape
   useEffect(() => {
@@ -595,6 +611,19 @@ export function RequirementDetailModal({
               itemId={item.id}
               links={item.links}
               onChange={onUpdateItem ? (links) => onUpdateItem(item.id, { links }) : undefined}
+            />
+          </div>
+        )}
+
+        {mergeRequests?.connected && requestUrls !== '' && (
+          <div className="requirement-detail-modal__section" style={{ marginTop: '16px' }}>
+            <span className="requirement-detail-modal__desc-label">Merge requests in GitLab</span>
+            {mergeRequests.problem && (
+              <p className="scrum-issue scrum-issue--wait">{mergeRequests.problem}</p>
+            )}
+            <MergeRequestLines
+              links={(item.links ?? []).filter((link) => mergeRequests.answers.has(link.url))}
+              answers={mergeRequests.answers}
             />
           </div>
         )}

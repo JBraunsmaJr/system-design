@@ -18,6 +18,7 @@
  * documents share is in teamRoutes.ts.
  */
 import { workspaceAutomation } from './automationRoutes.ts';
+import { workspaceGitlab } from './gitlabRoutes.ts';
 import { workspaceDemos } from './demoRoutes.ts';
 import { canCreateWorkspace } from '../permissions.ts';
 import { requireRole } from '../workspaces.ts';
@@ -255,6 +256,11 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
   // /v2/workspaces/:id/automation: its service accounts (automationRoutes.ts)
   if (section === 'automation') {
     return workspaceAutomation(context, workspaceId);
+  }
+
+  // /v2/workspaces/:id/gitlab, and what is under it
+  if (section === 'gitlab') {
+    return workspaceGitlab(context, workspaceId);
   }
 
   fail(404, 'unsupported', `No route for ${context.url.pathname}.`);

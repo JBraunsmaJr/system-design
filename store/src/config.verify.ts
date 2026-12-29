@@ -58,6 +58,38 @@ console.log('=== A working configuration ===');
   );
 }
 
+console.log('\n=== GitLab ===');
+{
+  const KEY = '0123456789abcdef0123456789abcdef';
+  assert(loadStoreConfig(WORKING).gitlab === null, 'there is none unless it is set');
+  const config = loadStoreConfig({
+    ...WORKING,
+    GITLAB_URL: 'https://gitlab.example.gov/',
+    SECRETS_KEY: KEY,
+  });
+  assert(config.gitlab?.url === 'https://gitlab.example.gov', 'its address is taken as set');
+  const described = describeConfig(config).join('\n');
+  assert(
+    described.includes('GitLab: https://gitlab.example.gov') && !described.includes(KEY),
+    'startup says which, and not the key',
+  );
+  refuses(
+    { ...WORKING, GITLAB_URL: 'https://gitlab.example.gov' },
+    /SECRETS_KEY is required/,
+    'tokens are never kept without a key to encrypt them with',
+  );
+  refuses(
+    { ...WORKING, GITLAB_URL: 'https://gitlab.example.gov', SECRETS_KEY: 'short' },
+    /SECRETS_KEY is 5 characters/,
+    'nor with a weak one',
+  );
+  refuses(
+    { ...WORKING, GITLAB_URL: 'ftp://gitlab.example.gov', SECRETS_KEY: KEY },
+    /GITLAB_URL must start with https/,
+    'and it is a web address',
+  );
+}
+
 console.log('\n=== Where people land after signing in ===');
 {
   const config = loadStoreConfig(WORKING);

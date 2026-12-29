@@ -13,6 +13,7 @@ import type { ToastType } from '../../common/components/toast/Toast';
 import { EMPTY_TEAM_DOCUMENT, type TeamDocument } from '../../domain/timeline/teamTypes.ts';
 import type { MilestonesStore } from '../stores/milestonesStore.ts';
 import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
+import type { ScrumStore } from '../stores/scrumStore.ts';
 import type { RequirementsStore } from '../stores/requirementsStore.ts';
 import type { TeamStore } from '../stores/teamStore.ts';
 import {
@@ -53,6 +54,8 @@ export interface WorkspacePageWork {
   requirements: RequirementsStore | null;
   programIncrements: ProgramIncrementsStore | null;
   milestones: MilestonesStore | null;
+  /** Its scrums (scrumStore.ts), to change only while `editable`. */
+  scrum: ScrumStore | null;
   team: TeamDocument;
   /**
    * The workspace's team to change: its members, their time off and its
@@ -271,6 +274,7 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
     requirements: stores?.requirements ?? null,
     programIncrements: stores?.programIncrements ?? null,
     milestones: stores?.milestones ?? null,
+    scrum: work && !unavailable ? work.scrum : null,
     team,
     teamStore,
     demosStore,

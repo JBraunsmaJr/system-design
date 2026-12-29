@@ -1399,6 +1399,7 @@ button.pi-objectives__row:hover {
 .timeline-view__my-work,
 .timeline-view__focus,
 .timeline-view__poker,
+.timeline-view__scrum,
 .timeline-view__next,
 .timeline-view__sort-priority {
   display: inline-flex;
@@ -1418,6 +1419,7 @@ button.pi-objectives__row:hover {
 .timeline-view__my-work:hover,
 .timeline-view__focus:hover,
 .timeline-view__poker:hover,
+.timeline-view__scrum:hover,
 .timeline-view__next:hover,
 .timeline-view__sort-priority:hover {
   border-color: var(--accent);

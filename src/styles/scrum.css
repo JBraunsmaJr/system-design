@@ -1,0 +1,494 @@
+/* ---------- Scrum mode (components/timeline/scrum) ---------- */
+
+/* Read by everyone on a call, through someone's shared screen: a size up
+   from the board. */
+.scrum {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-fullscreen);
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas-bg);
+  color: var(--chrome-text);
+  font-size: var(--text-md);
+  line-height: 1.45;
+  outline: none;
+}
+
+.scrum h1,
+.scrum h2,
+.scrum h3,
+.scrum p,
+.scrum ul {
+  margin: 0;
+  padding: 0;
+}
+
+.scrum ul {
+  list-style: none;
+}
+
+.scrum h1 {
+  font-size: var(--text-2xl);
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.scrum h2 {
+  margin-bottom: 10px;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.scrum__dim {
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm-plus);
+  font-weight: 400;
+}
+
+.scrum__spacer {
+  flex: 1;
+}
+
+.scrum__bar,
+.scrum__footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 18px;
+  background: var(--chrome-bg);
+}
+
+.scrum__bar {
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.scrum__footer {
+  border-top: 1px solid var(--chrome-border);
+}
+
+.scrum__modes {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  background: var(--canvas-bg);
+}
+
+.scrum__modes button {
+  padding: 4px 14px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--chrome-text-dim);
+  font: inherit;
+  font-size: var(--text-sm-plus);
+  cursor: pointer;
+}
+
+.scrum__modes button.is-active {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.scrum__shuffle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm-plus);
+  cursor: pointer;
+}
+
+.scrum :focus-visible,
+.scrum .toggle-switch input:focus-visible + .toggle-slider {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- The team ---------- */
+
+.scrum__strip {
+  flex-shrink: 0;
+  display: flex;
+  gap: 6px;
+  padding: 10px 18px;
+  overflow-x: auto;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.scrum-person {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px 6px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-base);
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scrum-person:hover {
+  background: var(--chrome-bg-hover);
+}
+
+.scrum-person.is-current {
+  background: var(--chrome-bg-raised);
+  border-color: var(--accent);
+}
+
+.scrum-person.is-skipped:not(.is-current) {
+  opacity: 0.65;
+}
+
+.scrum-person small {
+  display: block;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-xs-plus);
+}
+
+.scrum-person.is-done small {
+  color: var(--success);
+}
+
+.scrum-avatar {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-round);
+  color: var(--white);
+  font-size: var(--text-xs-plus);
+  font-weight: 650;
+}
+
+.scrum-avatar--large {
+  width: 46px;
+  height: 46px;
+  font-size: var(--text-lg-plus);
+}
+
+/* ---------- One person ---------- */
+
+.scrum__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.scrum__main {
+  min-height: 0;
+  padding: 20px 24px;
+  overflow: auto;
+}
+
+.scrum__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 16px;
+}
+
+.scrum__totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--chrome-bg-raised);
+}
+
+.scrum__columns {
+  display: grid;
+  grid-template-columns: repeat(var(--scrum-columns), minmax(210px, 1fr));
+  gap: 14px;
+  align-items: start;
+  overflow-x: auto;
+}
+
+.scrum__columns section,
+.scrum__wrap-up section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.scrum__columns h2 {
+  margin: 0;
+}
+
+.scrum__columns h2 i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: var(--radius-round);
+}
+
+.scrum__left-over {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--chrome-border);
+}
+
+.scrum__cards,
+.scrum__wrap-up {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.scrum__wrap-up {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 28px;
+}
+
+.scrum__open-notes li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--chrome-border);
+  overflow-wrap: anywhere;
+}
+
+.scrum__wrap-up .btn {
+  align-self: flex-start;
+}
+
+.scrum__stuck {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 880px;
+}
+
+/* ---------- Its tickets: the board's card, which here is not dragged ---------- */
+
+.scrum-card {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.scrum-card:active {
+  cursor: pointer;
+}
+
+.scrum-card.is-stopped {
+  border-color: color-mix(in srgb, var(--danger) 60%, var(--node-border));
+}
+
+.scrum-card .pi-board-item__header {
+  justify-content: space-between;
+}
+
+.scrum-card .pi-board-item__title {
+  font-size: var(--text-base-plus);
+}
+
+.scrum-card__aside {
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
+}
+
+.scrum-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.scrum-card__change {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: color-mix(in srgb, var(--accent) 60%, var(--chrome-text));
+  font-size: var(--text-xs-plus);
+  font-weight: 600;
+}
+
+.scrum-card--large {
+  gap: 7px;
+  padding: 14px 16px;
+}
+
+.scrum-card--large .pi-board-item__title {
+  font-size: var(--text-xl);
+}
+
+.scrum-card__issues {
+  display: grid;
+  gap: 5px;
+}
+
+.scrum-card__issues .scrum-issue::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 9px;
+  border-radius: var(--radius-round);
+  background: currentColor;
+  vertical-align: 1px;
+}
+
+.scrum-issue {
+  font-size: var(--text-sm-plus);
+  overflow-wrap: anywhere;
+}
+
+.scrum-issue--stop {
+  color: color-mix(in srgb, var(--danger) 80%, var(--chrome-text));
+}
+
+.scrum-issue--wait {
+  color: color-mix(in srgb, var(--warning) 80%, var(--chrome-text));
+}
+
+/* What a merge request is waiting for: on a card, and in a ticket's dialog. */
+.merge-requests {
+  display: grid;
+  gap: 8px;
+}
+
+.scrum-card .merge-requests {
+  margin-top: 3px;
+  padding-top: 7px;
+  border-top: 1px solid var(--chrome-border);
+}
+
+.scrum-card--large .merge-requests {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.merge-requests__one {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.merge-requests__name,
+.merge-requests__state {
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.merge-requests__name svg {
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+
+/* ---------- Team notes ---------- */
+
+.scrum__notes {
+  min-height: 0;
+  padding: 18px;
+  overflow-y: auto;
+  background: var(--chrome-bg);
+  border-left: 1px solid var(--chrome-border);
+}
+
+.scrum__notes form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.scrum__note-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  background: var(--canvas-bg);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-base);
+  resize: vertical;
+}
+
+.scrum__notes summary {
+  margin-top: 16px;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm-plus);
+  cursor: pointer;
+}
+
+.scrum__notes h3 {
+  margin-top: 12px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.scrum-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.scrum-note label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 9px;
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+
+.scrum-note input {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+}
+
+.scrum-note__text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.scrum-note.is-done .scrum-note__text {
+  color: var(--chrome-text-dim);
+  text-decoration: line-through;
+}
+
+.scrum-note__when {
+  display: block;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-xs-plus);
+}
+
+@media (max-width: 1000px) {
+  .scrum__body {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .scrum__main {
+    overflow: visible;
+  }
+
+  .scrum__notes {
+    border-left: none;
+    border-top: 1px solid var(--chrome-border);
+  }
+}

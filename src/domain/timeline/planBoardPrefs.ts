@@ -6,6 +6,7 @@
 // requirementsViewPrefs.ts.
 
 import { SHOW_EVERYTHING, type BoardFilter } from './boardFilter';
+import type { ScrumMode } from './scrum';
 import { type BoardPeopleFilter, normalizeBoardPeopleFilter } from './boardPeopleFilter';
 
 export interface PlanBoardPrefs {
@@ -20,6 +21,8 @@ export interface PlanBoardPrefs {
   people?: BoardPeopleFilter;
   /** The board fills the window, one program increment at a time. */
   focusMode?: boolean;
+  /** What scrum mode opens on: everything, or only what is stuck. */
+  scrumMode?: ScrumMode;
   /** What Plan > Breakdown is showing. */
   breakdown?: BreakdownPrefs;
 }
@@ -76,6 +79,9 @@ export function loadPlanBoardPrefs(documentId?: string): PlanBoardPrefs {
     if (typeof parsed.sortByPriority === 'boolean') prefs.sortByPriority = parsed.sortByPriority;
     if ('people' in parsed) prefs.people = normalizeBoardPeopleFilter(parsed.people);
     if (typeof parsed.focusMode === 'boolean') prefs.focusMode = parsed.focusMode;
+    if (parsed.scrumMode === 'status' || parsed.scrumMode === 'stuck') {
+      prefs.scrumMode = parsed.scrumMode;
+    }
     if ('breakdown' in parsed) prefs.breakdown = normalizeBreakdownPrefs(parsed.breakdown);
     return prefs;
   } catch {

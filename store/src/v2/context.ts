@@ -25,6 +25,7 @@ import {
   type WorkspaceCreationPolicy,
   type WorkspaceGrants,
 } from '../permissions.ts';
+import type { GitlabAccess } from './gitlabRoutes.ts';
 import { WorkspaceError, type Workspace, type WorkspaceStore } from '../workspaces.ts';
 import { CatalogError, type CatalogEntry, type DocumentCatalog } from '../documentCatalog.ts';
 import { DirectoryError, type UserDirectory } from '../userDirectory.ts';
@@ -57,6 +58,8 @@ export interface V2Dependencies {
   /** Set where the relay only admits people carrying a token from this
    * store (RELAY_TOKEN_SECRET). A document's session then comes with one. */
   relayTokenSecret?: string | null;
+  /** The GitLab workspaces may connect to (GITLAB_URL). Absent, none can. */
+  gitlab?: GitlabAccess | null;
 }
 
 export interface Caller {

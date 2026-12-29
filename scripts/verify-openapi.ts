@@ -25,6 +25,9 @@ import { createHttpService, type StoreBackend } from '../store/src/httpService.t
 import { createMemoryUserDirectory } from '../store/src/userDirectory.ts';
 import { createMemoryWorkspaceStore } from '../store/src/workspaces.ts';
 import { createMemoryDocumentCatalog } from '../store/src/documentCatalog.ts';
+import { startFakeGitlab } from './lib/fakeGitlab';
+import { createGitlabClient } from '../store/src/gitlab.ts';
+import { createSecretBox } from '../store/src/secrets.ts';
 import { createV2Api } from '../store/src/v2/api.ts';
 import { createImageStore, createMemoryImageRows } from '../store/src/images/imageStore.ts';
 import { createHash } from 'crypto';
@@ -131,6 +134,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/workRoutes.ts',
     'store/src/v2/workHistory.ts',
     'store/src/v2/automationRoutes.ts',
+    'store/src/v2/gitlabRoutes.ts',
     'store/src/v2/presentationRoutes.ts',
     'store/src/v2/pokerRoutes.ts',
     'store/src/v2/feedbackRoutes.ts',
@@ -237,6 +241,7 @@ console.log('\n=== A running store answers as described ===');
   const catalog = createMemoryDocumentCatalog({
     workspaceExists: async (id) => (await workspaces.getWorkspace(id)) !== null,
   });
+  const gitlab = await startFakeGitlab();
   let origin = '';
   // With no sign-in, every request is one local administrator, who may
   // call everything.
@@ -254,6 +259,10 @@ console.log('\n=== A running store answers as described ===');
       workspaceCreation: 'admins',
       allowUnauthenticated: true,
       relayTokenSecret: RELAY_SECRET,
+      gitlab: {
+        client: createGitlabClient({ url: gitlab.url }),
+        secrets: createSecretBox('openapi-suite-key-0123456789abcdef0123'),
+      },
       publicUrl: () => origin,
       allowedOrigins: [],
     }),
@@ -498,6 +507,23 @@ console.log('\n=== A running store answers as described ===');
       query: `?url=${encodeURIComponent('https://github.com/acme/api/pull/7')}`,
     });
     await run('revokeServiceAccount');
+    gitlab.tokens.set('glpat-openapi', { scopes: ['read_api'], projects: ['acme/api'] });
+    gitlab.requests.set('acme/api!7', { threads: [false] });
+    await run('setGitlabToken', { body: { token: 'glpat-openapi' } });
+    await run('testGitlabToken');
+    await run('readGitlab');
+    {
+      const browser = new Y.Doc();
+      const made = new Y.Map<unknown>();
+      browser.getMap<Y.Map<unknown>>('items').set('k2', made);
+      made.set('id', 'PLAT-10');
+      made.set('links', [{ id: 'l-1', url: `${gitlab.url}/acme/api/-/merge_requests/7` }]);
+      await call('post', `/v2/workspaces/${ids.workspaceId}/work/updates`, {
+        bytes: Buffer.from(Y.encodeStateAsUpdate(browser)).toString('base64'),
+      });
+    }
+    await run('readMergeRequests', { body: { itemIds: ['PLAT-10'] } });
+    await run('removeGitlabToken');
     await run('moveCommentsToWorkspace', {
       body: { docId: ids.docId, moves: [{ from: 'REQ-1', to: 'PLAT-3' }] },
     });
@@ -583,6 +609,7 @@ console.log('\n=== A running store answers as described ===');
     );
   } finally {
     await new Promise<void>((resolveClosed) => server.close(() => resolveClosed()));
+    await gitlab.stop();
   }
 }
 

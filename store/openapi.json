@@ -66,6 +66,10 @@
     {
       "name": "Automation",
       "description": "Service accounts: a pipeline's identity in one workspace, limited to named actions on that workspace's items."
+    },
+    {
+      "name": "GitLab",
+      "description": "What the merge requests linked to a workspace's tickets are waiting for."
     }
   ],
   "security": [
@@ -5920,6 +5924,278 @@
           }
         }
       }
+    },
+    "/v2/workspaces/{workspaceId}/gitlab": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The workspace's connection to GitLab",
+        "operationId": "readGitlab",
+        "tags": ["GitLab"],
+        "x-required-role": "viewer",
+        "description": "Whether the store has a GitLab and the workspace a token for it. What is known about the token is given to owners only; the token itself to nobody.",
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "gitlab": {
+                      "$ref": "#/components/schemas/GitlabConnection"
+                    }
+                  },
+                  "required": ["gitlab"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/gitlab/token": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "put": {
+        "summary": "Save the workspace's GitLab token",
+        "operationId": "setGitlabToken",
+        "tags": ["GitLab"],
+        "x-required-role": "owner",
+        "description": "Tries the token and, unless GitLab refuses it, saves it encrypted in place of any the workspace had. It is sent only to the store's own GitLab (`GITLAB_URL`).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": ["token"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The connection, and what GitLab said.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "gitlab": {
+                      "$ref": "#/components/schemas/GitlabConnection"
+                    },
+                    "check": {
+                      "$ref": "#/components/schemas/GitlabTokenCheck"
+                    }
+                  },
+                  "required": ["gitlab", "check"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove the workspace's GitLab token",
+        "operationId": "removeGitlabToken",
+        "tags": ["GitLab"],
+        "x-required-role": "owner",
+        "description": "The token is deleted from the store. It still works in GitLab until it is revoked there.",
+        "responses": {
+          "200": {
+            "description": "The connection as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "gitlab": {
+                      "$ref": "#/components/schemas/GitlabConnection"
+                    }
+                  },
+                  "required": ["gitlab"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/gitlab/test": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Try the saved GitLab token",
+        "operationId": "testGitlabToken",
+        "tags": ["GitLab"],
+        "x-required-role": "owner",
+        "description": "Asks GitLab whether it still takes the token.",
+        "responses": {
+          "200": {
+            "description": "What GitLab said.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "gitlab": {
+                      "$ref": "#/components/schemas/GitlabConnection"
+                    },
+                    "check": {
+                      "$ref": "#/components/schemas/GitlabTokenCheck"
+                    }
+                  },
+                  "required": ["gitlab", "check"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/gitlab/merge-requests": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Where tickets' merge requests stand",
+        "operationId": "readMergeRequests",
+        "tags": ["GitLab"],
+        "x-required-role": "viewer",
+        "description": "Asks GitLab, with the workspace's token, about the merge requests linked to these tickets. A link that is not to a merge request in the store's GitLab is left out. The answer is states, counts and who asked for changes, never titles or what anyone wrote. Answers are given again for a minute; `fresh` asks again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itemIds": {
+                    "type": "array",
+                    "maxItems": 2000,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "fresh": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["itemIds"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where each stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "problem": {
+                      "type": ["string", "null"],
+                      "description": "Why nothing could be asked, in words."
+                    },
+                    "mergeRequests": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MergeRequest"
+                      }
+                    }
+                  },
+                  "required": ["problem", "mergeRequests"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7144,6 +7420,108 @@
           }
         },
         "required": ["id", "title", "status", "links"]
+      },
+      "GitlabConnection": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": ["string", "null"],
+            "description": "The store's GitLab. Null when it has none."
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": ["object", "null"],
+            "description": "For owners, about the token.",
+            "properties": {
+              "setAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "setBy": {
+                "type": ["string", "null"]
+              },
+              "expiresAt": {
+                "type": ["string", "null"],
+                "format": "date"
+              },
+              "canWrite": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "required": ["url", "connected", "token"]
+      },
+      "GitlabTokenCheck": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["ok", "message"]
+      },
+      "MergeRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string",
+            "enum": ["unreachable", "not-found"]
+          },
+          "status": {
+            "type": ["object", "null"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["opened", "merged", "closed"]
+              },
+              "draft": {
+                "type": "boolean"
+              },
+              "pipeline": {
+                "type": ["string", "null"],
+                "enum": ["failed", "running", "passed", null]
+              },
+              "conflicts": {
+                "type": "boolean"
+              },
+              "mergeable": {
+                "type": "boolean"
+              },
+              "unresolvedThreads": {
+                "type": "integer"
+              },
+              "changesRequestedBy": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "approvalsLeft": {
+                "type": ["integer", "null"]
+              }
+            },
+            "required": [
+              "state",
+              "draft",
+              "pipeline",
+              "conflicts",
+              "mergeable",
+              "unresolvedThreads",
+              "changesRequestedBy",
+              "approvalsLeft"
+            ]
+          }
+        },
+        "required": ["url", "status"]
       }
     }
   }

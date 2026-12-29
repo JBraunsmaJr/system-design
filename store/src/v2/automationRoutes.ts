@@ -343,7 +343,8 @@ interface Link {
   title?: string;
 }
 
-function linksOf(raw: unknown): Link[] {
+/** An item's links, as far as they are links. */
+export function linksOf(raw: unknown): Link[] {
   if (!Array.isArray(raw)) return [];
   const links: Link[] = [];
   for (const value of raw) {
@@ -355,12 +356,8 @@ function linksOf(raw: unknown): Link[] {
   return links;
 }
 
-/** The workspace's work as it stands, and the item with that id in it. */
-async function workWith(
-  context: V2Context,
-  workspaceId: string,
-  itemId: string,
-): Promise<{ doc: Y.Doc; item: Y.Map<unknown> }> {
+/** The workspace's work as it stands. */
+export async function readWork(context: V2Context, workspaceId: string): Promise<Y.Doc> {
   const doc = new Y.Doc();
   try {
     const { blobs } = await context.deps.documents.read(workspaceWorkLogId(workspaceId));
@@ -374,9 +371,21 @@ async function workWith(
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
-  for (const value of doc.getMap<unknown>('items').values()) {
-    if (value instanceof Y.Map && value.get('id') === itemId) return { doc, item: value };
-  }
+  return doc;
+}
+
+export const itemsOf = (work: Y.Doc): Y.Map<unknown>[] =>
+  [...work.getMap<unknown>('items').values()].filter((item) => item instanceof Y.Map);
+
+/** The workspace's work as it stands, and the item with that id in it. */
+async function workWith(
+  context: V2Context,
+  workspaceId: string,
+  itemId: string,
+): Promise<{ doc: Y.Doc; item: Y.Map<unknown> }> {
+  const doc = await readWork(context, workspaceId);
+  const item = itemsOf(doc).find((candidate) => candidate.get('id') === itemId);
+  if (item) return { doc, item };
   fail(404, 'not-found', `This workspace has no item ${itemId}.`);
 }
 

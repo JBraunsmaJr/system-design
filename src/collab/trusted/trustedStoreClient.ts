@@ -8,6 +8,7 @@
  * Errors are StoreClientError, with a reason the editor can act on:
  * "offline", "conflict", "forbidden" and so on.
  */
+import type { MergeRequestAnswer } from '../../domain/requirements/mergeRequests.ts';
 import type { WorkHistoryApi } from './workHistory.ts';
 import { StoreClientError, type StoreClientErrorReason } from '../access/storeErrors.ts';
 import type { DocumentLog } from '../sync/documentSync.ts';
@@ -180,6 +181,35 @@ export interface WorkspaceAutomationState {
   accounts: ServiceAccount[];
   /** The ids of the statuses a service account may set. */
   statuses: string[];
+}
+
+/** A workspace's connection to the store's GitLab. */
+export interface WorkspaceGitlab {
+  /** The GitLab this store may ask. Null when it was set up with none. */
+  url: string | null;
+  /** The workspace has a token. */
+  connected: boolean;
+  /** About the token, for the workspace's owners. Never the token. */
+  token: {
+    setAt: string;
+    setBy: string | null;
+    /** YYYY-MM-DD. Null when it has no end, or GitLab did not say. */
+    expiresAt: string | null;
+    /** GitLab said it can change things, which is more than it needs. */
+    canWrite: boolean;
+  } | null;
+}
+
+export interface GitlabReply {
+  gitlab: WorkspaceGitlab;
+  /** What GitLab answered when the token was tried. */
+  check?: { ok: boolean; message: string };
+}
+
+export interface MergeRequestsReply {
+  /** Why none could be asked about, in words. */
+  problem: string | null;
+  mergeRequests: MergeRequestAnswer[];
 }
 
 /** One entry of a workspace's history, as the store answers it. */
@@ -907,6 +937,49 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
         body: { statuses },
       });
       return body.automation as WorkspaceAutomationState;
+    },
+
+    /** Whether the workspace is connected to GitLab, and for its owners, how. */
+    async gitlab(workspaceId: string): Promise<WorkspaceGitlab> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/gitlab`);
+      return body.gitlab as WorkspaceGitlab;
+    },
+
+    /** Saves the token the workspace asks GitLab with, once GitLab takes it. */
+    async setGitlabToken(workspaceId: string, token: string): Promise<GitlabReply> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/gitlab/token`, {
+        method: 'PUT',
+        body: { token },
+      });
+      return body as unknown as GitlabReply;
+    },
+
+    async removeGitlabToken(workspaceId: string): Promise<GitlabReply> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/gitlab/token`, {
+        method: 'DELETE',
+      });
+      return body as unknown as GitlabReply;
+    },
+
+    /** Tries the saved token. */
+    async testGitlabToken(workspaceId: string): Promise<GitlabReply> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/gitlab/test`, {
+        method: 'POST',
+      });
+      return body as unknown as GitlabReply;
+    },
+
+    /** What GitLab says about the merge requests linked to these tickets. */
+    async mergeRequests(
+      workspaceId: string,
+      itemIds: readonly string[],
+      fresh = false,
+    ): Promise<MergeRequestsReply> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/gitlab/merge-requests`, {
+        method: 'POST',
+        body: { itemIds, fresh },
+      });
+      return body as unknown as MergeRequestsReply;
     },
 
     async workIds(workspaceId: string): Promise<WorkIds> {

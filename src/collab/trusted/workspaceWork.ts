@@ -25,6 +25,7 @@ import {
 import type { MilestonesStore } from '../stores/milestonesStore.ts';
 import type { ProgramIncrementsStore } from '../stores/programIncrementsStore.ts';
 import type { RequirementsStore } from '../stores/requirementsStore.ts';
+import { createYjsScrumStore, type ScrumStore } from '../stores/scrumStore.ts';
 import { openWorkHistory, type WorkHistoryApi, withStoreHistory } from './workHistory.ts';
 import { createYjsMilestonesStore, seedYjsMilestonesDoc } from '../stores/yjsMilestonesStore.ts';
 import {
@@ -56,6 +57,8 @@ export interface WorkspaceWork {
   milestones: MilestonesStore;
   /** The workspace's own tickets and epics. */
   requirements: RequirementsStore;
+  /** Who has gone in today's scrum, and the team's notes. */
+  scrum: ScrumStore;
   /** Whether the store has answered: only then may it be changed. */
   isSynced(): boolean;
   /** The store has no work for this workspace to give: it predates
@@ -96,6 +99,7 @@ export function openWorkspaceWork(options: OpenWorkspaceWorkOptions): WorkspaceW
         );
   const programIncrements = createYjsProgramIncrementsStore(doc);
   const milestones = createYjsMilestonesStore(doc);
+  const scrum = createYjsScrumStore(doc);
   const history = options.history
     ? openWorkHistory(options.history, {
         waitSeconds: options.longPollSeconds,
@@ -162,6 +166,7 @@ export function openWorkspaceWork(options: OpenWorkspaceWorkOptions): WorkspaceW
     programIncrements,
     milestones,
     requirements,
+    scrum,
     isSynced: () => synced,
     isUnavailable: () => unavailable,
     subscribe(listener) {
@@ -178,6 +183,7 @@ export function openWorkspaceWork(options: OpenWorkspaceWorkOptions): WorkspaceW
       sync.stop();
       programIncrements.destroy();
       milestones.destroy();
+      scrum.destroy();
       history?.close();
       requirements.destroy();
       await persistence.destroy();
