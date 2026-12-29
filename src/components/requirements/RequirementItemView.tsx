@@ -29,6 +29,7 @@ import { DecisionStatusPicker } from './DecisionStatusPicker';
 import { DecisionSections } from './DecisionSections';
 import { VerificationPicker } from './VerificationPicker';
 import { RelationshipManager } from './RelationshipManager';
+import { ItemLinksSection } from './ItemLinksSection';
 import { MemberPicker } from '../team/MemberPicker';
 import { ChampionPicker, InheritedChampions } from '../team/ChampionPicker';
 import { canHaveChampions, resolveChampions } from '../../domain/requirements/champions';
@@ -506,6 +507,18 @@ export function RequirementItemView({
     />,
   );
 
+  const linksPart =
+    workable &&
+    part(
+      'Pull requests and links',
+      item.links?.length || null,
+      <ItemLinksSection
+        itemId={item.id}
+        links={item.links}
+        onChange={(links) => onUpdateItem(item.id, { links })}
+      />,
+    );
+
   const itemComments = context.comments;
   const commentTotal = itemComments
     ? commentCount(itemComments.threadsByItem.get(item.id) ?? []) +
@@ -549,6 +562,7 @@ export function RequirementItemView({
           {verificationPart}
           {diagramPart}
           {relationshipsPart}
+          {linksPart}
         </div>
         {commentsPart}
       </article>
@@ -575,6 +589,7 @@ export function RequirementItemView({
       </div>
       <div className="requirement-detail__column">
         {relationshipsPart}
+        {linksPart}
         {diagramPart}
         {verificationPart}
       </div>

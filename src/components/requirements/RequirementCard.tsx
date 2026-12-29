@@ -12,6 +12,7 @@ import type { DiagramPath, LinkedNodeRef } from '../../domain/canvas/subDiagramT
 import { imagePlaceOf } from '../images/imagesContext';
 import { RequirementBody } from './RequirementBody';
 import { peerBadgesAreEqual } from '../../domain/network/presenceComparison';
+import { ItemLinksSection } from './ItemLinksSection';
 import { LinkedDiagramsSection } from './LinkedDiagramsSection';
 import { RequirementEditor } from './RequirementEditor';
 import { CategoryPicker } from './CategoryPicker';
@@ -553,6 +554,18 @@ function RequirementCardImpl({
           onNavigateToNode={onNavigateToNode}
           onCreateLinkedNode={onCreateLinkedNode}
         />
+      )}
+      {!collapsed && isItemWorkable(doc, item) && (
+        <div className="requirement-card__diagrams">
+          <div className="requirement-card__diagrams-header">
+            <span>Pull requests and links</span>
+          </div>
+          <ItemLinksSection
+            itemId={item.id}
+            links={item.links}
+            onChange={(links) => onUpdateItem(item.id, { links })}
+          />
+        </div>
       )}
       {!collapsed && comments && (
         <div className="requirement-card__diagrams requirement-card__comments">

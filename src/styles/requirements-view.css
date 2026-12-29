@@ -3631,6 +3631,7 @@ mark.search-highlight--ellipsis {
 }
 
 .requirement-panel__body > .relationship-manager,
+.requirement-panel__body > .item-links,
 .requirement-panel__body > .requirement-detail__add {
   align-self: stretch;
 }

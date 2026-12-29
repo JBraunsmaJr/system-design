@@ -20,6 +20,11 @@ American English.
 
 ## [Unreleased]
 
+### Requirements
+
+- [PATCH] You can now add pull request and merge request links to a ticket from the Requirements tab. Before, you could
+  only do it in the ticket's dialog on the Plan tab.
+
 ## [1.7.0] - 2026-12-29
 
 ### Workspaces

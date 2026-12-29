@@ -481,7 +481,7 @@ Work added and finished within the sprint, and work started before it began, are
   at any time, and is never required; work with none is counted as _No reason given_.
 - **Each ticket.** A ticket's dialog shows its time in each status, and on the Gantt its bar is marked along the lower
   edge with the same.
-- **Pull requests.** A ticket's dialog takes links: paste a pull request, a merge request or anything else worth a
+- **Pull requests.** A ticket's dialog, or the open item on the Requirements tab, takes links: paste a pull request, a merge request or anything else worth a
   click, and press Enter. Pull and merge requests are named the way their host names them (`acme/api #7`,
   `platform/web !45`). A link is only a link: it never changes the ticket's status, since an open pull request may
   still be a draft.

@@ -198,6 +198,27 @@ async function run() {
     );
     await ada.click('button[aria-pressed]:has-text("Select")');
 
+    // --- A ticket's own links ---------------------------------------------------------
+    console.log('\n=== Links on a ticket, in the Requirements tab ===');
+    const request = 'https://gitlab.example.gov/platform/web/-/merge_requests/';
+    const addLink = async (number: number) => {
+      const box = ada.locator('[aria-label="Add a link to WORK-1"]').first();
+      await box.fill(`${request}${number}`);
+      await box.press('Enter');
+      return eventually(() => ada.locator(`a[href="${request}${number}"]`).first().isVisible());
+    };
+    await search(ada, 'WORK-1');
+    check(await addLink(45), 'a merge request is added on the card');
+    await shot(ada, '00-card');
+    await ada.click('button:has(span:text-is("Split"))');
+    check(
+      await eventually(() => ada.locator(`.requirement-page a[href="${request}45"]`).isVisible()),
+      'and shows where the item is opened as a page',
+    );
+    check(await addLink(46), 'where another is added');
+    await shot(ada, '00-page');
+    await asCards(ada);
+
     // --- Links to a ticket ----------------------------------------------------------
     console.log('\n=== A link to a ticket ===');
     const base = `${appOrigin}/system-design/`;

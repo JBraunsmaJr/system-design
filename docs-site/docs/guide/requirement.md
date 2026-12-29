@@ -122,6 +122,16 @@ In the table and the split view an open item is edited where it stands; there is
 - **On the diagram**: click a component to go to it. **New component** adds one to the diagram, linked to the item.
 - **Verification**, and a requirement's **status, priority, owner and target**: their menus.
 
+### Pull Requests and Links
+
+Tickets, bugs and other work items have a **Pull requests and links** part, on the open item here and in the ticket's
+dialog on the Plan tab. Paste the address of a pull request, a merge request or anything else worth a click, and press
+Enter. The cross on a link removes it. An item holds up to 20.
+
+A link never changes a ticket's status. In a workspace connected to GitLab, the ticket's dialog and the scrum also show
+[what its merge requests are waiting for](./workspaces#merge-requests). A pipeline can add the links for you: see
+[Automation & CI](./automation).
+
 ### Linking to an Item
 
 The link button on an open item, and in a ticket's dialog on the Plan tab, copies a link that opens the notebook on

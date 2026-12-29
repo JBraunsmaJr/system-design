@@ -4,6 +4,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import React from 'react';
 import { RequirementCard } from './RequirementCard';
+import { BUILT_IN_ITEM_TYPES } from '../../domain/requirements/requirementsRegistry';
 import {
   EMPTY_REQUIREMENTS_DOCUMENT,
   type RequirementsDocument,
@@ -103,6 +104,30 @@ console.log('=== RequirementCard search highlighting ===');
     html.includes('<mark class="search-highlight">Security</mark>'),
     'Category badge is highlighted when matching search',
   );
+}
+
+console.log('\n=== Links ===');
+{
+  const links = [{ id: 'l-1', url: 'https://gitlab.example.gov/platform/web/-/merge_requests/45' }];
+  const cardOf = (typeId: string, isCollapsed = false) => {
+    const shown: RequirementItem = { ...item, typeId, links };
+    return renderToStaticMarkup(
+      React.createElement(RequirementCard, {
+        ...baseProps,
+        item: shown,
+        doc: { ...doc, itemTypes: BUILT_IN_ITEM_TYPES, items: [shown] },
+        isCollapsed,
+        onToggleCollapsed: () => {},
+      }),
+    );
+  };
+  const ticket = cardOf('ticket');
+  assert(
+    ticket.includes('aria-label="Add a link to REQ-101"') && ticket.includes(links[0].url),
+    'a work item shows its links and takes another',
+  );
+  assert(!cardOf('ticket', true).includes('Add a link to'), 'but not while collapsed');
+  assert(!cardOf('requirement').includes('Add a link to'), 'and a requirement has none');
 }
 
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);

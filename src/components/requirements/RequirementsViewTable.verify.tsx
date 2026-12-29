@@ -376,6 +376,14 @@ for (const variant of ['row', 'page'] as const) {
     'and no requirement values, verification or diagram part',
   );
 
+  for (const variant of ['row', 'page'] as const) {
+    assert(
+      open('TICKET-1', variant).includes('aria-label="Add a link to TICKET-1"'),
+      `${variant}: a ticket takes pull request links`,
+    );
+    assert(!open('REQ-1', variant).includes('Add a link to'), `${variant}: a requirement does not`);
+  }
+
   const split = render({ initialLayout: 'split', initialGroupBy: 'type' });
   assert(
     split.includes('class="requirement-page"') && !split.includes('class="requirement-card'),

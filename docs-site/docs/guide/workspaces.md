@@ -312,7 +312,7 @@ change anything. It isn't a shared session: one person presents, and other peopl
 
 #### Merge requests
 
-If the workspace is connected to GitLab, each ticket that [links to a merge request](./requirement) shows what that is
+If the workspace is connected to GitLab, each ticket that [links to a merge request](./requirement#pull-requests-and-links) shows what that is
 waiting for: a failed pipeline, merge conflicts, requested changes, unresolved threads or approvals. It also points out a
 ticket that is still open when its merge request was merged. This is on the ticket's own dialog too.
 
