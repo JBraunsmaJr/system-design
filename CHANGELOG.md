@@ -18,31 +18,31 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
-## [Unreleased]
+## [1.7.0] - 2026-12-29
 
 ### Workspaces
 
-- [MINOR] You can now read and write ticket comments in the workspace view. Before, you had to open a document that
+- You can now read and write ticket comments in the workspace view. Before, you had to open a document that
   used the ticket.
-- [MINOR] Added a scrum mode to the workspace board. Click **Scrum** and go through the team one person at a time, full
+- Added a scrum mode to the workspace board. Click **Scrum** and go through the team one person at a time, full
   screen, with their tickets for the current sprint.
   - Go next, back, or jump to anyone. It remembers who has gone, so you can close it and pick up where you were.
   - Keep the team's order or shuffle it. People who are off that day get skipped.
   - **Status** shows everything a person has. **Stuck** only shows tickets that need something and why.
   - Tickets that changed since the last scrum are tagged with what changed.
   - Team notes carry over to the next scrum until you check them off.
-- [MINOR] Planning poker is now on the workspace board too, so you can estimate the workspace's tickets without opening
+- Planning poker is now on the workspace board too, so you can estimate the workspace's tickets without opening
   a document.
-- [PATCH] Fixed saves and other changes in a workspace sometimes taking up to 20 seconds to go through.
-- [MINOR] Tickets can show what their GitLab merge requests are waiting on: failed pipelines, conflicts, unresolved
+- Fixed saves and other changes in a workspace sometimes taking up to 20 seconds to go through.
+- Tickets can show what their GitLab merge requests are waiting on: failed pipelines, conflicts, unresolved
   threads, requested changes and approvals. It's in the scrum and when you open a ticket. An owner adds a GitLab
   token in the workspace's settings.
 
 ### Deployment
 
-- [MINOR] Set `GITLAB_URL` and `SECRETS_KEY` on the store to let workspaces connect to your self-hosted GitLab. Both
+- Set `GITLAB_URL` and `SECRETS_KEY` on the store to let workspaces connect to your self-hosted GitLab. Both
   are optional. See [Workspace Store](docs-site/docs/deployment/workspace-store.md#gitlab).
-- [PATCH] The example nginx config now turns on HTTP/2. If you copied it earlier, add `http2 on;` under `listen 443 ssl;`
+- The example nginx config now turns on HTTP/2. If you copied it earlier, add `http2 on;` under `listen 443 ssl;`
   (needs nginx 1.25.1 or later).
 - Added a guide for networks with self-signed certificates or their own CA. See
   [Internal Certificates](docs-site/docs/deployment/internal-certificates.md).
