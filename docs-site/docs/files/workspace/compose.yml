@@ -77,11 +77,12 @@ services:
       S3_BUCKET: notebook-images
       S3_ACCESS_KEY_ID: store
       S3_SECRET_ACCESS_KEY: ${IMAGE_STORE_SECRET:?Set IMAGE_STORE_SECRET in .env}
-      # If you are using self-signed certs, mount your certificates and specify the CA here
-      # NODE_EXTRA_CA_CERTS: /certs/your-ca.crt
-    # If you are using self-signed certs, mount the certs
+      # If GitLab, your identity provider or your bucket uses a self-signed
+      # certificate or your own CA, name the CA here and mount it below. See
+      # "Internal Certificates" in the documentation.
+      # NODE_EXTRA_CA_CERTS: /certs/internal-ca.crt
     #volumes:
-    #  - ./certs:/certs:ro
+    #  - ./certs/internal-ca.crt:/certs/internal-ca.crt:ro
 
   postgres:
     image: postgres:16-alpine

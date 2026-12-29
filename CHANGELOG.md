@@ -44,6 +44,8 @@ American English.
   are optional. See [Workspace Store](docs-site/docs/deployment/workspace-store.md#gitlab).
 - [PATCH] The example nginx config now turns on HTTP/2. If you copied it earlier, add `http2 on;` under `listen 443 ssl;`
   (needs nginx 1.25.1 or later).
+- Added a guide for networks with self-signed certificates or their own CA. See
+  [Internal Certificates](docs-site/docs/deployment/internal-certificates.md).
 
 ## [1.6.0] - 2026-12-28
 

@@ -85,6 +85,7 @@ to a quiet default.
 | `PURGE_INTERVAL_MINUTES`                                               | no                            | How often deleted documents past their retention are removed. Default `60`.                                                                                                                                                                                                            |
 | `GITLAB_URL`                                                           | no                            | Your GitLab, such as `https://gitlab.example.gov`. Workspaces can then show what their tickets' merge requests are waiting for. See _GitLab_.                                                                                                                                          |
 | `SECRETS_KEY`                                                          | with `GITLAB_URL`             | Encrypts the GitLab tokens workspaces save. At least 32 characters: `openssl rand -hex 32`.                                                                                                                                                                                            |
+| `NODE_EXTRA_CA_CERTS`                                                  | with internal certificates    | A file with the CA certificates to trust besides the public ones, for GitLab, the identity provider and the bucket. See [Internal Certificates](/deployment/internal-certificates).                                                                                                    |
 | `ALLOW_UNAUTHENTICATED`                                                | no                            | `true` runs with no sign-in at all: every request is one local administrator. Development only.                                                                                                                                                                                        |
 
 `CRYPTO_MODE`, `RECOVERY_PUBLIC_KEY`, `RECOVERY_PUBLIC_KEY_FILE`, `AUTO_ACCESS`
@@ -218,8 +219,8 @@ them, everything else works the same.
 - **Keep `SECRETS_KEY` safe, and apart from the database backups.** Tokens are encrypted with it, so a backup alone
   does not give them away. If you lose or change it, nothing else is affected, but each workspace has to paste its
   token again.
-- **If GitLab uses your own certificate authority**, set `NODE_EXTRA_CA_CERTS` on the store to its certificate, as for
-  an identity provider.
+- **If GitLab has a self-signed certificate or one from your own CA**, the store has to trust it. See
+  [Internal Certificates](/deployment/internal-certificates).
 
 The approvals count needs GitLab Premium or Ultimate. On other tiers it is left out.
 

@@ -31,9 +31,42 @@ export interface MergeRequestAnswer {
 export class TokenRefused extends Error {}
 /** It could not be asked, or could not answer. */
 class Unreachable extends Error {}
+/** It was reached, and its certificate is not one the store accepts. No
+ * token was sent. */
+export class CertificateRefused extends Error {
+  readonly fault: CertificateFault;
+  readonly code: string;
+  constructor(fault: CertificateFault, code: string) {
+    super(code);
+    this.fault = fault;
+    this.code = code;
+  }
+}
+
+export type CertificateFault = 'untrusted' | 'expired' | 'other-name';
+
+/** What OpenSSL and Node call each way a certificate can be refused. */
+const CERTIFICATE_FAULTS: Record<string, CertificateFault> = {
+  DEPTH_ZERO_SELF_SIGNED_CERT: 'untrusted',
+  SELF_SIGNED_CERT_IN_CHAIN: 'untrusted',
+  UNABLE_TO_GET_ISSUER_CERT: 'untrusted',
+  UNABLE_TO_GET_ISSUER_CERT_LOCALLY: 'untrusted',
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'untrusted',
+  CERT_UNTRUSTED: 'untrusted',
+  CERT_REJECTED: 'untrusted',
+  CERT_SIGNATURE_FAILURE: 'untrusted',
+  INVALID_CA: 'untrusted',
+  INVALID_PURPOSE: 'untrusted',
+  CERT_HAS_EXPIRED: 'expired',
+  CERT_NOT_YET_VALID: 'expired',
+  ERR_TLS_CERT_ALTNAME_INVALID: 'other-name',
+  HOSTNAME_MISMATCH: 'other-name',
+};
 
 export interface TokenCheck {
   outcome: 'accepted' | 'refused' | 'unreachable';
+  /** Why it could not be reached, when it is GitLab's certificate. */
+  certificate?: CertificateRefused;
   /** Why it was refused, for the person who pasted it. */
   reason?: 'invalid' | 'scope';
   expiresAt: string | null;
@@ -47,7 +80,8 @@ export interface GitlabClient {
   /** Whether an address is a merge request in this GitLab. */
   recognizes(url: string): boolean;
   /**
-   * Where each stands, in the order asked. Throws TokenRefused. Once GitLab
+   * Where each stands, in the order asked. Throws TokenRefused and
+   * CertificateRefused, which are the same for all of them. Once GitLab
    * has failed to answer one, the ones not yet asked are not waited for.
    */
   mergeRequests(token: string, urls: readonly string[]): Promise<MergeRequestAnswer[]>;
@@ -60,6 +94,9 @@ export interface GitlabOptions {
   timeoutMs?: number;
   /** Requests to GitLab at once, over every workspace. */
   concurrency?: number;
+  /** Where it says why GitLab could not be asked, for whoever runs the
+   * store. Never given a token, or which project was asked about. */
+  log?: (message: string) => void;
 }
 
 const PAGE = 100;
@@ -93,6 +130,16 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
   const timeoutMs = options.timeoutMs ?? 10_000;
   const concurrency = options.concurrency ?? 6;
 
+  const log = options.log ?? ((message: string) => console.error(message));
+
+  // Said once until it changes: a scrum asks about dozens at a time.
+  let lastTrouble: string | null = null;
+  function trouble(what: string) {
+    if (what === lastTrouble) return;
+    lastTrouble = what;
+    log(`GitLab (${base.origin}) could not be asked: ${what}`);
+  }
+
   let running = 0;
   const waiting: (() => void)[] = [];
   async function inTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -112,16 +159,31 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
     url.origin === base.origin && (root === '' || url.pathname.startsWith(`${root}/`));
 
   async function send(token: string, url: URL): Promise<Response> {
+    let response: Response;
     try {
-      return await fetch(url, {
+      response = await fetch(url, {
         headers: { 'private-token': token, accept: 'application/json' },
         // Followed by hand, below: a token goes to no other address.
         redirect: 'manual',
         signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch {
-      throw new Unreachable();
+    } catch (error) {
+      const { name, message, cause } = error as Error & { cause?: Error & { code?: string } };
+      const code = cause?.code ?? '';
+      const why = cause?.message || code || message;
+      trouble(
+        name === 'TimeoutError'
+          ? `no answer in ${timeoutMs / 1000} seconds`
+          : code && !why.includes(code)
+            ? `${code}: ${why}`
+            : why,
+      );
+      const fault = CERTIFICATE_FAULTS[code];
+      throw fault ? new CertificateRefused(fault, code) : new Unreachable();
     }
+    if (response.status >= 500) trouble(`it answered ${response.status}`);
+    else lastTrouble = null;
+    return response;
   }
 
   /** The body, or null when the token may not see it or it is not there. */
@@ -238,7 +300,7 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
     recognizes: (url) => placeOf(url) !== null,
     async mergeRequests(token, urls) {
       let down = false;
-      let refused = false;
+      let refused: TokenRefused | CertificateRefused | null = null;
       const answers = new Array<MergeRequestAnswer>(urls.length);
       const work = urls.map((url, index) => ({ url, index }));
       const ask = async () => {
@@ -257,15 +319,16 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
             const status = await statusOf(token, place);
             answers[index] = status ? { url, status } : { url, status: null, problem: 'not-found' };
           } catch (error) {
-            if (error instanceof TokenRefused) refused = true;
-            else if (error instanceof Unreachable) down = true;
+            if (error instanceof TokenRefused || error instanceof CertificateRefused) {
+              refused = error;
+            } else if (error instanceof Unreachable) down = true;
             else throw error;
             answers[index] = { url, status: null, problem: 'unreachable' };
           }
         }
       };
       await Promise.all(Array.from({ length: Math.min(concurrency, urls.length) }, ask));
-      if (refused) throw new TokenRefused();
+      if (refused) throw refused;
       return answers;
     },
     async checkToken(token) {
@@ -285,6 +348,9 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
       } catch (error) {
         if (error instanceof TokenRefused) {
           return { outcome: 'refused', reason: 'invalid', ...nothing };
+        }
+        if (error instanceof CertificateRefused) {
+          return { outcome: 'unreachable', certificate: error, ...nothing };
         }
         if (error instanceof Unreachable) return { outcome: 'unreachable', ...nothing };
         throw error;

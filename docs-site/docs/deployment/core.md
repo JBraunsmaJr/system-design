@@ -107,7 +107,9 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
 ```
 
 Browsers will warn about it, and live sessions may refuse to connect until
-you accept it. Use a real certificate for anything people depend on.
+you accept it. Use a real certificate for anything people depend on. If your
+organization has its own certificate authority, see
+[Internal Certificates](/deployment/internal-certificates).
 :::
 
 ## 5. Start it

@@ -149,6 +149,9 @@ You'll add people to Keycloak, and yourself to that group, in step 7.
 
 As in the core deployment: `certs/fullchain.pem` and `certs/privkey.pem`.
 
+If your identity provider or GitLab has a self-signed certificate, or one from your organization's own CA, the store has
+to trust it too. See [Internal Certificates](/deployment/internal-certificates).
+
 ## 6. Start it
 
 ::: warning If people cannot see each other in a session

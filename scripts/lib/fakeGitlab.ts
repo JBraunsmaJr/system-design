@@ -2,7 +2,8 @@
  * A GitLab that is not one: the routes the store asks, answering what a test
  * says. Shapes are GitLab's documented ones (docs.gitlab.com/api).
  */
-import { createServer } from 'http';
+import { createServer, type RequestListener } from 'http';
+import { createServer as createTlsServer } from 'https';
 import type { AddressInfo } from 'net';
 
 export interface FakeMergeRequest {
@@ -17,7 +18,8 @@ export interface FakeMergeRequest {
   changesRequestedBy?: string[];
 }
 
-export async function startFakeGitlab() {
+/** With `tls`, over https with that certificate. */
+export async function startFakeGitlab(tls?: { key: string; cert: string }) {
   /** By token: the scopes it has and the projects it can see. */
   const tokens = new Map<string, { scopes: string[]; projects: string[]; expiresAt?: string }>();
   /** By `project!iid`. */
@@ -27,7 +29,7 @@ export async function startFakeGitlab() {
   const seen: { path: string; token: string }[] = [];
   const state = { hang: false, status: 0, open: 0, most: 0, delayMs: 0 };
 
-  const server = createServer(async (request, response) => {
+  const answer: RequestListener = async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://gitlab.test');
     const token = String(request.headers['private-token'] ?? '');
     seen.push({ path: url.pathname, token });
@@ -106,9 +108,10 @@ export async function startFakeGitlab() {
       );
     }
     return send(404, {});
-  });
+  };
+  const server = tls ? createTlsServer(tls, answer) : createServer(answer);
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const url = `${tls ? 'https' : 'http'}://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     url,
     tokens,

@@ -21,6 +21,7 @@
 import { randomBytes } from 'crypto';
 import { workspaceGitlabLogId } from '../documentCatalog.ts';
 import {
+  CertificateRefused,
   type GitlabClient,
   type MergeRequestAnswer,
   type TokenCheck,
@@ -78,7 +79,26 @@ const UNREADABLE =
   "The workspace's GitLab token can no longer be read, because the server's key changed. An owner can paste it again in the workspace's settings.";
 const NO_ANSWER = "GitLab didn't answer.";
 
+/** For whoever is reading, who may not be who can fix it: what is wrong, and
+ * whose it is to put right. The code is what to search the guide for. */
+function describeCertificate({ fault, code }: CertificateRefused): string {
+  switch (fault) {
+    case 'untrusted':
+      return `The store doesn't trust GitLab's certificate (${code}). Whoever runs the store can add your certificate authority with NODE_EXTRA_CA_CERTS.`;
+    case 'expired':
+      return `GitLab's certificate has expired or isn't valid yet (${code}). Whoever runs GitLab has to renew it.`;
+    case 'other-name':
+      return `GitLab's certificate is for a different address (${code}). Whoever runs the store has to set GITLAB_URL to a name that is on the certificate.`;
+  }
+}
+
 function describeCheck(check: TokenCheck): { ok: boolean; message: string } {
+  if (check.certificate) {
+    return {
+      ok: false,
+      message: `${describeCertificate(check.certificate)} The token hasn't been tried yet.`,
+    };
+  }
   if (check.outcome === 'unreachable') {
     return { ok: false, message: "GitLab didn't answer, so the token hasn't been tried yet." };
   }
@@ -265,6 +285,7 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
       return context.send(200, { problem: null, mergeRequests: answers });
     } catch (error) {
       if (error instanceof TokenRefused) return none(REFUSED);
+      if (error instanceof CertificateRefused) return none(describeCertificate(error));
       throw error;
     }
   }

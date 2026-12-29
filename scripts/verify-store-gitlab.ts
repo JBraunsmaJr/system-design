@@ -9,14 +9,21 @@
  *  - the token goes to the store's GitLab and nowhere else;
  *  - only states and counts come back;
  *  - GitLab being slow, down or refusing the token is said, and waited for
- *    only so long.
+ *    only so long;
+ *  - a certificate the store does not trust is said to be that, and trusting
+ *    it with NODE_EXTRA_CA_CERTS, as the guide says, is enough.
  *
  * Not checked here: a real GitLab. The shapes are the ones it documents.
  *
  * Run with: npx tsx scripts/verify-store-gitlab.ts
  */
 import type { AddressInfo } from 'net';
+import { spawn } from 'child_process';
 import { createServer } from 'http';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { fileURLToPath } from 'url';
 import * as Y from 'yjs';
 import { createMemoryBlobStore, type MemoryTx } from '../store/src/blobStore.ts';
 import { createDocumentService } from '../store/src/documentService.ts';
@@ -31,6 +38,18 @@ import { createSecretBox } from '../store/src/secrets.ts';
 import { createV2Api } from '../store/src/v2/api.ts';
 import { forgetMergeRequests } from '../store/src/v2/gitlabRoutes.ts';
 import { startFakeGitlab } from './lib/fakeGitlab.ts';
+import { selfSignedCertificate } from './lib/testCertificate.ts';
+
+// NODE_EXTRA_CA_CERTS is read as Node starts, so trying it takes another
+// process: this file again, told what to ask.
+if (process.argv[2] === 'ask') {
+  const { outcome, certificate } = await createGitlabClient({
+    url: process.argv[3],
+    log: () => {},
+  }).checkToken('glpat-payments');
+  console.log(certificate?.code ?? outcome);
+  process.exit(0);
+}
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -116,7 +135,11 @@ const catalog = createMemoryDocumentCatalog({
 });
 const sessions = createSessionStore();
 
-async function startStore(secretsKey: string | null) {
+async function startStore(
+  secretsKey: string | null,
+  gitlabUrl = gitlab.url,
+  log: (message: string) => void = () => {},
+) {
   let origin = '';
   const server = createHttpService({
     directory,
@@ -135,7 +158,12 @@ async function startStore(secretsKey: string | null) {
       allowedOrigins: [],
       gitlab: secretsKey
         ? {
-            client: createGitlabClient({ url: gitlab.url, timeoutMs: TIMEOUT_MS, concurrency: 4 }),
+            client: createGitlabClient({
+              url: gitlabUrl,
+              timeoutMs: TIMEOUT_MS,
+              concurrency: 4,
+              log,
+            }),
             secrets: createSecretBox(secretsKey),
           }
         : null,
@@ -452,6 +480,89 @@ try {
     'and says what would change that',
   );
   await without.stop();
+
+  console.log('\n=== A certificate the store does not trust ===');
+  {
+    const own = selfSignedCertificate('127.0.0.1');
+    const lapsed = selfSignedCertificate('127.0.0.1', new Date(Date.now() - 86_400_000));
+    const misnamed = selfSignedCertificate('gitlab.example.test');
+    const secure = await Promise.all([own, lapsed, misnamed].map((pair) => startFakeGitlab(pair)));
+    for (const each of secure)
+      each.tokens.set('glpat-payments', { scopes: ['read_api'], projects: ['a/b'] });
+    const logged: string[] = [];
+    const wary = await startStore(KEY, secure[0].url, (message) => logged.push(message));
+    const folder = mkdtempSync(join(tmpdir(), 'gitlab-ca-'));
+    const bundle = join(folder, 'ca.crt');
+    writeFileSync(bundle, [own, lapsed, misnamed].map(({ cert }) => cert).join(''));
+    const asked = (url: string, trusts: boolean) =>
+      new Promise<string>((done) => {
+        const { NODE_EXTRA_CA_CERTS: _, ...env } = process.env;
+        const child = spawn(
+          process.execPath,
+          [...process.execArgv, fileURLToPath(import.meta.url), 'ask', url],
+          { env: trusts ? { ...env, NODE_EXTRA_CA_CERTS: bundle } : env },
+        );
+        let out = '';
+        child.stdout.on('data', (data) => (out += data));
+        child.on('close', () => done(out.trim()));
+      });
+    try {
+      const put = await call(
+        owner,
+        'PUT',
+        at(A, '/token'),
+        { token: 'glpat-payments' },
+        wary.origin,
+      );
+      const said = String((put.body.check as Json | undefined)?.message);
+      check(
+        put.status === 200 &&
+          /doesn't trust GitLab's certificate \(DEPTH_ZERO_SELF_SIGNED_CERT\)/.test(said) &&
+          /NODE_EXTRA_CA_CERTS/.test(said),
+        'the owner is told it is the certificate, and what fixes it',
+      );
+      const mr1 = `${secure[0].url}/a/b/-/merge_requests/1`;
+      await link(A, { 'TLS-1': [mr1], 'TLS-2': [`${mr1}2`] });
+      const during = await call(
+        viewer,
+        'POST',
+        at(A, '/merge-requests'),
+        { itemIds: ['TLS-1', 'TLS-2'] },
+        wary.origin,
+      );
+      check(
+        /doesn't trust GitLab's certificate/.test(String(during.body.problem)),
+        'and so is whoever opens a scrum',
+      );
+      check(secure[0].seen.length === 0, 'the token was not sent');
+      check(
+        logged.length === 1 &&
+          logged[0].includes(secure[0].url) &&
+          logged[0].includes('DEPTH_ZERO_SELF_SIGNED_CERT') &&
+          !logged[0].includes('glpat-') &&
+          !logged[0].includes('a/b'),
+        `the store's log has it once, without the token or the project (${logged.join(' | ')})`,
+      );
+      const [untrusted, trusted, expiredOne, otherName] = await Promise.all([
+        asked(secure[0].url, false),
+        asked(secure[0].url, true),
+        asked(secure[1].url, true),
+        asked(secure[2].url, true),
+      ]);
+      check(
+        untrusted === 'DEPTH_ZERO_SELF_SIGNED_CERT' && trusted === 'accepted',
+        `NODE_EXTRA_CA_CERTS, with several in one file, is all it takes (${untrusted}, then ${trusted})`,
+      );
+      check(
+        expiredOne === 'CERT_HAS_EXPIRED' && otherName === 'ERR_TLS_CERT_ALTNAME_INVALID',
+        `trusted but expired, or for another name, are told apart (${expiredOne}, ${otherName})`,
+      );
+    } finally {
+      await wary.stop();
+      await Promise.all(secure.map((each) => each.stop()));
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
 
   console.log('\n=== Removing it ===');
   const removed = await call(owner, 'DELETE', at(A, '/token'));

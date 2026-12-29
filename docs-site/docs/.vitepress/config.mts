@@ -61,6 +61,7 @@ export default defineConfig({
           { text: 'Self-Hosting: choose a path', link: '/deployment/self-host' },
           { text: 'Core Deployment', link: '/deployment/core' },
           { text: 'Deployment with Workspaces', link: '/deployment/with-workspaces' },
+          { text: 'Internal Certificates', link: '/deployment/internal-certificates' },
           { text: 'Groups and Roles', link: '/deployment/group-access' },
           { text: 'Administering Workspaces', link: '/deployment/administration' },
           { text: 'Workspace Store Reference', link: '/deployment/workspace-store' },

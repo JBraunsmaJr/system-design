@@ -196,6 +196,8 @@ curl -X PUT "$STORE/v2/workspaces/$WORKSPACE/automation/items/PLAT-12/status" \
 - Answers are held in memory for a minute (five seconds for **Refresh**), per workspace. They are never written down.
 - At most six requests to GitLab run at once, each for up to ten seconds. After one goes unanswered or the token is
   refused, the rest are not sent.
+- Why GitLab could not be asked goes to the store's log, once until it changes. A certificate the store does not accept is
+  its own answer (`CertificateRefused`), with what to do about it, and not "GitLab didn't answer".
 
 `scripts/verify-store-gitlab.ts` checks all of this against a stand-in for GitLab.
 
