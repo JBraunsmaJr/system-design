@@ -17,7 +17,8 @@
  *     becomes the item's points in everyone's copy;
  *   - the team steps through a queue of unestimated work, shown in full;
  *   - only whoever started the session can reveal or call another round;
- *   - the next item and "Vote again" start clean; leaving and ending work.
+ *   - the next item and "Vote again" start clean; leaving and ending work;
+ *   - the workspace's own board has a session of its own, for its own tickets.
  *
  * Run with: npx tsx scripts/verify-plan-poker-browser.ts
  */
@@ -563,10 +564,91 @@ async function run() {
         (await eventually(async () => (await vic.locator('.poker-seat').count()) === 0, 8000)),
       'ending it ends it for everyone',
     );
+
+    // --- The workspace's own board -------------------------------------------------
+    console.log("\n=== On the workspace's board ===");
+    const work = `/workspaces/${workspace.workspaceId}/poker`;
+    const toWorkspaceBoard = async (page: Page) => {
+      if (await page.locator('.poker').count()) await page.keyboard.press('Escape');
+      await page.click('.location-switcher__workspace-view');
+      await page.waitForSelector('.workspace-page');
+      await page.click('.workspace-page .store-admin__tab:has-text("Tickets")');
+      await page.waitForSelector('.workspace-page .requirements-view__search-input');
+    };
+    const onBoard = (page: Page) =>
+      page.click('.workspace-page .store-admin__tab:has-text("Board")');
+    const workButton = (page: Page) => page.locator(`.workspace-page ${BUTTON}`);
+    await toWorkspaceBoard(ada);
+    await ada.click('.workspace-page .add-item-dropdown__primary-btn');
+    await ada.waitForSelector('.workspace-page [data-requirement-id]');
+    const own = await ada.getAttribute(
+      '.workspace-page [data-requirement-id]',
+      'data-requirement-id',
+    );
+    await onBoard(ada);
+    await workButton(ada).click();
+    check(
+      /everyone else in this workspace/.test((await ada.textContent('.poker__lobby')) ?? ''),
+      'the workspace view offers planning poker on its board',
+    );
+    await ada.click('.poker__lobby button:has-text("Start a session")');
+    check(
+      await eventually(async () => (await seats(ada)).length === 1),
+      'and a session can be started there',
+    );
+    check(
+      (await buttonText(ben)) === 'Planning poker' &&
+        /"live":false/.test((await ask(ben, 'GET', at)).text),
+      'it is not a session of the document',
+    );
+    await toWorkspaceBoard(ben);
+    await onBoard(ben);
+    check(
+      await eventually(
+        async () => (await workButton(ben).textContent())?.trim() === 'Join planning poker (1)',
+      ),
+      "a teammate on the workspace's board is told of it",
+    );
+    await workButton(ben).click();
+    await ben.click('.poker__lobby button:has-text("Join the session")');
+    await ada.click('.poker__queue .filter-menu__trigger');
+    await ada.click('.filter-menu__option:has-text("All open work")');
+    await ada.click('.poker__start button');
+    check(
+      await eventually(
+        async () => (await ben.textContent('.poker__item-id').catch(() => '')) === own,
+      ),
+      `what they estimate is the workspace's own ticket (${own})`,
+    );
+    await card(ada, '3').click();
+    await card(ben, '3').click();
+    check(
+      (await eventually(async () => (await seatOf(ben, 'Ada'))?.status === 'voted')) &&
+        !/"me":false[^}]*"value":3/.test((await ask(ben, 'GET', work)).text),
+      'with votes hidden there too',
+    );
+    await shot(ben, '06-workspace-board');
+    await ada.click('button:has-text("Reveal votes")');
+    await ada.click('.poker__deck[aria-label="Agree on"] .poker-card:text-is("3")');
+    await ada.click('button:has-text("End for everyone")');
+    await eventually(async () => (await ben.locator('.poker-seat').count()) === 0);
+    await ben.keyboard.press('Escape');
+    check(
+      await eventually(async () =>
+        /3 pts/.test(
+          (await ben
+            .locator(`.workspace-page .pi-board-item:has(.pi-board-item__id:text-is("${own}"))`)
+            .first()
+            .textContent()) ?? '',
+        ),
+      ),
+      "and the number agreed is on the ticket, on everyone's board",
+    );
+
     const out = await openBrowser();
     await signInAs(out, 'zed', []);
     check(
-      (await ask(out, 'GET', at)).status === 404,
+      (await ask(out, 'GET', at)).status === 404 && (await ask(out, 'GET', work)).status === 404,
       'someone outside the workspace learns nothing of it',
     );
   } finally {

@@ -5,6 +5,15 @@
  *   PUT    /v2/documents/:docId/poker          join, choose an item, vote, reveal...
  *   DELETE /v2/documents/:docId/poker          end the session
  *
+ * and the same for a workspace, to estimate the work that belongs to it
+ * from its board, with no document:
+ *
+ *   GET    /v2/workspaces/:id/poker?since=     the session, as the caller may see it
+ *   PUT    /v2/workspaces/:id/poker            join, choose an item, vote, reveal...
+ *   DELETE /v2/workspaces/:id/poker            end the session
+ *
+ * A workspace's session and those of its documents are separate ones.
+ *
  * The point of planning poker is that nobody sees anyone else's estimate
  * until everyone has given theirs. If the votes travelled between browsers,
  * "hidden" would be a promise each browser made about what it chose to
@@ -38,8 +47,9 @@
  */
 import { StoreError } from '../documentService.ts';
 import { positiveInt } from '../httpService.ts';
-import { pokerLogId } from '../documentCatalog.ts';
-import { documentFor, fail, methodNotAllowed, type V2Context } from './context.ts';
+import { pokerLogId, workspacePokerLogId } from '../documentCatalog.ts';
+import type { WorkspaceAction } from '../permissions.ts';
+import { documentFor, fail, methodNotAllowed, type V2Context, workspaceFor } from './context.ts';
 import { createChangeWaiters, MAX_WAIT_SECONDS } from './holdUntilChanged.ts';
 
 /** How long after they were last heard from someone still counts as in the
@@ -156,16 +166,24 @@ function hostOf(session: Session): string | null {
   return first?.[0] ?? null;
 }
 
+/** Whose session it is, and how the store knows who may do what in it. */
+interface Place {
+  logId: string;
+  /** Named in every reply. */
+  names: { docId: string } | { workspaceId: string };
+  allow(action: WorkspaceAction): Promise<unknown>;
+}
+
 function pokerJson(
   context: V2Context,
-  docId: string,
+  place: Place,
   { version, stored }: { version: number; stored: Stored | null },
 ) {
   const me = context.caller.principal.userId;
   const session = liveSession(stored);
   const hostId = session ? hostOf(session) : null;
   return {
-    docId,
+    ...place.names,
     version,
     live: session !== null,
     itemId: session?.itemId ?? null,
@@ -255,17 +273,41 @@ const ACTIONS = ['join', 'leave', 'estimate', 'vote', 'reveal', 'revote', 'decid
 type Action = (typeof ACTIONS)[number];
 
 /** Everything under /v2/documents/:docId/poker. */
-export async function documentPoker(context: V2Context, docId: string): Promise<void> {
+export function documentPoker(context: V2Context, docId: string): Promise<void> {
+  return poker(context, {
+    logId: pokerLogId(docId),
+    names: { docId },
+    allow: (action) => documentFor(context, docId, action),
+  });
+}
+
+/** Everything under /v2/workspaces/:id/poker. */
+export function workspacePoker(context: V2Context, workspaceId: string): Promise<void> {
+  return poker(context, {
+    logId: workspacePokerLogId(workspaceId),
+    names: { workspaceId },
+    allow: (action) => workspaceFor(context, workspaceId, action),
+  });
+}
+
+async function poker(context: V2Context, place: Place): Promise<void> {
   const { caller, method } = context;
-  const logId = pokerLogId(docId);
+  const { logId, names } = place;
+  const docId = 'docId' in names ? names.docId : null;
   const me = caller.principal.userId;
   const audit = (operation: string) =>
-    context.record({ operation, outcome: 'ok', subject: caller.subject, docId });
+    context.record({
+      operation,
+      outcome: 'ok',
+      subject: caller.subject,
+      docId,
+      ...('workspaceId' in names ? { detail: names } : {}),
+    });
 
   if (method === 'GET') {
-    context.describeForAudit('poker.read', docId);
+    context.describeForAudit('poker.read', docId ?? undefined);
     // Allowed to read before being allowed to wait.
-    await documentFor(context, docId, 'document.read');
+    await place.allow('document.read');
     const since = positiveInt(context.url.searchParams.get('since'), 'since') ?? 0;
     const wait = Math.min(
       positiveInt(context.url.searchParams.get('wait'), 'wait') ?? 0,
@@ -280,12 +322,12 @@ export async function documentPoker(context: V2Context, docId: string): Promise<
       );
     }
     const current = await readStored(context, logId);
-    return context.send(200, { poker: pokerJson(context, docId, current) });
+    return context.send(200, { poker: pokerJson(context, place, current) });
   }
 
   if (method === 'PUT') {
-    context.describeForAudit('poker.take-part', docId);
-    await documentFor(context, docId, 'document.write');
+    context.describeForAudit('poker.take-part', docId ?? undefined);
+    await place.allow('document.write');
     const body = await context.readJson();
     const action = body.action as Action;
     if (!ACTIONS.includes(action)) {
@@ -408,19 +450,19 @@ export async function documentPoker(context: V2Context, docId: string): Promise<
     const after = liveSession(result.stored);
     if (!result.before && after) await audit('poker.start');
     if (result.before && !after) await audit('poker.end');
-    return context.send(200, { poker: pokerJson(context, docId, result) });
+    return context.send(200, { poker: pokerJson(context, place, result) });
   }
 
   if (method === 'DELETE') {
-    context.describeForAudit('poker.end', docId);
-    await documentFor(context, docId, 'document.write');
+    context.describeForAudit('poker.end', docId ?? undefined);
+    await place.allow('document.write');
     const current = await readStored(context, logId);
     if (!liveSession(current.stored)) {
-      return context.send(200, { poker: pokerJson(context, docId, current) });
+      return context.send(200, { poker: pokerJson(context, place, current) });
     }
     const result = await update(context, logId, () => null);
     if (result.before) await audit('poker.end');
-    return context.send(200, { poker: pokerJson(context, docId, result) });
+    return context.send(200, { poker: pokerJson(context, place, result) });
   }
 
   methodNotAllowed(context);

@@ -46,7 +46,7 @@ function setup() {
   const me = () => people.find((person) => person.me);
 
   const channel = createPokerChannel({
-    docId: 'doc',
+    place: { docId: 'doc' },
     setTimeout: (run, ms) => {
       const timer = { run, ms };
       timers.push(timer);
@@ -57,7 +57,7 @@ function setup() {
       if (index !== -1) timers.splice(index, 1);
     },
     client: {
-      async poker(_docId, options = {}) {
+      async poker(_place, options = {}) {
         reads++;
         if (refuse) throw refuse;
         if (!options.waitSeconds) return reply();
@@ -65,7 +65,7 @@ function setup() {
           held.push({ resolve, signal: options.signal }),
         );
       },
-      async pokerAct(_docId, action, options = {}) {
+      async pokerAct(_place, action, options = {}) {
         actions.push({ ...action, keepalive: options.keepalive });
         if (refuse) throw refuse;
         version++;

@@ -361,6 +361,9 @@ console.log('\n=== A running store answers as described ===');
     await run('takePartInPoker', { body: { action: 'vote', value: 5 } });
     await run('readPoker', { query: '?since=0&wait=1' });
     await run('endPoker');
+    await run('takePartInWorkspacePoker', { body: { action: 'estimate', itemId: 'WORK-1' } });
+    await run('readWorkspacePoker', { query: '?since=0&wait=1' });
+    await run('endWorkspacePoker');
     const leftFeedback = await run('leaveFeedback', {
       body: { text: 'Too fast', place: { demoId: 'demo-1', beatKey: 'segment-1:0', beatIndex: 0 } },
     });

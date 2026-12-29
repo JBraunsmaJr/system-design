@@ -255,7 +255,8 @@ view**. The view that opens has:
   same ones you see on that ticket in a document. To mention someone with `@`, comment from
   a document.
 - **Board**, **Gantt** and **Retro**: the workspace's plan across all of its
-  documents, as on a document's [Plan](/guide/timeline) tab.
+  documents, as on a document's [Plan](/guide/timeline) tab, with
+  [planning poker](/guide/timeline#planning-poker) for its tickets.
 - **Breakdown**: each of the workspace's objectives, the epics under it and
   their tickets in the order they can be done, as in a document's
   [Breakdown](/guide/timeline#the-breakdown-section). It shows what belongs

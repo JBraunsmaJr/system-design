@@ -1,5 +1,6 @@
 /**
- * Taking part in a document's planning poker session through the store.
+ * Taking part in a planning poker session, a document's or a workspace's,
+ * through the store.
  *
  * The store keeps the session, and with it the one promise the game rests
  * on: nobody is sent anyone else's vote before the reveal (see
@@ -18,7 +19,12 @@ import {
   samePoker,
 } from '../../domain/timeline/planningPoker';
 import { StoreClientError } from '../access/storeErrors';
-import type { TrustedPoker, TrustedPokerAction, TrustedStoreClient } from './trustedStoreClient';
+import type {
+  PokerPlace,
+  TrustedPoker,
+  TrustedPokerAction,
+  TrustedStoreClient,
+} from './trustedStoreClient';
 
 /** How long the store is asked to hold a read. Under its own limit. */
 const WAIT_SECONDS = 20;
@@ -55,14 +61,14 @@ export interface PokerChannel {
 
 export interface PokerChannelOptions {
   client: Pick<TrustedStoreClient, 'poker' | 'pokerAct' | 'endPoker'>;
-  docId: string;
+  place: PokerPlace;
   /** Injected for tests. */
   setTimeout?: (run: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
 }
 
 export function createPokerChannel(options: PokerChannelOptions): PokerChannel {
-  const { client, docId } = options;
+  const { client, place } = options;
   const later = options.setTimeout ?? ((run, ms) => setTimeout(run, ms));
   const cancel =
     options.clearTimeout ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
@@ -78,7 +84,7 @@ export function createPokerChannel(options: PokerChannelOptions): PokerChannel {
   /** Following is not possible here: signed out, or no right to read. */
   let refused = false;
   /** The first read has been answered. Not the same as `version > 0`: a
-   * document nobody has ever held a session for stays at version 0, and reading
+   * place nobody has ever held a session for stays at version 0, and reading
    * it unheld again and again would be a request loop. */
   let primed = false;
   /** This browser means to be in the session, and says so on a timer. */
@@ -119,7 +125,7 @@ export function createPokerChannel(options: PokerChannelOptions): PokerChannel {
     try {
       // The first read is not held: it says how things stand now.
       const poker = await client.poker(
-        docId,
+        place,
         !primed
           ? { signal: controller.signal }
           : { since: version, waitSeconds: WAIT_SECONDS, signal: controller.signal },
@@ -164,7 +170,7 @@ export function createPokerChannel(options: PokerChannelOptions): PokerChannel {
       heartbeat = null;
       if (!joined || disposed) return;
       // A missed beat is the network; the next one tries again.
-      client.pokerAct(docId, { action: 'join' }).then(accept, () => {});
+      client.pokerAct(place, { action: 'join' }).then(accept, () => {});
       beat();
     }, POKER_HEARTBEAT_MS);
   }
@@ -179,7 +185,7 @@ export function createPokerChannel(options: PokerChannelOptions): PokerChannel {
    * that whoever asked can say why. */
   async function act(action: TrustedPokerAction): Promise<void> {
     if (disposed) return;
-    accept(await client.pokerAct(docId, action));
+    accept(await client.pokerAct(place, action));
     // Any action takes part: the store counts whoever does one as in.
     if (!joined && !disposed && state.joined) {
       joined = true;
@@ -210,7 +216,7 @@ export function createPokerChannel(options: PokerChannelOptions): PokerChannel {
         people: state.people.filter((person) => !person.me),
       });
       try {
-        accept(await client.pokerAct(docId, { action: 'leave' }, { keepalive: closing }));
+        accept(await client.pokerAct(place, { action: 'leave' }, { keepalive: closing }));
       } catch {
         // Not reached: the store counts this browser out when the
         // heartbeats stop.
@@ -229,7 +235,7 @@ export function createPokerChannel(options: PokerChannelOptions): PokerChannel {
     async end() {
       if (disposed) return;
       stopBeating();
-      accept(await client.endPoker(docId));
+      accept(await client.endPoker(place));
     },
     dispose() {
       if (disposed) return;

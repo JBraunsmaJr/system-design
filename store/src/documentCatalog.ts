@@ -158,6 +158,15 @@ export function pokerLogId(docId: string): string {
 }
 
 /**
+ * The same for a workspace's own session, held from its board for the work
+ * that belongs to it. Named under the same prefix, which no document id may
+ * start with, and set apart from a document's by a second one.
+ */
+export function workspacePokerLogId(workspaceId: string): string {
+  return `${POKER_LOG_PREFIX}workspace-poker:${workspaceId}`;
+}
+
+/**
  * Where the feedback left on a document's demos is kept. A log beside the
  * document's own, because people who may only read the document may add to
  * it; reached only through the document.

@@ -256,7 +256,7 @@ function ItemContents({
 }
 
 /**
- * Planning poker for the open document: join, go through a program
+ * Planning poker for the open document or workspace: join, go through a program
  * increment's unestimated work one item at a time, vote without seeing
  * anyone else's vote, reveal, and settle on the points.
  *
@@ -397,8 +397,10 @@ export function PlanningPokerModal({
               </p>
             ) : (
               <p>
-                Nobody is estimating right now. Start a session, and everyone else on this document
-                can join it from <strong>Planning poker</strong> in the Plan tab.
+                Nobody is estimating right now. Start a session, and everyone else{' '}
+                {poker.heldFor === 'workspace' ? 'in this workspace' : 'on this document'} can join
+                it from <strong>Planning poker</strong>{' '}
+                {poker.heldFor === 'workspace' ? 'on this board' : 'in the Plan tab'}.
               </p>
             )}
             <p className="poker__how">
@@ -412,8 +414,8 @@ export function PlanningPokerModal({
               </Button>
             ) : (
               <p className="poker__how">
-                You can view this document but not change it, so you can watch a session but not
-                vote in one.
+                You can view this {poker.heldFor} but not change it, so you can watch a session but
+                not vote in one.
               </p>
             )}
           </div>
@@ -508,7 +510,7 @@ export function PlanningPokerModal({
                 <span className="poker__item-title">
                   {item
                     ? item.title || 'Untitled'
-                    : "This item isn't in your copy of the document yet."}
+                    : `This item isn't in your copy of the ${poker.heldFor} yet.`}
                 </span>
               </div>
               {item && (

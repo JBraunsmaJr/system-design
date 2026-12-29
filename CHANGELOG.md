@@ -31,6 +31,8 @@ American English.
   - **Status** shows everything a person has. **Stuck** only shows tickets that need something and why.
   - Tickets that changed since the last scrum are tagged with what changed.
   - Team notes carry over to the next scrum until you check them off.
+- [MINOR] Planning poker is now on the workspace board too, so you can estimate the workspace's tickets without opening
+  a document.
 - [MINOR] Tickets can show what their GitLab merge requests are waiting on: failed pipelines, conflicts, unresolved
   threads, requested changes and approvals. It's in the scrum and when you open a ticket. An owner adds a GitLab
   token in the workspace's settings.

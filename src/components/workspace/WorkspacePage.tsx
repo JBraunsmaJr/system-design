@@ -183,6 +183,10 @@ export function WorkspacePage({
     [page.scrum, page.editable],
   );
   const mergeRequests = useMergeRequests(page.client, workspaceId);
+  const pokerSource = useMemo(
+    () => ({ storeUrl, place: { workspaceId }, readOnly: !page.editable }),
+    [storeUrl, workspaceId, page.editable],
+  );
 
   const itemPlace = useMemo(() => ({ docId: null, workspaceId }), [workspaceId]);
   const focusFound = focusItemId
@@ -450,7 +454,6 @@ export function WorkspacePage({
               />
             ) : (
               <TimelineView
-                key={tab}
                 programIncrementsStore={page.programIncrements}
                 requirementsStore={requirementsStore}
                 comments={comments}
@@ -458,6 +461,7 @@ export function WorkspacePage({
                 team={page.team}
                 chartMode={tab}
                 documentId={key}
+                pokerSource={pokerSource}
                 scrumSource={scrumSource}
                 mergeRequests={mergeRequests}
               />

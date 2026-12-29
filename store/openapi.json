@@ -3082,6 +3082,152 @@
         "description": "Ends the session for everyone. When there is none, nothing changes and the reply says so."
       }
     },
+    "/v2/workspaces/{workspaceId}/poker": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The workspace's own planning poker session, as the caller may see it",
+        "operationId": "readWorkspacePoker",
+        "tags": ["Sessions"],
+        "x-required-role": "viewer",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller last saw. Used with `wait`."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "Hold the reply up to this many seconds, until the version is greater than `since`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The session as it stands. `live` is false when there is none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "poker": {
+                      "$ref": "#/components/schemas/Poker"
+                    }
+                  },
+                  "required": ["poker"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "The same as a document's session, for estimating the items that belong to the workspace from its board. It is separate from the sessions of the workspace's documents."
+      },
+      "put": {
+        "summary": "Take part in the workspace's session",
+        "operationId": "takePartInWorkspacePoker",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PokerAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The session as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "poker": {
+                      "$ref": "#/components/schemas/Poker"
+                    }
+                  },
+                  "required": ["poker"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "description": "As for a document's session. Does not change the item: the browser of whoever decides writes the points to it as an ordinary change to the workspace's work."
+      },
+      "delete": {
+        "summary": "End the workspace's planning poker session",
+        "operationId": "endWorkspacePoker",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "The session as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "poker": {
+                      "$ref": "#/components/schemas/Poker"
+                    }
+                  },
+                  "required": ["poker"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Ends the session for everyone. When there is none, nothing changes and the reply says so."
+      }
+    },
     "/v2/documents/{docId}/feedback": {
       "parameters": [
         {
@@ -6664,7 +6810,12 @@
         "type": "object",
         "properties": {
           "docId": {
-            "type": "string"
+            "type": "string",
+            "description": "The document, when it is a document's session."
+          },
+          "workspaceId": {
+            "type": "string",
+            "description": "The workspace, when it is the workspace's own session."
           },
           "version": {
             "type": "integer",
@@ -6675,7 +6826,7 @@
           },
           "itemId": {
             "type": ["string", "null"],
-            "description": "The item being estimated, by its id in the document. Null between items."
+            "description": "The item being estimated, by its id. Null between items."
           },
           "round": {
             "type": "integer",
@@ -6748,11 +6899,10 @@
           },
           "scopeId": {
             "type": ["string", "null"],
-            "description": "Which of the document's work the team is going through, as the editor names it."
+            "description": "Which of the work the team is going through, as the editor names it."
           }
         },
         "required": [
-          "docId",
           "version",
           "live",
           "itemId",

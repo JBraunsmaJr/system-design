@@ -327,14 +327,19 @@ function App() {
   });
   // Planning poker is held by the workspace's store, which is what keeps
   // the votes hidden until they are revealed. Outside a workspace there is
-  // nowhere to hold it, and the Plan tab does not offer it.
+  // nowhere to hold it, and the Plan tab does not offer it. Nor while the
+  // workspace's own view is over the document: that has a session of its own.
   const inWorkspace = workspaceSync.active && workspaceSync.workspace !== null;
   const pokerSource = useMemo(
     () =>
-      inWorkspace && trustedStoreUrl
-        ? { storeUrl: trustedStoreUrl, docId: openDocId, readOnly: workspaceSync.readOnly }
+      inWorkspace && trustedStoreUrl && !workspacePageId
+        ? {
+            storeUrl: trustedStoreUrl,
+            place: { docId: openDocId },
+            readOnly: workspaceSync.readOnly,
+          }
         : null,
-    [inWorkspace, trustedStoreUrl, openDocId, workspaceSync.readOnly],
+    [inWorkspace, trustedStoreUrl, workspacePageId, openDocId, workspaceSync.readOnly],
   );
   // What people said about the demos: kept by the store for a workspace
   // document, so that viewers can leave some, and in the document otherwise.

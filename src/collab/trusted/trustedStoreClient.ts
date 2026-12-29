@@ -50,8 +50,10 @@ export interface TrustedDocumentSession {
 
 /** A document's planning poker session, as the signed-in person may see
  * it. Unchecked beyond its version: see parsePoker. */
+/** Whose planning poker session: one document's, or the workspace's own. */
+export type PokerPlace = { docId: string } | { workspaceId: string };
+
 export interface TrustedPoker {
-  docId: string;
   /** Goes up with every write; 0 before there has been a session. */
   version: number;
   live: boolean;
@@ -246,6 +248,10 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
       fetch(input, { ...init, credentials: 'include' }));
   const base = `${options.baseUrl.replace(/\/+$/, '')}/v2`;
   const id = encodeURIComponent;
+  const pokerPath = (place: PokerPlace) =>
+    'docId' in place
+      ? `/documents/${id(place.docId)}/poker`
+      : `/workspaces/${id(place.workspaceId)}/poker`;
 
   async function reach(path: string, init: RequestInit): Promise<Response> {
     try {
@@ -612,19 +618,19 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
     },
 
     /**
-     * The document's planning poker session, for anyone who may read it:
+     * A planning poker session, for anyone who may read what it is for:
      * who is in it, which item is on the table, and who has voted - but
      * nobody else's vote until the round is revealed. With `waitSeconds`
      * the store holds the reply until the version passes `since`.
      */
     async poker(
-      docId: string,
+      place: PokerPlace,
       options: { since?: number; waitSeconds?: number; signal?: AbortSignal } = {},
     ): Promise<TrustedPoker> {
       const query = options.waitSeconds
         ? `?since=${options.since ?? 0}&wait=${options.waitSeconds}`
         : '';
-      const { body } = await request(`/documents/${id(docId)}/poker${query}`, {
+      const { body } = await request(`${pokerPath(place)}${query}`, {
         signal: options.signal,
       });
       return body.poker as TrustedPoker;
@@ -633,11 +639,11 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
     /** Joins, votes, reveals and so on. Editors only. `keepalive` lets a
      * "leave" be sent as the page closes. */
     async pokerAct(
-      docId: string,
+      place: PokerPlace,
       action: TrustedPokerAction,
       options: { keepalive?: boolean } = {},
     ): Promise<TrustedPoker> {
-      const { body } = await request(`/documents/${id(docId)}/poker`, {
+      const { body } = await request(pokerPath(place), {
         method: 'PUT',
         body: action,
         keepalive: options.keepalive,
@@ -646,8 +652,8 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
     },
 
     /** Ends the session for everyone. Editors only. */
-    async endPoker(docId: string): Promise<TrustedPoker> {
-      const { body } = await request(`/documents/${id(docId)}/poker`, { method: 'DELETE' });
+    async endPoker(place: PokerPlace): Promise<TrustedPoker> {
+      const { body } = await request(pokerPath(place), { method: 'DELETE' });
       return body.poker as TrustedPoker;
     },
 

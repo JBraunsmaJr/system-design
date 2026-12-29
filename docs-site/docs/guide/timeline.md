@@ -281,6 +281,9 @@ host leaves, whoever has been in the session longest becomes the host. **Leave**
 ends by itself when the last person leaves. Someone who can view the document but not change it can watch a session
 but not vote.
 
+The [workspace view](/guide/workspaces#the-workspace-s-own-view) has planning poker on its **Board** and **Gantt** too, for
+all of the workspace's tickets. That session is separate from a document's: people join it from the workspace view.
+
 A document that is not in a workspace has no planning poker: keeping votes hidden needs the store.
 
 ### Real-Time Impact Preview

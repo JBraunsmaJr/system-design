@@ -105,8 +105,8 @@ interface TimelineViewProps {
   documentId?: string;
   /** What people said about the items (useItemComments). */
   comments?: ItemComments;
-  /** Where this document's planning poker session is held: the store of
-   * the workspace it is in. Null anywhere else, and nothing is offered. */
+  /** Where the document's or workspace's planning poker session is held: the
+   * workspace's store. Null anywhere else, and nothing is offered. */
   pokerSource?: PlanningPokerSource | null;
   /** The workspace's scrums. Null for a document's board, which has none. */
   scrumSource?: ScrumSource | null;

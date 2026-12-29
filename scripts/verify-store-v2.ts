@@ -350,6 +350,9 @@ async function run(label: string, backend: Backend) {
       { method: 'GET', path: `/documents/${D1}/poker?since=0&wait=5`, needs: 'viewer' },
       { method: 'PUT', path: `/documents/${D1}/poker`, body: { action: 'join' }, needs: 'editor' },
       { method: 'DELETE', path: `/documents/${D1}/poker`, needs: 'editor' },
+      { method: 'GET', path: `/workspaces/${A}/poker`, needs: 'viewer' },
+      { method: 'PUT', path: `/workspaces/${A}/poker`, body: { action: 'join' }, needs: 'editor' },
+      { method: 'DELETE', path: `/workspaces/${A}/poker`, needs: 'editor' },
       { method: 'GET', path: `/documents/${D1}/feedback`, needs: 'viewer' },
       {
         method: 'POST',
@@ -2310,6 +2313,38 @@ async function run(label: string, backend: Backend) {
       check(
         (listedK.body.documents as unknown[]).length === 1,
         "and it is not one of the workspace's documents",
+      );
+      // The workspace's own session, for the work that belongs to it.
+      const own = `/workspaces/${K}/poker`;
+      await call(ed, 'PUT', own, { action: 'estimate', itemId: 'WORK-1' });
+      await call(ed, 'PUT', own, { action: 'vote', value: 8 });
+      const ownSeen = (await call(vic, 'GET', own)).body.poker as Record<string, unknown>;
+      const ownVoter = (ownSeen.people as { voted: boolean; value: unknown }[])[0];
+      check(
+        ownSeen.live === true &&
+          ownSeen.workspaceId === K &&
+          ownSeen.itemId === 'WORK-1' &&
+          ownVoter.voted &&
+          ownVoter.value === null,
+        'a workspace has a session of its own, with its votes hidden the same way',
+      );
+      check(
+        ((await call(ed, 'GET', at)).body.poker as Record<string, unknown>).live === false,
+        "which is not its document's",
+      );
+      await call(ed, 'DELETE', own);
+      check(
+        audit
+          .all()
+          .filter(
+            (entry) =>
+              entry.operation.startsWith('poker.') &&
+              entry.outcome === 'ok' &&
+              (entry.detail as { workspaceId?: string } | undefined)?.workspaceId === K,
+          )
+          .map((entry) => entry.operation)
+          .join() === 'poker.start,poker.end',
+        'and is in the audit trail under the workspace',
       );
       const recorded = audit
         .all()

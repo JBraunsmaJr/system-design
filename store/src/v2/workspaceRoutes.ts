@@ -33,6 +33,7 @@ import {
   type V2Context,
 } from './context.ts';
 import { workspaceDocuments } from './documentRoutes.ts';
+import { workspacePoker } from './pokerRoutes.ts';
 import { workspaceTeam } from './teamRoutes.ts';
 import { workspaceWork } from './workRoutes.ts';
 
@@ -212,6 +213,11 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
       return context.send(200, { removed: true });
     }
     methodNotAllowed(context);
+  }
+
+  // /v2/workspaces/:id/poker
+  if (section === 'poker' && context.parts.length === 3) {
+    return workspacePoker(context, workspaceId);
   }
 
   // /v2/workspaces/:id/people?query=

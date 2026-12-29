@@ -1,21 +1,27 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPokerChannel, type PokerChannel } from '../../../collab/trusted/pokerChannel';
-import { createTrustedStoreClient } from '../../../collab/trusted/trustedStoreClient';
+import {
+  createTrustedStoreClient,
+  type PokerPlace,
+} from '../../../collab/trusted/trustedStoreClient';
 import {
   NO_SESSION,
   type PokerState,
   type PokerVote,
 } from '../../../domain/timeline/planningPoker';
 
-/** Where a document's planning poker session is: the workspace's store. */
+/** Where a planning poker session is: the workspace's store, which keeps one
+ * for each document and one for the workspace's own board. */
 export interface PlanningPokerSource {
   storeUrl: string;
-  docId: string;
-  /** May read the document but not change it: can watch, not take part. */
+  place: PokerPlace;
+  /** May read the work but not change it: can watch, not take part. */
   readOnly: boolean;
 }
 
 export interface PlanningPoker {
+  /** What it is held for, as people know it. */
+  heldFor: 'document' | 'workspace';
   state: PokerState;
   /** Whether this person may take part, not only watch. */
   canTakePart: boolean;
@@ -35,20 +41,20 @@ const noSession = () => NO_SESSION;
 const neverChanges = () => () => {};
 
 /**
- * A workspace document's planning poker session, or null where there is no
- * workspace to hold one. The session is followed for as long as whatever
+ * The planning poker session of a workspace or one of its documents, or null
+ * where there is no workspace to hold one. The session is followed for as long as whatever
  * uses this is on screen, and left when it goes.
  */
 export function usePlanningPoker(source: PlanningPokerSource | null): PlanningPoker | null {
   const storeUrl = source?.storeUrl ?? null;
-  const docId = source?.docId ?? null;
-  const channel = useMemo<PokerChannel | null>(
-    () =>
-      storeUrl && docId
-        ? createPokerChannel({ client: createTrustedStoreClient({ baseUrl: storeUrl }), docId })
-        : null,
-    [storeUrl, docId],
-  );
+  const docId = source && 'docId' in source.place ? source.place.docId : null;
+  const workspaceId = source && 'workspaceId' in source.place ? source.place.workspaceId : null;
+  const channel = useMemo<PokerChannel | null>(() => {
+    const place = workspaceId ? { workspaceId } : docId ? { docId } : null;
+    return storeUrl && place
+      ? createPokerChannel({ client: createTrustedStoreClient({ baseUrl: storeUrl }), place })
+      : null;
+  }, [storeUrl, docId, workspaceId]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,6 +96,7 @@ export function usePlanningPoker(source: PlanningPokerSource | null): PlanningPo
   return useMemo<PlanningPoker | null>(() => {
     if (!channel) return null;
     return {
+      heldFor: workspaceId ? 'workspace' : 'document',
       state,
       canTakePart: !readOnly,
       error,
@@ -102,5 +109,5 @@ export function usePlanningPoker(source: PlanningPokerSource | null): PlanningPo
       decide: (value) => run(channel.decide(value)),
       end: () => run(channel.end()),
     };
-  }, [channel, state, readOnly, error, run]);
+  }, [channel, workspaceId, state, readOnly, error, run]);
 }
