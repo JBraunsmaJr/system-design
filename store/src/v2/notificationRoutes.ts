@@ -26,6 +26,12 @@
  * workspace instead of a document, and are shown only while the caller may
  * read it.
  *
+ * And an owner is told when the workspace's GitLab token is about to stop
+ * working, and when it has. Nothing in the store runs on a schedule, so
+ * that is worked out when the owner's notifications are read, which the
+ * editor does every minute. It reaches whoever owns the workspace then,
+ * through a group as well. One about a token since replaced is left out.
+ *
  * The log is bounded: the newest MAX_NOTIFICATIONS mentions are kept and
  * older ones fall away, since anyone who may comment can cause one. So are
  * the newest MAX_NOTIFICATIONS about work, counted apart: a sprint being
@@ -43,6 +49,7 @@ import {
   workspaceFor,
 } from './context.ts';
 import { createEventLog } from './eventLog.ts';
+import { readToken, warningDue } from './gitlabToken.ts';
 
 /** Notifications one person may hold; the oldest make way for new ones. */
 export const MAX_NOTIFICATIONS = 200;
@@ -50,11 +57,17 @@ export const MAX_NOTIFICATIONS = 200;
 export const MAX_EXCERPT = 200;
 const COMPACT_AFTER_EVENTS = 200;
 
+/** Where a comment is, and where a mention in it leads: a document or, for
+ * one written in a workspace's own view, that workspace. */
+export type MentionPlace = { docId: string } | { workspaceId: string };
+
 interface MentionNotice {
   /** Absent, which is what the first ones were written as. */
   kind?: undefined;
   id: string;
-  docId: string;
+  /** One of these: see MentionPlace. */
+  docId?: string;
+  workspaceId?: string;
   /** The requirement item the comment is about. */
   itemId: string;
   commentId: string;
@@ -82,7 +95,25 @@ interface WorkNotification {
   read?: boolean;
 }
 
-type Notification = MentionNotice | WorkNotification;
+/** About the token a workspace reads GitLab with. For its owners. */
+interface TokenNotice {
+  /** Made of the token and which warning it is, so each is given once. */
+  id: string;
+  kind: 'gitlab-token';
+  workspaceId: string;
+  tokenId: string;
+  expiresAt: string;
+  createdAt: string;
+  read?: boolean;
+}
+
+type Notification = MentionNotice | WorkNotification | TokenNotice;
+
+interface State {
+  list: Notification[];
+  /** Token warnings already given, so a dismissed one does not come back. */
+  told: string[];
+}
 
 type Event =
   | { t: 'add'; notification: Notification }
@@ -91,14 +122,20 @@ type Event =
   | { t: 'dismiss'; id: string }
   | { t: 'dismiss-all' }
   /** Comments were removed: what was said about them goes too. */
-  | { t: 'forget'; docId: string; commentIds: string[] }
+  | ({ t: 'forget'; commentIds: string[] } & MentionPlace)
   /** An item was given a new id. */
-  | { t: 'move-item'; docId: string; from: string; to: string }
+  | ({ t: 'move-item'; from: string; to: string } & MentionPlace)
   /** What was said about a workspace's item is no longer so. */
   | { t: 'withdraw'; workspaceId: string; itemId: string; kinds: WorkNoticeKind[] }
-  | { t: 'snapshot'; notifications: Notification[] };
+  | { t: 'snapshot'; notifications: Notification[]; told?: string[] };
 
-const isWork = (n: Notification): n is WorkNotification => n.kind !== undefined;
+const isMention = (n: Notification): n is MentionNotice => n.kind === undefined;
+const isToken = (n: Notification): n is TokenNotice => n.kind === 'gitlab-token';
+const isWork = (n: Notification): n is WorkNotification => !isMention(n) && !isToken(n);
+
+/** Whether a mention is of a comment kept at `place`. */
+const isAt = (n: MentionNotice, place: MentionPlace) =>
+  'docId' in place ? n.docId === place.docId : n.workspaceId === place.workspaceId;
 
 const withdrawn = (
   list: Notification[],
@@ -112,15 +149,22 @@ const withdrawn = (
       !about.kinds.includes(n.kind),
   );
 
-function fold(events: Event[]): Notification[] {
+function fold(events: Event[]): State {
   let list: Notification[] = [];
+  let told: string[] = [];
   for (const event of events) {
-    if (event.t === 'snapshot') list = [...event.notifications];
-    else if (event.t === 'add') {
+    if (event.t === 'snapshot') {
+      list = [...event.notifications];
+      told = [...(event.told ?? [])];
+    } else if (event.t === 'add') {
       const { notification } = event;
       // The same thing again takes the place of what was said before.
       if (isWork(notification)) {
         list = withdrawn(list, { ...notification, kinds: [notification.kind] });
+      } else if (isToken(notification)) {
+        const { workspaceId } = notification;
+        list = list.filter((n) => !isToken(n) || n.workspaceId !== workspaceId);
+        told = [...told.filter((id) => id !== notification.id), notification.id];
       }
       list.push(notification);
     } else if (event.t === 'withdraw') list = withdrawn(list, event);
@@ -131,26 +175,24 @@ function fold(events: Event[]): Notification[] {
     else if (event.t === 'dismiss-all') list = [];
     else if (event.t === 'forget') {
       const gone = new Set(event.commentIds);
-      list = list.filter((n) => isWork(n) || n.docId !== event.docId || !gone.has(n.commentId));
+      list = list.filter((n) => !isMention(n) || !isAt(n, event) || !gone.has(n.commentId));
     } else if (event.t === 'move-item') {
       list = list.map((n) =>
-        !isWork(n) && n.docId === event.docId && n.itemId === event.from
-          ? { ...n, itemId: event.to }
-          : n,
+        isMention(n) && isAt(n, event) && n.itemId === event.from ? { ...n, itemId: event.to } : n,
       );
     }
   }
   const kept = new Set([
-    ...list.filter((n) => !isWork(n)).slice(-MAX_NOTIFICATIONS),
-    ...list.filter(isWork).slice(-MAX_NOTIFICATIONS),
+    ...list.filter(isMention).slice(-MAX_NOTIFICATIONS),
+    ...list.filter((n) => !isMention(n)).slice(-MAX_NOTIFICATIONS),
   ]);
-  return list.filter((n) => kept.has(n));
+  return { list: list.filter((n) => kept.has(n)), told: told.slice(-MAX_NOTIFICATIONS) };
 }
 
-const notificationsLog = createEventLog<Event, Notification[]>({
+const notificationsLog = createEventLog<Event, State>({
   kind: 'notifications',
   fold,
-  snapshot: (notifications) => ({ t: 'snapshot', notifications }),
+  snapshot: ({ list, told }) => ({ t: 'snapshot', notifications: list, told }),
   compactAfter: COMPACT_AFTER_EVENTS,
 });
 
@@ -159,7 +201,7 @@ export async function notifyMention(
   context: V2Context,
   userId: string,
   mention: {
-    docId: string;
+    place: MentionPlace;
     itemId: string;
     commentId: string;
     threadId: string;
@@ -172,7 +214,7 @@ export async function notifyMention(
     t: 'add',
     notification: {
       id: randomUUID(),
-      docId: mention.docId,
+      ...mention.place,
       itemId: mention.itemId,
       commentId: mention.commentId,
       threadId: mention.threadId,
@@ -218,39 +260,39 @@ export async function withdrawWork(
 ): Promise<void> {
   const logId = notificationsLogId(userId);
   const { state } = await notificationsLog.read(context, logId);
-  if (withdrawn(state, about).length === state.length) return;
+  if (withdrawn(state.list, about).length === state.list.length) return;
   await notificationsLog.append(context, logId, { t: 'withdraw', ...about });
 }
 
-/** Comments of `docId` were removed: nobody is still told about them. */
+/** Comments kept at `place` were removed: nobody is still told about them. */
 export async function forgetMentions(
   context: V2Context,
   userIds: Iterable<string>,
-  docId: string,
+  place: MentionPlace,
   commentIds: string[],
 ): Promise<void> {
   if (commentIds.length === 0) return;
   for (const userId of new Set(userIds)) {
     await notificationsLog.append(context, notificationsLogId(userId), {
       t: 'forget',
-      docId,
+      ...place,
       commentIds,
     });
   }
 }
 
-/** An item of `docId` has a new id: what points at it follows. */
+/** An item commented on at `place` has a new id: what points at it follows. */
 export async function moveMentions(
   context: V2Context,
   userIds: Iterable<string>,
-  docId: string,
+  place: MentionPlace,
   from: string,
   to: string,
 ): Promise<void> {
   for (const userId of new Set(userIds)) {
     await notificationsLog.append(context, notificationsLogId(userId), {
       t: 'move-item',
-      docId,
+      ...place,
       from,
       to,
     });
@@ -292,6 +334,50 @@ async function workspaceNameOf(context: V2Context, workspaceId: string): Promise
   }
 }
 
+/**
+ * The caller's notifications, with any warning now due about the GitLab
+ * token of a workspace they own, and without those about one that was
+ * replaced or is no longer theirs to replace.
+ */
+async function withTokenWarnings(context: V2Context, logId: string): Promise<Notification[]> {
+  const { state } = await notificationsLog.read(context, logId);
+  if (!context.deps.gitlab) return state.list.filter((n) => !isToken(n));
+  const current = new Set<string>();
+  const due: TokenNotice[] = [];
+  // By their own role: whoever administers the store owns every workspace,
+  // and is not the one to ask for each team's token.
+  const owned = (
+    await context.deps.workspaces.listAccessible({ ...context.caller.principal, isAdmin: false })
+  ).filter((access) => access.role === 'owner');
+  for (const { workspace } of owned) {
+    const token = await readToken(context, workspace.workspaceId);
+    if (!token) continue;
+    current.add(token.id);
+    const days = warningDue(token.expiresAt);
+    if (days === null) continue;
+    const id = `gitlab-token:${token.id}:${days}`;
+    if (state.told.includes(id)) continue;
+    due.push({
+      id,
+      kind: 'gitlab-token',
+      workspaceId: workspace.workspaceId,
+      tokenId: token.id,
+      expiresAt: token.expiresAt!,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  let { list } = state;
+  if (due.length > 0) {
+    await notificationsLog.append(
+      context,
+      logId,
+      ...due.map((notification): Event => ({ t: 'add', notification })),
+    );
+    ({ list } = (await notificationsLog.read(context, logId)).state);
+  }
+  return list.filter((n) => !isToken(n) || current.has(n.tokenId));
+}
+
 /** Everything under /v2/me/notifications. */
 export async function meNotifications(context: V2Context): Promise<void> {
   const { caller, method } = context;
@@ -300,18 +386,20 @@ export async function meNotifications(context: V2Context): Promise<void> {
   const id = context.parts.length === 3 ? segment(context, 2) : undefined;
 
   const reply = async () => {
-    const { state } = await notificationsLog.read(context, logId);
+    const list = await withTokenWarnings(context, logId);
     const places = new Map<string, Place | null>();
-    for (const docId of new Set(state.flatMap((n) => (isWork(n) ? [] : [n.docId])))) {
+    for (const docId of new Set(list.flatMap((n) => ('docId' in n && n.docId ? [n.docId] : [])))) {
       places.set(docId, await placeOf(context, docId));
     }
     const workspaces = new Map<string, string | null>();
-    for (const id of new Set(state.flatMap((n) => (isWork(n) ? [n.workspaceId] : [])))) {
+    for (const id of new Set(list.flatMap((n) => n.workspaceId ?? []))) {
       workspaces.set(id, await workspaceNameOf(context, id));
     }
-    const items = state
+    const items = list
       .filter((n) =>
-        isWork(n) ? workspaces.get(n.workspaceId) != null : places.get(n.docId) != null,
+        n.workspaceId
+          ? workspaces.get(n.workspaceId) != null
+          : isMention(n) && n.docId !== undefined && places.get(n.docId) != null,
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((n) => {
@@ -328,14 +416,29 @@ export async function meNotifications(context: V2Context): Promise<void> {
             read: n.read === true,
           };
         }
-        const place = places.get(n.docId)!;
+        if (isToken(n)) {
+          return {
+            id: n.id,
+            kind: n.kind,
+            workspaceId: n.workspaceId,
+            workspaceName: workspaces.get(n.workspaceId)!,
+            expiresAt: n.expiresAt,
+            createdAt: n.createdAt,
+            read: n.read === true,
+          };
+        }
+        const place = n.docId ? places.get(n.docId) : null;
         return {
           id: n.id,
           kind: 'mention',
-          docId: n.docId,
-          docTitle: place.title,
-          workspaceId: place.workspaceId,
-          workspaceName: place.workspaceName,
+          ...(place
+            ? {
+                docId: n.docId,
+                docTitle: place.title,
+                workspaceId: place.workspaceId,
+                workspaceName: place.workspaceName,
+              }
+            : { workspaceId: n.workspaceId!, workspaceName: workspaces.get(n.workspaceId!)! }),
           itemId: n.itemId,
           commentId: n.commentId,
           threadId: n.threadId,
@@ -350,7 +453,7 @@ export async function meNotifications(context: V2Context): Promise<void> {
     });
   };
   const has = async (notificationId: string) =>
-    (await notificationsLog.read(context, logId)).state.some((n) => n.id === notificationId);
+    (await notificationsLog.read(context, logId)).state.list.some((n) => n.id === notificationId);
 
   if (method === 'GET' && id === undefined) {
     context.describeForAudit('notifications.read');
@@ -370,7 +473,7 @@ export async function meNotifications(context: V2Context): Promise<void> {
       );
     }
     if (id === undefined) {
-      if ((await notificationsLog.read(context, logId)).state.some((n) => !n.read)) {
+      if ((await notificationsLog.read(context, logId)).state.list.some((n) => !n.read)) {
         await notificationsLog.append(context, logId, { t: 'read-all' });
       }
       return reply();
@@ -383,7 +486,7 @@ export async function meNotifications(context: V2Context): Promise<void> {
   if (method === 'DELETE') {
     context.describeForAudit('notifications.dismiss');
     if (id === undefined) {
-      if ((await notificationsLog.read(context, logId)).state.length > 0) {
+      if ((await notificationsLog.read(context, logId)).state.list.length > 0) {
         await notificationsLog.append(context, logId, { t: 'dismiss-all' });
       }
       return reply();

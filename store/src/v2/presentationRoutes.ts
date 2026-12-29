@@ -5,6 +5,13 @@
  *   PUT    /v2/documents/:docId/presentation         present, or move to another beat
  *   DELETE /v2/documents/:docId/presentation         stop presenting
  *
+ * and the same for a workspace's scrum, so that people who are not looking
+ * at the presenter's screen see whose turn it is on their own:
+ *
+ *   GET    /v2/workspaces/:id/scrum?since=           who is presenting it, and where
+ *   PUT    /v2/workspaces/:id/scrum                  present it, or move
+ *   DELETE /v2/workspaces/:id/scrum                  stop presenting
+ *
  * An audience follows a demo by reading this, so that people who may only
  * read a document can follow one too. They are deliberately not in the
  * document's live session: a peer there can send changes straight to the
@@ -13,7 +20,8 @@
  * the document may read the position (viewer), and only someone who may
  * change the document may set it (editor).
  *
- * The position says which demo and which beat, by id. It carries none of
+ * The position says which demo and which beat, by id; a scrum's says whose
+ * turn it is, what is shown of them and which ticket is open. It carries none of
  * the document's content: a follower shows the beat from their own copy,
  * which they were allowed to read or they would not have one. The
  * presenter's name is the caller's, from their sign-in, never taken from
@@ -32,8 +40,9 @@
  */
 import { StoreError } from '../documentService.ts';
 import { positiveInt } from '../httpService.ts';
-import { presentationLogId } from '../documentCatalog.ts';
-import { documentFor, fail, methodNotAllowed, type V2Context } from './context.ts';
+import { presentationLogId, workspaceScrumLogId } from '../documentCatalog.ts';
+import type { WorkspaceAction } from '../permissions.ts';
+import { documentFor, fail, methodNotAllowed, type V2Context, workspaceFor } from './context.ts';
 import { createChangeWaiters, MAX_WAIT_SECONDS } from './holdUntilChanged.ts';
 
 /** How long after its last write a position still counts as live. The
@@ -42,10 +51,33 @@ export const PRESENTATION_LIVE_SECONDS = 45;
 const MAX_ID_LENGTH = 200;
 const MAX_BEAT_INDEX = 100_000;
 
-interface Position {
+interface DemoPosition {
   demoId: string;
   beatKey: string;
   beatIndex: number;
+}
+
+const SCRUM_MODES = ['status', 'stuck'] as const;
+
+interface ScrumPosition {
+  /** A team member's id, or the wrap-up, as the editor names it. */
+  at: string;
+  mode: (typeof SCRUM_MODES)[number];
+  /** The ticket the presenter has open. */
+  itemId: string | null;
+}
+
+type Position = DemoPosition | ScrumPosition;
+
+/** What is presented, and how the store knows who may do what with it. */
+interface Place {
+  logId: string;
+  /** What a reply calls it. */
+  name: 'presentation' | 'scrum';
+  /** Named in every reply. */
+  ident: { docId: string } | { workspaceId: string };
+  requirePosition(body: Record<string, unknown>): Position;
+  allow(action: WorkspaceAction): Promise<unknown>;
 }
 
 interface Stored {
@@ -62,7 +94,7 @@ const decoder = new TextDecoder();
 const boundedId = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH;
 
-function requirePosition(body: Record<string, unknown>): Position {
+function requireDemoPosition(body: Record<string, unknown>): DemoPosition {
   const { demoId, beatKey, beatIndex } = body;
   if (!boundedId(demoId) || !boundedId(beatKey)) {
     fail(400, 'bad-request', `demoId and beatKey are 1 to ${MAX_ID_LENGTH} characters.`);
@@ -76,6 +108,18 @@ function requirePosition(body: Record<string, unknown>): Position {
     fail(400, 'bad-request', 'beatIndex is a whole number, counted from 0.');
   }
   return { demoId, beatKey, beatIndex };
+}
+
+function requireScrumPosition(body: Record<string, unknown>): ScrumPosition {
+  const { at, mode, itemId } = body;
+  if (!boundedId(at)) fail(400, 'bad-request', `at is 1 to ${MAX_ID_LENGTH} characters.`);
+  if (!SCRUM_MODES.includes(mode as ScrumPosition['mode'])) {
+    fail(400, 'bad-request', `mode is one of: ${SCRUM_MODES.join(', ')}.`);
+  }
+  if (itemId !== null && !boundedId(itemId)) {
+    fail(400, 'bad-request', `itemId is 1 to ${MAX_ID_LENGTH} characters, or null.`);
+  }
+  return { at, mode: mode as ScrumPosition['mode'], itemId };
 }
 
 /** What is stored, or nothing: a snapshot this code did not write is
@@ -115,12 +159,12 @@ const isLive = (stored: Stored | null): stored is Stored & { position: Position 
 
 function presentationJson(
   context: V2Context,
-  docId: string,
+  place: Place,
   { version, stored }: { version: number; stored: Stored | null },
 ) {
   const live = isLive(stored);
   return {
-    docId,
+    ...place.ident,
     version,
     live,
     position: live ? stored.position : null,
@@ -156,17 +200,47 @@ async function write(context: V2Context, logId: string, stored: Stored): Promise
 }
 
 /** Everything under /v2/documents/:docId/presentation. */
-export async function documentPresentation(context: V2Context, docId: string): Promise<void> {
+export function documentPresentation(context: V2Context, docId: string): Promise<void> {
+  return presentation(context, {
+    logId: presentationLogId(docId),
+    name: 'presentation',
+    ident: { docId },
+    requirePosition: requireDemoPosition,
+    allow: (action) => documentFor(context, docId, action),
+  });
+}
+
+/** Everything under /v2/workspaces/:id/scrum. */
+export function workspaceScrum(context: V2Context, workspaceId: string): Promise<void> {
+  return presentation(context, {
+    logId: workspaceScrumLogId(workspaceId),
+    name: 'scrum',
+    ident: { workspaceId },
+    requirePosition: requireScrumPosition,
+    allow: (action) => workspaceFor(context, workspaceId, action),
+  });
+}
+
+async function presentation(context: V2Context, place: Place): Promise<void> {
   const { caller, method } = context;
-  const logId = presentationLogId(docId);
+  const { logId, name, ident } = place;
+  const docId = 'docId' in ident ? ident.docId : null;
+  const send = (current: { version: number; stored: Stored | null }) =>
+    context.send(200, { [name]: presentationJson(context, place, current) });
   const me = { userId: caller.principal.userId, name: caller.displayName };
   const audit = (operation: string) =>
-    context.record({ operation, outcome: 'ok', subject: caller.subject, docId });
+    context.record({
+      operation,
+      outcome: 'ok',
+      subject: caller.subject,
+      docId,
+      ...('workspaceId' in ident ? { detail: ident } : {}),
+    });
 
   if (method === 'GET') {
-    context.describeForAudit('presentation.read', docId);
+    context.describeForAudit(`${name}.read`, docId ?? undefined);
     // Allowed to read before being allowed to wait.
-    await documentFor(context, docId, 'document.read');
+    await place.allow('document.read');
     const since = positiveInt(context.url.searchParams.get('since'), 'since') ?? 0;
     const wait = Math.min(
       positiveInt(context.url.searchParams.get('wait'), 'wait') ?? 0,
@@ -180,41 +254,36 @@ export async function documentPresentation(context: V2Context, docId: string): P
         wait,
       );
     }
-    const current = await readStored(context, logId);
-    return context.send(200, { presentation: presentationJson(context, docId, current) });
+    return send(await readStored(context, logId));
   }
 
   if (method === 'PUT') {
-    context.describeForAudit('presentation.present', docId);
-    await documentFor(context, docId, 'document.write');
-    const position = requirePosition(await context.readJson());
+    context.describeForAudit(`${name}.present`, docId ?? undefined);
+    await place.allow('document.write');
+    const position = place.requirePosition(await context.readJson());
     const before = await readStored(context, logId);
     const stored: Stored = { position, presenter: me, at: new Date().toISOString() };
     const version = await write(context, logId, stored);
     // Starting, or taking over from someone, is recorded; each beat is not.
     if (!isLive(before.stored) || before.stored.presenter.userId !== me.userId) {
-      await audit('presentation.start');
+      await audit(`${name}.start`);
     }
-    return context.send(200, {
-      presentation: presentationJson(context, docId, { version, stored }),
-    });
+    return send({ version, stored });
   }
 
   if (method === 'DELETE') {
-    context.describeForAudit('presentation.end', docId);
-    await documentFor(context, docId, 'document.write');
+    context.describeForAudit(`${name}.end`, docId ?? undefined);
+    await place.allow('document.write');
     const before = await readStored(context, logId);
     // Only the presenter's own: someone who stopped a moment after another
     // person took over must not end theirs.
     if (!isLive(before.stored) || before.stored.presenter.userId !== me.userId) {
-      return context.send(200, { presentation: presentationJson(context, docId, before) });
+      return send(before);
     }
     const stored: Stored = { position: null, presenter: me, at: new Date().toISOString() };
     const version = await write(context, logId, stored);
-    await audit('presentation.end');
-    return context.send(200, {
-      presentation: presentationJson(context, docId, { version, stored }),
-    });
+    await audit(`${name}.end`);
+    return send({ version, stored });
   }
 
   methodNotAllowed(context);

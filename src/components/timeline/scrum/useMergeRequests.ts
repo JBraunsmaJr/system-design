@@ -5,6 +5,7 @@ import {
   type MergeRequestAnswers,
   NO_ANSWERS,
 } from '../../../domain/requirements/mergeRequests';
+import type { RequirementItem } from '../../../domain/requirements/requirementsTypes';
 
 /** What GitLab says about the merge requests on a workspace's tickets. */
 export interface MergeRequests {
@@ -22,15 +23,30 @@ export interface MergeRequests {
 }
 
 /** GitLab, through the workspace's store. It is asked only when something
- * calls `check`: nothing here polls. */
-export function useMergeRequests(client: TrustedStoreClient, workspaceId: string): MergeRequests {
+ * calls `check`: nothing here polls. Without a client or a workspace there
+ * is nothing to ask. */
+export function useMergeRequests(
+  client: TrustedStoreClient | null,
+  workspaceId: string | null,
+): MergeRequests {
   const [connected, setConnected] = useState(false);
   const [answers, setAnswers] = useState<MergeRequestAnswers>(NO_ANSWERS);
   const [pending, setPending] = useState(0);
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
+  // Another workspace's are not this one's.
+  const [askedOf, setAskedOf] = useState(workspaceId);
+  if (askedOf !== workspaceId) {
+    setAskedOf(workspaceId);
+    setConnected(false);
+    setAnswers(NO_ANSWERS);
+    setCheckedAt(null);
+    setProblem(null);
+  }
+
   useEffect(() => {
+    if (!client || !workspaceId) return;
     let canceled = false;
     client.gitlab(workspaceId).then(
       (state) => {
@@ -45,6 +61,10 @@ export function useMergeRequests(client: TrustedStoreClient, workspaceId: string
   }, [client, workspaceId]);
 
   const isMounted = useRef(true);
+  const current = useRef(workspaceId);
+  useEffect(() => {
+    current.current = workspaceId;
+  }, [workspaceId]);
   useEffect(() => {
     isMounted.current = true;
     return () => {
@@ -54,13 +74,13 @@ export function useMergeRequests(client: TrustedStoreClient, workspaceId: string
 
   const check = useCallback(
     (itemIds: readonly string[], fresh = false) => {
-      if (!connected || itemIds.length === 0) return;
+      if (!client || !workspaceId || !connected || itemIds.length === 0) return;
       setPending((n) => n + 1);
       client
         .mergeRequests(workspaceId, itemIds, fresh)
         .then(
           (reply) => {
-            if (!isMounted.current) return;
+            if (!isMounted.current || current.current !== workspaceId) return;
             setProblem(reply.problem);
             if (reply.problem) return;
             setCheckedAt(Date.now());
@@ -85,4 +105,44 @@ export function useMergeRequests(client: TrustedStoreClient, workspaceId: string
     () => ({ answers, connected, checking: pending > 0, checkedAt, problem, check }),
     [answers, connected, pending, checkedAt, problem, check],
   );
+}
+
+/** Answers older than this are asked for again when someone comes back to
+ * the page. */
+const STALE_MS = 5 * 60_000;
+
+/**
+ * Asks about these tickets' merge requests: when they are first shown, for a
+ * ticket that joins them or gains a link later, and on coming back to the
+ * page after a while. Never on a timer. `items` must be stable.
+ */
+export function useAskAbout(
+  mergeRequests: MergeRequests | undefined,
+  items: readonly Pick<RequirementItem, 'id' | 'links'>[],
+): void {
+  const check = mergeRequests?.check;
+  const connected = mergeRequests?.connected ?? false;
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!check || !connected) return;
+    const fresh = items.filter((item) =>
+      item.links?.some((link) => !asked.current.has(`${item.id} ${link.url}`)),
+    );
+    if (fresh.length === 0) return;
+    for (const item of fresh) {
+      for (const link of item.links ?? []) asked.current.add(`${item.id} ${link.url}`);
+    }
+    check(fresh.map((item) => item.id));
+  }, [check, connected, items]);
+
+  const checkedAt = mergeRequests?.checkedAt ?? null;
+  useEffect(() => {
+    if (!check || checkedAt === null || items.length === 0) return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - checkedAt < STALE_MS) return;
+      check(items.map((item) => item.id));
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [check, checkedAt, items]);
 }

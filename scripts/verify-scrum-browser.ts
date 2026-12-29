@@ -9,7 +9,12 @@
  *  - a ticket opens over it, with its merge requests and its comments, and
  *    the keys are then the dialog's;
  *  - who has gone, the order and the notes are there after a reload and for
- *    someone else, who may only view and marks nobody.
+ *    someone else, who may only view and marks nobody;
+ *  - someone who goes live is followed: the person, the mode and the ticket;
+ *  - the board's cards say what merge requests are waiting for, there and in
+ *    a document, and Escape leaves Focus and not the workspace;
+ *  - someone mentioned in the workspace's view is told and taken there, and
+ *    an owner is told that the GitLab token runs out.
  *
  * Run with: npx tsx scripts/verify-scrum-browser.ts
  * SCRUM_OUT names a directory to save screenshots in.
@@ -209,7 +214,7 @@ async function run() {
 
     const today = isoDateOf(Date.now());
     const mr = (iid: number) => `${gitlab.url}/platform/payments/-/merge_requests/${iid}`;
-    const links = (iid: number) => [{ id: 'l-1', url: mr(iid) }];
+    const links = (...iids: number[]) => iids.map((iid) => ({ id: `l-${iid}`, url: mr(iid) }));
     const old = new Date(Date.now() - 12 * DAY).toISOString();
     const item = (id: string, extra: Partial<RequirementItem>): RequirementItem =>
       ({
@@ -226,7 +231,7 @@ async function run() {
     const work = new Y.Doc();
     seedYjsRequirementsDoc(work, {
       items: [
-        item('WORK-1', { assigneeId: 'm-alex', status: 'in-progress', links: links(1) }),
+        item('WORK-1', { assigneeId: 'm-alex', status: 'in-progress', links: links(1, 4) }),
         item('WORK-2', { assigneeId: 'm-alex', status: 'todo' }),
         item('WORK-3', { assigneeId: 'm-alex', sprintId: 's1' }),
         item('WORK-4', { assigneeId: 'm-alex', status: 'done', links: links(2) }),
@@ -278,7 +283,12 @@ async function run() {
     });
     await send(ada, W, 'team', Y.encodeStateAsUpdate(teamDoc));
 
-    gitlab.tokens.set('glpat-good', { scopes: ['read_api'], projects: ['platform/payments'] });
+    gitlab.tokens.set('glpat-good', {
+      scopes: ['read_api'],
+      projects: ['platform/payments'],
+      expiresAt: isoDateOf(Date.now() + 5 * DAY),
+    });
+    gitlab.requests.set('platform/payments!4', { approvalsLeft: 1 });
     gitlab.requests.set('platform/payments!1', {
       pipeline: 'failed',
       threads: [false, false, false, true],
@@ -340,8 +350,43 @@ async function run() {
     const card = (page: Page, id: string) => page.locator(`.scrum [data-ticket="${id}"]`);
     const next = (page: Page) => page.click('.scrum__next');
 
+    console.log('\n=== The board ===');
+    const badge = (page: Page, id: string) =>
+      page
+        .locator(`.pi-board-item:has(.pi-board-item__id:text-is("${id}"))`)
+        .locator('.pi-board-item__merge-request');
+    await openBoard(ada);
+    check(
+      await eventually(
+        async () => (await badge(ada, 'WORK-1').textContent()) === 'Pipeline failed +2 more',
+      ),
+      'a card says the worst its merge requests are waiting for, and how many more there are',
+    );
+    check(
+      /3 unresolved threads\n.*Needs 1 more approval/.test(
+        (await badge(ada, 'WORK-1').getAttribute('title')) ?? '',
+      ),
+      'pointed at, all of it, a merge request a line',
+    );
+    check(
+      (await badge(ada, 'WORK-7').textContent()) === 'Merged' &&
+        (await badge(ada, 'WORK-4').count()) === 0 &&
+        (await badge(ada, 'WORK-2').count()) === 0,
+      'merged under an open ticket is said, and a ticket that is done says nothing',
+    );
+    await shot(ada, '00-board');
+    await ada.click('.timeline-view__focus');
+    await ada.waitForSelector('.timeline-view--focus');
+    await ada.keyboard.press('Escape');
+    check(
+      (await eventually(async () => (await ada.locator('.timeline-view--focus').count()) === 0)) &&
+        (await ada.locator('.workspace-page').count()) === 1,
+      'Escape leaves Focus, and not the workspace',
+    );
+
     console.log('\n=== One person at a time ===');
-    await openScrum(ada);
+    await ada.click('.timeline-view__scrum');
+    await ada.waitForSelector('.scrum');
     check(await at(ada, 'Alex Rivera'), 'it opens on the first person');
     check(/Sprint 14/.test(await text(ada, '.scrum__sprint')), 'with the sprint that is running');
     const column = async (status: string) =>
@@ -462,6 +507,15 @@ async function run() {
       /Pipeline failed/.test(reasons) && /In Review for less than a day/.test(reasons),
       'with why, and how long it has been where it is',
     );
+    const requests = await card(ada, 'WORK-1').locator('.merge-requests__one').allTextContents();
+    check(
+      requests.length === 2 &&
+        /!1.*Pipeline failed/.test(requests[0]) &&
+        !/approval/.test(requests[0]) &&
+        /!4.*Needs 1 more approval/.test(requests[1]) &&
+        !/Pipeline/.test(requests[1]),
+      `of its two merge requests, which one each problem is about (${requests.join(' | ')})`,
+    );
     check(
       /Blocked by WORK-1/.test((await card(ada, 'WORK-2').textContent()) ?? '') &&
         /Left over from Sprint 13/.test((await card(ada, 'WORK-3').textContent()) ?? ''),
@@ -552,6 +606,176 @@ async function run() {
       (await heading(vic)) !== was && (await vic.locator('.scrum-person.is-done').count()) === 1,
       'they can move through it, and mark nobody',
     );
+
+    // --- Following it --------------------------------------------------------------------
+    console.log('\n=== Someone goes live ===');
+    const live = (page: Page) => page.locator('.scrum__share');
+    check((await live(vic).count()) === 0, 'someone who may only view cannot');
+    await vic.keyboard.press('Escape');
+    await vic.click('.workspace-page .store-admin__tab:has-text("Tickets")');
+    await live(ada).click();
+    check(
+      await eventually(async () => /^Live/.test(((await live(ada).textContent()) ?? '').trim())),
+      'an editor can, from the scrum',
+    );
+    const banner = vic.locator('.live-banner');
+    check(
+      await eventually(async () => (await banner.textContent())!.includes('is running the scrum')),
+      'the others are told, whichever tab they are on',
+    );
+    await shot(vic, '06-banner');
+    await banner.locator('button:has-text("Follow along")').click();
+    await vic.waitForSelector('.scrum');
+    const together = (name: string) => at(vic, name);
+    check(
+      (await together(await heading(ada))) &&
+        /Following Ada/.test(await text(vic, '.scrum__following')),
+      'following along opens it where they are',
+    );
+    const doneBefore = await ada.locator('.scrum-person.is-done').count();
+    await next(ada);
+    const second = await heading(ada);
+    check(await together(second), `and goes where they go (${second})`);
+    await ada.click('[data-member="m-alex"]');
+    await together('Alex Rivera');
+    await card(ada, 'WORK-1').click();
+    check(
+      await eventually(
+        async () =>
+          (await vic.locator('.requirement-detail-modal:has-text("WORK-1")').count()) === 1,
+      ),
+      'a ticket they open opens',
+    );
+    await shot(vic, '07-following');
+    await ada.keyboard.press('Escape');
+    check(
+      await eventually(async () => (await vic.locator('.requirement-detail-modal').count()) === 0),
+      'and closes when they close it',
+    );
+    await card(ada, 'WORK-1').click();
+    const draft = vic.locator('.requirement-detail-modal .item-comments__composer textarea').last();
+    await draft.click();
+    await draft.pressSequentially('Half a thought');
+    await ada.keyboard.press('Escape');
+    await ada.click('.scrum__modes button:has-text("Stuck")');
+    await eventually(async () => (await vic.locator('.scrum__stuck').count()) === 1);
+    check(
+      (await vic.locator('.scrum__stuck').count()) === 1 &&
+        (await draft.inputValue()) === 'Half a thought',
+      'the mode follows too, and a ticket someone is writing on stays open',
+    );
+    await draft.fill('');
+    await vic.keyboard.press('Escape');
+    await vic.waitForSelector('.requirement-detail-modal', { state: 'detached' });
+    await ada.click('.scrum__modes button:has-text("Status")');
+    await vic.click('[data-member="m-sam"]');
+    const rejoin = vic.locator('.scrum__bar button:has-text("Follow Ada")');
+    check(
+      (await at(vic, 'Sam Okafor')) && (await rejoin.count()) === 1,
+      'someone who looks elsewhere is on their own',
+    );
+    await ada.click('[data-member="m-priya"]');
+    await sleep(1000);
+    check((await heading(vic)) === 'Sam Okafor', 'and is left there');
+    await rejoin.click();
+    check(await together('Priya Shah'), 'until they follow again');
+    check(
+      (await ada.locator('.scrum-person.is-done').count()) === doneBefore + 1,
+      'only the presenter marked anyone done',
+    );
+    await live(ada).click();
+    check(
+      (await eventually(async () =>
+        /Ada stopped presenting/.test(await text(vic, '.scrum__following')),
+      )) && (await heading(vic)) === 'Priya Shah',
+      'when they stop it says so, and stays where it was',
+    );
+    await vic.keyboard.press('Escape');
+    await vic.waitForSelector('.scrum', { state: 'detached' });
+
+    // --- Being told ----------------------------------------------------------------------
+    console.log('\n=== Mentions, and the token running out ===');
+    await vic.click('.pi-board-item:has(.pi-board-item__id:text-is("WORK-2"))');
+    const comment = vic
+      .locator('.requirement-detail-modal .item-comments__composer textarea')
+      .last();
+    await comment.click();
+    await comment.pressSequentially('Can this wait, @a');
+    await vic.waitForSelector('.item-comments__mentions [role="option"]');
+    await vic.keyboard.press('Enter');
+    await vic.keyboard.press('Control+Enter');
+    check(
+      await eventually(async () => (await vic.textContent('.item-comments__mention')) === '@Ada'),
+      "someone can be mentioned in the workspace's own view",
+    );
+    await ada.keyboard.press('Escape');
+    await ada.waitForSelector('.scrum', { state: 'detached' });
+    const bell = async () => {
+      if ((await ada.locator('.notifications-menu__dropdown').count()) === 0) {
+        await ada.click('.workspace-page .notifications-menu__trigger');
+      }
+    };
+    const notice = (words: string) => ada.locator(`.notifications-menu__open:has-text("${words}")`);
+    await bell();
+    check(
+      (await eventually(async () => (await notice('mentioned you on WORK-2').count()) === 1)) &&
+        (await notice('GitLab token expires').count()) === 1,
+      'they are told, and an owner is told the token runs out',
+    );
+    await shot(ada, '08-notifications');
+    await notice('mentioned you on WORK-2').click();
+    check(
+      await eventually(
+        async () =>
+          (await ada.locator('.workspace-page .item-comments__mention:visible').count()) === 1 &&
+          (await ada.textContent('.store-admin__tab.is-current')) === 'Tickets',
+      ),
+      'the mention opens the ticket, from another tab too, at the comment',
+    );
+    await bell();
+    await notice('GitLab token expires').click();
+    check(
+      await eventually(async () => ada.locator('[data-gitlab-token]').isVisible()),
+      "and the warning opens the workspace's settings, where it is replaced",
+    );
+    await shot(ada, '09-token');
+    await ada.keyboard.press('Escape');
+
+    // --- In a document ---------------------------------------------------------------------
+    console.log('\n=== The same ticket in a document ===');
+    await ada.click('.workspace-page__close');
+    await showWorkspace(ada, 'Platform Team');
+    await Promise.all([ada.waitForNavigation(), ada.click('.trusted-workspace__add')]);
+    await ready(ada);
+    await ada.click('button[title^="Requirements"]');
+    await ada.click('[aria-label="Add tickets from the workspace"]');
+    await ada.locator('.workspace-items__row:has-text("WORK-1") input').check();
+    await ada.click('.workspace-items button:has-text("Add 1 to this document")');
+    await ada.click('button:has-text("Plan")');
+    check(
+      await eventually(async () =>
+        /Pipeline failed/.test((await badge(ada, 'WORK-1').textContent())!),
+      ),
+      "a document's board says what its merge requests are waiting for",
+    );
+    const inDialog = () =>
+      eventually(async () =>
+        /3 unresolved threads/.test(
+          (await ada.textContent('.requirement-detail-modal .merge-requests')) ?? '',
+        ),
+      );
+    await ada.click('.pi-board-item:has(.pi-board-item__id:text-is("WORK-1"))');
+    check(await inDialog(), 'as does the ticket opened from it');
+    await shot(ada, '10-document');
+    await ada.keyboard.press('Escape');
+    await ada.waitForSelector('.requirement-detail-modal', { state: 'detached' });
+    await ada.click('.plan-nav__item:has-text("Breakdown")');
+    // Tied to no objective, it is folded away.
+    await ada.click('button:has-text("Unfold all")');
+    await ada.locator('[data-breakdown-item="WORK-1"]').first().click();
+    check(await inDialog(), 'and from the Breakdown');
+    await ada.keyboard.press('Escape');
+    await openScrum(ada);
 
     // --- GitLab stops -----------------------------------------------------------------
     console.log('\n=== When GitLab refuses ===');

@@ -19,7 +19,6 @@
  * and counts (gitlab.ts).
  */
 import { randomBytes } from 'crypto';
-import { workspaceGitlabLogId } from '../documentCatalog.ts';
 import {
   CertificateRefused,
   type GitlabClient,
@@ -30,7 +29,7 @@ import {
 import type { SecretBox } from '../secrets.ts';
 import { itemsOf, linksOf, readWork } from './automationRoutes.ts';
 import { fail, methodNotAllowed, workspaceFor, type V2Context } from './context.ts';
-import { createEventLog } from './eventLog.ts';
+import { readToken, type SavedToken, saveToken } from './gitlabToken.ts';
 
 export interface GitlabAccess {
   client: GitlabClient;
@@ -46,30 +45,6 @@ const REMEMBER_MS = 60_000;
 /** The same for someone who asked for it fresh: several people pressing
  * Refresh together are one question. */
 const REMEMBER_FRESH_MS = 5_000;
-
-interface SavedToken {
-  /** Differs for every token saved, so nothing one was told is given to
-   * another. */
-  id: string;
-  sealed: string;
-  setAt: string;
-  setBy: { userId: string; name: string | null };
-  expiresAt: string | null;
-  canWrite: boolean;
-}
-
-interface State {
-  token: SavedToken | null;
-}
-type Event = { t: 'token'; token: SavedToken | null };
-
-const gitlabLog = createEventLog<Event, State>({
-  kind: 'gitlab',
-  fold: (events) => ({ token: events[events.length - 1]?.token ?? null }),
-  snapshot: ({ token }) => ({ t: 'token', token }),
-  // One entry only: a token that was replaced or removed is not kept.
-  compactAfter: 1,
-});
 
 const NOT_SET_UP =
   'This store is not set up for GitLab. Whoever runs it sets GITLAB_URL and SECRETS_KEY.';
@@ -154,7 +129,6 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
   const { method, caller } = context;
   const part = context.parts.length <= 4 ? context.parts[3] : null;
   const gitlab = context.deps.gitlab ?? null;
-  const logId = workspaceGitlabLogId(workspaceId);
   const setUp = (): GitlabAccess => gitlab ?? fail(409, 'conflict', NOT_SET_UP);
   const audit = (operation: string, detail: Record<string, unknown> = {}) =>
     context.record({
@@ -170,7 +144,7 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
       fail(403, 'forbidden', 'This workspace is archived: nothing in it can be changed.');
     }
   };
-  const read = async () => (await gitlabLog.read(context, logId)).state.token;
+  const read = () => readToken(context, workspaceId);
   const stateJson = (token: SavedToken | null, forOwner: boolean) => ({
     url: gitlab?.client.url ?? null,
     connected: gitlab !== null && token !== null,
@@ -198,7 +172,7 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
     await owner();
     if (method === 'DELETE') {
       if (await read()) {
-        await gitlabLog.append(context, logId, { t: 'token', token: null });
+        await saveToken(context, workspaceId, null);
         await audit('gitlab.token.remove');
       }
       return context.send(200, { gitlab: stateJson(null, true) });
@@ -222,7 +196,7 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
       expiresAt: tried.expiresAt,
       canWrite: tried.canWrite,
     };
-    await gitlabLog.append(context, logId, { t: 'token', token });
+    await saveToken(context, workspaceId, token);
     await audit('gitlab.token.set', { expiresAt: token.expiresAt });
     return context.send(200, { gitlab: stateJson(token, true), check });
   }

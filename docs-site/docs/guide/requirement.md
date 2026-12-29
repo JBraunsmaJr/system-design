@@ -128,7 +128,7 @@ Tickets, bugs and other work items have a **Pull requests and links** part, on t
 dialog on the Plan tab. Paste the address of a pull request, a merge request or anything else worth a click, and press
 Enter. The cross on a link removes it. An item holds up to 20.
 
-A link never changes a ticket's status. In a workspace connected to GitLab, the ticket's dialog and the scrum also show
+A link never changes a ticket's status. In a workspace connected to GitLab, the board, the ticket's dialog and the scrum also show
 [what its merge requests are waiting for](./workspaces#merge-requests). A pipeline can add the links for you: see
 [Automation & CI](./automation).
 
@@ -225,13 +225,13 @@ once it is posted.
   asked to confirm first, because comments are **not** brought back by undo.
 - **Finding what is waiting**: rows show a comment count, highlighted when something is unresolved, and the
   **Unresolved comments** chip above the list shows only those items.
-- **Mentions**: in a workspace document, type `@` in a comment or a reply to list the people the document is shared
+- **Mentions**: in a workspace document or the workspace's own view, type `@` in a comment or a reply to list the people it is shared
   with, and choose one (arrow keys, then `Enter` or `Tab`). Their name is highlighted in the comment and they get a
   notification. People added to the workspace by name can always be mentioned; someone who has access only through
-  a group can be mentioned once they have commented on the document.
+  a group can be mentioned once they have commented there.
 - **Notifications**: the bell in the toolbar counts what you have not read: mentions, and
-  [news about your workspace tickets](./workspaces#notifications). Choosing a mention opens its document, item and
-  comment, and marks it read. Each can also be marked read or unread, or dismissed, and **Mark all as
+  [news about your workspaces](./workspaces#notifications). Choosing a mention opens its item and
+  comment, in the document or the workspace it was written in, and marks it read. Each can also be marked read or unread, or dismissed, and **Mark all as
   read** and **Clear all** do the same for the whole list. Dismissing a notification changes nothing else.
   The store keeps your notifications, so they are the same wherever you sign in. Deleting a comment removes its
   notifications, and you only see notifications for documents you can still open.
@@ -240,7 +240,7 @@ once it is posted.
 
 Comments are not included in the Markdown, SRD or PDF exports. In a workspace they are kept by the store beside the
 document; in a local document or a shared session they are saved in the document file. Mentions and notifications
-need people the store knows, so they are available in workspace documents only.
+need people the store knows, so they are only available in a workspace.
 
 ### Verification and Acceptance Criteria
 

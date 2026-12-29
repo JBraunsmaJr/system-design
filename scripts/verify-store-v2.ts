@@ -451,6 +451,16 @@ async function run(label: string, backend: Backend) {
         needs: 'editor',
       },
       { method: 'GET', path: `/workspaces/${A}/work/comments`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/work/people`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/scrum`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/scrum?since=0&wait=5`, needs: 'viewer' },
+      {
+        method: 'PUT',
+        path: `/workspaces/${A}/scrum`,
+        body: { at: 'm-x', mode: 'status', itemId: null },
+        needs: 'editor',
+      },
+      { method: 'DELETE', path: `/workspaces/${A}/scrum`, needs: 'editor' },
       {
         method: 'POST',
         path: `/workspaces/${A}/work/comments`,
@@ -2042,6 +2052,54 @@ async function run(label: string, backend: Backend) {
         `starting, taking over and ending are in the audit trail; each beat is not (${recorded.filter((e) => e.endsWith(':ok')).length} entries)`,
       );
       await call(ed, 'DELETE', at);
+
+      // A workspace's scrum is presented the same way.
+      const scrumAt = `/workspaces/${P}/scrum`;
+      const scrum = async (actor: Actor, query = '') =>
+        (await call(actor, 'GET', `${scrumAt}${query}`)).body.scrum as {
+          version: number;
+          live: boolean;
+          position: unknown;
+          workspaceId: string;
+          presenter: { userId: string } | null;
+          mine: boolean;
+        };
+      const turn = { at: 'm-1', mode: 'stuck', itemId: 'PLAT-1' };
+      const notYet = await scrum(vic);
+      const going = await call(ed, 'PUT', scrumAt, { ...turn, extra: 'dropped' });
+      const watched = await scrum(vic);
+      check(
+        !notYet.live &&
+          going.status === 200 &&
+          watched.live &&
+          !watched.mine &&
+          watched.workspaceId === P &&
+          watched.presenter?.userId === ed.userId &&
+          JSON.stringify(watched.position) === JSON.stringify(turn),
+        "a viewer sees who is presenting the workspace's scrum, and where they are",
+      );
+      const nextTurn = scrum(vic, `?since=${watched.version}&wait=10`);
+      await call(ed, 'PUT', scrumAt, { at: 'wrap-up', mode: 'status', itemId: null });
+      check(
+        JSON.stringify((await nextTurn).position) ===
+          JSON.stringify({ at: 'wrap-up', mode: 'status', itemId: null }),
+        'and is told when they move',
+      );
+      const badTurns = await Promise.all(
+        [
+          { mode: 'status', itemId: null },
+          { ...turn, mode: 'other' },
+          { ...turn, itemId: '' },
+          { at: 'm-1', mode: 'status' },
+          first,
+        ].map((body) => call(ed, 'PUT', scrumAt, body)),
+      );
+      check(
+        badTurns.every((reply) => reply.status === 400) && !(await seen(vic)).live,
+        "what is not a scrum's position is refused, and no demo is live because a scrum is",
+      );
+      await call(ed, 'DELETE', scrumAt);
+      check(!(await scrum(vic)).live, 'until they stop');
     }
 
     // --- Planning poker ----------------------------------------------------------------------
@@ -3042,10 +3100,53 @@ async function run(label: string, backend: Backend) {
         });
         check(
           elsewhere.status === 201 &&
-            !(await notices(ed)).items.some(
-              (n) => n.commentId === itemsOf(elsewhere).find((c) => c.text === '@Ed again')!.id,
+            (await notices(ed)).items.some(
+              (n) =>
+                n.commentId === itemsOf(elsewhere).find((c) => c.text === '@Ed again')!.id &&
+                n.docId === undefined &&
+                n.workspaceId === C,
             ),
-          'a document of another workspace is not one a mention can open',
+          'a document of another workspace is not one a mention can open: it opens the workspace',
+        );
+        const wsPeople = (await call(vic, 'GET', `/workspaces/${C}/work/people`)).body.people as {
+          displayName: string;
+          me: boolean;
+        }[];
+        check(
+          wsPeople.map((p) => p.displayName).join() === 'Admin,Ed,Mo,Vic' &&
+            wsPeople.filter((p) => p.me).length === 1,
+          "in the workspace's own view, the people it is shared with can be mentioned",
+        );
+        const inView = await call(vic, 'POST', wat, {
+          itemId: 'PLAT-5',
+          text: '@Ed can you take this?',
+          mentions: [ed.userId],
+        });
+        const asked = itemsOf(inView).find((c) => c.itemId === 'PLAT-5')!;
+        const toView = (await notices(ed)).items.find((n) => n.commentId === asked.id);
+        check(
+          toView?.kind === 'mention' &&
+            toView.docId === undefined &&
+            toView.docTitle === undefined &&
+            toView.workspaceId === C &&
+            toView.itemId === 'PLAT-5' &&
+            toView.from.id === vic.userId,
+          'and are told, with the workspace to open and no document',
+        );
+        check(
+          (await call(vic, 'POST', wat, { itemId: 'PLAT-5', text: 'x', mentions: [olive.userId] }))
+            .status === 400,
+          'someone outside it cannot be',
+        );
+        await call(ed, 'PUT', `${wat}?itemId=PLAT-5`, { itemId: 'PLAT-6' });
+        check(
+          (await notices(ed)).items.find((n) => n.commentId === asked.id)?.itemId === 'PLAT-6',
+          'one follows its item to a new id',
+        );
+        await call(ed, 'DELETE', `${wat}/${asked.id}`);
+        check(
+          !(await notices(ed)).items.some((n) => n.commentId === asked.id),
+          'and goes when its comment does',
         );
         const wsReply = await call(ed, 'POST', wat, { parentId: wsThread.id, text: 'Yes.' });
         check(

@@ -28,6 +28,7 @@ import type { TeamDocument } from '../../../domain/timeline/teamTypes';
 import type { ItemComments } from '../../requirements/comments/useItemComments';
 import { useWorkflow } from '../../requirements/workflowContext';
 import { RequirementDetailModal } from '../../timeline/RequirementDetailModal';
+import type { MergeRequests } from '../../timeline/scrum/useMergeRequests';
 import { useItemDialogActions } from '../../timeline/useItemDialogActions';
 import {
   BreakdownSection,
@@ -53,6 +54,8 @@ export interface BreakdownViewProps {
   onNavigateToRequirement?: (itemId: string) => void;
   /** What people said about the items (useItemComments). */
   comments?: ItemComments;
+  /** What GitLab says about the tickets' merge requests, in a workspace. */
+  mergeRequests?: MergeRequests;
   /** Whose view preferences these are. */
   documentId?: string;
   /** False for someone who may only read the document. */
@@ -86,6 +89,7 @@ export function BreakdownView({
   onCreateLinkedNode,
   onNavigateToRequirement,
   comments,
+  mergeRequests,
   documentId,
   canEdit,
   showToast,
@@ -397,6 +401,7 @@ export function BreakdownView({
           onClose={() => setOpenItemId(null)}
           onUpdateItem={requirementsStore.updateItem}
           comments={comments}
+          mergeRequests={mergeRequests}
           onNavigateToRequirement={onNavigateToRequirement}
           {...dialogActions}
         />

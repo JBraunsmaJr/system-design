@@ -27,6 +27,9 @@ export function WorkspacePageHost(props: {
   onClose: () => void;
   /** An item to open the view on. */
   focusItemId?: string | null;
+  /** A comment on it to bring into view, and that it has been. */
+  focusCommentId?: string | null;
+  onCommentFocusHandled?: () => void;
   /** It has been shown, or cannot be. Must be stable. */
   onFocusHandled?: () => void;
   /** The documents that can be jumped to. Must be stable. */

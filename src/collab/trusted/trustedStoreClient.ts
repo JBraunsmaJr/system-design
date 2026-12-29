@@ -10,6 +10,7 @@
  */
 import { heldReadsOf } from './heldReads';
 import type { MergeRequestAnswer } from '../../domain/requirements/mergeRequests.ts';
+import type { ScrumPosition } from '../../domain/timeline/scrumLive.ts';
 import type { WorkHistoryApi } from './workHistory.ts';
 import { StoreClientError, type StoreClientErrorReason } from '../access/storeErrors.ts';
 import type { DocumentLog } from '../sync/documentSync.ts';
@@ -67,18 +68,27 @@ export type TrustedPokerAction =
   | { action: 'vote'; value: number | '?' | null; round?: number }
   | { action: 'decide'; value: number };
 
-/** Who is presenting one of a document's demos, and where they are. */
-export interface TrustedPresentation {
-  docId: string;
+/** Who is presenting something, and where they are in it. */
+export interface TrustedLive {
   /** Goes up with every write; 0 before anyone has presented. */
   version: number;
   live: boolean;
-  /** Unchecked: see parseLivePosition. */
+  /** Unchecked: see parseLivePosition and parseScrumPosition. */
   position: unknown;
   presenter: { userId: string; name: string | null } | null;
   /** Whether the signed-in person is the presenter. */
   mine: boolean;
   updatedAt: string | null;
+}
+
+/** One of a document's demos being presented. */
+export interface TrustedPresentation extends TrustedLive {
+  docId: string;
+}
+
+/** A workspace's scrum being presented. */
+export interface TrustedScrum extends TrustedLive {
+  workspaceId: string;
 }
 
 /** Feedback left on a document's demos. `items` is null when nothing has
@@ -639,6 +649,42 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
       return body.presentation as TrustedPresentation;
     },
 
+    /** Who is presenting a workspace's scrum, for anyone who may read the
+     * workspace. Held as `presentation` is. */
+    async scrum(
+      workspaceId: string,
+      options: { since?: number; waitSeconds?: number; signal?: AbortSignal } = {},
+    ): Promise<TrustedScrum> {
+      const query = options.waitSeconds
+        ? `?since=${options.since ?? 0}&wait=${options.waitSeconds}`
+        : '';
+      const { body } = await request(`/workspaces/${id(workspaceId)}/scrum${query}`, {
+        signal: options.signal,
+      });
+      return body.scrum as TrustedScrum;
+    },
+
+    /** Presents it, or moves. Editors only. */
+    async presentScrum(workspaceId: string, position: ScrumPosition): Promise<TrustedScrum> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/scrum`, {
+        method: 'PUT',
+        body: position,
+      });
+      return body.scrum as TrustedScrum;
+    },
+
+    /** Stops presenting it. `keepalive` lets it be sent as the page closes. */
+    async endScrum(
+      workspaceId: string,
+      options: { keepalive?: boolean } = {},
+    ): Promise<TrustedScrum> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/scrum`, {
+        method: 'DELETE',
+        keepalive: options.keepalive,
+      });
+      return body.scrum as TrustedScrum;
+    },
+
     /**
      * A planning poker session, for anyone who may read what it is for:
      * who is in it, which item is on the table, and who has voted - but
@@ -815,10 +861,14 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
       return { moved: body.moved as number, comments: body.comments as TrustedComments };
     },
 
-    /** Who a comment on the document can mention: the people it is shared
-     * with, as far as the store knows them. */
-    async mentionablePeople(docId: string, signal?: AbortSignal): Promise<TrustedMentionable[]> {
-      const { body } = await request(`/documents/${id(docId)}/people`, { signal });
+    /** Who a comment there can mention: the people the document, or the
+     * workspace, is shared with, as far as the store knows them. */
+    async mentionablePeople(of: CommentsOf, signal?: AbortSignal): Promise<TrustedMentionable[]> {
+      const at =
+        typeof of === 'string'
+          ? `/documents/${id(of)}/people`
+          : `/workspaces/${id(of.workspaceId)}/work/people`;
+      const { body } = await request(at, { signal });
       return body.people as TrustedMentionable[];
     },
 

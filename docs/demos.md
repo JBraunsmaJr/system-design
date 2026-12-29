@@ -177,23 +177,23 @@ Later: segments that reference requirements and the timeline, builds, animated v
 
 ## Where the code is
 
-| Part                                   | Location                                         |
-| -------------------------------------- | ------------------------------------------------ |
-| Model, beats, edits, code morph, media | `src/domain/demos/`                              |
-| Document store (Yjs maps)              | `src/collab/stores/yjsDemosStore.ts`             |
-| Stage (what a beat looks like)         | `src/components/demos/stage/`                    |
-| Demos tab, segment editor, presenter   | `src/components/demos/`                          |
-| Code field (highlighting, Tab, marks)  | `src/components/demos/editor/CodeField.tsx`      |
-| Export (frames, capture, dialog)       | `src/components/demos/export/`, `demoExportPlan` |
-| Browser checks                         | `scripts/verify-demos-browser.ts`                |
-| Live position (model, checks)          | `src/domain/demos/livePresentation.ts`           |
-| Live: the store's routes               | `store/src/v2/presentationRoutes.ts`             |
-| Live: following and presenting         | `src/collab/trusted/presentationChannel.ts`      |
-| Live: choosing store or session, UI    | `src/components/demos/live/`                     |
-| Live: browser checks                   | `scripts/verify-demos-live-browser.ts`           |
-| Feedback (model, checks)               | `src/domain/demos/feedback.ts`                   |
-| Feedback: the store's routes           | `store/src/v2/feedbackRoutes.ts`                 |
-| Feedback: store or document, UI        | `src/components/demos/feedback/`                 |
+| Part                                   | Location                                                            |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| Model, beats, edits, code morph, media | `src/domain/demos/`                                                 |
+| Document store (Yjs maps)              | `src/collab/stores/yjsDemosStore.ts`                                |
+| Stage (what a beat looks like)         | `src/components/demos/stage/`                                       |
+| Demos tab, segment editor, presenter   | `src/components/demos/`                                             |
+| Code field (highlighting, Tab, marks)  | `src/components/demos/editor/CodeField.tsx`                         |
+| Export (frames, capture, dialog)       | `src/components/demos/export/`, `demoExportPlan`                    |
+| Browser checks                         | `scripts/verify-demos-browser.ts`                                   |
+| Live position (model, checks)          | `src/domain/demos/livePresentation.ts`                              |
+| Live: the store's routes               | `store/src/v2/presentationRoutes.ts`                                |
+| Live: following and presenting         | `liveChannel.ts`, `presentationChannel.ts` in `src/collab/trusted/` |
+| Live: choosing store or session, UI    | `src/components/demos/live/`                                        |
+| Live: browser checks                   | `scripts/verify-demos-live-browser.ts`                              |
+| Feedback (model, checks)               | `src/domain/demos/feedback.ts`                                      |
+| Feedback: the store's routes           | `store/src/v2/feedbackRoutes.ts`                                    |
+| Feedback: store or document, UI        | `src/components/demos/feedback/`                                    |
 
 Step 1 as built: the exported video is stills with crossfades. The code morph is drawn from
 `codeFrameAt(before, after, progress)`, so a frame-by-frame export can call it with its own progress later.

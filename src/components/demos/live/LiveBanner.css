@@ -19,6 +19,12 @@
   box-shadow: 0 6px 24px color-mix(in srgb, var(--black) 35%, transparent);
 }
 
+/* In a workspace's view the top is all tabs and controls. */
+.workspace-page > .live-banner {
+  top: auto;
+  bottom: 24px;
+}
+
 .live-banner__icon {
   flex: none;
   color: var(--accent-text);

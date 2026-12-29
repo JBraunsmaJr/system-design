@@ -14,12 +14,9 @@ import {
 export function MergeRequestLines({
   links,
   answers,
-  withIssues = true,
 }: {
   links: readonly ItemLink[] | undefined;
   answers: MergeRequestAnswers;
-  /** Off where the issues are listed with the ticket's others. */
-  withIssues?: boolean;
 }) {
   const requests = (links ?? []).filter((link) => describeLink(link).kind === 'pull-request');
   if (requests.length === 0) return null;
@@ -35,12 +32,11 @@ export function MergeRequestLines({
               {describeLink(link).label}
               {answer?.status?.draft && issues.length > 0 && ' (draft)'}
             </span>
-            {withIssues &&
-              issues.map((issue) => (
-                <span key={issue.kind} className={`scrum-issue scrum-issue--${issue.tone}`}>
-                  {issue.label}
-                </span>
-              ))}
+            {issues.map((issue) => (
+              <span key={issue.kind} className={`scrum-issue scrum-issue--${issue.tone}`}>
+                {issue.label}
+              </span>
+            ))}
             {answer?.status && issues.length === 0 && (
               <span className="merge-requests__state">{mergeRequestState(answer.status)}</span>
             )}

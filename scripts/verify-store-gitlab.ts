@@ -8,6 +8,8 @@
  *    that workspace's token and no other;
  *  - the token goes to the store's GitLab and nowhere else;
  *  - only states and counts come back;
+ *  - owners are told before the token runs out, once for each warning, and
+ *    no longer once it is replaced;
  *  - GitLab being slow, down or refusing the token is said, and waited for
  *    only so long;
  *  - a certificate the store does not trust is said to be that, and trusting
@@ -37,6 +39,7 @@ import { createGitlabClient } from '../store/src/gitlab.ts';
 import { createSecretBox } from '../store/src/secrets.ts';
 import { createV2Api } from '../store/src/v2/api.ts';
 import { forgetMergeRequests } from '../store/src/v2/gitlabRoutes.ts';
+import { warningDue } from '../store/src/v2/gitlabToken.ts';
 import { startFakeGitlab } from './lib/fakeGitlab.ts';
 import { selfSignedCertificate } from './lib/testCertificate.ts';
 
@@ -453,6 +456,75 @@ try {
     /refused the workspace's token/.test(expired.problem ?? '') && expired.answers.length === 0,
     'a token that has expired has a message of its own',
   );
+
+  console.log('\n=== Before a token runs out ===');
+  {
+    interface Notice {
+      id: string;
+      kind: string;
+      workspaceId: string;
+      workspaceName: string;
+      expiresAt?: string;
+      read: boolean;
+    }
+    const inDays = (days: number) =>
+      new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    const second = await signIn('una');
+    const viaGroup = await signIn('gus', ['payments-leads']);
+    const C = await makeWorkspace('Ledger');
+    await call(owner, 'PUT', `/workspaces/${C}/members/${second.userId}`, { role: 'owner' });
+    await call(owner, 'PUT', `/workspaces/${C}/groups`, { group: 'payments-leads', role: 'owner' });
+    const warnings = async (who: Actor, origin?: string) =>
+      (
+        (await call(who, 'GET', '/me/notifications', undefined, origin)).body.notifications as {
+          items: Notice[];
+        }
+      ).items.filter((notice) => notice.kind === 'gitlab-token' && notice.workspaceId === C);
+    const save = async (name: string, days: number) => {
+      gitlab.tokens.set(name, {
+        scopes: ['read_api'],
+        projects: ['platform/payments'],
+        expiresAt: inDays(days),
+      });
+      await call(owner, 'PUT', at(C, '/token'), { token: name });
+    };
+    await save('glpat-long', 60);
+    check((await warnings(second)).length === 0, 'nobody is told about one with weeks left');
+    await save('glpat-soon', 10);
+    const [warned] = await warnings(second);
+    check(
+      warned?.expiresAt === inDays(10) && warned.workspaceName === 'Ledger' && !warned.read,
+      'with ten days left an owner is told, and when it ends',
+    );
+    check(
+      (await warnings(owner)).length === 1 && (await warnings(viaGroup)).length === 1,
+      'every owner is, one through a group too',
+    );
+    check(
+      (await warnings(editor)).length === 0 && (await warnings(viewer)).length === 0,
+      'and nobody else',
+    );
+    await call(second, 'PATCH', `/me/notifications/${encodeURIComponent(warned.id)}`, {
+      read: true,
+    });
+    const again = await warnings(second);
+    check(again.length === 1 && again[0].read, 'once: read, it stays read');
+    await call(second, 'DELETE', `/me/notifications/${encodeURIComponent(warned.id)}`);
+    check((await warnings(second)).length === 0, 'and dismissed, it does not come back');
+    await save('glpat-new', 60);
+    check((await warnings(owner)).length === 0, 'replacing the token takes the warning away');
+    await save('glpat-over', -1);
+    check((await warnings(second)).length === 1, 'one that has run out is said to have');
+    await call(owner, 'DELETE', at(C, '/token'));
+    check((await warnings(second)).length === 0, 'and nothing once there is no token');
+
+    const day = (days: number) => Date.parse('2027-03-20') - days * 86_400_000;
+    check(
+      [20, 14, 9, 3, 1, 0, -30].map((days) => warningDue('2027-03-20', day(days))).join() ===
+        ',14,14,3,3,0,0' && warningDue(null) === null,
+      'two weeks before, three days before, and when it has: never where GitLab gives no day',
+    );
+  }
 
   console.log('\n=== Another key, or no GitLab ===');
   const rekeyed = await startStore('another-key-0123456789abcdef0123456789');

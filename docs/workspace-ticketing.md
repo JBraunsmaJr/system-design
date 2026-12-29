@@ -67,8 +67,8 @@ with it.
 | History, by whom    | Until items live in the workspace, the editor records history in the document, in the same edit as the change: it works for a standalone file, and is only as trustworthy as the document's editors. For workspace items the store records it. What a document recorded goes with its tickets when they are promoted, marked as recorded by the editor. |
 | Comments, promoted  | What was said about a ticket moves with it on promotion, into a comment log the workspace keeps.                                                                                                                                                                                                                                                        |
 | Item types          | One list of item types per workspace. On promotion a document's type is matched to the workspace's by name, and added when the workspace has none by that name.                                                                                                                                                                                         |
-| Scrum               | One person presents from the workspace's Board; nobody else's screen follows. Who has gone, the order and the notes are the workspace's, kept per day. No timers and nothing counted per person.                                                                                                                                                        |
-| Merge requests      | Read from GitLab when a scrum or ticket is opened, with a token per workspace. States and counts only, never stored. No webhooks or schedule for now, and nothing changes a ticket because of what GitLab says.                                                                                                                                         |
+| Scrum               | One person presents from the workspace's Board, and can go live so that others follow on their own screens. Who has gone, the order and the notes are the workspace's, kept per day. No timers and nothing counted per person.                                                                                                                          |
+| Merge requests      | Read from GitLab when a board, scrum or ticket is opened, with a token per workspace. States and counts only, never stored. No webhooks or schedule for now, and nothing changes a ticket because of what GitLab says.                                                                                                                                  |
 | Links across        | A link between a workspace item and an item still in a document is kept in the document, and moves to the workspace once both ends are there. The workspace holds only links between workspace items.                                                                                                                                                   |
 
 ### Not planned
@@ -188,13 +188,15 @@ Three things that pattern does not give, which the store must add:
    (`workspaceOwnStore.ts`); only work types, epics and objectives are offered. Deleting an item there shows it as removed in
    the documents that used it. A browser can be set to open on a workspace's view (`landing.ts`).
    - Comments show there on every ticket (`useItemComments.ts` with no document) and are the workspace's. Deleting a
-     ticket there deletes its comments too. Nobody can be mentioned from there, because a mention's notification opens a
-     document.
+     ticket there deletes its comments too. A mention made there has no document, and its notification opens this view.
    - Scrum (`src/components/timeline/scrum/`) opens from its Board. Its rules are in `src/domain/timeline/scrum.ts` and
      what it keeps in `scrumStore.ts`, beside the workspace's other work and outside undo. The ten latest rounds are kept,
      to know what changed since the last one. Looking saves nothing: the first **Next** starts the day's round.
+     Where a presenter is goes through the store like a demo's (`liveChannel.ts`, `useLiveScrum.ts`), so viewers can
+     follow. While someone presents, nobody else's **Next** marks anyone done.
    - What merge requests are waiting for comes from the store (`store/src/v2/gitlabRoutes.ts`, `store/src/gitlab.ts`;
-     see [trusted-store.md](trusted-store.md#gitlab)).
+     see [trusted-store.md](trusted-store.md#gitlab)). It answers for the workspace's own tickets only, also in a
+     document. The Board asks about open tickets in sprints that have started (`boardMergeRequests.ts`).
    - Not yet: a workspace item's links to items inside
      documents ("in _document name_"), and columns of the ticket table that only mean something in a document.
 7. **History by the store.** Done. The store applies each change to a workspace's work to its own copy and records

@@ -364,6 +364,10 @@ console.log('\n=== A running store answers as described ===');
     await run('takePartInWorkspacePoker', { body: { action: 'estimate', itemId: 'WORK-1' } });
     await run('readWorkspacePoker', { query: '?since=0&wait=1' });
     await run('endWorkspacePoker');
+    await run('readScrum');
+    await run('presentScrum', { body: { at: 'm-1', mode: 'stuck', itemId: null } });
+    await run('readScrum', { query: '?since=0&wait=1' });
+    await run('endScrum');
     const leftFeedback = await run('leaveFeedback', {
       body: { text: 'Too fast', place: { demoId: 'demo-1', beatKey: 'segment-1:0', beatIndex: 0 } },
     });
@@ -463,6 +467,7 @@ console.log('\n=== A running store answers as described ===');
         (workCommented.body?.comments as Json | undefined)?.items as { id: string }[] | undefined
       )?.[0]?.id ?? '';
     await run('readWorkComments');
+    await run('mentionableWorkspacePeople');
     await run('updateWorkComment', { body: { status: 'resolved' } });
     await run('removeWorkComment');
     await run('moveWorkItemComments', { query: '?itemId=PLAT-1', body: { itemId: 'PLAT-2' } });

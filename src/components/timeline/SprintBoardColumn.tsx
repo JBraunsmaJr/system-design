@@ -1,7 +1,7 @@
 import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useRef, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
-import { AlertTriangle, Bug, CircleSlash, Target } from 'lucide-react';
+import { AlertTriangle, Bug, CircleSlash, GitPullRequest, Target } from 'lucide-react';
 import {
   type CapacityReservation,
   getSprintActiveReservations,
@@ -30,6 +30,9 @@ import { MemberPicker } from '../team/MemberPicker';
 import { resolveWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { SprintQuickAdd } from './SprintQuickAdd';
+import { type MergeRequestAnswers, NO_ANSWERS } from '../../domain/requirements/mergeRequests';
+import { isOpen } from '../../domain/requirements/workflow';
+import { mergeRequestBadge } from '../../domain/timeline/boardMergeRequests';
 import { deprioritizedIn, describeDeprioritized } from '../../domain/requirements/scope';
 
 interface SprintBoardColumnProps {
@@ -56,6 +59,8 @@ interface SprintBoardColumnProps {
   onDragEndItem: () => void;
   onDropItem: (itemId: string, sprintId: string) => string | null;
   onUpdateItem: (id: string, patch: Partial<RequirementItem>) => void;
+  /** What GitLab said about the cards' merge requests. */
+  mergeRequestAnswers?: MergeRequestAnswers;
 }
 
 /**
@@ -85,6 +90,7 @@ export function SprintBoardColumn({
   onDragEndItem,
   onDropItem,
   onUpdateItem,
+  mergeRequestAnswers = NO_ANSWERS,
 }: SprintBoardColumnProps) {
   const workflow = useWorkflow();
   const dragOver = useDragOverState(draggedItemId);
@@ -365,6 +371,9 @@ export function SprintBoardColumn({
             const isBlocker = blockingItemIds.has(item.id);
             const parentEpic = parentEpicByItemId?.get(item.id);
             const aside = deprioritized.get(item.id);
+            const merge = isOpen(workflow, item)
+              ? mergeRequestBadge(item, mergeRequestAnswers)
+              : null;
             return (
               <div
                 key={item.id}
@@ -467,6 +476,16 @@ export function SprintBoardColumn({
                   )}
                 </div>
                 <div className="pi-board-item__title">{item.title || 'Untitled'}</div>
+                {merge && (
+                  <div
+                    className={`pi-board-item__merge-request is-${merge.tone}`}
+                    title={merge.detail}
+                  >
+                    <GitPullRequest size={11} aria-hidden="true" />
+                    {merge.label}
+                    {merge.more > 0 && ` +${merge.more} more`}
+                  </div>
+                )}
                 <div className="pi-board-item__footer">
                   {team && isItemWorkable(requirements, item) && (
                     <MemberPicker

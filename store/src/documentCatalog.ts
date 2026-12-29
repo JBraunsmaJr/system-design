@@ -146,6 +146,15 @@ export function presentationLogId(docId: string): string {
 }
 
 /**
+ * The same for a workspace's scrum: who is presenting it and whose turn it
+ * is. Named under the same prefix, which no document id may start with, and
+ * set apart from a document's by a second one.
+ */
+export function workspaceScrumLogId(workspaceId: string): string {
+  return `${PRESENTATION_LOG_PREFIX}workspace-scrum:${workspaceId}`;
+}
+
+/**
  * Where a document's planning poker session is kept: who is in it, which
  * item they are estimating and what each has voted. A log beside the
  * document's own, reached only through the document, because the store

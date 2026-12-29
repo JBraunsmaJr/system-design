@@ -102,6 +102,12 @@ export function mergeRequestIssues(status: MergeRequestStatus): TicketIssue[] {
   return issues;
 }
 
+/** Something was merged and nothing is still open: the ticket's own work is
+ * in, whatever its status says. */
+export const isMergedThroughout = (statuses: readonly MergeRequestStatus[]): boolean =>
+  statuses.some((status) => status.state === 'merged') &&
+  statuses.every((status) => status.state !== 'opened');
+
 /** What to say about a merge request that needs nothing. */
 export function mergeRequestState(status: MergeRequestStatus): string {
   if (status.state === 'merged') return 'Merged';

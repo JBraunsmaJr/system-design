@@ -404,7 +404,7 @@
         "operationId": "readNotifications",
         "tags": ["Notifications"],
         "x-required-role": "signed in",
-        "description": "Comments that mention the caller, tickets and epics of a workspace given to them, and ones of theirs no longer blocked, newest first. Only those whose document or workspace the caller may still read are listed. One about a ticket is taken back when it stops being true. At most 200 mentions and 200 about tickets are kept; older ones fall away.",
+        "description": "Comments that mention the caller, tickets and epics of a workspace given to them, ones of theirs no longer blocked, and GitLab tokens about to expire in workspaces they own, newest first. Only those whose document or workspace the caller may still read are listed. One about a ticket is taken back when it stops being true, and one about a token when it is replaced. At most 200 mentions and 200 others are kept; older ones fall away.",
         "responses": {
           "200": {
             "description": "The notifications.",
@@ -3228,6 +3228,149 @@
         "description": "Ends the session for everyone. When there is none, nothing changes and the reply says so."
       }
     },
+    "/v2/workspaces/{workspaceId}/scrum": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "Who is presenting the workspace's scrum, and where",
+        "operationId": "readScrum",
+        "tags": ["Sessions"],
+        "x-required-role": "viewer",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The version the caller last saw. Used with `wait`."
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25
+            },
+            "description": "Hold the reply up to this many seconds, until the version is greater than `since`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The scrum as it is being presented. `live` is false when nobody is presenting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scrum": {
+                      "$ref": "#/components/schemas/Scrum"
+                    }
+                  },
+                  "required": ["scrum"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "How the others follow a scrum on their own screens, including people who may only read the workspace. The position names a person and a ticket by id and carries nothing about them. It stops being live 45 seconds after it was last written."
+      },
+      "put": {
+        "summary": "Present the scrum, or move",
+        "operationId": "presentScrum",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScrumPosition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The caller is now the presenter, at this position.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scrum": {
+                      "$ref": "#/components/schemas/Scrum"
+                    }
+                  },
+                  "required": ["scrum"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "The presenter is the caller, from their sign-in. Writing again, at the same position or another, keeps it live; an editor who writes while someone else is presenting takes over. Who has gone and the notes are part of the workspace's work, not of this."
+      },
+      "delete": {
+        "summary": "Stop presenting the scrum",
+        "operationId": "endScrum",
+        "tags": ["Sessions"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "The scrum as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scrum": {
+                      "$ref": "#/components/schemas/Scrum"
+                    }
+                  },
+                  "required": ["scrum"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "description": "Ends the caller's own presentation. When someone else is presenting, or nobody is, nothing changes and the reply says what is so."
+      }
+    },
     "/v2/documents/{docId}/feedback": {
       "parameters": [
         {
@@ -5192,6 +5335,63 @@
         "description": "An editor of the workspace. A thread goes with its replies."
       }
     },
+    "/v2/workspaces/{workspaceId}/work/people": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "Who can be mentioned in a comment on the workspace's items",
+        "operationId": "mentionableWorkspacePeople",
+        "tags": ["Comments"],
+        "x-required-role": "viewer",
+        "description": "The people added to the workspace by name, and whoever has commented on its items. Someone who has their role through an identity-provider group is listed once they have commented.",
+        "responses": {
+          "200": {
+            "description": "The people, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "userId": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "me": {
+                            "type": "boolean",
+                            "description": "Whether this is the caller."
+                          }
+                        },
+                        "required": ["userId", "displayName", "me"]
+                      }
+                    }
+                  },
+                  "required": ["people"]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/v2/workspaces/{workspaceId}/work/comment-moves": {
       "parameters": [
         {
@@ -6639,11 +6839,11 @@
             "items": {
               "type": "string"
             },
-            "description": "The store ids of the people the comment mentions, each once, from `/v2/documents/{docId}/people`. Each one other than the author gets a notification."
+            "description": "The store ids of the people the comment mentions, each once, from `/v2/documents/{docId}/people` or `/v2/workspaces/{workspaceId}/work/people`. Each one other than the author gets a notification."
           },
           "docId": {
             "type": "string",
-            "description": "Only for a comment on a workspace item: the document it is written from, which the people mentioned are taken to."
+            "description": "Only for a comment on a workspace item: the document it is written from, which the people mentioned are taken to. Without it they are taken to the workspace."
           }
         },
         "required": ["text"]
@@ -6805,6 +7005,75 @@
           }
         },
         "required": ["docId", "version", "live", "position", "presenter", "mine", "updatedAt"]
+      },
+      "ScrumPosition": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Whose turn it is: a team member's id, or `wrap-up`."
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["status", "stuck"],
+            "description": "Which of a person's tickets are shown."
+          },
+          "itemId": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The ticket the presenter has open."
+          }
+        },
+        "required": ["at", "mode", "itemId"]
+      },
+      "Scrum": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up with every write. 0 before anyone has presented."
+          },
+          "live": {
+            "type": "boolean"
+          },
+          "position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScrumPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "presenter": {
+            "type": ["object", "null"],
+            "properties": {
+              "userId": {
+                "type": "string"
+              },
+              "name": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["userId", "name"]
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether the caller is the presenter."
+          },
+          "updatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "required": ["workspaceId", "version", "live", "position", "presenter", "mine", "updatedAt"]
       },
       "Poker": {
         "type": "object",
@@ -7330,12 +7599,12 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["mention", "assigned", "unblocked"],
-            "description": "`mention`: a comment mentions the caller. `assigned`: a ticket or epic of a workspace was given to them. `unblocked`: one of theirs is no longer waiting on other work."
+            "enum": ["mention", "assigned", "unblocked", "gitlab-token"],
+            "description": "`mention`: a comment mentions the caller. `assigned`: a ticket or epic of a workspace was given to them. `unblocked`: one of theirs is no longer waiting on other work. `gitlab-token`: the GitLab token of a workspace the caller owns runs out within 14 days, within 3, or has; given once for each."
           },
           "docId": {
             "type": "string",
-            "description": "The document the comment is on. Only for a `mention`, as are `docTitle`, `commentId` and `threadId`."
+            "description": "The document the comment is on, or was written from. Only for a `mention`, as are `docTitle`, `commentId` and `threadId`; absent, as is `docTitle`, for one written in the workspace's own view."
           },
           "docTitle": {
             "type": "string"
@@ -7348,7 +7617,7 @@
           },
           "itemId": {
             "type": "string",
-            "description": "The item it is about."
+            "description": "The item it is about. Not for a `gitlab-token`, nor are `from` and `excerpt`."
           },
           "commentId": {
             "type": "string"
@@ -7379,19 +7648,14 @@
           },
           "read": {
             "type": "boolean"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the token stops working. Only for a `gitlab-token`."
           }
         },
-        "required": [
-          "id",
-          "kind",
-          "workspaceId",
-          "workspaceName",
-          "itemId",
-          "from",
-          "excerpt",
-          "createdAt",
-          "read"
-        ]
+        "required": ["id", "kind", "workspaceId", "workspaceName", "createdAt", "read"]
       },
       "Notifications": {
         "type": "object",

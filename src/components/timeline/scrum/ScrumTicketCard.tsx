@@ -7,7 +7,7 @@ import { MergeRequestLines } from './MergeRequestLines';
 /**
  * A ticket in scrum mode: the board's card, with what changed since the
  * last scrum and what it is waiting for. `large` is the Stuck mode's, which
- * lists every reason and says how long it has been where it is.
+ * says how long it has been where it is.
  */
 export function ScrumTicketCard({
   ticket,
@@ -25,10 +25,9 @@ export function ScrumTicketCard({
   const { item, issues, changes } = ticket;
   const type = getItemType(requirements, item.typeId);
   const color = type?.color ?? 'var(--chrome-text-dim)';
-  // On the small card a merge request's issues are listed beneath it.
-  const listed = large
-    ? issues
-    : issues.filter((issue) => ['blocked', 'left-over', 'merged'].includes(issue.kind));
+  // A merge request's issues are listed beneath it, so that with several
+  // it is plain whose each one is. These are the ticket's own.
+  const listed = issues.filter((issue) => ['blocked', 'left-over', 'merged'].includes(issue.kind));
   const isStopped = issues.some((issue) => issue.tone === 'stop');
   return (
     <button
@@ -63,25 +62,12 @@ export function ScrumTicketCard({
         </span>
       )}
       <span className="pi-board-item__title">{item.title || 'Untitled'}</span>
-      {!large &&
-        listed.map((issue) => (
-          <span key={issue.label} className={`scrum-issue scrum-issue--${issue.tone}`}>
-            {issue.label}
-          </span>
-        ))}
-      <MergeRequestLines links={item.links} answers={answers} withIssues={!large} />
-      {large && (
-        <span className="scrum-card__issues">
-          {listed.map((issue, index) => (
-            <span
-              key={`${index}:${issue.label}`}
-              className={`scrum-issue scrum-issue--${issue.tone}`}
-            >
-              {issue.label}
-            </span>
-          ))}
+      {listed.map((issue) => (
+        <span key={issue.label} className={`scrum-issue scrum-issue--${issue.tone}`}>
+          {issue.label}
         </span>
-      )}
+      ))}
+      <MergeRequestLines links={item.links} answers={answers} />
     </button>
   );
 }

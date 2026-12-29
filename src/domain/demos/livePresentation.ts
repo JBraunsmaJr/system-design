@@ -18,9 +18,10 @@ export interface LivePosition {
   beatIndex: number;
 }
 
-/** A presentation in progress, as a follower sees it. */
-export interface LiveState {
-  position: LivePosition;
+/** A presentation in progress, as a follower sees it: a demo's, or with a
+ * position of another kind a scrum's (scrumLive.ts). */
+export interface LiveState<P = LivePosition> {
+  position: P;
   presenterName: string;
   /** This browser's own presentation. */
   mine: boolean;

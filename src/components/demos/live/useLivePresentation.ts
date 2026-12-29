@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PresenceInfo } from '../../../collab/sync/session';
 import {
   createPresentationChannel,
   type PresentationChannel,
 } from '../../../collab/trusted/presentationChannel';
 import { createTrustedStoreClient } from '../../../collab/trusted/trustedStoreClient';
+import { useLiveChannel } from '../../../collab/trusted/useLiveChannel';
 import {
   latestBroadcast,
   type LivePosition,
@@ -46,9 +47,6 @@ export interface LivePresentationOptions {
   broadcastPresence: (patch: Partial<PresenceInfo>) => void;
 }
 
-const noState = () => null;
-const neverChanges = () => () => {};
-
 /** Through the store. Null when the document is not in a workspace. */
 function useStoreChannel(storeUrl: string | null, docId: string, enabled: boolean) {
   const channel = useMemo<PresentationChannel | null>(
@@ -61,31 +59,7 @@ function useStoreChannel(storeUrl: string | null, docId: string, enabled: boolea
         : null,
     [enabled, storeUrl, docId],
   );
-
-  useEffect(() => {
-    if (!channel) return;
-    // Followed only while the page can be seen: see setWatching.
-    const watch = () => channel.setWatching(document.visibilityState === 'visible');
-    watch();
-    document.addEventListener('visibilitychange', watch);
-    // A presenter who closes the page says so, rather than leaving the
-    // audience to wait for the store to notice.
-    const closing = () => channel.stop({ closing: true });
-    window.addEventListener('pagehide', closing);
-    return () => {
-      document.removeEventListener('visibilitychange', watch);
-      window.removeEventListener('pagehide', closing);
-      // Left as it started, holding nothing open, rather than disposed: in
-      // development React runs this and then the effect again.
-      channel.stop({ closing: true });
-      channel.setWatching(false);
-    };
-  }, [channel]);
-
-  const state = useSyncExternalStore(
-    channel ? channel.subscribe : neverChanges,
-    channel ? channel.getState : noState,
-  );
+  const state = useLiveChannel(channel);
   return { channel, state };
 }
 

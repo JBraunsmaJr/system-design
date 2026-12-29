@@ -18,6 +18,7 @@ import { computePICapacities } from '../../domain/timeline/teamCapacity';
 import { ManageReservationsModal } from './ManageReservationsModal';
 import { SprintRow } from './SprintRow';
 import { SprintBoardColumn } from './SprintBoardColumn';
+import type { MergeRequestAnswers } from '../../domain/requirements/mergeRequests';
 import { PlanningDetailsFields } from './PlanningDetailsFields';
 import { PiObjectives } from './PiObjectives';
 
@@ -63,6 +64,8 @@ interface ProgramIncrementCardProps {
   /** Focus mode: the header and the board only. Goal, notes, objectives and
    * the sprint list are a click away outside it. */
   isFocused?: boolean;
+  /** What GitLab said, for the cards. */
+  mergeRequestAnswers?: MergeRequestAnswers;
 }
 
 /**
@@ -77,6 +80,7 @@ export function ProgramIncrementCard({
   milestones,
   team,
   itemsBySprintId,
+  mergeRequestAnswers,
   backlogItems,
   conflictSeverityByItemId,
   draggedItemId,
@@ -352,6 +356,7 @@ export function ProgramIncrementCard({
                 requirements={requirements}
                 milestones={milestones}
                 team={team}
+                mergeRequestAnswers={mergeRequestAnswers}
                 backlogItems={backlogItems}
                 conflictSeverityByItemId={conflictSeverityByItemId}
                 draggedItemId={draggedItemId}

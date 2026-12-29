@@ -252,8 +252,7 @@ view**. The view that opens has:
 - **Tickets**: every ticket, epic and objective the workspace has. New ones made here
   belong to the workspace from the start and need no document. Each has its
   [comments](./requirement#comments), here and when opened from the other tabs. They are the
-  same ones you see on that ticket in a document. To mention someone with `@`, comment from
-  a document.
+  same ones you see on that ticket in a document. Type `@` to mention someone in the workspace.
 - **Board**, **Gantt** and **Retro**: the workspace's plan across all of its
   documents, as on a document's [Plan](/guide/timeline) tab, with
   [planning poker](/guide/timeline#planning-poker) for its tickets.
@@ -308,23 +307,43 @@ shows the sprint that is running. If two are, it shows both.
 
 Who has gone, the order and the notes are saved in the workspace for the day, so you can close it and pick up where you
 were. **Start over** clears who has gone. Viewers can open it, move around and read the notes, but only editors
-change anything. It isn't a shared session: one person presents, and other people's screens don't follow.
+change anything.
+
+#### Following along
+
+Whoever runs the scrum can choose **Go live**, so people can follow on their own screen instead of a shared one. Everyone
+else in the workspace's view is offered **Follow along**. Their screen then shows the same person, the same mode and the
+same open ticket. A ticket you are writing a comment on stays open.
+
+Move by yourself and you are on your own until you choose **Follow** again. Only the presenter marks people done. Another
+editor who chooses **Go live** takes over, and leaving the scrum ends it.
 
 #### Merge requests
 
 If the workspace is connected to GitLab, each ticket that [links to a merge request](./requirement#pull-requests-and-links) shows what that is
 waiting for: a failed pipeline, merge conflicts, requested changes, unresolved threads or approvals. It also points out a
-ticket that is still open when its merge request was merged. This is on the ticket's own dialog too.
+ticket that is still open when its merge request was merged. With several merge requests, each has its own list.
 
-GitLab is asked when the scrum opens and when you choose **Refresh**. If it can't be reached the scrum
-works without it and says so at the top.
+You see this in three places:
+
+- **the scrum**;
+- **a ticket's dialog**, opened from the Board, Gantt or Breakdown;
+- **the Board**, where a card says the most serious thing and how many more there are. Point at it for all of them. Only
+  open tickets in sprints that have started say anything.
+
+It works the same in a document's Plan tab, for tickets that belong to the workspace. Tickets kept in the document only
+have the link.
+
+GitLab is asked when you open one of these, when you come back to the page after five minutes, and when you choose
+**Refresh** in the scrum. If it can't be reached, everything else works without it.
 
 ### Notifications
 
 The bell in the toolbar, and in the workspace's own view, tells you when:
 
 - someone **assigns you** a ticket or epic that belongs to the workspace;
-- one of yours is **no longer blocked**: everything that had to be finished first is done, dropped, or no longer linked.
+- one of yours is **no longer blocked**: everything that had to be finished first is done, dropped, or no longer linked;
+- the **GitLab token** of a workspace you own runs out: two weeks before, three days before, and when it has.
 
 Choosing one opens the ticket in the workspace's view. You are not told about changes you make yourself or about work
 that is already closed, and a notification goes away when it stops being true, for example because the ticket went to
@@ -404,7 +423,8 @@ Use a **group or project access token** limited to this team's projects, with th
 Everyone in the workspace sees merge request summaries through this one token, including people with no access to the
 project in GitLab. They see states, counts and who asked for changes, not titles or what was written.
 
-The token is tried before it is saved, and never shown again. **Test** tries it, **Replace** swaps it, for example
+The token is tried before it is saved, and never shown again. If it has an end date, the workspace's owners are
+[told before it runs out](#notifications). **Test** tries it, **Replace** swaps it, for example
 before it expires, and **Remove** deletes it from the server. It still works in GitLab until you revoke it there.
 
 ## Losing a laptop

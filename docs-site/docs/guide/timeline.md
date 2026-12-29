@@ -483,7 +483,8 @@ Work added and finished within the sprint, and work started before it began, are
   edge with the same.
 - **Pull requests.** A ticket's dialog, or the open item on the Requirements tab, takes links: paste a pull request, a merge request or anything else worth a
   click, and press Enter. Pull and merge requests are named the way their host names them (`acme/api #7`,
-  `platform/web !45`). A link is only a link: it never changes the ticket's status, since an open pull request may
+  `platform/web !45`). In a workspace connected to GitLab, cards also say
+  [what they are waiting for](./workspaces#merge-requests). A link is only a link: it never changes the ticket's status, since an open pull request may
   still be a draft.
 - **About the work, not the people.** The Retro reports per sprint, per status and per ticket. It never ranks or
   totals by person.

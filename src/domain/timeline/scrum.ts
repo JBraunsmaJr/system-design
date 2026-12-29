@@ -15,6 +15,7 @@
  */
 import {
   answersFor,
+  isMergedThroughout,
   mergeRequestIssues,
   type MergeRequestAnswers,
   NO_ANSWERS,
@@ -331,10 +332,7 @@ export function computeScrumBoard(sources: ScrumSources): ScrumBoard {
     const statuses = answersFor(item.links, answers).flatMap(({ answer }) => answer.status ?? []);
     for (const status of statuses) found.push(...mergeRequestIssues(status));
     // While another one is open the work is still going on.
-    if (
-      statuses.some((status) => status.state === 'merged') &&
-      statuses.every((status) => status.state !== 'opened')
-    ) {
+    if (isMergedThroughout(statuses)) {
       found.push({
         kind: 'merged',
         tone: 'wait',

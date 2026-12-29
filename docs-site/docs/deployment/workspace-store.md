@@ -210,7 +210,8 @@ them, everything else works the same.
   whole store. [Connecting GitLab](/guide/workspaces#connecting-gitlab) says which kind to make.
 - **The store asks GitLab, browsers don't.** The store has to be able to reach `GITLAB_URL`. People don't need a GitLab
   account to see the summary.
-- **It only asks when someone needs it**: when a scrum or a ticket is opened, or on **Refresh**. There is nothing to
+- **It only asks when someone needs it**: when a board, a scrum or a ticket is opened, when someone
+  comes back to one after five minutes, or on **Refresh**. There is nothing to
   schedule, and nothing to set up in GitLab besides the token. An answer is reused for a minute.
 - **Only GitLab gets the token.** It is sent to `GITLAB_URL` and nowhere else, whatever a ticket links to, and never to a
   browser.

@@ -947,6 +947,32 @@ button.pi-objectives__row:hover {
   word-break: break-word;
 }
 
+/* What its merge requests are waiting for, from GitLab. */
+.pi-board-item__merge-request {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: color-mix(in srgb, var(--merge-tone) 80%, var(--chrome-text));
+  font-size: var(--text-xs-plus);
+  line-height: 1.3;
+}
+
+.pi-board-item__merge-request svg {
+  flex-shrink: 0;
+}
+
+.pi-board-item__merge-request.is-stop {
+  --merge-tone: var(--danger);
+}
+
+.pi-board-item__merge-request.is-wait {
+  --merge-tone: var(--warning);
+}
+
+.pi-board-item__merge-request.is-ready {
+  --merge-tone: var(--success);
+}
+
 /* ---------- Sprint quick-add (Timeline board) ---------- */
 
 .sprint-quick-add__trigger {

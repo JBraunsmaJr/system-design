@@ -20,6 +20,29 @@ American English.
 
 ## [Unreleased]
 
+Upgrade the store together with the editor. With an older store, **Go live**, `@mentions` in the workspace view and the
+token warning aren't there.
+
+### Scrum
+
+- [MINOR] **Go live** lets people follow the scrum on their own screen: same person, same mode, same open ticket. They
+  can look around on their own and rejoin. Viewers can follow too.
+- [PATCH] In **Stuck**, a ticket with several merge requests now shows which problem belongs to which one.
+
+### GitLab
+
+- [MINOR] Cards on the board now say what their merge requests are waiting for.
+- [MINOR] You also see this for workspace tickets in a document's Plan tab. Before, it was only in the workspace view.
+- [MINOR] Workspace owners get a notification before the GitLab token expires: two weeks before, three days before, and
+  when it has expired.
+
+### Workspaces
+
+- [MINOR] You can `@mention` people in comments from the workspace view. The notification takes them straight to the
+  comment.
+- [PATCH] Esc now leaves **Focus** on the board in the workspace view. Before, nothing happened.
+- [PATCH] Clicking a notification while another tab of the workspace view was open didn't show the ticket. Now it does.
+
 ### Requirements
 
 - [PATCH] You can now add pull request and merge request links to a ticket from the Requirements tab. Before, you could

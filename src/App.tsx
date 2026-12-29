@@ -51,6 +51,7 @@ import { readLanding, takeOpening, writeLanding } from './app/landing';
 import { readDocumentParam } from './domain/storage/currentDocument';
 import { useTrustedWorkspaceSync } from './collab/trusted/useTrustedWorkspaceSync';
 import { useLivePresentation } from './components/demos/live/useLivePresentation';
+import { useMergeRequests } from './components/timeline/scrum/useMergeRequests';
 import { LiveBanner } from './components/demos/live/LiveBanner';
 import { useDemoFeedback } from './components/demos/feedback/useDemoFeedback';
 import { useItemComments } from './components/requirements/comments/useItemComments';
@@ -163,6 +164,8 @@ function App() {
   const [workspacePageItemId, setWorkspacePageItemId] = useState<string | null>(
     BOOT_ITEM_ADDRESS?.workspaceId ? BOOT_ITEM_ADDRESS.itemId : null,
   );
+  const [workspacePageCommentId, setWorkspacePageCommentId] = useState<string | null>(null);
+  const onWorkspacePageCommentHandled = useCallback(() => setWorkspacePageCommentId(null), []);
   const onWorkspacePageItemHandled = useCallback(() => {
     setWorkspacePageItemId(null);
     clearItemAddress();
@@ -341,6 +344,17 @@ function App() {
         : null,
     [inWorkspace, trustedStoreUrl, workspacePageId, openDocId, workspaceSync.readOnly],
   );
+  // What GitLab says about the workspace tickets the document uses. Asked
+  // only when the board or a ticket is opened (useMergeRequests).
+  const planWorkspaceId = inWorkspace ? (workspaceSync.workspace?.workspaceId ?? null) : null;
+  const planClient = useMemo(
+    () =>
+      planWorkspaceId && trustedStoreUrl
+        ? createTrustedStoreClient({ baseUrl: trustedStoreUrl })
+        : null,
+    [planWorkspaceId, trustedStoreUrl],
+  );
+  const mergeRequests = useMergeRequests(planClient, planWorkspaceId);
   // What people said about the demos: kept by the store for a workspace
   // document, so that viewers can leave some, and in the document otherwise.
   const demoFeedback = useDemoFeedback({
@@ -386,6 +400,9 @@ function App() {
   );
   const liveOther = live?.state && !live.state.mine ? live.state : null;
   const [followingLive, setFollowingLive] = useState(false);
+  const liveDemoTitle = liveOther
+    ? demosSnapshot.demos.find((d) => d.id === liveOther.position.demoId)?.title
+    : null;
   const [dismissedLive, setDismissedLive] = useState<string | null>(null);
   // One presentation, as far as dismissing its notice goes.
   const liveNotice = liveOther
@@ -996,7 +1013,10 @@ ${liveOther.position.demoId}`
   });
   const openNotification = useCallback(
     (notification: Notification) => {
-      if (notification.kind !== 'mention') {
+      if (notification.kind === 'gitlab-token') {
+        setWorkspaceSettingsId(notification.workspaceId);
+      } else if (notification.kind !== 'mention' || notification.docId === null) {
+        setWorkspacePageCommentId(notification.kind === 'mention' ? notification.commentId : null);
         setWorkspacePageItemId(notification.itemId);
         setWorkspacePageId(notification.workspaceId);
       } else if (notification.docId === openDocId) {
@@ -1392,6 +1412,7 @@ ${liveOther.position.demoId}`
                   chartMode={planChartMode}
                   documentId={activeDocId}
                   pokerSource={pokerSource}
+                  mergeRequests={mergeRequests}
                 />
               )}
               {viewMode === 'team' && (
@@ -1416,6 +1437,7 @@ ${liveOther.position.demoId}`
                 <BreakdownView
                   requirementsStore={plan.requirements}
                   comments={itemComments}
+                  mergeRequests={mergeRequests}
                   documentId={activeDocId}
                   canEdit={viewOnlyIn === null}
                   showToast={showToast}
@@ -1519,6 +1541,8 @@ ${liveOther.position.demoId}`
             onClose={closeWorkspacePage}
             focusItemId={workspacePageItemId}
             onFocusHandled={onWorkspacePageItemHandled}
+            focusCommentId={workspacePageCommentId}
+            onCommentFocusHandled={onWorkspacePageCommentHandled}
             listDocuments={listStoredDocuments}
             onOpenNotification={openNotification}
             showToast={showToast}
@@ -1568,12 +1592,12 @@ ${liveOther.position.demoId}`
         {liveOther && !followingLive && dismissedLive !== liveNotice && (
           <LiveBanner
             presenterName={liveOther.presenterName}
-            demoTitle={
-              demosSnapshot.demos.find((d) => d.id === liveOther.position.demoId)?.title || null
-            }
             onFollow={() => setFollowingLive(true)}
             onDismiss={() => setDismissedLive(liveNotice)}
-          />
+          >
+            is presenting {/* Its title, once this copy of the document has it. */}
+            {liveDemoTitle ? <span className="live-banner__demo">{liveDemoTitle}</span> : 'a demo'}
+          </LiveBanner>
         )}
         {followingLive && (
           <Suspense fallback={null}>

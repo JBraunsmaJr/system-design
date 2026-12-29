@@ -41,6 +41,15 @@ const assigned = {
   createdAt: '2026-01-05T10:00:00.000Z',
   read: true,
 };
+const token = {
+  id: 't1',
+  kind: 'gitlab-token',
+  workspaceId: 'w1',
+  workspaceName: 'Platform',
+  expiresAt: '2026-02-01',
+  createdAt: '2026-01-20T10:00:00.000Z',
+  read: false,
+};
 const list = parseNotifications([
   mention,
   mention,
@@ -50,28 +59,48 @@ const list = parseNotifications([
   { ...mention, id: 'n4', commentId: '' },
   { ...assigned, id: 'w3', workspaceId: undefined },
   { ...assigned, id: 'w4', createdAt: 'soon' },
+  { ...mention, id: 'n5', docId: undefined, docTitle: undefined },
+  { ...token, id: 't1' },
+  { ...token, id: 't2', expiresAt: 'soon' },
   'nonsense',
 ]);
 assert(
-  list.map((n) => n.id).join() === 'n1,w1,w2',
+  list.map((n) => n.id).join() === 'n1,w1,w2,n5,t1',
   'they are checked, each once, and a kind this editor does not know is left out',
 );
-const [first, second] = list;
+const [first, second, , inView, runsOut] = list;
 assert(
   first.kind === 'mention' &&
+    first.docId !== null &&
     first.fromName === 'Dee Okafor' &&
     first.docTitle === 'Checkout' &&
     !first.read,
   'one says who, where and whether it was read',
 );
-assert(second.fromName === 'Someone' && second.read, 'someone with no name is "Someone"');
+assert(
+  second.kind === 'assigned' && second.fromName === 'Someone' && second.read,
+  'someone with no name is "Someone"',
+);
 assert(parseNotifications(null).length === 0, 'nothing is no notifications');
 assert(
-  notificationHref('https://n.example/app/?doc=x#y', first) ===
-    'https://n.example/app/?doc=d1&item=REQ-3&comment=c1' &&
+  first.kind !== 'gitlab-token' &&
+    second.kind !== 'gitlab-token' &&
+    notificationHref('https://n.example/app/?doc=x#y', first) ===
+      'https://n.example/app/?doc=d1&item=REQ-3&comment=c1' &&
     notificationHref('https://n.example/app/', second) ===
       'https://n.example/app/?workspace=w1&item=PLAT-2',
   "a mention leads to its comment, and news of a ticket to the workspace's view",
+);
+assert(
+  inView.kind === 'mention' &&
+    inView.docId === null &&
+    notificationHref('https://n.example/app/', inView) ===
+      'https://n.example/app/?workspace=w1&item=REQ-3',
+  "one from the workspace's own view, with no document, leads there",
+);
+assert(
+  runsOut.kind === 'gitlab-token' && runsOut.expiresAt === '2026-02-01',
+  'a token running out is about a workspace, and no item',
 );
 assert(
   describeUnread(0) === 'Notifications' &&

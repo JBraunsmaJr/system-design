@@ -1,9 +1,8 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Maximize2, Minimize2, Radio, RefreshCw, X } from 'lucide-react';
 import { Button } from '../../../common/components/button/Button';
 import { initials } from '../../../common/utils/string';
 import type { ScrumStore } from '../../../collab/stores/scrumStore';
-import { describeLink } from '../../../domain/requirements/itemLinks';
 import { NO_ANSWERS } from '../../../domain/requirements/mergeRequests';
 import type { RequirementsDocument } from '../../../domain/requirements/requirementsTypes';
 import { initialStatus } from '../../../domain/requirements/workflow';
@@ -18,12 +17,15 @@ import {
   ticketsOf,
   WRAP_UP,
 } from '../../../domain/timeline/scrum';
+import { hasMergeRequest } from '../../../domain/timeline/boardMergeRequests';
+import { sameScrumPosition } from '../../../domain/timeline/scrumLive';
 import type { TeamDocument, TeamMember } from '../../../domain/timeline/teamTypes';
 import { useWorkflow } from '../../requirements/workflowContext';
 import { ScrumNotes } from './ScrumNotes';
 import { ScrumTicketCard } from './ScrumTicketCard';
 import { dayLabel, localDay } from './scrumDays';
-import type { MergeRequests } from './useMergeRequests';
+import type { LiveScrum } from './useLiveScrum';
+import { type MergeRequests, useAskAbout } from './useMergeRequests';
 import { useScrum } from './useScrum';
 
 /** What a board needs to offer scrum mode: only a workspace's has it. */
@@ -31,6 +33,9 @@ export interface ScrumSource {
   store: ScrumStore;
   /** May mark people done and write notes. */
   canEdit: boolean;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  live: LiveScrum;
 }
 
 const MODES: readonly { id: ScrumMode; label: string; title: string }[] = [
@@ -48,6 +53,10 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
  * Scrum mode: the team one person at a time, over the whole window, for
  * whoever is sharing their screen. See scrum.ts for the rules and
  * useScrum.ts for the moves.
+ *
+ * They can also go live: whoever follows in the notebook is shown the same
+ * person, the same mode and the same open ticket, until they move by
+ * themselves.
  */
 export function ScrumView({
   source,
@@ -57,6 +66,7 @@ export function ScrumView({
   team,
   documentId,
   isCovered,
+  openItemId,
   onOpenItem,
   onExit,
 }: {
@@ -68,15 +78,30 @@ export function ScrumView({
   documentId?: string;
   /** A ticket is open on top of it: the keys are that dialog's. */
   isCovered: boolean;
-  onOpenItem: (itemId: string) => void;
+  /** That ticket. */
+  openItemId: string | null;
+  /** Must be stable. */
+  onOpenItem: (itemId: string | null) => void;
   onExit: () => void;
 }) {
-  const { store, canEdit } = source;
+  const { store, canEdit, live } = source;
   const workflow = useWorkflow();
   const answers = mergeRequests?.answers ?? NO_ANSWERS;
+  const isLive = live.state?.mine ?? false;
+  const other = live.state && !live.state.mine ? live.state : null;
+  // Opened while someone presents, it goes along with them. Whoever was here
+  // before that is asked, and one who moves by themselves is left alone.
+  const [detached, setDetached] = useState(other === null);
+  const leader = detached ? null : other;
+  const [leaderName, setLeaderName] = useState<string | null>(null);
+  if (leader && leader.presenterName !== leaderName) setLeaderName(leader.presenterName);
+  const detach = useCallback(() => setDetached(true), []);
   const scrum = useScrum({
     store,
     canEdit,
+    isPresentedByOther: other !== null,
+    follow: leader?.position ?? null,
+    onStep: detach,
     requirements,
     programIncrements,
     team,
@@ -91,31 +116,44 @@ export function ScrumView({
     [team.members],
   );
 
-  // GitLab is asked when this opens, and about a ticket that joins later or
-  // gains a link. Never on a timer.
   const linked = useMemo(
     () =>
       [...board.byMember.values(), board.unassigned]
         .flat()
-        .filter(({ item }) =>
-          (item.links ?? []).some((link) => describeLink(link).kind === 'pull-request'),
-        )
-        .map(({ item }) => item),
+        .map(({ item }) => item)
+        .filter(hasMergeRequest),
     [board],
   );
-  const check = mergeRequests?.check;
-  const asked = useRef(new Set<string>());
+  useAskAbout(mergeRequests, linked);
+
+  // Presenting: the others are told of every move, and that it is over.
+  const { present, stop } = live;
+  const here = useMemo(
+    () => ({ at: current, mode, itemId: openItemId }),
+    [current, mode, openItemId],
+  );
+  const shared = isLive ? live.state!.position : null;
   useEffect(() => {
-    if (!check || !mergeRequests?.connected) return;
-    const fresh = linked.filter((item) =>
-      (item.links ?? []).some((link) => !asked.current.has(`${item.id} ${link.url}`)),
-    );
-    if (fresh.length === 0) return;
-    for (const item of fresh) {
-      for (const link of item.links ?? []) asked.current.add(`${item.id} ${link.url}`);
+    if (shared && !sameScrumPosition(shared, here)) present(here);
+  }, [shared, here, present]);
+  useEffect(() => stop, [stop]);
+
+  // Following: the presenter's ticket opens and closes here too, except
+  // under someone who is writing.
+  const theirItem = leader ? leader.position.itemId : undefined;
+  const openedForThem = useRef<string | null>(null);
+  const openNow = useRef(openItemId);
+  useEffect(() => {
+    openNow.current = openItemId;
+  });
+  useEffect(() => {
+    if (theirItem === undefined || isWriting()) return;
+    if (theirItem !== null) onOpenItem(theirItem);
+    else if (openNow.current !== null && openNow.current === openedForThem.current) {
+      onOpenItem(null);
     }
-    check(fresh.map((item) => item.id));
-  }, [check, mergeRequests?.connected, linked]);
+    openedForThem.current = theirItem;
+  }, [theirItem, onOpenItem]);
 
   // The whole page goes full screen, not this alone: menus and pickers are
   // put at the end of the page and would open out of sight.
@@ -190,7 +228,7 @@ export function ScrumView({
   }, [current]);
 
   const sprintNames = board.sprints.map((sprint) => sprint.name).join(' and ');
-  const here = order.filter((id) => (away.get(id) ?? 0) < 1 || gone.has(id));
+  const atScrum = order.filter((id) => (away.get(id) ?? 0) < 1 || gone.has(id));
   const notGone = order.filter((id) => !gone.has(id) && !scrum.isSkipped(id));
   const nameOf = (id: string) => memberById.get(id)?.name || 'Unnamed';
 
@@ -352,11 +390,51 @@ export function ScrumView({
           Shuffle order
         </label>
         <span className="scrum__dim" role="status">
-          {gone.size === 0 && here.length === 0
+          {gone.size === 0 && atScrum.length === 0
             ? ''
-            : `${here.filter((id) => gone.has(id)).length} of ${here.length} done`}
+            : `${atScrum.filter((id) => gone.has(id)).length} of ${atScrum.length} done`}
         </span>
+        <span className="scrum__following" role="status">
+          {leader ? (
+            <>
+              <span className="scrum__live-dot" aria-hidden="true" />
+              Following {leader.presenterName}
+            </>
+          ) : (
+            !live.state && !detached && leaderName && `${leaderName} stopped presenting`
+          )}
+        </span>
+        {other && detached && (
+          <Button variant="primary" size="sm" onClick={() => setDetached(false)}>
+            Follow {other.presenterName}
+          </Button>
+        )}
         <span className="scrum__spacer" />
+        {live.canPresent && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="scrum__share"
+            icon={
+              isLive ? <span className="scrum__live-dot" aria-hidden="true" /> : <Radio size={12} />
+            }
+            aria-pressed={isLive}
+            title={
+              isLive
+                ? 'Anyone in this workspace can follow along. Click to stop.'
+                : other
+                  ? `${other.presenterName} is presenting now. Going live takes over from them.`
+                  : 'Lets anyone in this workspace follow along on their own screen'
+            }
+            onClick={() => {
+              detach();
+              if (isLive) stop();
+              else present(here);
+            }}
+          >
+            {isLive ? 'Live - stop sharing' : 'Go live'}
+          </Button>
+        )}
         {mergeRequests?.connected && (
           <>
             <span
@@ -495,6 +573,19 @@ export function ScrumView({
         )}
       </footer>
     </div>
+  );
+}
+
+/** Whether this person is in the middle of writing something, which must not
+ * be taken from under them. */
+function isWriting(): boolean {
+  if (
+    document.activeElement?.closest('input:not([type="checkbox"]), textarea, [contenteditable]')
+  ) {
+    return true;
+  }
+  return [...document.querySelectorAll<HTMLTextAreaElement>('.modal-overlay textarea')].some(
+    (field) => field.value.trim() !== '',
   );
 }
 

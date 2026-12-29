@@ -29,8 +29,25 @@ function ago(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
 
+/** "expires Mar 3, 2027". The day is one in UTC, so it is the same date
+ * wherever it is read. */
+function tokenEnd(expiresAt: string, now = Date.now()): string {
+  const day = new Date(expiresAt).toLocaleDateString('en-US', {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  });
+  return `${Date.parse(expiresAt) <= now ? 'expired' : 'expires'} ${day}`;
+}
+
 /** What happened, in a line: "Dee gave you PLAT-12". */
 function What({ notification }: { notification: Notification }) {
+  if (notification.kind === 'gitlab-token') {
+    return (
+      <>
+        <strong>GitLab token</strong> {tokenEnd(notification.expiresAt)}
+      </>
+    );
+  }
   const item = <span className="notifications-menu__item-id">{notification.itemId}</span>;
   if (notification.kind === 'unblocked') return <>{item} is no longer blocked</>;
   return (
@@ -43,8 +60,8 @@ function What({ notification }: { notification: Notification }) {
 
 /**
  * The bell in the toolbar: the comments that mention the signed-in person,
- * the tickets given to them and the ones no longer blocked, with a count of
- * the ones not yet read.
+ * the tickets given to them, the ones no longer blocked and the GitLab
+ * tokens running out, with a count of the ones not yet read.
  *
  * Choosing one goes to what it is about and marks it read. Each can also be
  * marked read or unread, or dismissed, without going anywhere; dismissing
@@ -125,7 +142,8 @@ export function NotificationsMenu({ storeUrl, onOpen }: NotificationsMenuProps) 
             {items.length === 0 ? (
               <p className="notifications-menu__empty">
                 No notifications. You are told here when someone mentions you in a comment or
-                assigns you a workspace ticket, and when one of yours is no longer blocked.
+                assigns you a workspace ticket, when one of yours is no longer blocked, and when a
+                GitLab token of a workspace you own runs out.
               </p>
             ) : (
               <ul className="notifications-menu__list">
@@ -146,14 +164,19 @@ export function NotificationsMenu({ storeUrl, onOpen }: NotificationsMenuProps) 
                       <span className="notifications-menu__what">
                         <What notification={item} />
                       </span>
-                      {item.excerpt && (
+                      {item.kind === 'gitlab-token' && (
+                        <span className="notifications-menu__excerpt">
+                          Paste a new one in the workspace's settings.
+                        </span>
+                      )}
+                      {'excerpt' in item && item.excerpt && (
                         <span className="notifications-menu__excerpt">
                           {excerptWithImageNames(item.excerpt)}
                         </span>
                       )}
                       <span className="notifications-menu__where">
                         {[
-                          item.kind === 'mention' ? item.docTitle : '',
+                          'docTitle' in item ? item.docTitle : '',
                           item.workspaceName,
                           ago(item.createdAt),
                         ]

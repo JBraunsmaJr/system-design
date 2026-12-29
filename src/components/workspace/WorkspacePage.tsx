@@ -27,6 +27,8 @@ import { useImageLibrary } from '../images/imagesContext';
 import { TeamProviders } from '../team/TeamProviders';
 import { TeamView } from '../team/TeamView';
 import { TimelineView } from '../timeline/TimelineView';
+import { LiveBanner } from '../demos/live/LiveBanner';
+import { useLiveScrum } from '../timeline/scrum/useLiveScrum';
 import { useMergeRequests } from '../timeline/scrum/useMergeRequests';
 
 type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'breakdown' | 'team' | 'demos' | 'documents';
@@ -113,6 +115,8 @@ export function WorkspacePage({
   onClose,
   focusItemId = null,
   onFocusHandled,
+  focusCommentId = null,
+  onCommentFocusHandled,
   listDocuments,
   onOpenNotification,
   showToast,
@@ -129,6 +133,9 @@ export function WorkspacePage({
   focusItemId?: string | null;
   /** It has been shown, or is not here. Must be stable. */
   onFocusHandled?: () => void;
+  /** A comment on it to bring into view, and that it has been. */
+  focusCommentId?: string | null;
+  onCommentFocusHandled?: () => void;
   /** The documents that can be jumped to. Must be stable. */
   listDocuments: () => Promise<LinkableDocumentList>;
   onOpenNotification: (notification: Notification) => void;
@@ -138,6 +145,20 @@ export function WorkspacePage({
   const readOnly = workspace.role === 'viewer' || workspace.archivedAt !== null;
   const page = useWorkspacePage({ storeUrl, workspaceId, readOnly, showToast });
   const [tab, setTab] = useState<Tab>('tickets');
+  const [isScrumOpen, setIsScrumOpen] = useState(false);
+  const openTab = useCallback((next: Tab) => {
+    setTab(next);
+    setIsScrumOpen(false);
+  }, []);
+  // An item to open on is shown among the tickets, whatever was open.
+  const [focusShown, setFocusShown] = useState(focusItemId);
+  if (focusShown !== focusItemId) {
+    setFocusShown(focusItemId);
+    if (focusItemId !== null) {
+      setTab('tickets');
+      setIsScrumOpen(false);
+    }
+  }
   const imageLibrary = useImageLibrary({
     client: page.client,
     docId: null,
@@ -175,13 +196,30 @@ export function WorkspacePage({
     requirementsStore: page.requirements ?? NO_STORE,
     documentComments: undefined,
     authorName: '',
+    focusCommentId,
+    onFocusHandled: onCommentFocusHandled,
   });
   const requirementsStore = page.requirements && page.editable ? guardedStore : page.requirements;
 
+  const liveScrum = useLiveScrum(page.client, workspaceId, page.editable);
   const scrumSource = useMemo(
-    () => (page.scrum ? { store: page.scrum, canEdit: page.editable } : null),
-    [page.scrum, page.editable],
+    () =>
+      page.scrum
+        ? {
+            store: page.scrum,
+            canEdit: page.editable,
+            isOpen: isScrumOpen,
+            onOpenChange: setIsScrumOpen,
+            live: liveScrum,
+          }
+        : null,
+    [page.scrum, page.editable, isScrumOpen, liveScrum],
   );
+  // Someone else presenting the scrum, until told not to mention it.
+  const scrumPresenter =
+    liveScrum.state && !liveScrum.state.mine ? liveScrum.state.presenterName : null;
+  const [dismissedPresenter, setDismissedPresenter] = useState<string | null>(null);
+  if (scrumPresenter === null && dismissedPresenter !== null) setDismissedPresenter(null);
   const mergeRequests = useMergeRequests(page.client, workspaceId);
   const pokerSource = useMemo(
     () => ({ storeUrl, place: { workspaceId }, readOnly: !page.editable }),
@@ -231,11 +269,11 @@ export function WorkspacePage({
             demos: demos.demos.map((demo) => ({ id: demo.id, title: demo.title })),
             open: (demoId: string) => {
               setDemoToOpen((last) => ({ id: demoId, times: (last?.times ?? 0) + 1 }));
-              setTab('demos');
+              openTab('demos');
             },
           }
         : null,
-    [page.demosStore, demos.demos],
+    [page.demosStore, demos.demos, openTab],
   );
   // What a demo's plan segments show: the workspace's plan as it stands.
   const demoPlan = useMemo<PlanSources>(
@@ -273,15 +311,15 @@ export function WorkspacePage({
         key: `tab:${id}`,
         kind: 'page' as const,
         title: label,
-        go: () => setTab(id),
+        go: () => openTab(id),
       })),
       ...itemEntries(requirements, workflow, (itemId) => {
-        setTab('tickets');
+        openTab('tickets');
         setJumpItemId(itemId);
       }),
       ...(workspaceDemos ? demoEntries(workspaceDemos.demos, workspaceDemos.open) : []),
     ];
-  }, [isJumping, requirements, workflow, workspaceDemos]);
+  }, [isJumping, requirements, workflow, workspaceDemos, openTab]);
   const openDocument = useCallback(
     (docId: string) => {
       onClose();
@@ -341,7 +379,7 @@ export function WorkspacePage({
             className={`store-admin__tab${tab === id ? ' is-current' : ''}`}
             aria-current={tab === id ? 'page' : undefined}
             title={hint}
-            onClick={() => setTab(id)}
+            onClick={() => openTab(id)}
           >
             {label}
           </button>
@@ -445,6 +483,7 @@ export function WorkspacePage({
               <BreakdownView
                 requirementsStore={requirementsStore}
                 comments={comments}
+                mergeRequests={mergeRequests}
                 programIncrements={programIncrements}
                 milestones={milestones}
                 team={page.team}
@@ -469,6 +508,18 @@ export function WorkspacePage({
           </TeamProviders>
         )}
       </div>
+      {scrumSource && scrumPresenter && !isScrumOpen && dismissedPresenter !== scrumPresenter && (
+        <LiveBanner
+          presenterName={scrumPresenter}
+          onFollow={() => {
+            setTab('board');
+            setIsScrumOpen(true);
+          }}
+          onDismiss={() => setDismissedPresenter(scrumPresenter)}
+        >
+          is running the scrum
+        </LiveBanner>
+      )}
       {jumpQuery !== null && (
         <JumpDialog
           entries={jumpEntries}

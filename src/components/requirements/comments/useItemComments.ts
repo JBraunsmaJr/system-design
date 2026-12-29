@@ -61,8 +61,8 @@ export interface ItemComments {
   /** The last thing that went wrong, in words. */
   error: string | null;
   /**
-   * Who a comment can mention: the people a workspace document is shared
-   * with, without this person. Empty where comments are kept in the
+   * Who a comment can mention: the people a workspace document, or the
+   * workspace, is shared with, without this person. Empty where comments are kept in the
    * document, which knows nobody.
    */
   people: readonly CommentMention[];
@@ -272,20 +272,20 @@ export function useItemComments(options: ItemCommentsOptions): {
   const acceptWork = ofWork.accept;
 
   // Who can be mentioned, asked for when comments come on screen: it only
-  // matters to someone about to write one. Nobody in the workspace view: a
-  // mention's notification opens a document, and there is none.
-  const [known, setKnown] = useState<{ docId: string | null; people: CommentMention[] }>({
-    docId,
+  // matters to someone about to write one.
+  const sharedWith = docId ?? ofWorkspace;
+  const [known, setKnown] = useState<{ of: CommentsOf | null; people: CommentMention[] }>({
+    of: null,
     people: [],
   });
   useEffect(() => {
-    if (!client || !docId || !watching) return;
+    if (!client || !sharedWith || !watching) return;
     const controller = new AbortController();
-    client.mentionablePeople(docId, controller.signal).then(
+    client.mentionablePeople(sharedWith, controller.signal).then(
       (list) => {
         const others = Array.isArray(list) ? list.filter((person) => person?.me !== true) : [];
         setKnown({
-          docId,
+          of: sharedWith,
           people: parseMentions(
             others.map((person) => ({ id: person.userId, name: person.displayName })),
           ),
@@ -295,8 +295,8 @@ export function useItemComments(options: ItemCommentsOptions): {
       () => {},
     );
     return () => controller.abort();
-  }, [client, docId, watching]);
-  const people = client && known.docId === docId ? known.people : NO_PEOPLE;
+  }, [client, sharedWith, watching]);
+  const people = client && known.of === sharedWith ? known.people : NO_PEOPLE;
 
   const all = useMemo<CommentEntry[]>(() => {
     const viaDocument = documentComments.map((comment): CommentEntry => ({

@@ -18,13 +18,15 @@
  *   DELETE /v2/workspaces/:id/work/comments/:commentId     remove a comment
  *   DELETE /v2/workspaces/:id/work/comments?itemId=        remove everything said about one item
  *   PUT    /v2/workspaces/:id/work/comments?itemId=        point what was said about one item at its new id
+ *   GET    /v2/workspaces/:id/work/people                  who can be mentioned in one
  *   POST   /v2/workspaces/:id/work/comment-moves           take a promoted item's comments from a document
  *
  * Those are one log per workspace, read by anyone in it and moderated by
  * its editors. When an item is promoted from a document to the workspace,
  * what was said about it in the document moves to the workspace's log
  * under the item's new id, each comment still its author's and of its
- * time. A mention there opens the document the comment was written from.
+ * time. A mention there opens the document the comment was written from, or
+ * the workspace's own view for one written in it.
  *
  * Like the feedback on a document's demos (feedbackRoutes.ts), comments are
  * not in the document: they are a log of their own beside it
@@ -78,7 +80,12 @@ import {
 } from './context.ts';
 import { createEventLog } from './eventLog.ts';
 import { createChangeWaiters, MAX_WAIT_SECONDS } from './holdUntilChanged.ts';
-import { forgetMentions, moveMentions, notifyMention } from './notificationRoutes.ts';
+import {
+  forgetMentions,
+  type MentionPlace,
+  moveMentions,
+  notifyMention,
+} from './notificationRoutes.ts';
 
 export const MAX_COMMENT_TEXT = 2000;
 /** Comments a document may hold, replies and resolved threads included. */
@@ -114,7 +121,8 @@ interface Comment {
   status?: Status;
   /** The people it mentions, as they were named when it was written. */
   mentions?: { userId: string; name: string }[];
-  /** Of a workspace's comment: the document its mentions open. */
+  /** Of a workspace's comment: the document its mentions open. Absent when
+   * they open the workspace. */
   docId?: string;
 }
 
@@ -235,8 +243,20 @@ export async function documentPeople(context: V2Context, docId: string): Promise
   if (context.method !== 'GET') methodNotAllowed(context);
   context.describeForAudit('comments.people', docId);
   const { access } = await documentFor(context, docId, 'document.read');
-  const log = await commentsLog.read(context, commentsLogId(docId));
-  const people = await mentionable(context, access.workspace.workspaceId, log.state);
+  return sendPeople(context, access.workspace.workspaceId, commentsLogId(docId));
+}
+
+/** GET /v2/workspaces/:id/work/people. */
+export async function workspacePeople(context: V2Context, workspaceId: string): Promise<void> {
+  if (context.method !== 'GET') methodNotAllowed(context);
+  context.describeForAudit('work.comments.people');
+  await workspaceFor(context, workspaceId, 'document.read');
+  return sendPeople(context, workspaceId, workspaceCommentsLogId(workspaceId));
+}
+
+async function sendPeople(context: V2Context, workspaceId: string, logId: string): Promise<void> {
+  const log = await commentsLog.read(context, logId);
+  const people = await mentionable(context, workspaceId, log.state);
   return context.send(200, {
     people: [...people]
       .map(([userId, displayName]) => ({
@@ -382,7 +402,7 @@ export async function moveCommentsToWorkspace(
       await moveMentions(
         context,
         mentionedIn(moving.filter((comment) => comment.itemId === itemId)),
-        docId,
+        { docId },
         itemId,
         newIdOf.get(itemId)!,
       ).catch(() => {});
@@ -402,6 +422,18 @@ export async function moveCommentsToWorkspace(
 async function commentsAt(context: V2Context, scope: CommentScope): Promise<void> {
   const { caller, method } = context;
   const { logId } = scope;
+  /** Where the mentions in a comment kept here lead. */
+  const placeOf = (docId: string | null | undefined): MentionPlace =>
+    docId ? { docId } : (scope.ident as MentionPlace);
+  /** Comments grouped by that. */
+  const byPlace = (list: Comment[]): [MentionPlace, Comment[]][] => {
+    const groups = new Map<string, Comment[]>();
+    for (const comment of list) {
+      const docId = scope.docId ?? comment.docId ?? '';
+      groups.set(docId, [...(groups.get(docId) ?? []), comment]);
+    }
+    return [...groups].map(([docId, these]) => [placeOf(docId), these]);
+  };
   const commentId = context.parts[scope.idAt];
   if (context.parts.length > scope.idAt + 1) {
     fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
@@ -417,13 +449,11 @@ async function commentsAt(context: V2Context, scope: CommentScope): Promise<void
     });
   /** Nobody is still told about comments that are gone. */
   const forget = async (gone: Comment[]) => {
-    const docs = new Set(gone.map((c) => scope.docId ?? c.docId).filter(isId));
-    for (const docId of docs) {
-      const these = gone.filter((c) => (scope.docId ?? c.docId) === docId);
+    for (const [place, these] of byPlace(gone)) {
       await forgetMentions(
         context,
         mentionedIn(these),
-        docId,
+        place,
         these.map((c) => c.id),
       );
     }
@@ -551,7 +581,7 @@ async function commentsAt(context: V2Context, scope: CommentScope): Promise<void
         fail(
           400,
           'bad-request',
-          'Only people this document is shared with can be mentioned: see /people.',
+          `Only people ${scope.what.toLowerCase()} is shared with can be mentioned: see /people.`,
         );
       }
       const mentionDocId = mentionIds.length > 0 ? await scope.mentionDoc(body) : null;
@@ -573,9 +603,9 @@ async function commentsAt(context: V2Context, scope: CommentScope): Promise<void
       await afterwards(async () => {
         for (const userId of mentionIds) {
           // Nobody is told that they mentioned themselves.
-          if (userId === caller.principal.userId || !mentionDocId) continue;
+          if (userId === caller.principal.userId) continue;
           await notifyMention(context, userId, {
-            docId: mentionDocId,
+            place: placeOf(mentionDocId),
             itemId: comment.itemId,
             commentId: comment.id,
             threadId: comment.parentId ?? comment.id,
@@ -629,10 +659,8 @@ async function commentsAt(context: V2Context, scope: CommentScope): Promise<void
         await write({ t: 'move-item', from, to });
         await audit('comments.move-item', { from, to });
         await afterwards(async () => {
-          const docs = new Set(moved.map((c) => scope.docId ?? c.docId).filter(isId));
-          for (const docId of docs) {
-            const these = moved.filter((c) => (scope.docId ?? c.docId) === docId);
-            await moveMentions(context, mentionedIn(these), docId, from, to);
+          for (const [place, these] of byPlace(moved)) {
+            await moveMentions(context, mentionedIn(these), place, from, to);
           }
         });
       }

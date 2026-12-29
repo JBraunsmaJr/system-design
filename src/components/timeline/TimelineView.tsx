@@ -62,7 +62,8 @@ import { FilterMenu } from '../requirements/FilterMenu';
 import { PlanningPokerModal } from './poker/PlanningPokerModal';
 import { type PlanningPokerSource, usePlanningPoker } from './poker/usePlanningPoker';
 import { ScrumView, type ScrumSource } from './scrum/ScrumView';
-import type { MergeRequests } from './scrum/useMergeRequests';
+import { type MergeRequests, useAskAbout } from './scrum/useMergeRequests';
+import { boardMergeRequestItems } from '../../domain/timeline/boardMergeRequests';
 import { sortByWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { isObjectiveType } from '../../domain/requirements/objectives';
 import { RequirementDetailModal } from './RequirementDetailModal';
@@ -140,7 +141,7 @@ export function TimelineView({
   const poker = usePlanningPoker(pokerSource);
   const [isPokerOpen, setIsPokerOpen] = useState(false);
   const [isNextOpen, setIsNextOpen] = useState(false);
-  const [isScrumOpen, setIsScrumOpen] = useState(false);
+  const isScrumOpen = scrumSource?.isOpen ?? false;
   const fallbackMilestonesStore = useMemo(() => createLocalMilestonesStore([]), []);
   const activeMilestonesStore = milestonesStore ?? fallbackMilestonesStore;
 
@@ -247,7 +248,8 @@ export function TimelineView({
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (
         document.querySelector(
-          '.modal-overlay, [role="dialog"], .filter-menu__dropdown, .sprint-quick-add__dropdown',
+          // The workspace's view is a dialog too, and is what the board is in.
+          '.modal-overlay, [role="dialog"]:not(.workspace-page), .filter-menu__dropdown, .sprint-quick-add__dropdown',
         )
       )
         return;
@@ -473,6 +475,15 @@ export function TimelineView({
       itemsBySprintId.set(sprintId, sortByWorkPriority(list, priorityLevels));
     }
   }
+
+  // GitLab is asked about the work under way when the board opens.
+  const isBoard = chartMode === 'board';
+  const askedAbout = useMemo(
+    () =>
+      isBoard ? boardMergeRequestItems(requirements, programIncrements, workflow, todayISO()) : [],
+    [isBoard, requirements, programIncrements, workflow],
+  );
+  useAskAbout(mergeRequests, askedAbout);
 
   // An objective is added to a PI from that PI's card, and opened so its
   // title and business value can be filled in straight away.
@@ -756,7 +767,7 @@ export function TimelineView({
           <button
             type="button"
             className="timeline-view__scrum"
-            onClick={() => setIsScrumOpen(true)}
+            onClick={() => scrumSource.onOpenChange(true)}
             title="Go through the team one person at a time, full screen"
           >
             <Users size={12} />
@@ -862,6 +873,7 @@ export function TimelineView({
                   milestones={milestones}
                   team={team}
                   itemsBySprintId={itemsBySprintId}
+                  mergeRequestAnswers={mergeRequests?.answers}
                   backlogItems={backlogItems}
                   conflictSeverityByItemId={conflictSeverityByItemId}
                   draggedItemId={draggedItemId}
@@ -930,9 +942,10 @@ export function TimelineView({
           programIncrements={programIncrements}
           team={team ?? EMPTY_TEAM_DOCUMENT}
           documentId={documentId}
-          isCovered={selectedItemId !== null || selectedMilestoneId !== null}
+          isCovered={Boolean(selectedItem ?? selectedMilestone)}
+          openItemId={selectedItem?.id ?? null}
           onOpenItem={setSelectedItemId}
-          onExit={() => setIsScrumOpen(false)}
+          onExit={() => scrumSource.onOpenChange(false)}
         />
       )}
 

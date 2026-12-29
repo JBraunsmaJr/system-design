@@ -18,6 +18,7 @@ import {
   timeOffOn,
   WRAP_UP,
 } from '../../../domain/timeline/scrum';
+import type { ScrumPosition } from '../../../domain/timeline/scrumLive';
 import type { TeamDocument } from '../../../domain/timeline/teamTypes';
 
 const TICK_MS = 60_000;
@@ -25,11 +26,19 @@ const TICK_MS = 60_000;
 /**
  * A scrum in this browser: where it is, and moving through it. Who has gone
  * and in what order is the workspace's (scrumStore.ts). Someone who may only
- * view moves through it too, and marks nobody.
+ * view moves through it too, and marks nobody; nor does anyone while someone
+ * else is presenting it, who does the marking.
+ *
+ * `follow` is where that presenter is, while this browser goes along: it is
+ * taken there on every move of theirs. Moving here calls `onStep`, and what
+ * is shown stays put when `follow` goes.
  */
 export function useScrum({
   store,
   canEdit,
+  isPresentedByOther = false,
+  follow = null,
+  onStep,
   requirements,
   programIncrements,
   team,
@@ -38,6 +47,9 @@ export function useScrum({
 }: {
   store: ScrumStore;
   canEdit: boolean;
+  isPresentedByOther?: boolean;
+  follow?: ScrumPosition | null;
+  onStep?: () => void;
   requirements: RequirementsDocument;
   programIncrements: readonly ProgramIncrement[];
   team: TeamDocument;
@@ -64,8 +76,9 @@ export function useScrum({
     (next: ScrumMode) => {
       setModeState(next);
       savePlanBoardPrefs(documentId, { scrumMode: next });
+      onStep?.();
     },
-    [documentId],
+    [documentId, onStep],
   );
 
   const since = useMemo(() => lastScrumAt(rounds, today, team), [rounds, today, team]);
@@ -112,6 +125,14 @@ export function useScrum({
 
   // Where this browser is, once it has moved. Until then, where the scrum is.
   const [position, setPosition] = useState<{ day: string; at: string } | null>(null);
+  const [followed, setFollowed] = useState<ScrumPosition | null>(null);
+  if (follow !== followed) {
+    setFollowed(follow);
+    if (follow) {
+      setPosition({ day: today, at: follow.at });
+      setModeState(follow.mode);
+    }
+  }
   const isStop = (at: string | null | undefined): at is string =>
     at === WRAP_UP || (typeof at === 'string' && order.includes(at));
   const moved = position?.day === today ? position.at : null;
@@ -121,14 +142,16 @@ export function useScrum({
       ? round.current
       : (nextPerson(order, null, gone, isSkipped) ?? WRAP_UP);
 
+  const marks = canEdit && !isPresentedByOther;
   const goTo = (at: string) => {
+    onStep?.();
     setPosition({ day: today, at });
-    if (canEdit && round) store.setCurrent(today, at);
+    if (marks && round) store.setCurrent(today, at);
   };
   // Someone who marks nobody goes once through the order.
-  const passed = canEdit ? gone : new Set([...gone, ...order.slice(0, order.indexOf(current) + 1)]);
+  const passed = marks ? gone : new Set([...gone, ...order.slice(0, order.indexOf(current) + 1)]);
   const upNext =
-    current === WRAP_UP && !canEdit
+    current === WRAP_UP && !marks
       ? null
       : nextPerson(order, current === WRAP_UP ? null : current, passed, isSkipped);
   const next = () => {
@@ -137,7 +160,7 @@ export function useScrum({
       return;
     }
     const target = upNext ?? WRAP_UP;
-    if (canEdit) {
+    if (marks) {
       if (round) store.setGone(today, current, true);
       else {
         store.startRound({

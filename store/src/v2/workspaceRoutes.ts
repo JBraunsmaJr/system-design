@@ -34,6 +34,7 @@ import {
 } from './context.ts';
 import { workspaceDocuments } from './documentRoutes.ts';
 import { workspacePoker } from './pokerRoutes.ts';
+import { workspaceScrum } from './presentationRoutes.ts';
 import { workspaceTeam } from './teamRoutes.ts';
 import { workspaceWork } from './workRoutes.ts';
 
@@ -218,6 +219,11 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
   // /v2/workspaces/:id/poker
   if (section === 'poker' && context.parts.length === 3) {
     return workspacePoker(context, workspaceId);
+  }
+
+  // /v2/workspaces/:id/scrum
+  if (section === 'scrum' && context.parts.length === 3) {
+    return workspaceScrum(context, workspaceId);
   }
 
   // /v2/workspaces/:id/people?query=
