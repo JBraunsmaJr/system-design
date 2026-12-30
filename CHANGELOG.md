@@ -18,46 +18,46 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
-## [Unreleased]
+## [1.8.0] - 2026-12-30
 
 Upgrade the store together with the editor. With an older store, **Go live**, `@mentions` in the workspace view, the
 token warning and the new GitLab settings aren't there.
 
 ### Scrum
 
-- [MINOR] **Go live** lets people follow the scrum on their own screen: same person, same mode, same open ticket. They
+- **Go live** lets people follow the scrum on their own screen: same person, same mode, same open ticket. They
   can look around on their own and rejoin. Viewers can follow too.
-- [PATCH] In **Stuck**, a ticket with several merge requests now shows which problem belongs to which one.
+- In **Stuck**, a ticket with several merge requests now shows which problem belongs to which one.
 
 ### GitLab
 
-- [MINOR] Merge requests can link themselves. Start the title with the ticket, like `#PLAT-12 | Retry on timeout`, and it
+- Merge requests can link themselves. Start the title with the ticket, like `#PLAT-12 | Retry on timeout`, and it
   shows up on the ticket. Owners turn this on in the workspace's settings.
-- [MINOR] Tickets can move with their merge requests: draft is In Progress, open is In Review, merged is Done. You can pick
+- Tickets can move with their merge requests: draft is In Progress, open is In Review, merged is Done. You can pick
   other statuses. If a ticket has several, the one furthest behind decides. Finished tickets are never reopened.
-- [MINOR] Webhooks. GitLab tells the store when something changes, so tickets update within seconds instead of when someone
+- Webhooks. GitLab tells the store when something changes, so tickets update within seconds instead of when someone
   opens the board. GitLab has to be able to reach the store. The docs cover the setup.
-- [MINOR] The board has a **Refresh** button and says when GitLab was last checked. A refresh updates it for everyone, and
+- The board has a **Refresh** button and says when GitLab was last checked. A refresh updates it for everyone, and
   open pages pick up changes within 30 seconds.
-- [MINOR] Cards on the board now say what their merge requests are waiting for.
-- [MINOR] You also see this for workspace tickets in a document's Plan tab. Before, it was only in the workspace view.
-- [MINOR] Workspace owners get a notification before the GitLab token expires: two weeks before, three days before, and
+- Cards on the board now say what their merge requests are waiting for.
+- You also see this for workspace tickets in a document's Plan tab. Before, it was only in the workspace view.
+- Workspace owners get a notification before the GitLab token expires: two weeks before, three days before, and
   when it has expired.
 
 ### Workspaces
 
-- [MINOR] Workspace settings are easier to find your way around. General, Members, Documents, GitLab and Automation each
+- Workspace settings are easier to find your way around. General, Members, Documents, GitLab and Automation each
   have their own page instead of one long scroll.
-- [MINOR] Every workspace has its own ticket prefix, and you choose it when you create the workspace. If two of yours
+- Every workspace has its own ticket prefix, and you choose it when you create the workspace. If two of yours
   already share one, they keep working, but you need to change one before linking merge requests by title.
-- [MINOR] You can `@mention` people in comments from the workspace view. The notification takes them straight to the
+- You can `@mention` people in comments from the workspace view. The notification takes them straight to the
   comment.
-- [PATCH] Esc now leaves **Focus** on the board in the workspace view. Before, nothing happened.
-- [PATCH] Clicking a notification while another tab of the workspace view was open didn't show the ticket. Now it does.
+- Esc now leaves **Focus** on the board in the workspace view. Before, nothing happened.
+- Clicking a notification while another tab of the workspace view was open didn't show the ticket. Now it does.
 
 ### Requirements
 
-- [PATCH] You can now add pull request and merge request links to a ticket from the Requirements tab. Before, you could
+- You can now add pull request and merge request links to a ticket from the Requirements tab. Before, you could
   only do it in the ticket's dialog on the Plan tab.
 
 ## [1.7.0] - 2026-12-29
