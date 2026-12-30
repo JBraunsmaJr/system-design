@@ -59,10 +59,16 @@ export async function showWorkspace(page: Page, name: string) {
 }
 
 /** Creates a workspace from the menu, which then shows it. */
+let created = 0;
+
+/** Its tickets start with WORK, or for a later one WORK2 and so on: no two
+ * workspaces can have the same. */
 export async function createWorkspace(page: Page, name: string) {
+  created += 1;
   await openLocationMenu(page);
   await page.click('.trusted-workspace__new');
   await page.fill('#trusted-workspace-name', name);
+  await page.fill('.new-workspace-prefix input', created === 1 ? 'WORK' : `WORK${created}`);
   await page.click('.location-menu form button[type="submit"]');
   await page.waitForSelector('.location-menu [data-view="workspace"]');
 }

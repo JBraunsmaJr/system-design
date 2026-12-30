@@ -158,7 +158,7 @@ export interface RequirementItem {
   /** The ids this item had before it was promoted to the workspace, so it
    * is still found by the one people remember. */
   formerIds?: string[];
-  /** Pull requests and other links, added by hand (itemLinks.ts). Written
+  /** Pull requests and other links (itemLinks.ts). Written
    * as one value. Absent when there are none. */
   links?: ItemLink[];
   /** Free-form labels ("security", "tech-debt", "q3") for filtering -

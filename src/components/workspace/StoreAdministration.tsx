@@ -12,6 +12,8 @@
  * has: an administrator is an owner of every workspace, so the page reads
  * each one's members and documents and counts them (adminOverview.ts).
  */
+import { isTicketPrefix, newWorkspacePrefix } from '../../domain/requirements/ticketPrefix';
+import { NewWorkspacePrefix } from './NewWorkspacePrefix';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Archive, ArchiveRestore, Loader2, Pencil, Plus, RefreshCw, X } from 'lucide-react';
@@ -79,6 +81,7 @@ export function StoreAdministration({ client, me, onClose, onChanged }: StoreAdm
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState<string | null>(null);
+  const [newPrefix, setNewPrefix] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmingArchive, setConfirmingArchive] = useState(false);
   // Read when the page loads its data: "2 minutes ago" need not count up.
@@ -168,8 +171,9 @@ export function StoreAdministration({ client, me, onClose, onChanged }: StoreAdm
   const create = () =>
     act(async () => {
       if (newName === null) return;
-      const created = await client.createWorkspace(newName);
+      const created = await client.createWorkspace(newName, newWorkspacePrefix(newPrefix, newName));
       setNewName(null);
+      setNewPrefix(null);
       select(created.workspaceId);
     });
 
@@ -288,11 +292,21 @@ export function StoreAdministration({ client, me, onClose, onChanged }: StoreAdm
                     autoFocus
                     onChange={(e) => setNewName(e.target.value)}
                   />
+                  <NewWorkspacePrefix
+                    name={newName}
+                    typed={newPrefix}
+                    onChange={setNewPrefix}
+                    className="trusted-workspace__input"
+                  />
                   <Button
                     type="submit"
                     variant="primary"
                     size="sm"
-                    disabled={busy || newName.trim() === ''}
+                    disabled={
+                      busy ||
+                      newName.trim() === '' ||
+                      !isTicketPrefix(newWorkspacePrefix(newPrefix, newName))
+                    }
                   >
                     Create
                   </Button>

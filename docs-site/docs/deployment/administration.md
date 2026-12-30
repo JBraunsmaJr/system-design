@@ -79,7 +79,8 @@ default `WORKSPACE_CREATION=admins` nobody can create a workspace.
 ## Workspaces
 
 **Create one** with **New workspace** in the Workspaces panel. Name it for
-the team that will use it; names must be unique. Then open **Members** and
+the team that will use it; names must be unique. So must the ticket prefix, which is
+suggested from the name. Then open **Members** and
 give the team's group a role, or add people by name.
 
 **Who creates workspaces** is the store's `WORKSPACE_CREATION` setting:

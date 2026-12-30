@@ -235,7 +235,7 @@ in as `admin` with `KEYCLOAK_ADMIN_PASSWORD`, and switch to the
 1. Open `https://design.example.gov`, and choose **Sign in** in the
    toolbar.
 2. Choose **This browser** at the start of the toolbar, then **New workspace**, and name it for a
-   team. If the button is not there, you are not an administrator yet: see
+   team. Give its tickets a prefix, such as `PLAT`: no other workspace can have the same one. If the button is not there, you are not an administrator yet: see
    the box below.
 3. Choose the cog beside the workspace's name to open its settings. Under
    **Members**, in **Groups**, type the team's group exactly

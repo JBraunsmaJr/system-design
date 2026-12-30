@@ -211,6 +211,33 @@ export interface WorkspaceGitlab {
     /** GitLab said it can change things, which is more than it needs. */
     canWrite: boolean;
   } | null;
+  /** How it is set up, for its owners. Absent from a store that predates it. */
+  settings?: GitlabSettings | null;
+}
+
+/** How far a ticket's merge requests have come: the one furthest behind. */
+export type GitlabStage = 'draft' | 'review' | 'merged';
+
+export interface GitlabSettings {
+  /** Merge requests are linked to the tickets their titles begin with. */
+  linkByTitle: boolean;
+  /** Tickets are moved as their merge requests are. */
+  moveStatus: boolean;
+  /** The status each stage moves a ticket to, by id. Empty for none. */
+  statuses: Record<GitlabStage, string>;
+  /** The statuses there are to choose from. */
+  workflow: { id: string; label: string }[];
+  /** Null until the token GitLab signs its calls with is saved. */
+  webhook: { setAt: string; setBy: string | null; calledAt: string | null } | null;
+}
+
+export interface GitlabSettingsReply extends GitlabReply {
+  problem: string | null;
+  /** How many links were added and tickets moved by turning it on. */
+  linked?: number;
+  moved?: number;
+  /** With `preview`: what it would move. */
+  moves?: { itemId: string; from: string | null; to: string; mergeRequest: string }[];
 }
 
 export interface GitlabReply {
@@ -221,8 +248,25 @@ export interface GitlabReply {
 
 export interface MergeRequestsReply {
   /** Why none could be asked about, in words. */
-  problem: string | null;
-  mergeRequests: MergeRequestAnswer[];
+  problem?: string | null;
+  /** Null: nothing has changed since the version asked about. */
+  mergeRequests: MergeRequestAnswer[] | null;
+  /** Absent from a store that answers only what it was asked, and keeps
+   * nothing: there is nothing to follow then. */
+  version?: number;
+  /** The links that are there for the merge request's title. */
+  linked?: { itemId: string; url: string }[];
+  /** Null when GitLab is not set up to call the store. */
+  webhook?: { calledAt: string | null } | null;
+}
+
+export interface MergeRequestsCheck {
+  /** Past what the store knows from a moment ago. */
+  fresh?: boolean;
+  /** Or from longer ago than this. Without either, the store decides. */
+  maxAgeSeconds?: number;
+  /** Look for ones nobody linked, by their titles. */
+  search?: boolean;
 }
 
 /** One entry of a workspace's history, as the store answers it. */
@@ -235,6 +279,9 @@ export interface TrustedWorkHistory {
 export interface WorkIds {
   prefix: string;
   next: number;
+  /** Another workspace has the prefix too, from before the store kept them
+   * apart. */
+  shared?: boolean;
 }
 
 /** Whose images: a document's, or those of its workspace's tickets. */
@@ -414,8 +461,12 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
       return body.workspaces as TrustedWorkspace[];
     },
 
-    async createWorkspace(name: string): Promise<TrustedWorkspace> {
-      const { body } = await request('/workspaces', { method: 'POST', body: { name } });
+    /** `prefix` is what its ticket ids start with: no other workspace's. */
+    async createWorkspace(name: string, prefix?: string): Promise<TrustedWorkspace> {
+      const { body } = await request('/workspaces', {
+        method: 'POST',
+        body: { name, ...(prefix ? { prefix } : {}) },
+      });
       return body.workspace as TrustedWorkspace;
     },
 
@@ -1047,15 +1098,48 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
       return body as unknown as GitlabReply;
     },
 
-    /** What GitLab says about the merge requests linked to these tickets. */
+    /** Changes how GitLab changes tickets. With `preview`, only says what
+     * would move. */
+    async setGitlabSettings(
+      workspaceId: string,
+      settings: Partial<Pick<GitlabSettings, 'linkByTitle' | 'moveStatus' | 'statuses'>>,
+      preview = false,
+    ): Promise<GitlabSettingsReply> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}/gitlab/settings`, {
+        method: 'PUT',
+        body: { ...settings, ...(preview ? { preview } : {}) },
+      });
+      return body as unknown as GitlabSettingsReply;
+    },
+
+    /** Saves the token GitLab signs its calls with; null removes it. */
+    async setGitlabWebhook(workspaceId: string, token: string | null): Promise<GitlabReply> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/gitlab/webhook`,
+        token === null ? { method: 'DELETE' } : { method: 'PUT', body: { token } },
+      );
+      return body as unknown as GitlabReply;
+    },
+
+    /** What GitLab last said about the workspace's merge requests, without
+     * asking it. */
+    async followMergeRequests(workspaceId: string, since?: number): Promise<MergeRequestsReply> {
+      const { body } = await request(
+        `/workspaces/${id(workspaceId)}/gitlab/merge-requests${since === undefined ? '' : `?since=${since}`}`,
+      );
+      return body as unknown as MergeRequestsReply;
+    },
+
+    /** Asks GitLab about the merge requests on these tickets, where what the
+     * store knows is too old. */
     async mergeRequests(
       workspaceId: string,
       itemIds: readonly string[],
-      fresh = false,
+      check: MergeRequestsCheck = {},
     ): Promise<MergeRequestsReply> {
       const { body } = await request(`/workspaces/${id(workspaceId)}/gitlab/merge-requests`, {
         method: 'POST',
-        body: { itemIds, fresh },
+        body: { itemIds, ...check },
       });
       return body as unknown as MergeRequestsReply;
     },

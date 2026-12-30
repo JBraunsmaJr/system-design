@@ -33,6 +33,8 @@ export interface MergeRequestAnswer {
   url: string;
   status: MergeRequestStatus | null;
   problem?: MergeRequestProblem;
+  /** When GitLab said so, as an ISO instant. */
+  checkedAt?: string;
 }
 
 /** Answers by address. */

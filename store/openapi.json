@@ -684,6 +684,11 @@
                   "name": {
                     "type": "string",
                     "maxLength": 120
+                  },
+                  "prefix": {
+                    "type": "string",
+                    "description": "What its ticket ids start with: 2 to 10 letters and digits, starting with a letter, that no other workspace uses or has used. Without one it is WORK, or WORK2 and so on.",
+                    "examples": ["PLAT"]
                   }
                 },
                 "required": ["name"]
@@ -2224,7 +2229,7 @@
         "operationId": "setWorkIdPrefix",
         "tags": ["Work"],
         "x-required-role": "owner",
-        "description": "Changes what new ids start with. Items that already have an id keep it, and the numbers carry on: none is ever given twice.",
+        "description": "Changes what new ids start with. Items that already have an id keep it, and the numbers carry on: none is ever given twice. Refused when another workspace uses the prefix or ever has.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6480,7 +6485,7 @@
         "operationId": "readMergeRequests",
         "tags": ["GitLab"],
         "x-required-role": "viewer",
-        "description": "Asks GitLab, with the workspace's token, about the merge requests linked to these tickets. A link that is not to a merge request in the store's GitLab is left out. The answer is states, counts and who asked for changes, never titles or what anyone wrote. Answers are given again for a minute; `fresh` asks again.",
+        "description": "Asks GitLab, with the workspace's token, about the merge requests linked to these tickets, where what is known is too old: older than five minutes, or than `maxAgeSeconds`, or with `fresh` than a few seconds. While GitLab calls the workspace's webhook, only those nothing is known about are asked for by default. `search` also looks for merge requests whose titles begin with a ticket, where that is turned on. The answer is states, counts and who asked for changes, never titles or what anyone wrote.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6497,6 +6502,13 @@
                   },
                   "fresh": {
                     "type": "boolean"
+                  },
+                  "maxAgeSeconds": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "search": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["itemIds"]
@@ -6510,20 +6522,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "problem": {
-                      "type": ["string", "null"],
-                      "description": "Why nothing could be asked, in words."
-                    },
-                    "mergeRequests": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/MergeRequest"
-                      }
-                    }
-                  },
-                  "required": ["problem", "mergeRequests"]
+                  "$ref": "#/components/schemas/MergeRequests"
                 }
               }
             }
@@ -6541,6 +6540,301 @@
             "$ref": "#/components/responses/NotFound"
           }
         }
+      },
+      "get": {
+        "summary": "What GitLab last said",
+        "operationId": "followMergeRequests",
+        "tags": ["GitLab"],
+        "x-required-role": "viewer",
+        "description": "Does not ask GitLab. With `since`, `mergeRequests` is null when nothing has changed after that version.",
+        "responses": {
+          "200": {
+            "description": "What is known.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequests"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ]
+      }
+    },
+    "/v2/workspaces/{workspaceId}/gitlab/settings": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "put": {
+        "summary": "Set how GitLab changes tickets",
+        "operationId": "setGitlabSettings",
+        "tags": ["GitLab"],
+        "x-required-role": "owner",
+        "description": "Turns linking by title and moving tickets on or off, and chooses the statuses. What is left out stays as it is. Turning one on applies it to what is open already. With `preview` nothing is changed, and the answer is the tickets that would move. Linking by title needs a ticket prefix no other workspace shares.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "linkByTitle": {
+                    "type": "boolean"
+                  },
+                  "moveStatus": {
+                    "type": "boolean"
+                  },
+                  "statuses": {
+                    "$ref": "#/components/schemas/GitlabStatuses"
+                  },
+                  "preview": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings, and what they did.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "gitlab": {
+                      "$ref": "#/components/schemas/GitlabConnection"
+                    },
+                    "problem": {
+                      "type": ["string", "null"],
+                      "description": "Why GitLab could not be asked, in words."
+                    },
+                    "linked": {
+                      "type": "integer"
+                    },
+                    "moved": {
+                      "type": "integer"
+                    },
+                    "moves": {
+                      "type": "array",
+                      "description": "With `preview`.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "itemId": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": ["string", "null"]
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "mergeRequest": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["itemId", "from", "to", "mergeRequest"]
+                      }
+                    }
+                  },
+                  "required": ["gitlab", "problem"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/gitlab/webhook": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "put": {
+        "summary": "Save the webhook's token",
+        "operationId": "setGitlabWebhook",
+        "tags": ["GitLab"],
+        "x-required-role": "owner",
+        "description": "The signing token GitLab made for the webhook (`whsec_...`), or a secret token of at least 16 characters. Kept encrypted, and never sent back.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 500
+                  }
+                },
+                "required": ["token"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "gitlab": {
+                      "$ref": "#/components/schemas/GitlabConnection"
+                    }
+                  },
+                  "required": ["gitlab"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove the webhook's token",
+        "operationId": "removeGitlabWebhook",
+        "tags": ["GitLab"],
+        "x-required-role": "owner",
+        "description": "Calls from GitLab are refused from then on.",
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "gitlab": {
+                      "$ref": "#/components/schemas/GitlabConnection"
+                    }
+                  },
+                  "required": ["gitlab"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "summary": "GitLab calls",
+        "operationId": "receiveGitlabWebhook",
+        "tags": ["GitLab"],
+        "security": [],
+        "description": "Where a GitLab webhook sends merge request, comment and pipeline events. A call has to be signed with the webhook's signing token (`webhook-id`, `webhook-timestamp`, `webhook-signature`) or carry its secret token (`X-Gitlab-Token`). The store then asks GitLab about that merge request itself; nothing in the call is kept.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken, whether or not it matters to this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "received": {
+                      "const": true
+                    }
+                  },
+                  "required": ["received"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-required-role": "GitLab, by the webhook's token"
       }
     }
   },
@@ -7550,6 +7844,10 @@
           "next": {
             "type": "integer",
             "description": "The number the next id will have."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Another workspace uses or has used this prefix too, which only happens to workspaces from before prefixes were kept apart. Ids are then not unique across workspaces."
           }
         },
         "required": ["prefix", "next"],
@@ -7864,9 +8162,61 @@
                 "type": "boolean"
               }
             }
+          },
+          "settings": {
+            "type": ["object", "null"],
+            "description": "For owners, how it is set up.",
+            "properties": {
+              "linkByTitle": {
+                "type": "boolean",
+                "description": "Merge requests are linked to the tickets their titles begin with."
+              },
+              "moveStatus": {
+                "type": "boolean",
+                "description": "Tickets are moved as their merge requests are."
+              },
+              "statuses": {
+                "$ref": "#/components/schemas/GitlabStatuses"
+              },
+              "workflow": {
+                "type": "array",
+                "description": "The statuses there are to choose from.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id", "label"]
+                }
+              },
+              "webhook": {
+                "type": ["object", "null"],
+                "properties": {
+                  "setAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "setBy": {
+                    "type": ["string", "null"]
+                  },
+                  "calledAt": {
+                    "type": ["string", "null"],
+                    "format": "date-time",
+                    "description": "When GitLab last called, to the minute."
+                  }
+                },
+                "required": ["setAt", "setBy", "calledAt"]
+              }
+            },
+            "required": ["linkByTitle", "moveStatus", "statuses", "workflow", "webhook"]
           }
         },
-        "required": ["url", "connected", "token"]
+        "required": ["url", "connected", "token", "settings"]
       },
       "GitlabTokenCheck": {
         "type": "object",
@@ -7933,9 +8283,81 @@
               "changesRequestedBy",
               "approvalsLeft"
             ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When GitLab said so."
           }
         },
-        "required": ["url", "status"]
+        "required": ["url", "status", "checkedAt"]
+      },
+      "GitlabStatuses": {
+        "type": "object",
+        "description": "The status a ticket is moved to when its merge requests are at each stage. An empty string leaves the ticket where it is.",
+        "properties": {
+          "draft": {
+            "type": "string",
+            "description": "One is a draft."
+          },
+          "review": {
+            "type": "string",
+            "description": "None is a draft, and one is open."
+          },
+          "merged": {
+            "type": "string",
+            "description": "None is open, and one was merged."
+          }
+        }
+      },
+      "MergeRequests": {
+        "type": "object",
+        "properties": {
+          "problem": {
+            "type": ["string", "null"],
+            "description": "Why GitLab could not be asked, in words."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Goes up when anything here changes."
+          },
+          "mergeRequests": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/MergeRequest"
+            },
+            "description": "What GitLab last said about every merge request on the workspace's tickets."
+          },
+          "linked": {
+            "type": "array",
+            "description": "The links that are there because the title begins with the ticket.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "The merge request's address, its project in lower case."
+                }
+              },
+              "required": ["itemId", "url"]
+            }
+          },
+          "webhook": {
+            "type": ["object", "null"],
+            "description": "Null when GitLab is not set up to call.",
+            "properties": {
+              "calledAt": {
+                "type": ["string", "null"],
+                "format": "date-time"
+              }
+            },
+            "required": ["calledAt"]
+          }
+        },
+        "required": ["version", "mergeRequests"]
       }
     }
   }

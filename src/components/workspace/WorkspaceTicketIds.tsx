@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../../common/components/button/Button';
 import type { TrustedStoreClient, WorkIds } from '../../collab/trusted/trustedStoreClient';
-
-/** A letter, then letters and digits: 2 to 10 in all. As the store has it. */
-const PREFIX = /^[A-Z][A-Z0-9]{1,9}$/;
+import { isTicketPrefix, TICKET_PREFIX_HINT } from '../../domain/requirements/ticketPrefix';
 
 /**
  * What the ids of the workspace's own tickets start with (PLAT-12). The
@@ -47,8 +45,12 @@ export function WorkspaceTicketIds({
     try {
       setIds(await client.setWorkIdPrefix(workspaceId, wanted));
       setDraft(null);
-    } catch {
-      setError('The prefix was not changed. Check your connection and try again.');
+    } catch (cause) {
+      setError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : 'The prefix was not changed. Check your connection and try again.',
+      );
     } finally {
       setBusy(false);
     }
@@ -63,6 +65,12 @@ export function WorkspaceTicketIds({
           ? ' Changing the prefix applies to new tickets; the ones there keep their ids.'
           : ' An owner can change the prefix.'}
       </p>
+      {ids.shared && (
+        <p className="trusted-workspace__status">
+          Another workspace uses {ids.prefix} too, so {ids.prefix}-1 can mean two tickets. Each
+          workspace should have a prefix of its own.
+        </p>
+      )}
       {canChange && (
         <form
           className="trusted-workspace__row"
@@ -83,12 +91,8 @@ export function WorkspaceTicketIds({
             type="submit"
             variant="primary"
             size="sm"
-            disabled={busy || wanted === ids.prefix || !PREFIX.test(wanted)}
-            title={
-              PREFIX.test(wanted)
-                ? undefined
-                : '2 to 10 letters and digits, starting with a letter: PLAT, OPS2'
-            }
+            disabled={busy || wanted === ids.prefix || !isTicketPrefix(wanted)}
+            title={isTicketPrefix(wanted) ? undefined : TICKET_PREFIX_HINT}
           >
             Save
           </Button>

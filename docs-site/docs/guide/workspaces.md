@@ -281,9 +281,13 @@ deleted there too.
 instead of the last document. A document you choose, there or anywhere else in
 the notebook, still opens directly. **Back to the document** closes the view.
 
-An owner chooses what the ids start with under **Ticket ids** in the
-workspace's settings. A new prefix applies to new tickets; existing ones
-keep their ids, and no number is ever used twice.
+What the ids start with is chosen when the workspace is made, and an owner can
+change it under **Ticket ids** in the workspace's settings. A new prefix applies
+to new tickets; existing ones keep their ids, and no number is ever used twice.
+
+No two workspaces can have the same prefix, including one a workspace used
+before. Workspaces that already shared one keep working, and their settings say
+so. Give each its own.
 
 ### Scrum
 
@@ -334,8 +338,15 @@ You see this in three places:
 It works the same in a document's Plan tab, for tickets that belong to the workspace. Tickets kept in the document only
 have the link.
 
-GitLab is asked when you open one of these, when you come back to the page after five minutes, and when you choose
-**Refresh** in the scrum. If it can't be reached, everything else works without it.
+What GitLab said is saved in the workspace, so everyone sees the same thing. An open page picks up changes within 30
+seconds.
+
+The board and the scrum say how up to date it is. **Refresh** asks GitLab again about every ticket shown, and everyone
+else gets the answer too. Viewers can use it. GitLab is also asked when a link is added, when a scrum starts, and when
+you open a board or a ticket that wasn't checked in the last five minutes. With a [webhook](#webhook), GitLab says when
+something changes and you rarely need **Refresh**.
+
+If GitLab can't be reached, the last answer stays, with a note that says why.
 
 ### Notifications
 
@@ -426,6 +437,68 @@ project in GitLab. They see states, counts and who asked for changes, not titles
 The token is tried before it is saved, and never shown again. If it has an end date, the workspace's owners are
 [told before it runs out](#notifications). **Test** tries it, **Replace** swaps it, for example
 before it expires, and **Remove** deletes it from the server. It still works in GitLab until you revoke it there.
+
+#### Link by title
+
+Turn on **Link merge requests by the ticket in their title** and nobody has to paste links. Start the title with the
+ticket's id:
+
+| Title                          | Linked to           |
+| ------------------------------ | ------------------- |
+| `#PLAT-12 \| Retry on timeout` | PLAT-12             |
+| `PLAT-12: Retry on timeout`    | PLAT-12             |
+| `Draft: #PLAT-12 \| Retry`     | PLAT-12             |
+| `#PLAT-12 #PLAT-13 \| Retry`   | PLAT-12 and PLAT-13 |
+| `Undo the change from PLAT-12` | nothing             |
+
+- Only work items that belong to the workspace are linked: tickets, bugs and the like, not epics and not tickets kept in
+  a document.
+- Correct the title and the link moves to the right ticket.
+- Remove a link yourself and it isn't added again. Links you added yourself are never removed.
+- The workspace needs a [ticket prefix](#the-workspace-s-own-view) no other workspace shares.
+- The token has to be able to see the project.
+
+#### Move tickets
+
+Turn on **Move tickets as their merge requests move** and the status follows GitLab:
+
+| Merge requests on the ticket       | Status      |
+| ---------------------------------- | ----------- |
+| Any is a draft                     | In Progress |
+| None is a draft, at least one open | In Review   |
+| All are merged                     | Done        |
+
+Before it is turned on, you see which tickets would move and confirm. You can pick another status for each line, such as
+Testing for merged, or **Don't move**.
+
+- **The one furthest behind decides.** Two merged and one still a draft is In Progress.
+- **Closed without merging doesn't count.** If all of them are closed, the ticket stays where it is.
+- **A finished or dropped ticket is never reopened.** If a new merge request really does belong to it, move the ticket
+  yourself.
+- **Move a ticket by hand** and it stays there until its merge requests reach another line of the table.
+- The ticket's dialog says when GitLab moved it, and which merge request did.
+
+Don't combine this with a [pipeline that sets statuses](./automation). They would undo each other.
+
+#### Webhook
+
+With a webhook, GitLab tells the server when something changes, usually within seconds. Without one, the same things
+happen, but only when someone opens the board, starts a scrum or uses **Refresh**.
+
+1. In GitLab, open the group or project, then **Settings > Webhooks > Add new webhook**. A group webhook covers all its
+   projects. It needs GitLab Premium or Ultimate and the Owner role on the group. A project webhook needs Maintainer.
+2. Paste the **URL** from the workspace's settings.
+3. Select **Comments**, **Merge request events** and **Pipeline events**.
+4. Generate a **signing token**, copy it, and add the webhook. GitLab shows it once.
+5. Paste the token in the workspace's settings and save.
+
+Then use **Test** in GitLab. The settings say when the last event arrived. If none does, ask whoever runs the server to
+check [the network and certificate](/deployment/workspace-store#gitlab-webhooks).
+
+GitLab before 19.1 has no signing token. Type a secret token of at least 16 characters there and paste the same one here.
+
+GitLab doesn't send an event for everything. A conflict caused by someone else's merge, or one thread resolved out of
+several, shows up at the next check.
 
 ## Losing a laptop
 

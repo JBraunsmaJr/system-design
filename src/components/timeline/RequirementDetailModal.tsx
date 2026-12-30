@@ -1,3 +1,4 @@
+import { resolveStatus } from '../../domain/requirements/workflow';
 import { ItemReleaseFields } from '../requirements/ItemReleaseFields';
 import { WorkspaceBadge } from '../requirements/WorkspaceBadge';
 import { CopyItemLink } from '../requirements/CopyItemLink';
@@ -132,6 +133,10 @@ export function RequirementDetailModal({
     .filter((link) => describeLink(link).kind === 'pull-request')
     .map((link) => link.url)
     .join(' ');
+  // Said when the last to move it was GitLab, so nobody wonders who did.
+  const lastMove = item.history?.findLast((entry) => entry.field === 'status');
+  const movedByGitlab =
+    lastMove?.by?.id === 'gitlab' && typeof lastMove.to === 'string' ? lastMove : null;
   const checkMergeRequests = mergeRequests?.check;
   useEffect(() => {
     if (requestUrls !== '') checkMergeRequests?.([item.id]);
@@ -624,7 +629,19 @@ export function RequirementDetailModal({
             <MergeRequestLines
               links={(item.links ?? []).filter((link) => mergeRequests.answers.has(link.url))}
               answers={mergeRequests.answers}
+              isLinkedByTitle={(url) => mergeRequests.isLinkedByTitle(item.id, url)}
             />
+            {movedByGitlab && (
+              <p className="merge-requests__moved">
+                {movedByGitlab.by!.name} moved this to{' '}
+                {resolveStatus(workflow, movedByGitlab.to as string).label} on{' '}
+                {new Date(movedByGitlab.at).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                })}
+                .
+              </p>
+            )}
           </div>
         )}
 

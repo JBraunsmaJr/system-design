@@ -6,6 +6,12 @@ ticket when the pipeline knows it should move. It does this by calling the store
 This page has the calls, with examples for curl, GitHub Actions and GitLab CI. Making the service account is
 covered in [Workspaces](./workspaces#automation).
 
+::: tip Using GitLab?
+A workspace connected to GitLab can [link merge requests](./workspaces#link-by-title) and
+[move tickets](./workspaces#move-tickets) without a pipeline. Use that or a pipeline to set statuses, not both: they would
+undo each other.
+:::
+
 ## Before you start
 
 You need three things, all from **Workspace settings > Automation** (owners only):

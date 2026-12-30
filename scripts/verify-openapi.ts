@@ -135,6 +135,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/workHistory.ts',
     'store/src/v2/automationRoutes.ts',
     'store/src/v2/gitlabRoutes.ts',
+    'store/src/v2/gitlabWebhook.ts',
     'store/src/v2/presentationRoutes.ts',
     'store/src/v2/pokerRoutes.ts',
     'store/src/v2/feedbackRoutes.ts',
@@ -531,6 +532,14 @@ console.log('\n=== A running store answers as described ===');
       });
     }
     await run('readMergeRequests', { body: { itemIds: ['PLAT-10'] } });
+    await run('followMergeRequests');
+    await run('setGitlabSettings', { body: { linkByTitle: true, statuses: { review: '' } } });
+    await run('setGitlabWebhook', { body: { token: 'a-secret-token-0123' } });
+    await run('receiveGitlabWebhook', {
+      headers: { 'x-gitlab-token': 'a-secret-token-0123' },
+      body: { object_kind: 'push' },
+    });
+    await run('removeGitlabWebhook');
     await run('removeGitlabToken');
     await run('moveCommentsToWorkspace', {
       body: { docId: ids.docId, moves: [{ from: 'REQ-1', to: 'PLAT-3' }] },

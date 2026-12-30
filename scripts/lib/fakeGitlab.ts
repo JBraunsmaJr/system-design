@@ -7,6 +7,8 @@ import { createServer as createTlsServer } from 'https';
 import type { AddressInfo } from 'net';
 
 export interface FakeMergeRequest {
+  title?: string;
+  branch?: string;
   state?: string;
   draft?: boolean;
   pipeline?: string | null;
@@ -57,6 +59,29 @@ export async function startFakeGitlab(tls?: { key: string; cert: string }) {
         200,
         known.projects.slice(0, 1).map((id) => ({ id })),
       );
+    if (path === '/merge_requests') {
+      const text = (url.searchParams.get('search') ?? '').toLowerCase();
+      const size = Number(url.searchParams.get('per_page') ?? 20);
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const all = [...requests].filter(
+        ([name, one]) =>
+          url.searchParams.get('scope') === 'all' &&
+          url.searchParams.get('in') === 'title' &&
+          known.projects.includes(name.split('!')[0]) &&
+          (one.state ?? 'opened') === url.searchParams.get('state') &&
+          (one.title ?? '').toLowerCase().includes(text),
+      );
+      return send(
+        200,
+        all.slice((page - 1) * size, page * size).map(([name, one]) => ({
+          title: one.title,
+          state: one.state ?? 'opened',
+          web_url: `https://another-name.test/${name}`,
+          references: { full: name },
+        })),
+        { 'x-next-page': page * size < all.length ? String(page + 1) : '' },
+      );
+    }
     const found = /^\/projects\/([^/]+)\/merge_requests\/(\d+)(\/\w+)?$/.exec(path);
     if (!found) return send(404, { message: '404 Not Found' });
     const project = decodeURIComponent(found[1]);
@@ -73,7 +98,8 @@ export async function startFakeGitlab(tls?: { key: string; cert: string }) {
     if (!found[3]) {
       return send(200, {
         iid: Number(found[2]),
-        title: 'SECRET TITLE',
+        title: one.title ?? 'SECRET TITLE',
+        source_branch: one.branch ?? 'feature',
         description: 'SECRET DESCRIPTION',
         state: one.state ?? 'opened',
         draft: one.draft ?? false,

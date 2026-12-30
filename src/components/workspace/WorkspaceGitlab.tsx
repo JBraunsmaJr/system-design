@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../../common/components/button/Button';
+import { GitlabAutomation } from './GitlabAutomation';
 import type {
   GitlabReply,
   TrustedStoreClient,
@@ -51,18 +52,21 @@ export function WorkspaceGitlab({
   }, [client, workspaceId]);
 
   if (!state?.url) return null;
-  const attempt = async (work: () => Promise<GitlabReply>, failed: string) => {
+  const attempt = async <Reply extends GitlabReply>(
+    work: () => Promise<Reply>,
+    failed: string,
+  ): Promise<Reply | null> => {
     setBusy(true);
     setSaid(null);
     try {
       const reply = await work();
       setState(reply.gitlab);
       setSaid(reply.check ?? null);
-      return true;
+      return reply;
     } catch (cause) {
       const message = cause instanceof Error && cause.message ? cause.message : failed;
       setSaid({ ok: false, message });
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }
@@ -194,6 +198,16 @@ export function WorkspaceGitlab({
         >
           {said.message}
         </p>
+      )}
+      {token && state.settings && (
+        <GitlabAutomation
+          client={client}
+          workspaceId={workspaceId}
+          settings={state.settings}
+          canChange={canChange}
+          busy={busy}
+          attempt={attempt}
+        />
       )}
     </div>
   );

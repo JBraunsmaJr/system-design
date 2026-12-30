@@ -25,6 +25,7 @@ import * as Y from 'yjs';
 import { workspaceTeamLogId } from '../documentCatalog.ts';
 import type { V2Context } from './context.ts';
 import { isMissing } from './eventLog.ts';
+import type { Status } from './gitlabRules.ts';
 import { notifyWork, withdrawWork, type WorkNoticeKind } from './notificationRoutes.ts';
 
 interface Item {
@@ -161,7 +162,7 @@ export function noticesBetween(
 }
 
 /** The workspace's team, as its log has it. */
-async function readTeam(context: V2Context, workspaceId: string): Promise<Y.Doc> {
+export async function readTeam(context: V2Context, workspaceId: string): Promise<Y.Doc> {
   const doc = new Y.Doc();
   try {
     const { blobs } = await context.deps.documents.read(workspaceTeamLogId(workspaceId));
@@ -191,6 +192,29 @@ export function closedBy(team: Y.Doc): (status: string | undefined) => boolean {
     const category = categories.get(status);
     return category === 'done' || category === 'dropped';
   };
+}
+
+/** What a team starts with: as DEFAULT_WORKFLOW in the editor (workflow.ts). */
+const FIRST_STATUSES: readonly Status[] = [
+  { id: 'backlog', label: 'Backlog', category: 'not-started' },
+  { id: 'todo', label: 'To Do', category: 'not-started' },
+  { id: 'in-progress', label: 'In Progress', category: 'in-progress' },
+  { id: 'in-review', label: 'In Review', category: 'in-verification' },
+  { id: 'done', label: 'Done', category: 'done' },
+];
+
+/** The team's statuses, in its order. */
+export function statusesOf(team: Y.Doc): readonly Status[] {
+  const ranked = [...team.getMap<unknown>('workflowStatuses')].flatMap(([id, value]) => {
+    if (!(value instanceof Y.Map)) return [];
+    const { label, category, rank } = value.toJSON() as Record<string, unknown>;
+    if (typeof label !== 'string' || typeof category !== 'string') return [];
+    return [{ id, label, category, rank: typeof rank === 'number' ? rank : Infinity }];
+  });
+  if (ranked.length === 0) return FIRST_STATUSES;
+  return ranked
+    .sort((a, b) => (a.rank === b.rank ? a.id.localeCompare(b.id) : a.rank - b.rank))
+    .map(({ id, label, category }) => ({ id, label, category }));
 }
 
 /** Team member id -> the accounts that are that member. */

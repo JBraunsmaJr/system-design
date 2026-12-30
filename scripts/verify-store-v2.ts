@@ -1179,7 +1179,10 @@ async function run(label: string, backend: Backend) {
 
     // --- The work that belongs to a workspace ---------------------------------------------------
     {
-      const createdW = await call(admin, 'POST', '/workspaces', { name: 'V2W Work' });
+      const createdW = await call(admin, 'POST', '/workspaces', {
+        name: 'V2W Work',
+        prefix: 'v2w',
+      });
       const W = (createdW.body.workspace as { workspaceId: string }).workspaceId;
       await member(W, ed, 'editor');
       await member(W, vic, 'viewer');
@@ -1216,13 +1219,13 @@ async function run(label: string, backend: Backend) {
       const start = await call(vic, 'GET', ids);
       const startIds = start.body.ids as { prefix: string; next: number };
       check(
-        start.status === 200 && startIds.prefix === 'WORK' && startIds.next === 1,
-        'ids start at WORK-1 until the workspace chooses a prefix',
+        start.status === 200 && startIds.prefix === 'V2W' && startIds.next === 1,
+        'ids start at 1, with the prefix the workspace was made with',
       );
       check((await call(vic, 'POST', ids, {})).status === 403, 'a viewer cannot take an id');
       const first = await call(ed, 'POST', ids, {});
       check(
-        first.status === 201 && (first.body.taken as string[]).join() === 'WORK-1',
+        first.status === 201 && (first.body.taken as string[]).join() === 'V2W-1',
         'an editor takes the next id',
       );
       check(

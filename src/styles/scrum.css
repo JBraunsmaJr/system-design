@@ -384,6 +384,25 @@
   overflow-wrap: anywhere;
 }
 
+.merge-requests__moved {
+  margin: 8px 0 0;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
+}
+
+/* How up to date the merge requests are, on the board and in scrum mode. */
+.gitlab-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+}
+
+.gitlab-status__text {
+  color: var(--chrome-text-dim);
+  font-size: var(--text-xs-plus);
+}
+
 .merge-requests__name svg {
   margin-right: 5px;
   vertical-align: -1px;

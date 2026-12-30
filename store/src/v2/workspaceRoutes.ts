@@ -2,7 +2,7 @@
  * /v2/workspaces: workspaces, their members and their group mappings.
  *
  *   GET    /v2/workspaces                          the caller's workspaces
- *   POST   /v2/workspaces                          create one
+ *   POST   /v2/workspaces                          create one, with what its ticket ids start with
  *   GET    /v2/workspaces/:id                      one workspace
  *   PATCH  /v2/workspaces/:id                      rename it
  *   POST   /v2/workspaces/:id/archive              (administrators)
@@ -36,6 +36,7 @@ import { workspaceDocuments } from './documentRoutes.ts';
 import { workspacePoker } from './pokerRoutes.ts';
 import { workspaceScrum } from './presentationRoutes.ts';
 import { workspaceTeam } from './teamRoutes.ts';
+import { prefixForNew, requirePrefix, setPrefix } from './workIds.ts';
 import { workspaceWork } from './workRoutes.ts';
 
 /** How many people a search returns at most. */
@@ -61,13 +62,24 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
         fail(403, 'forbidden', 'Only store administrators can create workspaces here.');
       }
       const body = await context.readJson();
+      const wanted = body.prefix === undefined ? null : requirePrefix(body.prefix);
+      const prefix = await prefixForNew(context, wanted);
       const workspace = await translating(() =>
         deps.workspaces.createWorkspace({
           name: body.name as string,
           createdBy: principal.userId,
         }),
       );
-      await audit('workspace.create', { workspaceId: workspace.workspaceId, name: workspace.name });
+      // Taken by another being made at the same moment, it is the next that
+      // is free: the workspace is there, and its owner can choose again.
+      const { prefix: given } = await setPrefix(context, workspace.workspaceId, prefix).catch(
+        async () => setPrefix(context, workspace.workspaceId, await prefixForNew(context, null)),
+      );
+      await audit('workspace.create', {
+        workspaceId: workspace.workspaceId,
+        name: workspace.name,
+        prefix: given,
+      });
       return context.send(201, {
         workspace: workspaceJson({ workspace, role: 'owner', source: { kind: 'member' } }),
       });

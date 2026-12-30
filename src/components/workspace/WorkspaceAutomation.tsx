@@ -1,7 +1,8 @@
 import { getDocsUrl } from '../../domain/network/docsLocation';
 import { useEffect, useState } from 'react';
-import { Check, Copy, KeyRound, Trash2 } from 'lucide-react';
+import { KeyRound, Trash2 } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
+import { CopyButton } from '../../common/components/button/CopyButton';
 import type {
   AutomationAction,
   TrustedStoreClient,
@@ -46,8 +47,6 @@ export function WorkspaceAutomation({
   const [name, setName] = useState('');
   const [actions, setActions] = useState<ReadonlySet<AutomationAction>>(new Set(['links']));
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [copiedUrl, setCopiedUrl] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +85,6 @@ export function WorkspaceAutomation({
     attempt(async () => {
       const made = await client.createServiceAccount(workspaceId, name.trim(), [...actions]);
       setIssued({ name: made.account.name, token: made.token });
-      setCopied(false);
       setName('');
       return made.automation;
     }, 'The service account was not created. Check your connection and try again.');
@@ -139,16 +137,7 @@ export function WorkspaceAutomation({
           </p>
           <div className="trusted-workspace__row">
             <code className="workspace-automation__token-value">{issued.token}</code>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                void navigator.clipboard?.writeText(issued.token).then(() => setCopied(true));
-              }}
-            >
-              {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy'}
-            </Button>
+            <CopyButton text={issued.token} />
             <Button type="button" variant="ghost" size="sm" onClick={() => setIssued(null)}>
               Done
             </Button>
@@ -319,16 +308,7 @@ export function WorkspaceAutomation({
           <code className="workspace-automation__address" data-automation-url>
             {itemsUrl}
           </code>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              void navigator.clipboard?.writeText(itemsUrl).then(() => setCopiedUrl(true));
-            }}
-          >
-            {copiedUrl ? <Check size={12} /> : <Copy size={12} />} {copiedUrl ? 'Copied' : 'Copy'}
-          </Button>
+          <CopyButton text={itemsUrl} />
         </div>
         <p>
           <a href={`${getDocsUrl()}guide/automation`} target="_blank" rel="noopener">

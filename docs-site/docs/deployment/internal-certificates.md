@@ -86,3 +86,11 @@ log: `docker compose logs store`. For the identity provider, the reason is shown
 `NODE_TLS_REJECT_UNAUTHORIZED=0` makes the errors go away by accepting any certificate, for everything the store connects
 to. Anyone on the network could then pose as your identity provider or GitLab, and collect the tokens sent to them.
 :::
+
+## GitLab calling the store
+
+With a [webhook](/guide/workspaces#webhook), GitLab connects to the store, so GitLab has to trust the certificate on the
+store's address. `NODE_EXTRA_CA_CERTS` doesn't help here: it is about what the store trusts.
+
+On a GitLab installed with the Linux package, put your CA's certificate in `/etc/gitlab/trusted-certs/` and run
+`sudo gitlab-ctl reconfigure`. **Test** on the webhook's page in GitLab says whether it worked.

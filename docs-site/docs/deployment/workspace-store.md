@@ -210,13 +210,13 @@ them, everything else works the same.
   whole store. [Connecting GitLab](/guide/workspaces#connecting-gitlab) says which kind to make.
 - **The store asks GitLab, browsers don't.** The store has to be able to reach `GITLAB_URL`. People don't need a GitLab
   account to see the summary.
-- **It only asks when someone needs it**: when a board, a scrum or a ticket is opened, when someone
-  comes back to one after five minutes, or on **Refresh**. There is nothing to
-  schedule, and nothing to set up in GitLab besides the token. An answer is reused for a minute.
+- **It asks when there is a reason to**: a link is added, a scrum starts, someone uses **Refresh**, or a board or ticket
+  is opened and the last answer is older than five minutes. With a webhook, also when GitLab says something changed. An
+  open page asks the store every 30 seconds, and that never reaches GitLab.
 - **Only GitLab gets the token.** It is sent to `GITLAB_URL` and nowhere else, whatever a ticket links to, and never to a
   browser.
-- **Only states and counts come back**, and who asked for changes. The store never passes on
-  or saves the text of a merge request or its threads.
+- **States and counts are saved**, with who asked for changes and the branch's name. Titles are read to find tickets, and never
+  saved. Neither is the text of a merge request or its threads.
 - **Keep `SECRETS_KEY` safe, and apart from the database backups.** Tokens are encrypted with it, so a backup alone
   does not give them away. If you lose or change it, nothing else is affected, but each workspace has to paste its
   token again.
@@ -224,6 +224,22 @@ them, everything else works the same.
   [Internal Certificates](/deployment/internal-certificates).
 
 The approvals count needs GitLab Premium or Ultimate. On other tiers it is left out.
+
+### GitLab webhooks
+
+An owner can add a [webhook](/guide/workspaces#webhook), so GitLab calls the store at
+`/v2/workspaces/<id>/gitlab/webhook`. This is the other direction: **GitLab has to be able to reach the store**.
+
+- **Private addresses.** A self-managed GitLab doesn't call addresses on its own network unless it is told to. An
+  administrator allows the store's address under **Admin > Settings > Network > Outbound requests**.
+- **Certificate.** If the store's certificate comes from your own CA, GitLab has to trust that CA. See
+  [Internal Certificates](/deployment/internal-certificates#gitlab-calling-the-store).
+- **Proxy.** Pass the request body and the `webhook-*` and `x-gitlab-token` headers through unchanged, and don't put a
+  sign-in page in front of this address. The store checks the signature on every call and refuses the rest.
+- **Clocks.** A signed call more than five minutes off is refused, so keep the store's clock right.
+
+After four failed calls in a row, GitLab pauses the webhook for a while. After 40, it turns it off, and someone has to
+turn it on again in GitLab.
 
 ## Retention and legal hold
 

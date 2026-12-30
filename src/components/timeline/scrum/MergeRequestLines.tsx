@@ -14,9 +14,12 @@ import {
 export function MergeRequestLines({
   links,
   answers,
+  isLinkedByTitle,
 }: {
   links: readonly ItemLink[] | undefined;
   answers: MergeRequestAnswers;
+  /** Whether a link is there for the title, to say so. */
+  isLinkedByTitle?: (url: string) => boolean;
 }) {
   const requests = (links ?? []).filter((link) => describeLink(link).kind === 'pull-request');
   if (requests.length === 0) return null;
@@ -42,6 +45,9 @@ export function MergeRequestLines({
             )}
             {answer && !answer.status && (
               <span className="merge-requests__state">{describeProblem(answer.problem)}</span>
+            )}
+            {isLinkedByTitle?.(link.url) && (
+              <span className="merge-requests__state">Linked by its title</span>
             )}
           </span>
         );

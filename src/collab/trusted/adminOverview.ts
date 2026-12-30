@@ -160,6 +160,9 @@ export function describeWhen(iso: string, now: Date): string {
   return `${Math.round(days / 365)} years ago`;
 }
 
+/** The same within a sentence: "checked just now". */
+export const describeAgo = (iso: string, now: Date): string => describeWhen(iso, now).toLowerCase();
+
 /** Runs `task` over `items`, at most `limit` at a time, keeping order. */
 export async function inBatches<T, R>(
   items: readonly T[],

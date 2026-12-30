@@ -62,6 +62,7 @@ import { FilterMenu } from '../requirements/FilterMenu';
 import { PlanningPokerModal } from './poker/PlanningPokerModal';
 import { type PlanningPokerSource, usePlanningPoker } from './poker/usePlanningPoker';
 import { ScrumView, type ScrumSource } from './scrum/ScrumView';
+import { GitlabStatus } from './scrum/GitlabStatus';
 import { type MergeRequests, useAskAbout } from './scrum/useMergeRequests';
 import { boardMergeRequestItems } from '../../domain/timeline/boardMergeRequests';
 import { sortByWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
@@ -773,6 +774,10 @@ export function TimelineView({
             <Users size={12} />
             Scrum
           </button>
+        )}
+
+        {isBoard && mergeRequests?.connected && (askedAbout.length > 0 || scrumSource) && (
+          <GitlabStatus mergeRequests={mergeRequests} items={askedAbout} />
         )}
 
         <PresenceAvatarStack peers={peers} requirements={requirements} />

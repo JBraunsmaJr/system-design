@@ -128,7 +128,8 @@ Tickets, bugs and other work items have a **Pull requests and links** part, on t
 dialog on the Plan tab. Paste the address of a pull request, a merge request or anything else worth a click, and press
 Enter. The cross on a link removes it. An item holds up to 20.
 
-A link never changes a ticket's status. In a workspace connected to GitLab, the board, the ticket's dialog and the scrum also show
+In a workspace connected to GitLab, merge requests can be [linked by their title](./workspaces#link-by-title), and
+tickets can [move with them](./workspaces#move-tickets). Otherwise a link never changes a ticket's status. The board, the ticket's dialog and the scrum also show
 [what its merge requests are waiting for](./workspaces#merge-requests). A pipeline can add the links for you: see
 [Automation & CI](./automation).
 

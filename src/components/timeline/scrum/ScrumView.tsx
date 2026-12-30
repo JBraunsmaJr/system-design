@@ -1,5 +1,5 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Maximize2, Minimize2, Radio, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Maximize2, Minimize2, Radio, X } from 'lucide-react';
 import { Button } from '../../../common/components/button/Button';
 import { initials } from '../../../common/utils/string';
 import type { ScrumStore } from '../../../collab/stores/scrumStore';
@@ -21,6 +21,7 @@ import { hasMergeRequest } from '../../../domain/timeline/boardMergeRequests';
 import { sameScrumPosition } from '../../../domain/timeline/scrumLive';
 import type { TeamDocument, TeamMember } from '../../../domain/timeline/teamTypes';
 import { useWorkflow } from '../../requirements/workflowContext';
+import { GitlabStatus } from './GitlabStatus';
 import { ScrumNotes } from './ScrumNotes';
 import { ScrumTicketCard } from './ScrumTicketCard';
 import { dayLabel, localDay } from './scrumDays';
@@ -46,6 +47,10 @@ const MODES: readonly { id: ScrumMode; label: string; title: string }[] = [
     title: 'Only tickets that need something to move. People with none are skipped.',
   },
 ];
+
+/** A scrum starts from what GitLab says now, whoever asked it last, with
+ * merge requests nobody linked. */
+const AT_THE_START = { maxAgeSeconds: 60, search: true };
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -124,7 +129,7 @@ export function ScrumView({
         .filter(hasMergeRequest),
     [board],
   );
-  useAskAbout(mergeRequests, linked);
+  useAskAbout(mergeRequests, linked, AT_THE_START);
 
   // Presenting: the others are told of every move, and that it is over.
   const { present, stop } = live;
@@ -435,36 +440,7 @@ export function ScrumView({
             {isLive ? 'Live - stop sharing' : 'Go live'}
           </Button>
         )}
-        {mergeRequests?.connected && (
-          <>
-            <span
-              className={mergeRequests.problem ? 'scrum-issue scrum-issue--wait' : 'scrum__dim'}
-              role="status"
-            >
-              {mergeRequests.checking
-                ? 'Asking GitLab...'
-                : (mergeRequests.problem ??
-                  (mergeRequests.checkedAt !== null
-                    ? `GitLab checked at ${new Date(mergeRequests.checkedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
-                    : ''))}
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<RefreshCw size={12} />}
-              disabled={mergeRequests.checking || linked.length === 0}
-              title="Ask GitLab about the merge requests again"
-              onClick={() =>
-                mergeRequests.check(
-                  linked.map((item) => item.id),
-                  true,
-                )
-              }
-            >
-              Refresh
-            </Button>
-          </>
-        )}
+        {mergeRequests?.connected && <GitlabStatus mergeRequests={mergeRequests} items={linked} />}
         {scrum.hasStarted && canEdit && (
           <Button
             variant="ghost"

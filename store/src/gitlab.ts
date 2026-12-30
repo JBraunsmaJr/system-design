@@ -4,8 +4,9 @@
  * One GitLab, whose address is in the server's settings (GITLAB_URL): a
  * token is sent there and nowhere else, whatever a ticket links to and
  * wherever GitLab redirects. What comes back out of here is states, counts
- * and the names of reviewers who asked for changes. Titles, descriptions
- * and what people wrote in threads are read past and not returned.
+ * and the names of reviewers who asked for changes. Titles
+ * and branches come out too, for gitlabSync.ts to find tickets by, and go no
+ * further. Descriptions and what people wrote in threads are read past.
  */
 
 export interface MergeRequestStatus {
@@ -30,7 +31,7 @@ export interface MergeRequestAnswer {
 /** GitLab does not accept the token: wrong, expired, revoked. */
 export class TokenRefused extends Error {}
 /** It could not be asked, or could not answer. */
-class Unreachable extends Error {}
+export class Unreachable extends Error {}
 /** It was reached, and its certificate is not one the store accepts. No
  * token was sent. */
 export class CertificateRefused extends Error {
@@ -75,16 +76,45 @@ export interface TokenCheck {
   seesNothing: boolean;
 }
 
+/** An answer, with what the store needs of it and gives to nobody. */
+export interface AskedMergeRequest extends MergeRequestAnswer {
+  /** Read for the tickets it names. Never kept. */
+  title?: string;
+  /** Its source branch: how a pipeline of that branch is known to be its. */
+  branch?: string;
+}
+
+/** One found by its title. */
+export interface FoundMergeRequest {
+  url: string;
+  title: string;
+  state: MergeRequestStatus['state'];
+}
+
 export interface GitlabClient {
   url: string;
-  /** Whether an address is a merge request in this GitLab. */
-  recognizes(url: string): boolean;
+  /** The same for every address of one merge request in this GitLab, and
+   * null for anything else. */
+  keyOf(url: string): string | null;
+  /** The address of a project's merge request. */
+  urlOf(project: string, iid: number): string;
+  /** What a person calls it: "platform/web !45". */
+  nameOf(url: string): string;
   /**
    * Where each stands, in the order asked. Throws TokenRefused and
    * CertificateRefused, which are the same for all of them. Once GitLab
    * has failed to answer one, the ones not yet asked are not waited for.
    */
-  mergeRequests(token: string, urls: readonly string[]): Promise<MergeRequestAnswer[]>;
+  mergeRequests(token: string, urls: readonly string[]): Promise<AskedMergeRequest[]>;
+  /**
+   * Merge requests with `text` in their title, in every project the token
+   * can see. Throws as `mergeRequests` does, and Unreachable.
+   */
+  find(
+    token: string,
+    text: string,
+    of: { state: 'opened' | 'merged'; updatedAfter?: string },
+  ): Promise<FoundMergeRequest[]>;
   checkToken(token: string): Promise<TokenCheck>;
 }
 
@@ -181,7 +211,8 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
       const fault = CERTIFICATE_FAULTS[code];
       throw fault ? new CertificateRefused(fault, code) : new Unreachable();
     }
-    if (response.status >= 500) trouble(`it answered ${response.status}`);
+    if (response.status === 429) trouble('it said the store asks too often (429)');
+    else if (response.status >= 500) trouble(`it answered ${response.status}`);
     else lastTrouble = null;
     return response;
   }
@@ -224,7 +255,8 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
     });
   }
 
-  function placeOf(raw: string): string | null {
+  /** Its project and number, for an address in this GitLab. */
+  function partsOf(raw: string): { project: string; iid: string } | null {
     let url: URL;
     try {
       url = new URL(raw);
@@ -237,12 +269,17 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
     );
     if (!found) return null;
     try {
-      const project = encodeURIComponent(decodeURIComponent(found[1]));
-      return `/projects/${project}/merge_requests/${found[2]}`;
+      return { project: decodeURIComponent(found[1]), iid: found[2] };
     } catch {
       return null;
     }
   }
+
+  const urlOf = (project: string, iid: number | string) =>
+    `${base.origin}${root}/${project}/-/merge_requests/${iid}`;
+
+  const stateOf = (value: unknown): MergeRequestStatus['state'] =>
+    value === 'merged' ? 'merged' : value === 'closed' ? 'closed' : 'opened';
 
   async function unresolvedThreads(token: string, place: string): Promise<number> {
     let count = 0;
@@ -258,12 +295,21 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
     return count;
   }
 
-  async function statusOf(token: string, place: string): Promise<MergeRequestStatus | null> {
+  async function askOne(
+    token: string,
+    url: string,
+    { project, iid }: { project: string; iid: string },
+  ): Promise<AskedMergeRequest> {
+    const place = `/projects/${encodeURIComponent(project)}/merge_requests/${iid}`;
     const { body } = await get(token, place);
-    if (body === null) return null;
+    if (body === null) return { url, status: null, problem: 'not-found' };
     const request = asObject(body);
-    const state =
-      request.state === 'merged' ? 'merged' : request.state === 'closed' ? 'closed' : 'opened';
+    const about = {
+      url,
+      ...(typeof request.title === 'string' ? { title: request.title } : {}),
+      ...(typeof request.source_branch === 'string' ? { branch: request.source_branch } : {}),
+    };
+    const state = stateOf(request.state);
     const status: MergeRequestStatus = {
       state,
       draft: request.draft === true,
@@ -275,14 +321,14 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
       approvalsLeft: null,
     };
     // Nothing is waiting on one that is merged or closed.
-    if (state !== 'opened') return status;
+    if (state !== 'opened') return { ...about, status };
     const [threads, approvals, reviewers] = await Promise.all([
       unresolvedThreads(token, place),
       get(token, `${place}/approvals`),
       get(token, `${place}/reviewers`),
     ]);
     const left = asObject(approvals.body).approvals_left;
-    return {
+    const full: MergeRequestStatus = {
       ...status,
       unresolvedThreads: threads,
       approvalsLeft: typeof left === 'number' ? left : null,
@@ -293,21 +339,58 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
           return String(name || username || 'a reviewer').slice(0, 100);
         }),
     };
+    return { ...about, status: full };
   }
 
   return {
     url: `${base.origin}${root}`,
-    recognizes: (url) => placeOf(url) !== null,
+    keyOf(url) {
+      const parts = partsOf(url);
+      return parts && `${parts.project.toLowerCase()}!${parts.iid}`;
+    },
+    urlOf,
+    nameOf(url) {
+      const parts = partsOf(url);
+      return parts ? `${parts.project} !${parts.iid}` : url;
+    },
+    async find(token, text, { state, updatedAfter }) {
+      const query = new URLSearchParams({
+        scope: 'all',
+        in: 'title',
+        search: text,
+        state,
+        per_page: String(PAGE),
+        ...(updatedAfter ? { updated_after: updatedAfter } : {}),
+      });
+      const found: FoundMergeRequest[] = [];
+      let page: string | null = '1';
+      for (let n = 0; page && n < MAX_PAGES; n++) {
+        const reply = await get(token, `/merge_requests?${query}&page=${page}`);
+        for (const request of asList(reply.body)) {
+          // By its name and not its address, which is GitLab's own idea of
+          // where it is and may not be GITLAB_URL.
+          const name = /^(.+)!(\d+)$/.exec(String(asObject(request.references).full ?? ''));
+          if (!name || typeof request.title !== 'string') continue;
+          found.push({
+            url: urlOf(name[1], name[2]),
+            title: request.title,
+            state: stateOf(request.state),
+          });
+        }
+        page = reply.nextPage;
+      }
+      return found;
+    },
     async mergeRequests(token, urls) {
       let down = false;
       let refused: TokenRefused | CertificateRefused | null = null;
-      const answers = new Array<MergeRequestAnswer>(urls.length);
+      const answers = new Array<AskedMergeRequest>(urls.length);
       const work = urls.map((url, index) => ({ url, index }));
       const ask = async () => {
         for (let one = work.shift(); one && !refused; one = work.shift()) {
           const { url, index } = one;
-          const place = placeOf(url);
-          if (!place) {
+          const parts = partsOf(url);
+          if (!parts) {
             answers[index] = { url, status: null, problem: 'not-found' };
             continue;
           }
@@ -316,8 +399,7 @@ export function createGitlabClient(options: GitlabOptions): GitlabClient {
             continue;
           }
           try {
-            const status = await statusOf(token, place);
-            answers[index] = status ? { url, status } : { url, status: null, problem: 'not-found' };
+            answers[index] = await askOne(token, url, parts);
           } catch (error) {
             if (error instanceof TokenRefused || error instanceof CertificateRefused) {
               refused = error;

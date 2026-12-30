@@ -447,6 +447,79 @@
   gap: 8px;
 }
 
+.workspace-gitlab__toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--chrome-text-dim);
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.workspace-gitlab__toggle strong {
+  color: var(--chrome-text);
+}
+
+.workspace-gitlab__confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.workspace-gitlab__confirm p,
+.workspace-gitlab__confirm ul {
+  margin: 0;
+}
+
+.workspace-gitlab__confirm ul {
+  max-height: 160px;
+  padding-left: 18px;
+  overflow-y: auto;
+}
+
+.workspace-gitlab__stages {
+  display: grid;
+  gap: 6px;
+  margin-left: 24px;
+}
+
+.workspace-gitlab__stages label {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 200px);
+  align-items: center;
+  gap: 8px;
+  color: var(--chrome-text-dim);
+}
+
+.workspace-gitlab__heading {
+  margin: 6px 0 0;
+  font-size: var(--text-sm);
+}
+
+.workspace-gitlab__steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.45;
+}
+
+.new-workspace-prefix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-xs);
+}
+
+.new-workspace-prefix input {
+  flex: 0 1 90px;
+  width: 90px;
+}
+
 .workspace-automation__accounts {
   display: grid;
   gap: 4px;

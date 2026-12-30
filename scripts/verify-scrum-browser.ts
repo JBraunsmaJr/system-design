@@ -289,6 +289,10 @@ async function run() {
       expiresAt: isoDateOf(Date.now() + 5 * DAY),
     });
     gitlab.requests.set('platform/payments!4', { approvalsLeft: 1 });
+    gitlab.requests.set('platform/payments!5', {
+      title: 'Draft: #WORK-6 | Pay later',
+      draft: true,
+    });
     gitlab.requests.set('platform/payments!1', {
       pipeline: 'failed',
       threads: [false, false, false, true],
@@ -326,7 +330,7 @@ async function run() {
       ),
       'and can be tried again',
     );
-    await ada.locator('.workspace-gitlab').scrollIntoViewIfNeeded();
+    await ada.locator('.workspace-gitlab').first().scrollIntoViewIfNeeded();
     await shot(ada, '01-settings');
 
     // --- The board --------------------------------------------------------------------
@@ -775,6 +779,94 @@ async function run() {
     await ada.locator('[data-breakdown-item="WORK-1"]').first().click();
     check(await inDialog(), 'and from the Breakdown');
     await ada.keyboard.press('Escape');
+    await openScrum(ada);
+
+    // --- By itself -----------------------------------------------------------------------
+    console.log('\n=== GitLab moves tickets by itself ===');
+    await ada.keyboard.press('Escape');
+    await ada.waitForSelector('.scrum', { state: 'detached' });
+    await ada.click('.workspace-page__close');
+    // The ticket they were writing on.
+    await vic.keyboard.press('Escape');
+    await vic.waitForSelector('.requirement-detail-modal', { state: 'detached' });
+    const status = async (page: Page) =>
+      (await page.textContent('.gitlab-status [role="status"]')) ?? '';
+    check(
+      await eventually(async () => /GitLab checked /.test(await status(vic))),
+      'the board says when GitLab was asked',
+    );
+    await openWorkspaceSettings(ada, 'Platform Team');
+    const automation = ada.locator('[data-gitlab-automation]');
+    const toggle = (words: string) =>
+      automation.locator(`.workspace-gitlab__toggle:has-text("${words}") input`);
+    await toggle('in their title').click();
+    check(
+      await eventually(async () => /Linked 1 merge request/.test(await automation.innerText())),
+      'linking by title says what it linked',
+    );
+    await toggle('Move tickets').click();
+    const confirm = automation.locator('.workspace-gitlab__confirm');
+    await confirm.waitFor();
+    const planned = await confirm.innerText();
+    check(
+      /WORK-6: .+ to In Progress \(platform\/payments !5\)/.test(planned),
+      `moving tickets says first which would move (${planned.split('\n').slice(0, 5).join(' / ')})`,
+    );
+    await confirm.scrollIntoViewIfNeeded();
+    await shot(ada, '11-moves');
+    await confirm.locator('button:has-text("Turn on")').click();
+    check(
+      await eventually(async () => /Moved \d+ ticket/.test(await automation.innerText())),
+      'and moves them once that is agreed to',
+    );
+    check(
+      (await ada.textContent('[data-gitlab-webhook-url]'))!.endsWith(
+        `/v2/workspaces/${W}/gitlab/webhook`,
+      ),
+      'the webhook address is there to copy',
+    );
+    await ada.fill('#workspace-gitlab-webhook', 'a-secret-token-0123');
+    await automation.locator('form button:has-text("Save")').click();
+    await ada.waitForSelector('[data-gitlab-webhook]');
+    await ada.locator('[data-gitlab-webhook]').scrollIntoViewIfNeeded();
+    await shot(ada, '12-webhook');
+
+    gitlab.requests.set('platform/payments!5', { title: '#WORK-6 | Pay later' });
+    const reply = await fetch(`${theStore.origin}/v2/workspaces/${W}/gitlab/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-gitlab-token': 'a-secret-token-0123' },
+      body: JSON.stringify({
+        object_kind: 'merge_request',
+        project: { path_with_namespace: 'platform/payments' },
+        object_attributes: { iid: 5, title: '#WORK-6 | Pay later' },
+      }),
+    });
+    check(reply.status === 200, 'GitLab can call it');
+    const ready6 = vic.locator(
+      '.pi-board-item:has(.pi-board-item__id:text-is("WORK-6")):has-text("Ready to merge")',
+    );
+    check(
+      await eventually(async () => (await ready6.count()) > 0, 45_000),
+      'and someone looking at the board sees it without doing anything',
+    );
+    check(
+      await eventually(async () => /last event/.test(await status(vic)), 45_000),
+      'with when GitLab last called',
+    );
+    await shot(vic, '13-board');
+    await vic.click('.pi-board-item:has(.pi-board-item__id:text-is("WORK-6"))');
+    check(
+      await eventually(async () => {
+        const said = (await vic.textContent('.requirement-detail-modal .merge-requests')) ?? '';
+        const why = (await vic.textContent('.merge-requests__moved')) ?? '';
+        return (
+          /Linked by its title/.test(said) && /payments !5\) moved this to In Review/.test(why)
+        );
+      }),
+      'the ticket says who moved it, and why the link is there',
+    );
+    await shot(vic, '14-ticket');
+    await vic.keyboard.press('Escape');
     await openScrum(ada);
 
     // --- GitLab stops -----------------------------------------------------------------

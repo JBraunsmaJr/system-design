@@ -11,6 +11,8 @@
  * The menu's contents exist only while it is open, so nothing is asked of
  * the store until then.
  */
+import { isTicketPrefix, newWorkspacePrefix } from '../../domain/requirements/ticketPrefix';
+import { NewWorkspacePrefix } from './NewWorkspacePrefix';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -196,6 +198,7 @@ function LocationMenu({
   const [documents, setDocuments] = useState<ListedDocument[] | null>(null);
   const [query, setQuery] = useState('');
   const [newName, setNewName] = useState('');
+  const [newPrefix, setNewPrefix] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const workspace =
@@ -260,8 +263,9 @@ function LocationMenu({
   const createWorkspace = () =>
     act(async () => {
       if (!client) return;
-      const created = await client.createWorkspace(newName);
+      const created = await client.createWorkspace(newName, newWorkspacePrefix(newPrefix, newName));
       setNewName('');
+      setNewPrefix(null);
       await load();
       show({ kind: 'workspace', workspaceId: created.workspaceId });
     });
@@ -322,11 +326,21 @@ function LocationMenu({
             autoFocus
             onChange={(e) => setNewName(e.target.value)}
           />
+          <NewWorkspacePrefix
+            name={newName}
+            typed={newPrefix}
+            onChange={setNewPrefix}
+            className="location-menu__input"
+          />
           <Button
             type="submit"
             variant="primary"
             size="sm"
-            disabled={busy || newName.trim() === ''}
+            disabled={
+              busy ||
+              newName.trim() === '' ||
+              !isTicketPrefix(newWorkspacePrefix(newPrefix, newName))
+            }
           >
             Create
           </Button>

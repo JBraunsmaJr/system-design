@@ -6,7 +6,11 @@
  *   PUT    /v2/workspaces/:id/gitlab/token            save its token (owner)
  *   DELETE /v2/workspaces/:id/gitlab/token            remove it (owner)
  *   POST   /v2/workspaces/:id/gitlab/test             try the saved one (owner)
- *   POST   /v2/workspaces/:id/gitlab/merge-requests   where its tickets' merge requests stand (viewer)
+ *   PUT    /v2/workspaces/:id/gitlab/settings         link by title, move tickets (owner)
+ *   PUT    /v2/workspaces/:id/gitlab/webhook          save what GitLab signs its calls with (owner)
+ *   DELETE /v2/workspaces/:id/gitlab/webhook          remove it (owner)
+ *   GET    /v2/workspaces/:id/gitlab/merge-requests   what GitLab last said, without asking it (viewer)
+ *   POST   /v2/workspaces/:id/gitlab/merge-requests   ask GitLab, where what is known is too old (viewer)
  *
  * Which GitLab is the server's to say (GITLAB_URL), and only the token is
  * the workspace's: an owner who could name the address could have the store
@@ -15,58 +19,55 @@
  *
  * Everyone in the workspace sees the answers through that one token, also
  * for projects they cannot open. So a merge request is asked about only when
- * one of the workspace's own tickets links to it, and the answer is states
- * and counts (gitlab.ts).
+ * one of the workspace's own tickets links to it or its title names one, and
+ * the answer is states and counts (gitlab.ts).
+ *
+ * The asking, linking and moving is gitlabSync.ts, and GitLab's own calls
+ * gitlabWebhook.ts.
  */
 import { randomBytes } from 'crypto';
-import {
-  CertificateRefused,
-  type GitlabClient,
-  type MergeRequestAnswer,
-  type TokenCheck,
-  TokenRefused,
-} from '../gitlab.ts';
-import type { SecretBox } from '../secrets.ts';
-import { itemsOf, linksOf, readWork } from './automationRoutes.ts';
+import type { TokenCheck } from '../gitlab.ts';
+import { positiveInt } from '../httpService.ts';
 import { fail, methodNotAllowed, workspaceFor, type V2Context } from './context.ts';
+import { NO_STATUS, type Stage, STAGES, statusFor } from './gitlabRules.ts';
+import {
+  changeState,
+  type GitlabSettings,
+  type GitlabState,
+  readSettings,
+  readState,
+  saveSettings,
+  stateVersion,
+} from './gitlabState.ts';
+import {
+  describeCertificate,
+  type GitlabAccess,
+  movesIfTurnedOn,
+  NOT_CONNECTED,
+  startMoving,
+  type SyncResult,
+  syncWithGitlab,
+  UNREADABLE,
+} from './gitlabSync.ts';
 import { readToken, type SavedToken, saveToken } from './gitlabToken.ts';
-
-export interface GitlabAccess {
-  client: GitlabClient;
-  secrets: SecretBox;
-}
+import { ownPrefixes, readPrefix } from './workIds.ts';
+import { readTeam, statusesOf } from './workNotices.ts';
 
 const MAX_TOKEN = 500;
+/** Of a webhook's secret: guessing one lets anybody call. */
+const MIN_SECRET = 16;
 const MAX_ITEMS = 2000;
-/** Merge requests asked about at once. More than any sprint's. */
-const MAX_REQUESTS = 300;
-/** How long an answer is given again without asking GitLab. */
-const REMEMBER_MS = 60_000;
-/** The same for someone who asked for it fresh: several people pressing
- * Refresh together are one question. */
-const REMEMBER_FRESH_MS = 5_000;
+/** How old an answer may be for someone who asked for it fresh: several
+ * people pressing Refresh together are one question. */
+const FRESH_MS = 5_000;
+/** For someone who only opened a board or a ticket. */
+const RECENT_MS = 5 * 60_000;
+/** GitLab having called this recently, what is saved is up to date, and is
+ * asked about only where nothing is known. */
+const CALLS_COUNT_FOR_MS = 3 * 24 * 60 * 60_000;
 
 const NOT_SET_UP =
   'This store is not set up for GitLab. Whoever runs it sets GITLAB_URL and SECRETS_KEY.';
-const REFUSED =
-  "GitLab refused the workspace's token. It may have expired. An owner can replace it in the workspace's settings.";
-const UNREADABLE =
-  "The workspace's GitLab token can no longer be read, because the server's key changed. An owner can paste it again in the workspace's settings.";
-const NO_ANSWER = "GitLab didn't answer.";
-
-/** For whoever is reading, who may not be who can fix it: what is wrong, and
- * whose it is to put right. The code is what to search the guide for. */
-function describeCertificate({ fault, code }: CertificateRefused): string {
-  switch (fault) {
-    case 'untrusted':
-      return `The store doesn't trust GitLab's certificate (${code}). Whoever runs the store can add your certificate authority with NODE_EXTRA_CA_CERTS.`;
-    case 'expired':
-      return `GitLab's certificate has expired or isn't valid yet (${code}). Whoever runs GitLab has to renew it.`;
-    case 'other-name':
-      return `GitLab's certificate is for a different address (${code}). Whoever runs the store has to set GITLAB_URL to a name that is on the certificate.`;
-  }
-}
-
 function describeCheck(check: TokenCheck): { ok: boolean; message: string } {
   if (check.certificate) {
     return {
@@ -92,37 +93,28 @@ function describeCheck(check: TokenCheck): { ok: boolean; message: string } {
   return { ok: true, message: 'GitLab accepted the token.' };
 }
 
-const remembered = new Map<string, { at: number; answer: MergeRequestAnswer }>();
-
-/** For tests, which share a process. */
-export const forgetMergeRequests = (): void => remembered.clear();
-
-async function answersFor(
-  access: GitlabAccess,
-  secret: string,
-  place: string,
-  urls: readonly string[],
-  fresh: boolean,
-): Promise<MergeRequestAnswer[]> {
-  const now = Date.now();
-  for (const [key, { at }] of remembered) {
-    if (now - at > REMEMBER_MS) remembered.delete(key);
-  }
-  const keyOf = (url: string) => `${place} ${url}`;
-  const known = (url: string) => {
-    const found = remembered.get(keyOf(url));
-    return found && now - found.at <= (fresh ? REMEMBER_FRESH_MS : REMEMBER_MS) ? found : null;
-  };
-  const toAsk = urls.filter((url) => !known(url));
-  const asked = await access.client.mergeRequests(secret, toAsk);
-  const answers = new Map(asked.map((answer) => [answer.url, answer]));
-  for (const answer of asked) {
-    // One GitLab did not answer is asked about again next time.
-    if (answer.problem === 'unreachable') continue;
-    remembered.set(keyOf(answer.url), { at: Date.now(), answer });
-  }
-  return urls.flatMap((url) => answers.get(url) ?? known(url)?.answer ?? []);
-}
+/** What everyone in the workspace is shown. */
+const answersJson = (
+  version: number,
+  state: GitlabState,
+  settings: GitlabSettings,
+  gitlab: GitlabAccess | null,
+) => ({
+  version,
+  mergeRequests: [...state.answers.values()].map(({ url, status, problem, at }) => ({
+    url,
+    status,
+    ...(problem ? { problem } : {}),
+    checkedAt: new Date(at).toISOString(),
+  })),
+  /** The tickets whose link is there for the title. */
+  linked: state.linked.flatMap(({ itemId, key }) => {
+    const [, project, iid] = /^(.+)!(\d+)$/.exec(key) ?? [];
+    return gitlab && project ? [{ itemId, url: gitlab.client.urlOf(project, Number(iid)) }] : [];
+  }),
+  webhook: settings.webhook ? { calledAt: whenOf(state.eventAt) } : null,
+});
+const whenOf = (at: number | null) => (at === null ? null : new Date(at).toISOString());
 
 /** Everything under /v2/workspaces/:id/gitlab. */
 export async function workspaceGitlab(context: V2Context, workspaceId: string): Promise<void> {
@@ -145,9 +137,32 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
     }
   };
   const read = () => readToken(context, workspaceId);
-  const stateJson = (token: SavedToken | null, forOwner: boolean) => ({
+  /** How it is set up, with the statuses there are to choose from. */
+  const settingsJson = async () => {
+    const [settings, team, { state }] = await Promise.all([
+      readSettings(context, workspaceId),
+      readTeam(context, workspaceId),
+      readState(context, workspaceId),
+    ]);
+    const workflow = statusesOf(team);
+    return {
+      linkByTitle: settings.linkByTitle,
+      moveStatus: settings.moveStatus,
+      statuses: Object.fromEntries(
+        STAGES.map((stage) => [stage, statusFor(stage, settings.statuses, workflow) ?? NO_STATUS]),
+      ),
+      workflow: workflow.map(({ id, label }) => ({ id, label })),
+      webhook: settings.webhook && {
+        setAt: settings.webhook.setAt,
+        setBy: settings.webhook.setBy.name,
+        calledAt: whenOf(state.eventAt),
+      },
+    };
+  };
+  const stateJson = async (token: SavedToken | null, forOwner: boolean) => ({
     url: gitlab?.client.url ?? null,
     connected: gitlab !== null && token !== null,
+    settings: forOwner ? await settingsJson() : null,
     token:
       token && forOwner
         ? {
@@ -163,7 +178,7 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
     if (method !== 'GET') methodNotAllowed(context);
     context.describeForAudit('gitlab.read');
     const { role } = await workspaceFor(context, workspaceId, 'document.read');
-    return context.send(200, { gitlab: stateJson(await read(), role === 'owner') });
+    return context.send(200, { gitlab: await stateJson(await read(), role === 'owner') });
   }
 
   if (part === 'token') {
@@ -173,9 +188,10 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
     if (method === 'DELETE') {
       if (await read()) {
         await saveToken(context, workspaceId, null);
+        await changeState(context, workspaceId, { t: 'clear' });
         await audit('gitlab.token.remove');
       }
-      return context.send(200, { gitlab: stateJson(null, true) });
+      return context.send(200, { gitlab: await stateJson(null, true) });
     }
     const access = setUp();
     const body = await context.readJson();
@@ -197,8 +213,10 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
       canWrite: tried.canWrite,
     };
     await saveToken(context, workspaceId, token);
+    // What another token could see is not this one's to show.
+    await changeState(context, workspaceId, { t: 'clear' });
     await audit('gitlab.token.set', { expiresAt: token.expiresAt });
-    return context.send(200, { gitlab: stateJson(token, true), check });
+    return context.send(200, { gitlab: await stateJson(token, true), check });
   }
 
   if (part === 'test') {
@@ -214,13 +232,131 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
         ? { ok: false, message: UNREADABLE }
         : describeCheck(await access.client.checkToken(secret));
     await audit('gitlab.test', { ok: check.ok });
-    return context.send(200, { gitlab: stateJson(token, true), check });
+    return context.send(200, { gitlab: await stateJson(token, true), check });
+  }
+
+  if (part === 'webhook') {
+    if (method !== 'PUT' && method !== 'DELETE') methodNotAllowed(context);
+    context.describeForAudit(method === 'PUT' ? 'gitlab.webhook.set' : 'gitlab.webhook.remove');
+    await owner();
+    const settings = await readSettings(context, workspaceId);
+    if (method === 'DELETE') {
+      if (settings.webhook) {
+        await saveSettings(context, workspaceId, { ...settings, webhook: null });
+        await audit('gitlab.webhook.remove');
+      }
+      return context.send(200, { gitlab: await stateJson(await read(), true) });
+    }
+    const access = setUp();
+    const body = await context.readJson();
+    const secret = typeof body.token === 'string' ? body.token.trim() : '';
+    if (secret.length < MIN_SECRET || secret.length > MAX_TOKEN || !/^[\x21-\x7e]+$/.test(secret)) {
+      fail(
+        400,
+        'bad-request',
+        `Paste the webhook's signing token, or a secret token of at least ${MIN_SECRET} characters.`,
+      );
+    }
+    await saveSettings(context, workspaceId, {
+      ...settings,
+      webhook: {
+        sealed: access.secrets.seal(secret, workspaceId),
+        setAt: new Date().toISOString(),
+        setBy: { userId: caller.principal.userId, name: caller.displayName },
+      },
+    });
+    await audit('gitlab.webhook.set');
+    return context.send(200, { gitlab: await stateJson(await read(), true) });
+  }
+
+  if (part === 'settings') {
+    if (method !== 'PUT') methodNotAllowed(context);
+    context.describeForAudit('gitlab.settings');
+    await owner();
+    const access = setUp();
+    if (!(await read())) fail(409, 'conflict', NOT_CONNECTED);
+    const body = await context.readJson();
+    const before = await readSettings(context, workspaceId);
+    const wanted: GitlabSettings = {
+      ...before,
+      linkByTitle: flag(body.linkByTitle, 'linkByTitle') ?? before.linkByTitle,
+      moveStatus: flag(body.moveStatus, 'moveStatus') ?? before.moveStatus,
+      statuses: {
+        ...before.statuses,
+        ...(await chosenStatuses(context, workspaceId, body.statuses)),
+      },
+    };
+    if (wanted.linkByTitle && !before.linkByTitle) {
+      const prefix = await readPrefix(context, workspaceId);
+      if (!(await ownPrefixes(context, workspaceId)).has(prefix)) {
+        fail(
+          409,
+          'conflict',
+          `Another workspace's ticket ids start with ${prefix} too, so a title could mean either. Choose a different prefix under Ticket ids first.`,
+        );
+      }
+    }
+    if (flag(body.preview, 'preview')) {
+      // From what GitLab says now, not whenever someone last looked.
+      const { problem } = await syncWithGitlab(context, workspaceId, {
+        items: 'open',
+        maxAgeMs: FRESH_MS,
+      });
+      const moves = await movesIfTurnedOn(context, access, workspaceId, wanted);
+      return context.send(200, {
+        gitlab: await stateJson(await read(), true),
+        problem,
+        moves: moves.map(({ itemId, from, to, url }) => ({
+          itemId,
+          from: from ?? null,
+          to,
+          mergeRequest: access.client.nameOf(url),
+        })),
+      });
+    }
+    await saveSettings(context, workspaceId, wanted);
+    await audit('gitlab.settings', {
+      linkByTitle: wanted.linkByTitle,
+      moveStatus: wanted.moveStatus,
+      statuses: wanted.statuses,
+    });
+    const result: SyncResult = { problem: null, linked: 0, moved: 0 };
+    if (wanted.moveStatus && !before.moveStatus) {
+      result.moved += await startMoving(context, access, workspaceId, wanted);
+    }
+    if (wanted.linkByTitle && !before.linkByTitle) {
+      const found = await syncWithGitlab(context, workspaceId, { maxAgeMs: 0, search: true });
+      result.problem = found.problem;
+      result.linked += found.linked;
+      result.moved += found.moved;
+    }
+    return context.send(200, { gitlab: await stateJson(await read(), true), ...result });
   }
 
   if (part === 'merge-requests') {
-    if (method !== 'POST') methodNotAllowed(context);
-    context.describeForAudit('gitlab.merge-requests');
+    if (method !== 'POST' && method !== 'GET') methodNotAllowed(context);
+    context.describeForAudit(method === 'GET' ? 'gitlab.read' : 'gitlab.merge-requests');
     await workspaceFor(context, workspaceId, 'document.read');
+    const answer = async (problem?: string | null) => {
+      const [{ version, state }, settings] = await Promise.all([
+        readState(context, workspaceId),
+        readSettings(context, workspaceId),
+      ]);
+      return context.send(200, {
+        problem: problem === undefined ? state.problem : problem,
+        ...answersJson(version, state, settings, gitlab),
+      });
+    };
+    if (method === 'GET') {
+      const since = positiveInt(context.url.searchParams.get('since'), 'since');
+      if (!gitlab || !(await read())) return answer(NOT_CONNECTED);
+      if (since !== undefined && since === (await stateVersion(context, workspaceId))) {
+        // Nothing has changed since then.
+        return context.send(200, { version: since, mergeRequests: null });
+      }
+      return answer();
+    }
+
     const body = await context.readJson();
     const ids = body.itemIds;
     if (
@@ -230,39 +366,60 @@ export async function workspaceGitlab(context: V2Context, workspaceId: string): 
     ) {
       fail(400, 'bad-request', `itemIds is a list of at most ${MAX_ITEMS} ticket ids.`);
     }
-    const none = (problem: string | null) =>
-      context.send(200, { problem, mergeRequests: [] as MergeRequestAnswer[] });
-    const token = await read();
-    if (!gitlab || !token) return none("This workspace isn't connected to GitLab.");
-    const secret = gitlab.secrets.open(token.sealed, workspaceId);
-    if (secret === null) return none(UNREADABLE);
+    const maxAge = body.maxAgeSeconds;
+    if (maxAge !== undefined && !(typeof maxAge === 'number' && maxAge >= 0)) {
+      fail(400, 'bad-request', 'maxAgeSeconds is a number of seconds, 0 or more.');
+    }
+    const usual = async () => {
+      const [settings, { state }] = await Promise.all([
+        readSettings(context, workspaceId),
+        readState(context, workspaceId),
+      ]);
+      const isCalling =
+        settings.webhook && state.eventAt && Date.now() - state.eventAt < CALLS_COUNT_FOR_MS;
+      return isCalling ? Infinity : RECENT_MS;
+    };
     // Named by ticket, not by address: what is asked about is what the
     // workspace's own tickets link to, whoever is asking.
-    const wanted = new Set(ids as string[]);
-    const urls = new Set<string>();
-    for (const item of itemsOf(await readWork(context, workspaceId))) {
-      if (!wanted.has(item.get('id') as string)) continue;
-      for (const { url } of linksOf(item.get('links'))) {
-        if (gitlab.client.recognizes(url)) urls.add(url);
-      }
-    }
-    if (urls.size === 0) return none(null);
-    try {
-      const answers = await answersFor(
-        gitlab,
-        secret,
-        `${workspaceId} ${token.id}`,
-        [...urls].slice(0, MAX_REQUESTS),
-        body.fresh === true,
-      );
-      if (answers.every((answer) => answer.problem === 'unreachable')) return none(NO_ANSWER);
-      return context.send(200, { problem: null, mergeRequests: answers });
-    } catch (error) {
-      if (error instanceof TokenRefused) return none(REFUSED);
-      if (error instanceof CertificateRefused) return none(describeCertificate(error));
-      throw error;
-    }
+    const { problem } = await syncWithGitlab(context, workspaceId, {
+      items: new Set(ids as string[]),
+      maxAgeMs:
+        body.fresh === true
+          ? FRESH_MS
+          : maxAge !== undefined
+            ? Math.max(FRESH_MS, (maxAge as number) * 1000)
+            : await usual(),
+      search: body.search === true,
+    });
+    return answer(problem);
   }
 
   fail(404, 'unsupported', `No route for ${context.url.pathname}.`);
+}
+
+function flag(raw: unknown, name: string): boolean | undefined {
+  if (raw === undefined || typeof raw === 'boolean') return raw;
+  return fail(400, 'bad-request', `${name} is true or false.`);
+}
+
+/** The statuses an owner chose: for any stage, one the team has, or none. */
+async function chosenStatuses(
+  context: V2Context,
+  workspaceId: string,
+  raw: unknown,
+): Promise<Partial<Record<Stage, string>>> {
+  if (raw === undefined) return {};
+  const workflow = statusesOf(await readTeam(context, workspaceId));
+  const given = raw && typeof raw === 'object' ? Object.entries(raw) : [];
+  const isFine = ([stage, id]: [string, unknown]) =>
+    STAGES.includes(stage as Stage) &&
+    (id === NO_STATUS || workflow.some((status) => status.id === id));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !given.every(isFine)) {
+    fail(
+      400,
+      'bad-request',
+      `statuses gives any of ${STAGES.join(', ')} the id of one of the team's statuses, or "" for none.`,
+    );
+  }
+  return Object.fromEntries(given) as Partial<Record<Stage, string>>;
 }

@@ -2,9 +2,9 @@
  * Links on a work item: the pull or merge requests that carry the work, and
  * anything else worth one click - a design, a dashboard, a log.
  *
- * Added by hand. A link says where the work is and nothing about how far
- * along it is: a pull request may be a draft, and one being open does not
- * mean the ticket is in review. The status stays what the team set it to.
+ * Added by hand, by a pipeline, or by the store for a merge request titled
+ * with the ticket's id. A link moves nothing by itself: where a workspace
+ * has its tickets follow GitLab, the store does that (gitlabSync.ts).
  *
  * Kept on the item as one value (RequirementItem.links), so they go where
  * the item goes.
