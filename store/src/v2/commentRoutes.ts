@@ -53,11 +53,10 @@
  *
  * A comment can mention people, by their store id. Who can be mentioned is
  * who the document is known to be shared with: the people added to its
- * workspace by name, and whoever has already commented on it. (Someone who
- * has their role through an identity-provider group is not known to the
- * store until they do something, so they can be mentioned once they have
- * commented.) That list is no more than a viewer can already see. Each
- * person mentioned, other than the author, gets a notification
+ * workspace by name, whoever has opened the workspace lately, and whoever
+ * has already commented on it. (Someone who has their role through an
+ * identity-provider group is not known to the store until they come, so
+ * they can be mentioned once they have opened the workspace.) Each person mentioned, other than the author, gets a notification
  * (notificationRoutes.ts), which goes when the comment does.
  *
  * A comment's author, time and id are the caller's and the store's, never
@@ -212,8 +211,8 @@ const byTime = (a: Comment, b: Comment) => a.createdAt.localeCompare(b.createdAt
 
 /**
  * Who can be mentioned in a comment on a document of this workspace, by
- * store id: its members by name, and whoever has commented. Someone the
- * store has no name for cannot be mentioned by one.
+ * store id: its members by name, whoever has opened it lately, and whoever
+ * has commented. Someone the store has no name for cannot be mentioned by one.
  */
 async function mentionable(
   context: V2Context,
@@ -224,13 +223,21 @@ async function mentionable(
   for (const comment of comments) {
     if (comment.author.name) people.set(comment.author.userId, comment.author.name);
   }
-  for (const member of await context.deps.workspaces.listMembers(workspaceId)) {
-    const name = await context.deps.directory.getUser(member.userId).then(
-      (user) => user.displayName ?? null,
-      () => null,
-    );
-    if (name) people.set(member.userId, name);
-  }
+  const { workspaces, directory } = context.deps;
+  const [members, visitors] = await Promise.all([
+    workspaces.listMembers(workspaceId),
+    workspaces.listVisitors(workspaceId),
+  ]);
+  const ids = new Set([...members.map((member) => member.userId), ...visitors]);
+  await Promise.all(
+    [...ids].map(async (userId) => {
+      const name = await directory.getUser(userId).then(
+        (user) => user.displayName ?? null,
+        () => null,
+      );
+      if (name) people.set(userId, name);
+    }),
+  );
   return people;
 }
 

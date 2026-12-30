@@ -435,7 +435,7 @@ ${liveOther.position.demoId}`
   // The team: the workspace's, shared by every document in it, when this
   // document is in one; otherwise the document's own. Everything below -
   // the views, saving to a file, the SRD - reads whichever this gives.
-  const { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId, teamWorkspace } =
+  const { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId, teamWorkspace, mergedMembers } =
     useWorkspaceTeam({
       storeUrl: trustedStoreUrl,
       docId: openDocId,
@@ -443,6 +443,7 @@ ${liveOther.position.demoId}`
       documentReady: openDoc.ready,
       documentTeamStore,
       rawDocumentTeamStore: openDoc.stores.team,
+      rawDocumentRequirementsStore: openDoc.stores.requirements,
       workspace: workspaceSync.workspace,
       workspaceChecked: workspaceSync.checked,
       documentSynced: workspaceSync.status === 'saved',
@@ -472,6 +473,7 @@ ${liveOther.position.demoId}`
     rawDocumentRequirementsStore: openDoc.stores.requirements,
     documentMetaStore: openDoc.stores.meta,
     teamStore,
+    mergedMembers,
     showToast,
   });
 

@@ -229,7 +229,7 @@ once it is posted.
 - **Mentions**: in a workspace document or the workspace's own view, type `@` in a comment or a reply to list the people it is shared
   with, and choose one (arrow keys, then `Enter` or `Tab`). Their name is highlighted in the comment and they get a
   notification. People added to the workspace by name can always be mentioned; someone who has access only through
-  a group can be mentioned once they have commented there.
+  a group can be mentioned once they have opened the workspace or one of its documents, until they haven't for 90 days.
 - **Notifications**: the bell in the toolbar counts what you have not read: mentions, and
   [news about your workspaces](./workspaces#notifications). Choosing a mention opens its item and
   comment, in the document or the workspace it was written in, and marks it read. Each can also be marked read or unread, or dismissed, and **Mark all as

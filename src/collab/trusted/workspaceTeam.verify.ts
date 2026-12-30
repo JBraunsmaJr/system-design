@@ -13,8 +13,11 @@ import { combineUndo, createUndoController, undoableStore } from '../stores/undo
 import { adoptTeam, readOnlyTeamStore, WORKSPACE_TEAM_ADOPTED_MAP } from '../stores/teamStore.ts';
 import type { TeamDocument, TeamMember } from '../../domain/timeline/teamTypes.ts';
 import {
+  accountLinks,
   adoptDocumentTeam,
+  duplicateMemberOf,
   enrollWorkspacePeople,
+  linkAccount,
   openWorkspaceTeam,
   workspacePersonMember,
   type WorkspaceTeam,
@@ -270,6 +273,72 @@ const names = (team: WorkspaceTeam) =>
       workspacePersonMember(teamDoc, team.getSnapshot(), 'ada') === null,
     'someone taken off the team afterwards is not put back',
   );
+
+  // An owner says who is who.
+  {
+    const doc = new Y.Doc();
+    const roster = createYjsTeamStore(doc, { writeDefaults: false });
+    const links = accountLinks(doc);
+    let told = 0;
+    const stop = links.subscribe(() => told++);
+    const day = { startDate: '2026-12-01', endDate: '2026-12-01', startHalfDay: 'full' as const };
+    roster.addMember({ id: 'm_jon', name: 'Jonathan', ptoSpans: [] });
+    roster.addMember({ id: 'm_ann', name: 'Ann', ptoSpans: [] });
+    enrollWorkspacePeople(doc, roster, [
+      { userId: 'jon', displayName: 'jon.b' },
+      { userId: 'ann', displayName: 'Ann' },
+    ]);
+    roster.addPtoSpan('user:jon', { id: 'p1', endHalfDay: 'full', ...day });
+    const memberOf = (userId: string) => workspacePersonMember(doc, roster.getSnapshot(), userId);
+    const ids = () =>
+      roster
+        .getSnapshot()
+        .members.map((m) => m.id)
+        .sort()
+        .join();
+    assert(
+      duplicateMemberOf(doc, roster.getSnapshot(), 'jon', 'm_jon')?.name === 'jon.b' &&
+        duplicateMemberOf(doc, roster.getSnapshot(), 'ann', 'm_jon') === null,
+      'the member added for an account nobody matched is the one that would be merged',
+    );
+    told = 0;
+    linkAccount(doc, roster, 'jon', 'm_jon');
+    assert(
+      memberOf('jon') === 'm_jon' && ids() === 'm_ann,m_jon' && told > 0,
+      'linked to a member already there, the one of their own is gone',
+    );
+    assert(
+      roster.getSnapshot().members.find((m) => m.id === 'm_jon')?.ptoSpans[0]?.id === 'p1' &&
+        links.getSnapshot().merged.get('user:jon') === 'm_jon',
+      'its time off has moved over, and it is recorded whose work to move',
+    );
+    const carried = new Y.Doc();
+    adoptDocumentTeam(
+      carried,
+      { ...roster.getSnapshot(), members: [{ id: 'user:jon', name: 'jon.b', ptoSpans: [] }] },
+      'ws',
+      roster,
+      links.getSnapshot().merged,
+    );
+    assert(ids() === 'm_ann,m_jon', 'a document that still lists it does not bring it back');
+    linkAccount(doc, roster, 'jon', 'm_ann');
+    assert(
+      memberOf('jon') === 'm_ann' && memberOf('ann') === null && ids() === 'm_ann,m_jon',
+      'a member has one account: whoever it was before is nobody',
+    );
+    linkAccount(doc, roster, 'jon', null);
+    assert(
+      memberOf('jon') === null &&
+        enrollWorkspacePeople(doc, roster, [
+          { userId: 'jon', displayName: 'Jonathan' },
+          { userId: 'ann', displayName: 'Ann' },
+        ]) === 0 &&
+        memberOf('jon') === null &&
+        ids() === 'm_ann,m_jon',
+      'someone said to be nobody is not put back, even with a name that matches',
+    );
+    stop();
+  }
 
   // Two browsers enrolling the same person before either has heard of the other.
   const one = new Y.Doc();

@@ -16,6 +16,10 @@
  *   - someone taken off the team is not put back by the document that
  *     brought them;
  *   - a viewer sees the team and cannot change it;
+ *   - someone who has only opened the workspace's view, let in by a group,
+ *     is on the team and can be mentioned;
+ *   - an owner says which member an account is, and the member it had been
+ *     given of its own is merged in, tickets and all;
  *   - the team is not one of the workspace's documents.
  */
 import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
@@ -487,6 +491,109 @@ async function run() {
       'and what they try changes nothing, for them or for anyone else',
     );
     check(/view only/i.test((await vic.textContent('body')) ?? ''), 'the editor says why');
+
+    // --- Who is who --------------------------------------------------------------------------
+    console.log('\n=== Accounts and team members ===');
+    const accountOf = (page: Page, name: string) =>
+      page
+        .locator('.team-member-card')
+        .filter({ has: page.locator(`.team-member-card__name-input[value="${name}"]`) });
+    check(
+      (await vic.locator('select.team-member-card__account').count()) === 0 &&
+        (await eventually(async () =>
+          /Ben/.test(
+            (await accountOf(vic, 'Ben')
+              .locator('.team-member-card__account-name')
+              .textContent()) ?? '',
+          ),
+        )),
+      'someone who is not an owner sees who signs in as whom, and cannot set it',
+    );
+    const dee = await openBrowser();
+    await signInAs(dee, 'dee', ['platform-eng']);
+    await showWorkspace(dee, 'Platform Team');
+    await dee.click('.location-menu__workspace-page');
+    await dee.waitForSelector('.workspace-page');
+    check(
+      await eventually(
+        async () => (await members(ada)) === 'Ada, Ben, Dee, Grace Shared, Hopper New',
+      ),
+      'opening the workspace itself, through a group and with no document, puts them on the team',
+    );
+    await dee.click('.workspace-page .store-admin__tab:has-text("Board")');
+    check(
+      await eventually(
+        async () => (await dee.locator('.workspace-page .timeline-view__my-work').count()) === 1,
+      ),
+      'and its board knows which work is theirs',
+    );
+
+    // Ada looks at the workspace: the team, then the ticket Ben was given.
+    await ada.keyboard.press('Control+k');
+    await ada.fill('.jump-dialog__input', 'Platform Team');
+    await ada.waitForSelector('.jump-dialog__option');
+    await ada.keyboard.press('Enter');
+    await view.locator('.store-admin__tab:has-text("Team")').click();
+    const hopper = accountOf(ada, 'Hopper New').locator('select').last();
+    await hopper.waitFor();
+    const benOption = await hopper.locator('option:has-text("Ben")').getAttribute('value');
+    check(
+      /Ben, now Ben/.test((await hopper.textContent()) ?? '') &&
+        /Ada \(you\)/.test((await hopper.textContent()) ?? ''),
+      'an owner can choose any of them, and sees which member each is now',
+    );
+    if (process.env.TEAM_OUT) {
+      await ada.screenshot({ path: `${process.env.TEAM_OUT}/team-accounts.png` });
+    }
+    await ben.click('.notifications-menu__trigger');
+    await ben.click('.notifications-menu__trigger');
+    let asked = '';
+    ada.once('dialog', (dialog) => {
+      asked = dialog.message();
+      void dialog.dismiss();
+    });
+    await hopper.selectOption(benOption);
+    await sleep(500);
+    check(
+      /Merge that member into Hopper New/.test(asked) &&
+        (await hopper.inputValue()) === '' &&
+        /Ben/.test(await members(ada)),
+      'it asks before merging the member the account already had, and no means no',
+    );
+    ada.once('dialog', (dialog) => void dialog.accept());
+    await hopper.selectOption(benOption);
+    check(
+      (await eventually(async () => !/Ben/.test(await members(ada)))) &&
+        (await eventually(
+          async () => (await members(ben)) === 'Ada, Dee, Grace Shared, Hopper New',
+        )) &&
+        (await hopper.inputValue()) === benOption,
+      'after yes there is one member, for everyone',
+    );
+    await view.locator('.store-admin__tab:has-text("Tickets")').click();
+    check(
+      await eventually(
+        async () =>
+          /Hopper New/.test(
+            (await ticket.locator('.member-picker__trigger').getAttribute('title')) ?? '',
+          ) || /Hopper New/.test((await ticket.textContent()) ?? ''),
+      ),
+      'and the ticket Ben had is theirs under the new name',
+    );
+    const box = ticket.locator('.item-comments__composer textarea').last();
+    if (!(await box.isVisible())) await ticket.locator('[aria-label*="omment"]').first().click();
+    await box.click();
+    await box.pressSequentially('Over to you @de');
+    check(
+      await eventually(
+        async () =>
+          (
+            await ada.locator('.item-comments__mentions [role="option"]').allTextContents()
+          ).join() === 'Dee',
+      ),
+      'someone let in by a group can be mentioned without having commented',
+    );
+    await ada.keyboard.press('Escape');
 
     console.log('\n=== Signing out ===');
     await vic.click('.account-menu__trigger');

@@ -11,12 +11,14 @@ import { randomUUID } from 'crypto';
 import pg from 'pg';
 import type { Principal, WorkspaceGrants, WorkspaceRole } from './permissions.ts';
 import {
+  VISIT_EVERY_MS,
   WorkspaceError,
   accessibleFrom,
   byName,
   normalizeGroupName,
   normalizeWorkspaceName,
   requireRole,
+  visitorsSince,
   type GroupMapping,
   type Workspace,
   type WorkspaceMember,
@@ -253,7 +255,37 @@ export function createPostgresWorkspaceStore(
         `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
         [workspaceId, userId],
       );
+      await pool.query(`DELETE FROM workspace_visitors WHERE workspace_id = $1 AND user_id = $2`, [
+        workspaceId,
+        userId,
+      ]);
       return (result.rowCount ?? 0) > 0;
+    },
+
+    async noteVisit(workspaceId, userId) {
+      const at = now();
+      try {
+        // Open editors ask every few seconds: a row that is recent enough is
+        // left alone.
+        await pool.query(
+          `INSERT INTO workspace_visitors (workspace_id, user_id, last_seen_at)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (workspace_id, user_id) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at
+           WHERE workspace_visitors.last_seen_at <= $4`,
+          [workspaceId, userId, at, new Date(at.getTime() - VISIT_EVERY_MS)],
+        );
+      } catch (error) {
+        translate(error, { userId });
+      }
+    },
+
+    async listVisitors(workspaceId) {
+      await existing(workspaceId);
+      const result = await pool.query<{ user_id: string }>(
+        `SELECT user_id FROM workspace_visitors WHERE workspace_id = $1 AND last_seen_at >= $2`,
+        [workspaceId, visitorsSince(now())],
+      );
+      return result.rows.map((row) => row.user_id).sort();
     },
 
     async listGroupMappings(workspaceId) {
@@ -292,7 +324,11 @@ export function createPostgresWorkspaceStore(
         `DELETE FROM workspace_group_roles WHERE workspace_id = $1 AND group_name = $2`,
         [workspaceId, normalizeGroupName(group)],
       );
-      return (result.rowCount ?? 0) > 0;
+      const removed = (result.rowCount ?? 0) > 0;
+      if (removed) {
+        await pool.query(`DELETE FROM workspace_visitors WHERE workspace_id = $1`, [workspaceId]);
+      }
+      return removed;
     },
 
     async grantsFor(workspaceId, userId) {

@@ -18,12 +18,19 @@ import {
   type TrustedStoreClient,
   type WorkspaceRole,
 } from './trustedStoreClient.ts';
+import type { RequirementsStore } from '../stores/requirementsStore.ts';
 import {
+  type TeamAccountsSource,
+  useAccountLinks,
+  useMergedMembers,
+  useMyMemberId,
+  useWorkspacePeople,
+} from './useTeamAccounts.ts';
+import {
+  accountLinks,
   acquireWorkspaceTeam,
   adoptDocumentTeam,
   enrollWorkspacePeople,
-  workspacePersonMember,
-  type WorkspacePerson,
   type WorkspaceTeam,
 } from './workspaceTeam.ts';
 
@@ -73,6 +80,9 @@ export interface UseWorkspaceTeamOptions {
   /** The document's own team: as the editor uses it, and unwrapped. */
   documentTeamStore: TeamStore;
   rawDocumentTeamStore: TeamStore;
+  /** The document's items, unwrapped, for work of a member who was merged
+   * into another. */
+  rawDocumentRequirementsStore: RequirementsStore;
   /** From useTrustedWorkspaceSync: the workspace the document is in, ... */
   workspace: RememberedWorkspace | null;
   /** ... whether the store has answered that, ... */
@@ -89,6 +99,8 @@ export interface TeamScope {
   workspaceName: string;
   /** This person may see the team but not change it. */
   readOnly: boolean;
+  /** Who signs in as which member. Null where that is not known. */
+  accounts: TeamAccountsSource | null;
 }
 
 /** A refused change is announced no more often than this. */
@@ -123,6 +135,7 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
     documentReady,
     documentTeamStore,
     rawDocumentTeamStore,
+    rawDocumentRequirementsStore,
     workspace,
     workspaceChecked,
     documentSynced,
@@ -226,39 +239,8 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
   );
   const confirmedWorkspaceId = workspace?.workspaceId ?? null;
   const confirmedWorkspaceName = workspace?.name ?? null;
-  const [enrolledTimes, setEnrolledTimes] = useState(0);
-
-  // The people who can change this workspace's documents: whoever is signed
-  // in here, and everyone added to the workspace by name as an editor or
-  // owner. People who have their role through a group are not listed by the
-  // store, so each of them joins the team when they first open a document.
-  const [people, setPeople] = useState<{
-    workspaceId: string;
-    myUserId: string;
-    list: WorkspacePerson[];
-  } | null>(null);
-  useEffect(() => {
-    if (!client || !confirmedWorkspaceId || readOnly) return;
-    let canceled = false;
-    void Promise.all([
-      client.me(),
-      client.listMembers(confirmedWorkspaceId).catch(() => ({ members: [] })),
-    ])
-      .then(([me, { members }]) => {
-        if (canceled) return;
-        const list: WorkspacePerson[] = [me.user];
-        for (const member of members) {
-          if (member.role !== 'viewer' && member.userId !== me.user.userId) list.push(member);
-        }
-        setPeople({ workspaceId: confirmedWorkspaceId, myUserId: me.user.userId, list });
-      })
-      .catch(() => {
-        // Unreachable: they join the team the next time it is opened.
-      });
-    return () => {
-      canceled = true;
-    };
-  }, [client, confirmedWorkspaceId, readOnly]);
+  const people = useWorkspacePeople(client, confirmedWorkspaceId);
+  const links = useAccountLinks(team);
   useEffect(() => {
     if (!team || readOnly || !teamSynced || !documentSynced) return;
     if (team.workspaceId !== confirmedWorkspaceId) return;
@@ -270,12 +252,12 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
         rawDocumentTeamStore.getSnapshot(),
         team.workspaceId,
         team.store,
+        accountLinks(team.doc).getSnapshot().merged,
       );
       // After the document's team, so that someone it already lists by
       // name is recognized and not added a second time.
       if (people && people.workspaceId === team.workspaceId) {
         enrollWorkspacePeople(team.doc, team.store, people.list);
-        setEnrolledTimes((times) => times + 1);
       }
       if (adopted && adopted.members > 0) {
         showToast(
@@ -304,21 +286,24 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
     showToast,
   ]);
 
+  const isOwner = current?.role === 'owner';
   const teamScope = useMemo<TeamScope | null>(
-    () => (team && workspaceName !== null ? { workspaceName, readOnly } : null),
-    [team, workspaceName, readOnly],
+    () =>
+      team && workspaceName !== null
+        ? {
+            workspaceName,
+            readOnly,
+            accounts: client ? { client, team, canLink: isOwner && teamSynced } : null,
+          }
+        : null,
+    [team, workspaceName, readOnly, client, isOwner, teamSynced],
   );
 
-  // Which member of the team is the person signed in here, if any.
-  const myMemberId = useMemo(
-    () =>
-      team && people && people.workspaceId === team.workspaceId
-        ? workspacePersonMember(team.doc, teamSnapshot, people.myUserId)
-        : null,
-    // enrolledTimes: being matched to a member already there changes the
-    // answer without changing the team.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [team, people, teamSnapshot, enrolledTimes],
+  const myMemberId = useMyMemberId(links, teamSnapshot, team ? people : null);
+  useMergedMembers(
+    links.merged,
+    rawDocumentRequirementsStore,
+    documentSynced && !readOnly && confirmedWorkspaceId === team?.workspaceId,
   );
 
   // The workspace the document is taken to be in, for what else the
@@ -337,5 +322,13 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
     [workspaceId, workspaceName, readOnly, confirmedWorkspaceId],
   );
 
-  return { teamStore, teamSnapshot, teamScope, teamUndo, myMemberId, teamWorkspace };
+  return {
+    teamStore,
+    teamSnapshot,
+    teamScope,
+    teamUndo,
+    myMemberId,
+    teamWorkspace,
+    mergedMembers: links.merged,
+  };
 }

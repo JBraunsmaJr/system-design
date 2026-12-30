@@ -678,6 +678,24 @@ async function run(label: string, backend: Backend) {
       'but not with a single character',
     );
 
+    // Someone in only through a group is known once they have opened it.
+    const mentionable = async () =>
+      (
+        (await call(olive, 'GET', `/workspaces/${A}/work/people`)).body.people as {
+          displayName: string;
+        }[]
+      ).map((p) => p.displayName);
+    // Every kind of access has been tried by now, the team included.
+    check(
+      (await call(gil, 'GET', `/workspaces/${A}/team`)).status === 200 &&
+        (await mentionable()).includes('Gil'),
+      'someone who has opened the workspace through a group can be mentioned there',
+    );
+    check(
+      (await call(out, 'GET', `/workspaces/${A}/team`)).status === 404 &&
+        !(await mentionable()).includes('Out'),
+      'someone who tried to and was not let in cannot',
+    );
     const gilNoGroup = await signIn('gil', []);
     check(
       (await call(gilNoGroup, 'GET', `/workspaces/${A}`)).status === 404,
@@ -688,6 +706,7 @@ async function run(label: string, backend: Backend) {
         (await call(gil, 'GET', `/documents/${D1}`)).status === 404,
       'removing a group mapping removes access for people who came in through it, at once',
     );
+    check(!(await mentionable()).includes('Gil'), 'and they can no longer be mentioned');
     check(
       (await call(olive, 'DELETE', `/workspaces/${A}/groups?group=platform-eng`)).status === 404,
       'removing a mapping that is not there is 404',
@@ -1574,6 +1593,23 @@ async function run(label: string, backend: Backend) {
         (await told(ed)) === '' && (await told(vic)) === 'assigned:N-1',
         'given to someone else, it is they who are told, and the first no longer is',
       );
+      // The member Vic was given of their own turns out to be one already there.
+      await call(vic, 'DELETE', '/me/notifications');
+      const before = Y.encodeStateVector(team);
+      team.getMap('workspacePeople').set(vic.userId, 'm-vic');
+      team.getMap('mergedMembers').set('user:' + vic.userId, 'm-vic');
+      await post('team', team, before);
+      await change(admin, () => set('N-1', 'assigneeId', 'm-vic'));
+      check(
+        (await told(vic)) === '',
+        'their tickets moving to the member they were merged into is not news',
+      );
+      await change(admin, () => set('N-4', 'assigneeId', 'user:' + vic.userId));
+      check(
+        (await told(vic)) === 'assigned:N-4',
+        'and one still given to the old member reaches them',
+      );
+      await change(admin, () => set('N-4', 'assigneeId', undefined));
       await change(admin, () => items.delete('N-1'));
       check((await told(vic)) === '', 'nobody is still told about a ticket that was deleted');
       await change(admin, () => {

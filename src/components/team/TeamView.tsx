@@ -38,6 +38,8 @@ import {
 } from '../../domain/timeline/programIncrements';
 import { computeSprintCapacity, getUsFederalHolidays } from '../../domain/timeline/teamCapacity';
 import { ManageReservationsModal } from '../timeline/ManageReservationsModal';
+import { useTeamAccounts } from '../../collab/trusted/useTeamAccounts';
+import type { TeamScope } from '../../collab/trusted/useWorkspaceTeam';
 import { TeamMemberCard } from './TeamMemberCard';
 import { SprintCapacityMatrix } from './SprintCapacityMatrix';
 
@@ -47,7 +49,7 @@ interface TeamViewProps {
   requirements: RequirementsDocument;
   /** Set when this is a workspace's team, shared by every document in it,
    * rather than the open document's own. */
-  scope?: { workspaceName: string; readOnly: boolean } | null;
+  scope?: TeamScope | null;
 }
 
 const AVATAR_COLORS = [
@@ -79,6 +81,7 @@ export function TeamView({
   scope,
 }: TeamViewProps) {
   const team = useSyncExternalStore(teamStore.subscribe, teamStore.getSnapshot);
+  const accounts = useTeamAccounts(scope?.accounts ?? null, team.members);
   const programIncrements = useSyncExternalStore(
     programIncrementsStore.subscribe,
     programIncrementsStore.getSnapshot,
@@ -113,6 +116,11 @@ export function TeamView({
   // Computed federal holidays preview for current year
   const currentYear = new Date().getFullYear();
   const usHolidaysCurrentYear = useMemo(() => getUsFederalHolidays(currentYear), [currentYear]);
+
+  const memberNames = useMemo(
+    () => new Map(team.members.map((member) => [member.id, member.name])),
+    [team.members],
+  );
 
   // Team summary metrics
   const totalMembers = team.members.length;
@@ -420,6 +428,8 @@ export function TeamView({
                     onUpdate={(patch) => handleUpdateMember(member.id, patch)}
                     onDelete={() => handleDeleteMember(member.id)}
                     onAddPto={() => handleOpenPtoModal(member.id)}
+                    accounts={accounts}
+                    memberNames={memberNames}
                     onDeletePto={(ptoSpanId) => handleDeletePtoSpan(member.id, ptoSpanId)}
                   />
                 ))}

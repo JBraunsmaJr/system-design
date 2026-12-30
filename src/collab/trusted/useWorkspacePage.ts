@@ -31,7 +31,18 @@ import {
 } from '../stores/workspaceOwnStore.ts';
 import { withItemTemplates } from '../stores/withItemTemplates.ts';
 import { createTrustedStoreClient, type TrustedStoreClient } from './trustedStoreClient.ts';
-import { acquireWorkspaceTeam, type WorkspaceTeam } from './workspaceTeam.ts';
+import {
+  type TeamAccountsSource,
+  useAccountLinks,
+  useMergedMembers,
+  useMyMemberId,
+  useWorkspacePeople,
+} from './useTeamAccounts.ts';
+import {
+  acquireWorkspaceTeam,
+  enrollWorkspacePeople,
+  type WorkspaceTeam,
+} from './workspaceTeam.ts';
 import { acquireWorkspaceWork, type WorkspaceWork } from './workspaceWork.ts';
 import { openWorkspaceDemos, type WorkspaceDemos } from './workspaceDemos.ts';
 import type { DemosStore } from '../stores/yjsDemosStore.ts';
@@ -41,6 +52,8 @@ export interface UseWorkspacePageOptions {
   workspaceId: string;
   /** May see the workspace and not change it: a viewer, or it is archived. */
   readOnly: boolean;
+  /** May say which member of the team an account is. */
+  isOwner: boolean;
   /** Must be stable. */
   showToast: (message: string, type?: ToastType, description?: string) => void;
   client?: TrustedStoreClient;
@@ -63,6 +76,10 @@ export interface WorkspacePageWork {
    * until it is open, or where the store keeps none.
    */
   teamStore: TeamStore | null;
+  /** Which member of the team is the person signed in here, if any. */
+  myMemberId: string | null;
+  /** Who signs in as which member, for the Team page. */
+  accounts: TeamAccountsSource | null;
   /**
    * The workspace's own demos (workspaceDemos.ts). Null until the store
    * has answered, or where it keeps none.
@@ -77,7 +94,7 @@ const no = () => false;
 const noTeam = () => EMPTY_TEAM_DOCUMENT;
 
 export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePageWork {
-  const { storeUrl, workspaceId, readOnly, showToast } = options;
+  const { storeUrl, workspaceId, readOnly, isOwner, showToast } = options;
   const [client] = useState<TrustedStoreClient>(
     () => options.client ?? createTrustedStoreClient({ baseUrl: storeUrl }),
   );
@@ -206,6 +223,25 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
       ? undoableStore(openedTeam.store, teamUndo)
       : readOnlyStore(openedTeam.store, refused);
   }, [openedTeam, teamUnavailable, teamUndo, refused]);
+
+  // Whoever opens the workspace is put on its team, as they are when they
+  // open one of its documents (useWorkspaceTeam.ts).
+  const people = useWorkspacePeople(client, workspaceId);
+  const links = useAccountLinks(openedTeam);
+  const teamReady = teamSynced && !teamUnavailable;
+  useEffect(() => {
+    if (!openedTeam || !teamReady || readOnly || !people) return;
+    if (openedTeam.workspaceId !== people.workspaceId) return;
+    enrollWorkspacePeople(openedTeam.doc, openedTeam.store, people.list);
+  }, [openedTeam, teamReady, readOnly, people]);
+  const myMemberId = useMyMemberId(links, team, people);
+  useMergedMembers(links.merged, work?.requirements ?? null, editable);
+  const accounts = useMemo<TeamAccountsSource | null>(
+    () =>
+      openedTeam && teamReady ? { client, team: openedTeam, canLink: isOwner && !readOnly } : null,
+    [client, openedTeam, teamReady, isOwner, readOnly],
+  );
+
   // The workspace's demos: another document of its own, shown once the
   // store has answered.
   const [openedDemos, setOpenedDemos] = useState<WorkspaceDemos | null>(null);
@@ -277,6 +313,8 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
     scrum: work && !unavailable ? work.scrum : null,
     team,
     teamStore,
+    myMemberId,
+    accounts,
     demosStore,
     undo: buttons,
     client,

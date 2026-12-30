@@ -143,7 +143,13 @@ export function WorkspacePage({
 }) {
   const { workspaceId, name } = workspace;
   const readOnly = workspace.role === 'viewer' || workspace.archivedAt !== null;
-  const page = useWorkspacePage({ storeUrl, workspaceId, readOnly, showToast });
+  const page = useWorkspacePage({
+    storeUrl,
+    workspaceId,
+    readOnly,
+    isOwner: workspace.role === 'owner',
+    showToast,
+  });
   const [tab, setTab] = useState<Tab>('tickets');
   const [isScrumOpen, setIsScrumOpen] = useState(false);
   const openTab = useCallback((next: Tab) => {
@@ -428,7 +434,7 @@ export function WorkspacePage({
           <p className="workspace-page__note">Opening the workspace...</p>
         ) : (
           <TeamProviders
-            myMemberId={null}
+            myMemberId={page.myMemberId}
             workflow={workflow}
             markers={milestones}
             demos={workspaceDemos}
@@ -460,7 +466,7 @@ export function WorkspacePage({
                   teamStore={page.teamStore}
                   programIncrementsStore={page.programIncrements}
                   requirements={requirements}
-                  scope={{ workspaceName: name, readOnly }}
+                  scope={{ workspaceName: name, readOnly, accounts: page.accounts }}
                 />
               ) : (
                 <p className="workspace-page__note">

@@ -44,6 +44,7 @@ import { createMemoryDocumentCatalog } from '../store/src/documentCatalog';
 import { createGitlabClient } from '../store/src/gitlab';
 import { createSecretBox } from '../store/src/secrets';
 import { createV2Api } from '../store/src/v2/api';
+import { linkAccount } from '../src/collab/trusted/workspaceTeam';
 import { seedYjsRequirementsDoc } from '../src/collab/stores/yjsRequirementsStore';
 import { seedYjsProgramIncrementsDoc } from '../src/collab/stores/yjsProgramIncrementsStore';
 import { createYjsTeamStore } from '../src/collab/stores/yjsTeamStore';
@@ -282,6 +283,10 @@ async function run() {
       startHalfDay: 'full',
       endHalfDay: 'full',
     });
+    // Ada runs the scrum and is not on the team: opening the workspace would
+    // otherwise add them.
+    const { user: adaUser } = await api<{ user: { userId: string } }>(ada, 'GET', '/me');
+    linkAccount(teamDoc, team, adaUser.userId, null);
     await send(ada, W, 'team', Y.encodeStateAsUpdate(teamDoc));
 
     gitlab.tokens.set('glpat-good', {

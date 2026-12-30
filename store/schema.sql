@@ -218,6 +218,16 @@ CREATE TABLE IF NOT EXISTS workspace_group_roles (
     PRIMARY KEY (workspace_id, group_name)
 );
 
+-- Who has opened a workspace, and when they last did. Someone who is in only
+-- through a group is known to the workspace from this: it is who a comment
+-- can mention and a team member can sign in as. It gives nobody access.
+CREATE TABLE IF NOT EXISTS workspace_visitors (
+    workspace_id TEXT        NOT NULL REFERENCES workspaces (workspace_id) ON DELETE CASCADE,
+    user_id      TEXT        NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    last_seen_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (workspace_id, user_id)
+);
+
 -- Which workspace each document is in, and its title (documentCatalog.ts).
 -- The workspace decides who may touch the document; the title is plain text
 -- so a workspace's documents can be listed without opening them. A document

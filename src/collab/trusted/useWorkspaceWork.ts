@@ -38,6 +38,7 @@ import type { ProgramIncrement } from '../../domain/timeline/programIncrements.t
 import type { ScheduleAdoption } from '../../domain/timeline/scheduleAdoption.ts';
 import { mediaHashesIn } from '../../domain/images/imageText.ts';
 import { copyImagesToWorkspace } from './moveImages.ts';
+import { useMergedMembers } from './useTeamAccounts.ts';
 import { createTrustedStoreClient, type TrustedStoreClient } from './trustedStoreClient.ts';
 import {
   acquireWorkspaceWork,
@@ -69,6 +70,8 @@ export interface UseWorkspaceWorkOptions {
   documentMetaStore: Pick<DocumentMetaStore, 'getSnapshot'>;
   /** The team in use, for the text a new ticket starts with. */
   teamStore: TeamStore;
+  /** Members of it who were merged into others. */
+  mergedMembers: ReadonlyMap<string, string>;
   /** Must be stable. */
   showToast: (message: string, type?: ToastType, description?: string) => void;
   client?: TrustedStoreClient;
@@ -130,6 +133,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
     rawDocumentRequirementsStore,
     documentMetaStore,
     teamStore,
+    mergedMembers,
     showToast,
   } = options;
   const [client] = useState<TrustedStoreClient | null>(
@@ -278,6 +282,7 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
     () => (work && workEditable ? undoControllerFor(work.doc) : null),
     [work, workEditable],
   );
+  useMergedMembers(mergedMembers, work?.requirements ?? null, workEditable);
   const scheduleUndo = editable ? workUndo : null;
   const [sparingly] = useState(() => atMostEvery(ANNOUNCE_EVERY_MS));
   const refused = useCallback(

@@ -89,11 +89,18 @@ async function ensureLog(context: V2Context, logId: string): Promise<void> {
   }
 }
 
-/** Everything under /v2/workspaces/:id/team. */
+/**
+ * Everything under /v2/workspaces/:id/team.
+ *
+ * The editor reads the team whenever someone opens the workspace or one of
+ * its documents, and nothing else does, so a read is what counts as a visit
+ * (WorkspaceStore.noteVisit).
+ */
 export function workspaceTeam(context: V2Context, workspaceId: string): Promise<void> {
   return workspaceLog(context, workspaceId, {
     name: 'team',
     logId: workspaceTeamLogId(workspaceId),
+    onRead: () => context.deps.workspaces.noteVisit(workspaceId, context.caller.principal.userId),
   });
 }
 
@@ -111,6 +118,7 @@ export async function workspaceLog(
     name,
     logId,
     inTurn = (work) => work(),
+    onRead,
     onChanged,
     beforeCompact,
   }: {
@@ -118,6 +126,8 @@ export async function workspaceLog(
     logId: string;
     /** Runs a change so that changes are made one at a time. */
     inTurn?: <T>(work: () => Promise<T>) => Promise<T>;
+    /** Called when someone who may read the log does. */
+    onRead?: () => Promise<void>;
     /** Told, in its turn, the version the log is at after a change. */
     onChanged?: (version: number) => Promise<void>;
     /** Called, in its turn, before the log is replaced by a snapshot. */
@@ -146,6 +156,7 @@ export async function workspaceLog(
     }>,
   ) => {
     const access = await workspaceFor(context, workspaceId, 'document.read');
+    await onRead?.();
     const mayWrite = access.role !== 'viewer' && !access.workspace.archivedAt;
     if (mayWrite) await ensureLog(context, logId);
     try {

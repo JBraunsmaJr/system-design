@@ -17,6 +17,8 @@
  * roster and not a list of accounts. The team's own log says which member
  * each signed-in person is (`workspacePeople`, written by the editor), and
  * which statuses finish work. Members nobody has signed in as are not told.
+ * Two members who turned out to be one person are one here too
+ * (`mergedMembers`): their tickets moving over is not work being given out.
  *
  * Only work that belongs to the workspace is seen here: the store does not
  * read what is in a document.
@@ -228,6 +230,26 @@ export function accountsByMember(team: Y.Doc): Map<string, string[]> {
   return accounts;
 }
 
+/** `state` with work of a member who was merged into another as the other's. */
+export function withMerged(state: WorkState, team: Y.Doc): WorkState {
+  const merged = team.getMap<unknown>('mergedMembers');
+  if (merged.size === 0) return state;
+  const now = (memberId: string | undefined) => {
+    let id = memberId;
+    // No longer than there are merges, whatever the log holds.
+    for (let step = 0; id !== undefined && step < merged.size; step++) {
+      id = textOf(merged.get(id)) ?? id;
+    }
+    return id;
+  };
+  return {
+    ...state,
+    items: new Map(
+      [...state.items].map(([key, item]) => [key, { ...item, assigneeId: now(item.assigneeId) }]),
+    ),
+  };
+}
+
 /** Tells people what a change to a workspace's work means for them. */
 export async function tellAboutWork(
   context: V2Context,
@@ -238,7 +260,11 @@ export async function tellAboutWork(
 ): Promise<void> {
   if (!mayMatter(before, after)) return;
   const team = await readTeam(context, workspaceId);
-  const { tell, withdraw } = noticesBetween(before, after, closedBy(team));
+  const { tell, withdraw } = noticesBetween(
+    withMerged(before, team),
+    withMerged(after, team),
+    closedBy(team),
+  );
   if (tell.length === 0 && withdraw.length === 0) return;
   const accounts = accountsByMember(team);
   for (const { memberId, itemId, kinds } of withdraw) {

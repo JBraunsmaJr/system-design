@@ -34,6 +34,12 @@ settings with `ADMIN_GROUPS` and `ADMIN_SUBJECTS`; see
 
 Someone with no role in a workspace cannot tell that it exists.
 
+The store never sees who is in a group, only which groups a person has when
+they sign in. So someone who is in a workspace through a group can be
+[mentioned](/guide/requirement) and matched to a
+[team member](/guide/workspaces#who-signs-in-as-whom) once they have opened it.
+That list gives nobody access.
+
 ## What you need
 
 - **OIDC sign-in.** Groups come from the ID token. GitHub sign-in has no

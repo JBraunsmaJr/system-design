@@ -31,7 +31,7 @@ import {
   type AdoptedTeam,
   type TeamStore,
 } from '../stores/teamStore.ts';
-import type { TeamDocument } from '../../domain/timeline/teamTypes.ts';
+import type { TeamDocument, TeamMember } from '../../domain/timeline/teamTypes.ts';
 
 /** Where this browser keeps its replica of a workspace's team. */
 export function workspaceTeamStorageKey(workspaceId: string): string {
@@ -183,6 +183,15 @@ export interface WorkspacePerson {
  * the workspace's list, so that each is put there once. */
 export const WORKSPACE_PEOPLE_MAP = 'workspacePeople';
 
+/** In the team's own document: members who turned out to be someone already
+ * on the team, and who that is. What was theirs is given to that member
+ * wherever it is still found (mergedMembers.ts). */
+export const MERGED_MEMBERS_MAP = 'mergedMembers';
+
+/** Recorded for someone an owner has said is nobody on the team, so that
+ * they are not put on it again. No member has this id. */
+const NOBODY = 'none';
+
 const PERSON_COLORS = ['#5b7cfa', '#9061f9', '#0fa36b', '#f0578c', '#f59e0b', '#06b6d4'];
 
 /** The team member a workspace person becomes. The same for everyone, so
@@ -251,6 +260,16 @@ export function enrollWorkspacePeople(
   return added;
 }
 
+/** Which member each account is, as recorded: the member may since have been
+ * taken off the team. */
+function recordedMembers(teamDoc: Y.Doc): Map<string, string> {
+  const recorded = new Map<string, string>();
+  for (const [userId, value] of teamDoc.getMap<string | boolean>(WORKSPACE_PEOPLE_MAP)) {
+    if (value) recorded.set(userId, value === true ? workspacePersonMemberId(userId) : value);
+  }
+  return recorded;
+}
+
 /**
  * The team member who is this person, or null: they were never put on the
  * team, or have been taken off it. What "assign to me" and "my work" use.
@@ -260,10 +279,94 @@ export function workspacePersonMember(
   team: TeamDocument,
   userId: string,
 ): string | null {
-  const recorded = teamDoc.getMap<string | boolean>(WORKSPACE_PEOPLE_MAP).get(userId);
-  if (!recorded) return null;
-  const memberId = typeof recorded === 'string' ? recorded : workspacePersonMemberId(userId);
-  return team.members.some((m) => m.id === memberId) ? memberId : null;
+  const memberId = recordedMembers(teamDoc).get(userId);
+  return memberId !== undefined && team.members.some((m) => m.id === memberId) ? memberId : null;
+}
+
+/**
+ * The member who was only added because the store's name for this person
+ * matched nobody on the team, and is left over once they are known to be
+ * `memberId`. Null when there is none.
+ */
+export function duplicateMemberOf(
+  teamDoc: Y.Doc,
+  team: TeamDocument,
+  userId: string,
+  memberId: string,
+): TeamMember | null {
+  const own = workspacePersonMemberId(userId);
+  if (own === memberId || recordedMembers(teamDoc).get(userId) !== own) return null;
+  return team.members.find((m) => m.id === own) ?? null;
+}
+
+/**
+ * Says which member of the team signs in with an account, or with null that
+ * none does. A member has one account: whoever it was before is then
+ * nobody. The member the account had been given of its own is merged into
+ * this one: their time off moves over here, and their work where it is.
+ */
+export function linkAccount(
+  teamDoc: Y.Doc,
+  team: TeamStore,
+  userId: string,
+  memberId: string | null,
+): void {
+  const people = teamDoc.getMap<string | boolean>(WORKSPACE_PEOPLE_MAP);
+  const recorded = recordedMembers(teamDoc);
+  teamDoc.transact(() => {
+    if (memberId !== null) {
+      for (const [other, theirs] of recorded) {
+        if (other !== userId && theirs === memberId) people.set(other, NOBODY);
+      }
+      const own = workspacePersonMemberId(userId);
+      if (own !== memberId && recorded.get(userId) === own) {
+        const duplicate = duplicateMemberOf(teamDoc, team.getSnapshot(), userId, memberId);
+        for (const span of duplicate?.ptoSpans ?? []) team.addPtoSpan(memberId, span);
+        if (duplicate) team.deleteMember(own);
+        // Also when they had been taken off the team already: tickets may
+        // still name them.
+        teamDoc.getMap<string>(MERGED_MEMBERS_MAP).set(own, memberId);
+      }
+    }
+    people.set(userId, memberId ?? NOBODY);
+  });
+}
+
+/** What a team's document says about accounts. */
+export interface AccountLinks {
+  /** Account -> the member recorded for it, who may be gone from the team. */
+  memberOf: ReadonlyMap<string, string>;
+  /** Member merged into another -> that member. */
+  merged: ReadonlyMap<string, string>;
+}
+
+export const NO_ACCOUNT_LINKS: AccountLinks = { memberOf: new Map(), merged: new Map() };
+
+/** To follow a team's account links with useSyncExternalStore. */
+export function accountLinks(teamDoc: Y.Doc) {
+  const maps = [WORKSPACE_PEOPLE_MAP, MERGED_MEMBERS_MAP].map((name) => teamDoc.getMap(name));
+  let snapshot: AccountLinks | null = null;
+  return {
+    subscribe(listener: () => void) {
+      const changed = () => {
+        snapshot = null;
+        listener();
+      };
+      // What changed between the first look and now.
+      snapshot = null;
+      for (const map of maps) map.observe(changed);
+      return () => {
+        for (const map of maps) map.unobserve(changed);
+      };
+    },
+    getSnapshot(): AccountLinks {
+      snapshot ??= {
+        memberOf: recordedMembers(teamDoc),
+        merged: new Map(teamDoc.getMap<string>(MERGED_MEMBERS_MAP).entries()),
+      };
+      return snapshot;
+    },
+  };
 }
 
 interface LiveTeam {
@@ -337,10 +440,15 @@ export function adoptDocumentTeam(
   documentTeam: TeamDocument,
   workspaceId: string,
   workspaceTeam: TeamStore,
+  /** Members the workspace merged into others, who are not brought back. */
+  merged: ReadonlyMap<string, string> = NO_ACCOUNT_LINKS.merged,
 ): AdoptedTeam | null {
   const adoptedInto = doc.getMap<boolean>(WORKSPACE_TEAM_ADOPTED_MAP);
   if (adoptedInto.get(workspaceId)) return null;
-  const adopted = adoptTeam(workspaceTeam, documentTeam);
+  const adopted = adoptTeam(workspaceTeam, {
+    ...documentTeam,
+    members: documentTeam.members.filter((member) => !merged.has(member.id)),
+  });
   adoptedInto.set(workspaceId, true);
   return adopted;
 }

@@ -4718,7 +4718,7 @@
         "operationId": "mentionablePeople",
         "tags": ["Comments"],
         "x-required-role": "viewer",
-        "description": "The people the document is known to be shared with: those added to its workspace by name, and whoever has commented on it. Someone who has their role through an identity-provider group is listed once they have commented.",
+        "description": "The people the document is known to be shared with: those added to its workspace by name, whoever has opened the workspace lately, and whoever has commented on it. Someone who has their role through an identity-provider group is listed once they have opened the workspace, until they have not for 90 days.",
         "responses": {
           "200": {
             "description": "The people, by name.",
@@ -5351,7 +5351,7 @@
         "operationId": "mentionableWorkspacePeople",
         "tags": ["Comments"],
         "x-required-role": "viewer",
-        "description": "The people added to the workspace by name, and whoever has commented on its items. Someone who has their role through an identity-provider group is listed once they have commented.",
+        "description": "The people added to the workspace by name, whoever has opened it lately, and whoever has commented on its items. Someone who has their role through an identity-provider group is listed once they have opened the workspace, until they have not for 90 days.",
         "responses": {
           "200": {
             "description": "The people, by name.",

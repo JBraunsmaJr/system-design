@@ -74,6 +74,13 @@ export class WorkspaceError extends Error {
 }
 
 export const MAX_WORKSPACE_NAME_LENGTH = 120;
+/** How long someone counts as a visitor after they last opened a workspace. */
+export const VISITOR_DAYS = 90;
+/** A visit this soon after the last one is not written down again. */
+export const VISIT_EVERY_MS = 60 * 60 * 1000;
+/** The time before which a visitor has been away too long to count. */
+export const visitorsSince = (now: Date) =>
+  new Date(now.getTime() - VISITOR_DAYS * 24 * 60 * 60 * 1000);
 export const MAX_GROUP_NAME_LENGTH = 256;
 
 /** A workspace name as stored: trimmed, with runs of whitespace collapsed. */
@@ -143,8 +150,18 @@ export interface WorkspaceStore {
     role: WorkspaceRole;
     addedBy: string | null;
   }): Promise<WorkspaceMember>;
-  /** False when they were not an individual member. */
+  /** False when they were not an individual member. Forgets their visits:
+   * if a group still lets them in, the next one is written down again. */
   removeMember(workspaceId: string, userId: string): Promise<boolean>;
+
+  /**
+   * Notes that someone let into the workspace has opened it. Group
+   * membership is not stored, so this is how the workspace knows who is in
+   * it through one. It gives nobody access.
+   */
+  noteVisit(workspaceId: string, userId: string): Promise<void>;
+  /** The ids of those who opened it in the last VISITOR_DAYS, in id order. */
+  listVisitors(workspaceId: string): Promise<string[]>;
 
   /** In group-name order. */
   listGroupMappings(workspaceId: string): Promise<GroupMapping[]>;
@@ -155,6 +172,8 @@ export interface WorkspaceStore {
     role: WorkspaceRole;
     addedBy: string | null;
   }): Promise<GroupMapping>;
+  /** Forgets every visit, since the store does not know which of them were
+   * through this group. Whoever is still let in is noted again. */
   removeGroupMapping(workspaceId: string, group: string): Promise<boolean>;
 
   /**
@@ -225,6 +244,8 @@ export function createMemoryWorkspaceStore(
   const workspaces = new Map<string, Workspace>();
   const members = new Map<string, Map<string, WorkspaceMember>>();
   const mappings = new Map<string, Map<string, GroupMapping>>();
+  /** Workspace -> user -> when they last opened it. */
+  const visits = new Map<string, Map<string, number>>();
 
   async function assertUser(userId: string) {
     if (options.userExists && !(await options.userExists(userId))) {
@@ -354,7 +375,26 @@ export function createMemoryWorkspaceStore(
 
     async removeMember(workspaceId, userId) {
       existing(workspaceId);
+      visits.get(workspaceId)?.delete(userId);
       return members.get(workspaceId)!.delete(userId);
+    },
+
+    async noteVisit(workspaceId, userId) {
+      existing(workspaceId);
+      await assertUser(userId);
+      const seen = visits.get(workspaceId) ?? new Map<string, number>();
+      visits.set(workspaceId, seen);
+      const at = now().getTime();
+      if (at - (seen.get(userId) ?? -Infinity) >= VISIT_EVERY_MS) seen.set(userId, at);
+    },
+
+    async listVisitors(workspaceId) {
+      existing(workspaceId);
+      const since = visitorsSince(now()).getTime();
+      return [...(visits.get(workspaceId) ?? [])]
+        .filter(([, at]) => at >= since)
+        .map(([userId]) => userId)
+        .sort();
     },
 
     async listGroupMappings(workspaceId) {
@@ -379,7 +419,9 @@ export function createMemoryWorkspaceStore(
 
     async removeGroupMapping(workspaceId, group) {
       existing(workspaceId);
-      return mappings.get(workspaceId)!.delete(normalizeGroupName(group));
+      const removed = mappings.get(workspaceId)!.delete(normalizeGroupName(group));
+      if (removed) visits.delete(workspaceId);
+      return removed;
     },
 
     async grantsFor(workspaceId, userId) {

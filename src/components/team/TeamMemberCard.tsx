@@ -1,4 +1,6 @@
+import { useId } from 'react';
 import { Palmtree, Plus, Trash2 } from 'lucide-react';
+import type { TeamAccount, TeamAccounts } from '../../collab/trusted/useTeamAccounts';
 import { initials } from '../../common/utils/string';
 import type { TeamMember } from '../../domain/timeline/teamTypes';
 import { calculateTotalPtoDays } from '../../domain/timeline/teamCapacity';
@@ -13,6 +15,69 @@ interface TeamMemberCardProps {
   /** Opens the time-off dialog for this member. */
   onAddPto: () => void;
   onDeletePto: (ptoSpanId: string) => void;
+  /** Who signs in as whom. Null for a team that is not a workspace's. */
+  accounts: TeamAccounts | null;
+  memberNames: ReadonlyMap<string, string>;
+}
+
+/** Which sign-in is this member: what tells the app whose tickets are
+ * "mine", and whom to notify. An owner of the workspace sets it. */
+function MemberAccount({
+  member,
+  accounts,
+  memberNames,
+}: Pick<TeamMemberCardProps, 'member' | 'memberNames'> & { accounts: TeamAccounts }) {
+  const selectId = useId();
+  const current = accounts.list.find((account) => account.memberId === member.id) ?? null;
+  const labelOf = (account: TeamAccount) => {
+    const name = account.me ? `${account.name} (you)` : account.name;
+    const other = account.memberId === member.id ? null : account.memberId;
+    return other === null ? name : `${name}, now ${memberNames.get(other)}`;
+  };
+  const choose = (userId: string) => {
+    if (userId === '') {
+      if (current) accounts.link(current.userId, null);
+      return;
+    }
+    const duplicate = accounts.duplicateOf(userId, member.id);
+    if (
+      duplicate !== null &&
+      !window.confirm(
+        `${duplicate} was added to the team when this account first opened the workspace. ` +
+          `Merge that member into ${member.name}? Their tickets and time off move over. ` +
+          'This cannot be undone.',
+      )
+    ) {
+      return;
+    }
+    accounts.link(userId, member.id);
+  };
+  return (
+    <div className="team-member-card__rate-row">
+      <label className="team-member-card__rate-label" htmlFor={selectId}>
+        Signs in as
+      </label>
+      {accounts.canLink ? (
+        <select
+          id={selectId}
+          className="team-member-card__account"
+          value={current?.userId ?? ''}
+          onChange={(event) => choose(event.target.value)}
+        >
+          <option value="">Nobody</option>
+          {accounts.list.map((account) => (
+            <option key={account.userId} value={account.userId}>
+              {labelOf(account)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <output id={selectId} className="team-member-card__account-name">
+          {current ? labelOf(current) : 'Nobody'}
+        </output>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -29,6 +94,8 @@ export function TeamMemberCard({
   onDelete,
   onAddPto,
   onDeletePto,
+  accounts,
+  memberNames,
 }: TeamMemberCardProps) {
   const totalPto = calculateTotalPtoDays(member);
 
@@ -66,6 +133,8 @@ export function TeamMemberCard({
           <Trash2 size={13} />
         </button>
       </div>
+
+      {accounts && <MemberAccount member={member} accounts={accounts} memberNames={memberNames} />}
 
       {/* Points / Rate Settings */}
       <div className="team-member-card__rate-row">

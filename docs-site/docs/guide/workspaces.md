@@ -140,7 +140,7 @@ document uses the workspace's team, and taking someone off it takes them off
 for every document.
 
 The people who can edit in the workspace are put on its team for you: you,
-when you open one of its documents, and everyone added to the workspace by
+when you open the workspace or one of its documents, and everyone added to the workspace by
 name as an editor or owner. Each person is added once, so if you take someone
 off the team - an owner who does no sprint work, say - they stay off. Someone
 the team already lists under the same name is not added again. People who can
@@ -157,6 +157,26 @@ of the two each one was to.
 Because the editor knows which team member you are, the assignee list puts
 you first, marked **(you)**, and the Plan tab has a **My work** button that
 shows only the items assigned to you.
+
+### Who signs in as whom
+
+Each member on the Team page has a **Signs in as** setting: the account of the
+person they are. It decides whose tickets are "mine", and who is told when a
+ticket is assigned. It fills itself in when the name on the team is the same
+as the name your sign-in provider gives, ignoring case.
+
+When the two names differ, the person ends up on the team twice: once as you
+typed them, and once under their sign-in name. An owner fixes that by choosing
+the account under **Signs in as** on the member you want to keep. You are
+asked before the other one is merged into it. Their time off moves over at
+once, and their tickets in each document move when an editor next opens it.
+Merging can't be undone.
+
+- Someone is in the list once they have opened the workspace. Before that the
+  store hasn't heard of them, whatever group they are in.
+- A member has one account. Choosing another takes the place of the first.
+- **Nobody** is for a member who never signs in. An account set to nobody
+  isn't put back on the team.
 
 A file saved from a workspace document carries the workspace's team as it
 was at that moment, so the file still opens with the right people somewhere

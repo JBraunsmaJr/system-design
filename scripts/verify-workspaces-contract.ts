@@ -597,14 +597,68 @@ async function run(label: string, store: WorkspaceStore, users: Users) {
 // An advancing clock, so "in the order they were added" is unambiguous.
 function clock() {
   let at = Date.parse('2026-11-01T00:00:00Z');
-  return () => new Date((at += 1000));
+  return Object.assign(() => new Date((at += 1000)), {
+    skip: (ms: number) => {
+      at += ms;
+    },
+  });
+}
+
+/** Who has opened a workspace. `skip` moves the store's clock on. */
+async function runVisits(
+  label: string,
+  store: WorkspaceStore,
+  skip: (ms: number) => void,
+  { ada, ben, cy, nobody }: Users,
+) {
+  console.log(`\n=== ${label}: visits ===`);
+  const day = 24 * 60 * 60 * 1000;
+  const { workspaceId } = await store.createWorkspace({ name: 'Visited', createdBy: ada });
+  const other = await store.createWorkspace({ name: 'Not visited', createdBy: ada });
+  const visitors = async (id = workspaceId) => (await store.listVisitors(id)).join();
+  check((await visitors()) === '', 'nobody has opened a new workspace');
+  await store.noteVisit(workspaceId, cy);
+  await store.noteVisit(workspaceId, ben);
+  await store.noteVisit(workspaceId, ben);
+  check(
+    (await visitors()) === [ben, cy].sort().join() && (await visitors(other.workspaceId)) === '',
+    'whoever opens one is known there, once, and nowhere else',
+  );
+  check(
+    (await store.listMembers(workspaceId)).length === 1 &&
+      (await store.grantsFor(workspaceId, cy))?.grants.memberRole === null,
+    'which makes them no member and gives them no role',
+  );
+  skip(60 * day);
+  await store.noteVisit(workspaceId, ben);
+  skip(40 * day);
+  check((await visitors()) === ben, 'someone who has not come for 90 days is no longer listed');
+  await store.noteVisit(workspaceId, cy);
+  check((await visitors()) === [ben, cy].sort().join(), 'until they come again');
+  await store.removeMember(workspaceId, cy);
+  check((await visitors()) === ben, "removing a person forgets they came, a group's or not");
+  await store.putGroupMapping({ workspaceId, group: 'eng', role: 'editor', addedBy: ada });
+  await store.removeGroupMapping(workspaceId, 'other');
+  check((await visitors()) === ben, 'removing a group that was not there forgets nobody');
+  await store.removeGroupMapping(workspaceId, 'eng');
+  check((await visitors()) === '', 'removing one forgets everyone, who may have come through it');
+  await store.noteVisit(workspaceId, ben);
+  check((await visitors()) === ben, 'and whoever is still let in is known again at once');
+  check(
+    (await reasonOf(() => store.noteVisit(workspaceId, nobody))) === 'not-found' &&
+      (await reasonOf(() => store.noteVisit('ws_missing', ben))) === 'not-found' &&
+      (await reasonOf(() => store.listVisitors('ws_missing'))) === 'not-found',
+    'a person or a workspace that does not exist is refused',
+  );
 }
 
 {
   const users: Users = { ada: 'u-ada', ben: 'u-ben', cy: 'u-cy', nobody: 'u-nobody' };
   const known = new Set([users.ada, users.ben, users.cy]);
-  const store = createMemoryWorkspaceStore({ now: clock(), userExists: (id) => known.has(id) });
+  const now = clock();
+  const store = createMemoryWorkspaceStore({ now, userExists: (id) => known.has(id) });
   await run('memory', store, users);
+  await runVisits('memory', store, now.skip, users);
   await runDirectory('memory', createMemoryUserDirectory(), 'https://workspaces-contract.test');
   await runCatalog(
     'memory',
@@ -644,8 +698,10 @@ if (DATABASE_URL) {
       cy: await make('cy'),
       nobody: 'u-nobody',
     };
-    const contractStore = createPostgresWorkspaceStore(pool, { now: clock() });
+    const now = clock();
+    const contractStore = createPostgresWorkspaceStore(pool, { now });
     await run('postgres', contractStore, users);
+    await runVisits('postgres', contractStore, now.skip, users);
     await runDirectory('postgres', directory, ISSUER);
     await runCatalog(
       'postgres',

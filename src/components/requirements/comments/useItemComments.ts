@@ -20,7 +20,7 @@ import {
   threadsByItem,
   withoutStrayReplies,
 } from '../../../domain/requirements/comments';
-import { type CommentMention, parseMentions } from '../../../domain/requirements/mentions';
+import { type CommentMention, parsePeople } from '../../../domain/requirements/mentions';
 import type { FeedbackStatus } from '../../../domain/demos/feedback';
 import type { DemoFeedback, FeedbackEntry } from '../../demos/feedback/useDemoFeedback';
 
@@ -286,7 +286,7 @@ export function useItemComments(options: ItemCommentsOptions): {
         const others = Array.isArray(list) ? list.filter((person) => person?.me !== true) : [];
         setKnown({
           of: sharedWith,
-          people: parseMentions(
+          people: parsePeople(
             others.map((person) => ({ id: person.userId, name: person.displayName })),
           ),
         });

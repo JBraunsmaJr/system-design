@@ -11,6 +11,7 @@ import {
   mentionSegments,
   mentionsIn,
   parseMentions,
+  parsePeople,
   withMentionInserted,
 } from './mentions.ts';
 
@@ -96,6 +97,11 @@ assert(
   parseMentions(Array.from({ length: 30 }, (_, i) => ({ id: `u${i}`, name: `N${i}` }))).length ===
     MAX_MENTIONS,
   `and no more than ${MAX_MENTIONS}`,
+);
+const crowd = parsePeople(Array.from({ length: 30 }, (_, i) => ({ id: `u${i}`, name: `N${i}` })));
+assert(
+  crowd.length === 30 && matchMentions(crowd, 'n29')[0]?.id === 'u29',
+  'everyone in a big workspace can be chosen, not only the first few',
 );
 {
   const raw = {

@@ -30,15 +30,21 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const isText = (v: unknown, max = 200): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= max;
 
-/** The mentions in `raw` that are whole, each person once. */
-export function parseMentions(raw: unknown): CommentMention[] {
+/** The people in `raw` that are whole, each once: everyone there is to
+ * choose from, however many. */
+export function parsePeople(raw: unknown): CommentMention[] {
   if (!Array.isArray(raw)) return [];
   const byId = new Map<string, CommentMention>();
   for (const entry of raw) {
     if (!isRecord(entry) || !isText(entry.id) || !isText(entry.name)) continue;
     if (!byId.has(entry.id)) byId.set(entry.id, { id: entry.id, name: entry.name });
   }
-  return [...byId.values()].slice(0, MAX_MENTIONS);
+  return [...byId.values()];
+}
+
+/** The mentions in `raw`: as many people as one comment may mention. */
+export function parseMentions(raw: unknown): CommentMention[] {
+  return parsePeople(raw).slice(0, MAX_MENTIONS);
 }
 
 /**

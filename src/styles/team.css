@@ -751,9 +751,31 @@
   color: var(--chrome-text);
 }
 
-.team-member-card__rate-input:focus {
+.team-member-card__rate-input:focus,
+.team-member-card__account:focus {
   border-color: var(--accent);
   outline: none;
+}
+
+.team-member-card__account {
+  flex: 1;
+  min-width: 0;
+  max-width: 200px;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-xs);
+  padding: 3px 6px;
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
+}
+
+.team-member-card__account-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--chrome-text);
 }
 
 .team-member-card__rate-unit {
