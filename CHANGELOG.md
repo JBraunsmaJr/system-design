@@ -18,13 +18,13 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
-## [Unreleased]
+## [1.9.0] - 2026-12-30
 
 Upgrade the store together with the editor. It adds a table by itself, there's nothing to run.
 
 ### Team
 
-- [MINOR] Each team member in a workspace has a **Signs in as** setting, so you can say which account is which person.
+- Each team member in a workspace has a **Signs in as** setting, so you can say which account is which person.
   It's filled in for you when the names match. If someone is on the team twice because their sign-in name is different,
   an owner picks their account on the one to keep and the other is merged into it, tickets and time off included.
 - Opening a workspace puts you on its team, not just opening one of its documents. **My work** and **(you)** work in the
@@ -32,9 +32,9 @@ Upgrade the store together with the editor. It adds a table by itself, there's n
 
 ### Comments
 
-- [MINOR] You can `@mention` people who get into a workspace through a group. They show up once they've opened it, they
+- You can `@mention` people who get into a workspace through a group. They show up once they've opened it, they
   don't have to comment first.
-- [PATCH] Typing `@` in a comment only ever found the first 10 people in the workspace. It finds everyone now.
+- Typing `@` in a comment only ever found the first 10 people in the workspace. It finds everyone now.
 
 ## [1.8.0] - 2026-12-30
 
