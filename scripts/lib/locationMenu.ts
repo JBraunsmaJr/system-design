@@ -80,8 +80,15 @@ export async function closeWorkspaceSettings(page: Page) {
   }
 }
 
-/** Opens the settings window of a workspace: members, documents, the rest. */
-export async function openWorkspaceSettings(page: Page, name: string) {
+export type SettingsSection = 'general' | 'members' | 'documents' | 'gitlab' | 'automation';
+
+/** Turns to a section of the open settings window. */
+export async function showSettings(page: Page, section: SettingsSection) {
+  await page.click(`.workspace-settings__nav [data-section="${section}"]`);
+}
+
+/** Opens the settings window of a workspace, at one of its sections. */
+export async function openWorkspaceSettings(page: Page, name: string, section?: SettingsSection) {
   // Counted first: asking for the text of something absent waits for it.
   const open = (await page.locator('.workspace-settings__name').count())
     ? await page.textContent('.workspace-settings__name')
@@ -99,4 +106,5 @@ export async function openWorkspaceSettings(page: Page, name: string) {
     null,
     { timeout: 20000 },
   );
+  if (section) await showSettings(page, section);
 }

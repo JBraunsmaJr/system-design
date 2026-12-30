@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '../../common/components/button/Button';
 import { GitlabAutomation } from './GitlabAutomation';
+import { SettingsCard } from './SettingsCard';
+import { useAttempt } from './useAttempt';
 import type {
   GitlabReply,
   TrustedStoreClient,
@@ -9,7 +11,8 @@ import type {
 import { todayISO } from '../../domain/timeline/programIncrements';
 
 const longDate = (day: string) =>
-  new Date(`${day.slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', {
+  // A day by itself is that day everywhere; a moment is a day where it is read.
+  new Date(day.length === 10 ? `${day}T12:00:00` : day).toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
@@ -17,62 +20,39 @@ const longDate = (day: string) =>
 
 /**
  * A workspace's connection to GitLab: the one token its merge requests are
- * read with. Its owners paste it, try it, replace it and remove it; it is
- * never shown again. Nothing is shown where the store has no GitLab.
+ * read with, and what GitLab then does to its tickets. Its owners paste the
+ * token, try it, replace it and remove it; it is never shown again.
  */
 export function WorkspaceGitlab({
   client,
   workspaceId,
+  state,
+  onChange,
   canChange,
 }: {
   client: TrustedStoreClient;
   workspaceId: string;
+  state: Connection;
+  onChange: (state: Connection) => void;
   /** The workspace is not archived. */
   canChange: boolean;
 }) {
-  const [state, setState] = useState<Connection | null>(null);
   const [draft, setDraft] = useState('');
   const [isReplacing, setIsReplacing] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ ok: boolean; message: string } | null>(null);
+  const [said, setSaid] = useState<GitlabReply['check'] | null>(null);
+  const { busy, error, attempt } = useAttempt();
 
-  useEffect(() => {
-    let canceled = false;
-    client.gitlab(workspaceId).then(
-      (found) => {
-        if (!canceled) setState(found);
-      },
-      // A store that predates it: nothing to show.
-      () => {},
-    );
-    return () => {
-      canceled = true;
-    };
-  }, [client, workspaceId]);
-
-  if (!state?.url) return null;
-  const attempt = async <Reply extends GitlabReply>(
-    work: () => Promise<Reply>,
-    failed: string,
-  ): Promise<Reply | null> => {
-    setBusy(true);
+  const run = async (work: () => Promise<GitlabReply>, failed: string) => {
     setSaid(null);
-    try {
-      const reply = await work();
-      setState(reply.gitlab);
-      setSaid(reply.check ?? null);
-      return reply;
-    } catch (cause) {
-      const message = cause instanceof Error && cause.message ? cause.message : failed;
-      setSaid({ ok: false, message });
-      return null;
-    } finally {
-      setBusy(false);
-    }
+    const reply = await attempt(work, failed);
+    if (!reply) return false;
+    onChange(reply.gitlab);
+    setSaid(reply.check ?? null);
+    return true;
   };
   const save = async () => {
-    const saved = await attempt(
+    const saved = await run(
       () => client.setGitlabToken(workspaceId, draft),
       'The token was not saved. Check your connection and try again.',
     );
@@ -83,130 +63,146 @@ export function WorkspaceGitlab({
   const { token } = state;
   const isExpired = token?.expiresAt != null && token.expiresAt <= todayISO();
 
+  const host = state.url?.replace(/^https?:\/\//, '');
+
   return (
     <div className="workspace-gitlab">
-      <h3 className="workspace-settings__heading">GitLab</h3>
-      <p className="trusted-workspace__status">
-        With a token for {state.url}, this workspace's tickets say what their merge requests are
-        waiting for: failed pipelines, unresolved threads, missing approvals. Everyone in the
-        workspace sees that through this one token, so use a group or project access token limited
-        to this team's projects, with the <code>read_api</code> scope and the Reporter role.
-      </p>
-      {token && (
-        <>
-          <p className="trusted-workspace__status" data-gitlab-token>
-            <strong>Connected.</strong> Token saved {longDate(token.setAt)}
-            {token.setBy ? ` by ${token.setBy}` : ''}.
-            {token.expiresAt &&
-              ` ${isExpired ? 'It expired' : 'It expires'} ${longDate(token.expiresAt)}.`}
-          </p>
-          {token.canWrite && (
-            <p className="trusted-workspace__status">
-              This token can also change things in GitLab. One with only <code>read_api</code> is
-              enough.
-            </p>
-          )}
-        </>
-      )}
-      {canChange && token && !isReplacing && (
-        <div className="trusted-workspace__row">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={() =>
-              void attempt(
-                () => client.testGitlabToken(workspaceId),
-                'The token was not tested. Check your connection and try again.',
-              )
-            }
-          >
-            Test
-          </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setIsReplacing(true)}>
-            Replace
-          </Button>
-          {isRemoving ? (
-            <>
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  setIsRemoving(false);
-                  void attempt(
-                    () => client.removeGitlabToken(workspaceId),
-                    'The token was not removed. Check your connection and try again.',
-                  );
-                }}
-              >
-                Remove the token
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setIsRemoving(false)}>
-                Cancel
-              </Button>
-            </>
+      <SettingsCard
+        title={token ? `Connected to ${host}` : `Connect to ${host}`}
+        hint={
+          token ? (
+            <span data-gitlab-token>
+              Token saved {longDate(token.setAt)}
+              {token.setBy ? ` by ${token.setBy}` : ''}.
+              {token.expiresAt && (
+                <span className={isExpired ? 'trusted-workspace__error' : undefined}>
+                  {` ${isExpired ? 'It expired' : 'It expires'} ${longDate(token.expiresAt)}.`}
+                </span>
+              )}
+              {token.canWrite &&
+                ' It can also change things in GitLab. One with only the read_api scope is enough.'}
+            </span>
           ) : (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setIsRemoving(true)}>
-              Remove
-            </Button>
-          )}
-        </div>
-      )}
-      {canChange && (!token || isReplacing) && (
-        <form
-          className="trusted-workspace__row"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <label htmlFor="workspace-gitlab-token">{token ? 'New token' : 'Token'}</label>
-          <input
-            id="workspace-gitlab-token"
-            className="trusted-workspace__input"
-            type="password"
-            autoComplete="new-password"
-            value={draft}
-            placeholder="Paste a GitLab access token"
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <Button type="submit" variant="primary" size="sm" disabled={busy || draft.trim() === ''}>
-            Save
-          </Button>
-          {isReplacing && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setIsReplacing(false);
-                setDraft('');
+            'Tickets then say what their merge requests are waiting for: failed pipelines, unresolved threads, missing approvals.'
+          )
+        }
+        action={
+          canChange &&
+          token &&
+          !isReplacing && (
+            <div className="workspace-settings__field">
+              {isRemoving ? (
+                <>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setIsRemoving(false);
+                      void run(
+                        () => client.removeGitlabToken(workspaceId),
+                        'The token was not removed. Check your connection and try again.',
+                      );
+                    }}
+                  >
+                    Remove the token
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setIsRemoving(false)}>
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(
+                        () => client.testGitlabToken(workspaceId),
+                        'The token was not tested. Check your connection and try again.',
+                      )
+                    }
+                  >
+                    Test
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setIsReplacing(true)}>
+                    Replace
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setIsRemoving(true)}>
+                    Remove
+                  </Button>
+                </>
+              )}
+            </div>
+          )
+        }
+      >
+        {canChange && (!token || isReplacing) && (
+          <>
+            <form
+              className="workspace-settings__field"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
               }}
             >
-              Cancel
-            </Button>
-          )}
-        </form>
-      )}
-      {said && (
-        <p
-          className={said.ok ? 'trusted-workspace__status' : 'trusted-workspace__error'}
-          role={said.ok ? 'status' : 'alert'}
-        >
-          {said.message}
-        </p>
-      )}
+              <input
+                id="workspace-gitlab-token"
+                aria-label="GitLab access token"
+                className="trusted-workspace__input"
+                type="password"
+                autoComplete="new-password"
+                value={draft}
+                placeholder="Paste a GitLab access token"
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={busy || draft.trim() === ''}
+              >
+                Save
+              </Button>
+              {isReplacing && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setIsReplacing(false);
+                    setDraft('');
+                  }}
+                >
+                  Cancel
+                </Button>
+              )}
+            </form>
+            <p className="trusted-workspace__status">
+              Use a group or project access token limited to this team's projects, with the{' '}
+              <code>read_api</code> scope and the Reporter role. Everyone in the workspace sees
+              merge requests through it.
+            </p>
+          </>
+        )}
+        {(error || said) && (
+          <p
+            className={
+              !error && said?.ok ? 'trusted-workspace__status' : 'trusted-workspace__error'
+            }
+            role={!error && said?.ok ? 'status' : 'alert'}
+          >
+            {error ?? said?.message}
+          </p>
+        )}
+      </SettingsCard>
       {token && state.settings && (
         <GitlabAutomation
           client={client}
           workspaceId={workspaceId}
           settings={state.settings}
           canChange={canChange}
-          busy={busy}
-          attempt={attempt}
+          onChange={onChange}
         />
       )}
     </div>

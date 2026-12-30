@@ -29,6 +29,7 @@ import {
   createWorkspace,
   openLocationMenu,
   openWorkspaceSettings,
+  showSettings,
   showWorkspace,
 } from './lib/locationMenu';
 import { startTestOidcProvider } from './lib/testIdentityProviders';
@@ -302,7 +303,7 @@ async function run() {
 
     // --- Connecting GitLab ------------------------------------------------------------
     console.log('=== An owner connects GitLab ===');
-    await openWorkspaceSettings(ada, 'Platform Team');
+    await openWorkspaceSettings(ada, 'Platform Team', 'gitlab');
     await ada.waitForSelector('#workspace-gitlab-token');
     await ada.fill('#workspace-gitlab-token', 'glpat-bad');
     await ada.click('.workspace-gitlab button:has-text("Save")');
@@ -330,8 +331,25 @@ async function run() {
       ),
       'and can be tried again',
     );
-    await ada.locator('.workspace-gitlab').first().scrollIntoViewIfNeeded();
     await shot(ada, '01-settings');
+    for (const section of ['general', 'members', 'documents', 'automation'] as const) {
+      await showSettings(ada, section);
+      check(
+        (await ada.locator('.workspace-settings__section:visible').count()) === 1,
+        `the settings show one section at a time (${section})`,
+      );
+      await shot(ada, `01-settings-${section}`);
+    }
+    await ada.setViewportSize({ width: 600, height: 800 });
+    check(
+      await ada.$eval(
+        '.workspace-settings__content',
+        (content) => content.scrollWidth <= content.clientWidth,
+      ),
+      'and fit a narrow window',
+    );
+    await shot(ada, '01-settings-narrow');
+    await ada.setViewportSize({ width: 1600, height: 900 });
 
     // --- The board --------------------------------------------------------------------
     const openBoard = async (page: Page) => {
@@ -795,11 +813,11 @@ async function run() {
       await eventually(async () => /GitLab checked /.test(await status(vic))),
       'the board says when GitLab was asked',
     );
-    await openWorkspaceSettings(ada, 'Platform Team');
+    await openWorkspaceSettings(ada, 'Platform Team', 'gitlab');
     const automation = ada.locator('[data-gitlab-automation]');
     const toggle = (words: string) =>
-      automation.locator(`.workspace-gitlab__toggle:has-text("${words}") input`);
-    await toggle('in their title').click();
+      automation.locator(`section[aria-label="${words}"] .toggle-switch`);
+    await toggle('Link by title').click();
     check(
       await eventually(async () => /Linked 1 merge request/.test(await automation.innerText())),
       'linking by title says what it linked',
@@ -809,7 +827,7 @@ async function run() {
     await confirm.waitFor();
     const planned = await confirm.innerText();
     check(
-      /WORK-6: .+ to In Progress \(platform\/payments !5\)/.test(planned),
+      /WORK-6 .+ to In Progress platform\/payments !5/.test(planned),
       `moving tickets says first which would move (${planned.split('\n').slice(0, 5).join(' / ')})`,
     );
     await confirm.scrollIntoViewIfNeeded();

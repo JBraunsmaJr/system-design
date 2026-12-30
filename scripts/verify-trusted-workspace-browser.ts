@@ -27,6 +27,7 @@ import {
   locationMenuPhase,
   openLocationMenu,
   openWorkspaceSettings,
+  showSettings,
   showWorkspace,
 } from './lib/locationMenu';
 import { startTestOidcProvider } from './lib/testIdentityProviders';
@@ -272,6 +273,7 @@ async function run() {
       'and the copy opens with the same content and title',
     );
     await openManager(ada);
+    await showSettings(ada, 'documents');
     await ada.waitForSelector('.trusted-workspace__document');
     check(
       (await ada.textContent('.trusted-workspace__document-title')) === 'Shared architecture',
@@ -292,6 +294,7 @@ async function run() {
     }
 
     // Map two identity-provider groups to roles, as an owner does.
+    await showSettings(ada, 'members');
     await ada.waitForSelector('.workspace-access');
     check(
       (await ada.locator('.workspace-access__entry[data-kind="member"]').count()) === 1 &&
@@ -339,6 +342,7 @@ async function run() {
       ),
       'signing in is enough: the group gives the role, and the panel says how',
     );
+    await showSettings(ben, 'documents');
     await ben.waitForSelector('.trusted-workspace__open');
     check(
       (await whereIs(ben)) === 'This browser',
@@ -391,6 +395,7 @@ async function run() {
       /You are a viewer here/.test((await vic.textContent('.trusted-workspace__role')) ?? ''),
       'a viewer sees the workspace',
     );
+    await showSettings(vic, 'documents');
     await vic.waitForSelector('.trusted-workspace__document');
     check(
       offeredToAdd === 0 &&
@@ -585,6 +590,7 @@ async function run() {
     // --- Deleting -------------------------------------------------------------------
     console.log('\n=== Deleting ===');
     await openManager(ada);
+    await showSettings(ada, 'documents');
     await ada.click('.trusted-workspace__document button[aria-label^="Delete"]');
     await ada.click('.trusted-workspace__document button:has-text("Delete")');
     check(
@@ -627,6 +633,7 @@ async function run() {
     // An editor sees what is kept, and can restore, but not hold or remove.
     await closeManager(ben);
     await openManager(ben);
+    await showSettings(ben, 'documents');
     await ben.click('.trusted-workspace__deleted-toggle');
     await ben.waitForSelector(kept);
     check(
@@ -672,6 +679,7 @@ async function run() {
     // Removing for good.
     await closeManager(ada);
     await openManager(ada);
+    await showSettings(ada, 'documents');
     await ada.click(`${live} button[aria-label^="Delete"]`);
     await ada.click(`${live} button:has-text("Delete")`);
     await ada.click('.trusted-workspace__deleted-toggle');
@@ -703,6 +711,7 @@ async function run() {
 
     // A viewer sees who is here and can change none of it.
     await reopen(vic);
+    await showSettings(vic, 'members');
     await vic.waitForSelector('.workspace-access');
     check(
       (await vic.locator('.workspace-access__entry[data-kind="group"]').count()) === 2 &&
@@ -716,6 +725,7 @@ async function run() {
     // Adding someone by name. Zed has signed in, so the store knows them.
     const showMembers = async (page: Page) => {
       await openManager(page);
+      await showSettings(page, 'members');
       await page.waitForSelector('.workspace-access__section');
     };
     await showMembers(ada);
@@ -749,6 +759,7 @@ async function run() {
     );
 
     // An owner who is not an administrator is warned before giving up the role.
+    await showSettings(zed, 'members');
     await zed.waitForSelector(
       '.workspace-access .status-picker__trigger[aria-label^="Role for Zed:"]',
     );
@@ -782,7 +793,7 @@ async function run() {
     );
 
     // Renaming.
-    await ada.click('.trusted-workspace__rename');
+    await showSettings(ada, 'general');
     await ada.fill('#trusted-workspace-rename', 'Platform Group');
     await ada.click('form:has(#trusted-workspace-rename) button[type="submit"]');
     check(

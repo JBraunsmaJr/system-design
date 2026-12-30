@@ -189,7 +189,7 @@ async function run() {
     /** Opens the workspace's one document, as someone who is in it. */
     const openShared = async (page: Page) => {
       await openLocationMenu(page);
-      await openWorkspaceSettings(page, 'Platform Team');
+      await openWorkspaceSettings(page, 'Platform Team', 'documents');
       await page.waitForSelector('.trusted-workspace__open');
       await Promise.all([page.waitForNavigation(), page.click('.trusted-workspace__open')]);
       await ready(page);

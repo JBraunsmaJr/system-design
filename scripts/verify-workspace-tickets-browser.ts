@@ -404,7 +404,7 @@ async function run() {
     const vic = await openBrowser();
     await signInAs(vic, 'vic', ['/auditors']);
     await openLocationMenu(vic);
-    await openWorkspaceSettings(vic, 'Platform Team');
+    await openWorkspaceSettings(vic, 'Platform Team', 'documents');
     await vic.waitForSelector('.trusted-workspace__open');
     check(
       /WORK-3/.test((await vic.textContent('.workspace-settings')) ?? '') &&
@@ -863,7 +863,7 @@ async function run() {
       'someone who may only view is shown no service accounts',
     );
     await openLocationMenu(ada);
-    await openWorkspaceSettings(ada, 'Platform Team');
+    await openWorkspaceSettings(ada, 'Platform Team', 'automation');
     await ada.waitForSelector('.workspace-automation');
     check(
       /\/v2\/workspaces\/[^/]+\/automation\/items$/.test(
@@ -960,7 +960,7 @@ async function run() {
     await shot(ada, '07-linked');
     await ada.keyboard.press('Escape');
     await openLocationMenu(ada);
-    await openWorkspaceSettings(ada, 'Platform Team');
+    await openWorkspaceSettings(ada, 'Platform Team', 'automation');
     await ada.waitForSelector('.workspace-automation');
     await ada.click('[aria-label="Revoke CI"]');
     await ada.click('.workspace-automation button:has-text("Revoke CI")');

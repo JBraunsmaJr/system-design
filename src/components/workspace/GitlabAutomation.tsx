@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { Button } from '../../common/components/button/Button';
 import { CopyButton } from '../../common/components/button/CopyButton';
 import { describeAgo } from '../../collab/trusted/adminOverview';
+import { MenuPicker } from '../requirements/MenuPicker';
+import { SettingsCard, SettingsSwitch } from './SettingsCard';
+import { useAttempt } from './useAttempt';
 import type {
-  GitlabReply,
   GitlabSettings,
   GitlabSettingsReply,
   GitlabStage,
   TrustedStoreClient,
+  WorkspaceGitlab,
 } from '../../collab/trusted/trustedStoreClient';
 import { getDocsUrl } from '../../domain/network/docsLocation';
 
@@ -28,20 +31,17 @@ export function GitlabAutomation({
   workspaceId,
   settings,
   canChange,
-  busy,
-  attempt,
+  onChange,
 }: {
   client: TrustedStoreClient;
   workspaceId: string;
   settings: GitlabSettings;
   canChange: boolean;
-  busy: boolean;
-  /** Does it, shows what came of it, and says whether it worked. */
-  attempt: <Reply extends GitlabReply>(
-    work: () => Promise<Reply>,
-    failed: string,
-  ) => Promise<Reply | null>;
+  onChange: (state: WorkspaceGitlab) => void;
 }) {
+  const tickets = useAttempt();
+  const hook = useAttempt();
+  const busy = tickets.busy || hook.busy;
   const [secret, setSecret] = useState('');
   const [isReplacing, setIsReplacing] = useState(false);
   const [moves, setMoves] = useState<GitlabSettingsReply | null>(null);
@@ -56,12 +56,14 @@ export function GitlabAutomation({
     preview = false,
   ) => {
     setDid(null);
-    const reply = await attempt(
+    const reply = await tickets.attempt(
       () => client.setGitlabSettings(workspaceId, wanted, preview),
       'That was not changed. Check your connection and try again.',
     );
     setMoves(preview ? reply : null);
-    if (!reply || preview) return;
+    if (!reply) return;
+    onChange(reply.gitlab);
+    if (preview) return;
     const done = [
       reply.linked ? `Linked ${count(reply.linked, 'merge request')}.` : '',
       reply.moved ? `Moved ${count(reply.moved, 'ticket')}.` : '',
@@ -71,135 +73,162 @@ export function GitlabAutomation({
   };
   const saveSecret = async (token: string | null) => {
     setDid(null);
-    const saved = await attempt(
+    const saved = await hook.attempt(
       () => client.setGitlabWebhook(workspaceId, token),
       'The webhook was not changed. Check your connection and try again.',
     );
     if (!saved) return;
+    onChange(saved.gitlab);
     setSecret('');
     setIsReplacing(false);
   };
 
+  const isChoosing = !settings.moveStatus && moves?.moves !== undefined;
+  const statusOptions = [
+    { id: '', label: "Don't move" },
+    ...settings.workflow.map(({ id, label }) => ({ id, label })),
+  ];
+  const chooseStatus = async (stage: GitlabStage, status: string) => {
+    await change({ statuses: { ...settings.statuses, [stage]: status } });
+    // What would move is asked again when it is not on yet.
+    if (!settings.moveStatus) await change({ moveStatus: true }, true);
+  };
+
   return (
     <div className="workspace-gitlab" data-gitlab-automation>
-      <label className="workspace-gitlab__toggle">
-        <input
-          type="checkbox"
-          checked={settings.linkByTitle}
-          disabled={!canChange || busy}
-          onChange={(event) => void change({ linkByTitle: event.target.checked })}
-        />
-        <span>
-          <strong>Link merge requests by the ticket in their title.</strong> One titled{' '}
-          <code>#PLAT-12 | Retry on timeout</code> is linked to PLAT-12, with or without the{' '}
-          <code>#</code>.
-        </span>
-      </label>
-      <label className="workspace-gitlab__toggle">
-        <input
-          type="checkbox"
-          checked={settings.moveStatus}
-          disabled={!canChange || busy}
-          onChange={(event) =>
-            void change({ moveStatus: event.target.checked }, event.target.checked)
-          }
-        />
-        <span>
-          <strong>Move tickets as their merge requests move.</strong> With several, the one furthest
-          behind decides. A finished ticket is never reopened.
-        </span>
-      </label>
-      {moves?.moves && !settings.moveStatus && (
-        <div className="workspace-gitlab__confirm" role="alertdialog" aria-label="Move tickets">
-          <p>
-            {moves.problem && `${moves.problem} `}
-            {moves.moves.length === 0
-              ? 'No ticket would move now.'
-              : `This moves ${count(moves.moves.length, 'ticket')} now:`}
-          </p>
-          {moves.moves.length > 0 && (
-            <ul>
-              {moves.moves.map((move) => (
-                <li key={move.itemId}>
-                  {move.itemId}: {labelOf(move.from)} to {labelOf(move.to)} ({move.mergeRequest})
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="trusted-workspace__row">
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              disabled={busy}
-              onClick={() => void change({ moveStatus: true })}
-            >
-              Turn on
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setMoves(null)}>
-              Cancel
-            </Button>
+      <SettingsCard
+        title="Link by title"
+        hint={
+          <>
+            A merge request titled <code>#PLAT-12 | Retry on timeout</code> is linked to PLAT-12,
+            with or without the <code>#</code>.
+          </>
+        }
+        action={
+          <SettingsSwitch
+            label="Link merge requests by the ticket in their title"
+            checked={settings.linkByTitle}
+            disabled={!canChange || busy}
+            onChange={(on) => void change({ linkByTitle: on })}
+          />
+        }
+      />
+
+      <SettingsCard
+        title="Move tickets"
+        hint="Tickets follow their merge requests. With several, the one furthest behind decides. A finished ticket is never reopened."
+        action={
+          <SettingsSwitch
+            label="Move tickets as their merge requests move"
+            checked={settings.moveStatus}
+            disabled={!canChange || busy}
+            // Turning it on says first what would move.
+            onChange={(on) => void change({ moveStatus: on }, on)}
+          />
+        }
+      >
+        {(settings.moveStatus || isChoosing) && (
+          <div className="workspace-gitlab__stages" role="group" aria-label="Where tickets move">
+            {STAGES.map((stage) => (
+              <div key={stage.id}>
+                <span>{stage.label}</span>
+                <MenuPicker
+                  label={stage.label}
+                  value={settings.statuses[stage.id]}
+                  options={statusOptions}
+                  placeholder="Don't move"
+                  disabled={!canChange || busy}
+                  onChange={(status) => void chooseStatus(stage.id, status)}
+                />
+              </div>
+            ))}
           </div>
-        </div>
-      )}
-      {(settings.moveStatus || moves?.moves) && (
-        <div className="workspace-gitlab__stages" role="group" aria-label="Where tickets move">
-          {STAGES.map((stage) => (
-            <label key={stage.id}>
-              {stage.label}
-              <select
-                className="trusted-workspace__select"
-                value={settings.statuses[stage.id]}
-                disabled={!canChange || busy}
-                onChange={(event) => {
-                  const statuses = { ...settings.statuses, [stage.id]: event.target.value };
-                  // What would move is asked again when it is not on yet.
-                  void change({ statuses }).then(() => {
-                    if (!settings.moveStatus) return change({ moveStatus: true }, true);
-                  });
-                }}
-              >
-                <option value="">Don't move</option>
-                {settings.workflow.map((status) => (
-                  <option key={status.id} value={status.id}>
-                    {status.label}
-                  </option>
+        )}
+        {isChoosing && moves?.moves && (
+          <div className="workspace-gitlab__confirm" role="alertdialog" aria-label="Move tickets">
+            <p>
+              {moves.problem && `${moves.problem} `}
+              {moves.moves.length === 0
+                ? 'No ticket would move now.'
+                : `Turning this on moves ${count(moves.moves.length, 'ticket')} now:`}
+            </p>
+            {moves.moves.length > 0 && (
+              <ul>
+                {moves.moves.map((move) => (
+                  <li key={move.itemId}>
+                    <strong>{move.itemId}</strong> {labelOf(move.from)} to {labelOf(move.to)}{' '}
+                    <span className="trusted-workspace__status">{move.mergeRequest}</span>
+                  </li>
                 ))}
-              </select>
-            </label>
-          ))}
-        </div>
-      )}
+              </ul>
+            )}
+            <div className="workspace-settings__field">
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy}
+                onClick={() => void change({ moveStatus: true })}
+              >
+                Turn on
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setMoves(null)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+      </SettingsCard>
       {did && (
         <p className="trusted-workspace__status" role="status">
           {did}
         </p>
       )}
-
-      <h4 className="workspace-gitlab__heading">Webhook</h4>
-      {webhook ? (
-        <p className="trusted-workspace__status" data-gitlab-webhook>
-          <strong>On.</strong>{' '}
-          {webhook.calledAt
-            ? `Last event from GitLab ${describeAgo(webhook.calledAt, new Date())}.`
-            : "Nothing has arrived from GitLab yet. Use Test on the webhook's page in GitLab to send something."}
-        </p>
-      ) : (
-        <p className="trusted-workspace__status">
-          Without one, tickets catch up when someone opens the board or a ticket, starts a scrum or
-          uses Refresh. With one, GitLab says when something changes.
+      {tickets.error && (
+        <p className="trusted-workspace__error" role="alert">
+          {tickets.error}
         </p>
       )}
-      {canChange && (!webhook || isReplacing) && (
-        <>
+
+      <SettingsCard
+        title="Webhook"
+        hint={
+          webhook ? (
+            <span data-gitlab-webhook>
+              {webhook.calledAt
+                ? `On. Last event from GitLab ${describeAgo(webhook.calledAt, new Date())}.`
+                : "On, but nothing has arrived yet. Use Test on the webhook's page in GitLab to send something."}
+            </span>
+          ) : (
+            'GitLab says when something changes, so tickets update within seconds. Without it they catch up when someone opens the board, starts a scrum or uses Refresh.'
+          )
+        }
+        action={
+          canChange &&
+          webhook &&
+          !isReplacing && (
+            <div className="workspace-settings__field">
+              <Button variant="secondary" size="sm" onClick={() => setIsReplacing(true)}>
+                Set up again
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => void saveSecret(null)}
+              >
+                Turn off
+              </Button>
+            </div>
+          )
+        }
+      >
+        {canChange && (!webhook || isReplacing) && (
           <ol className="workspace-gitlab__steps">
             <li>
-              In GitLab, open your group or project, then Settings &gt; Webhooks &gt; Add new
-              webhook, with this URL:
-              <div className="trusted-workspace__row">
-                <code className="workspace-automation__address" data-gitlab-webhook-url>
-                  {address}
-                </code>
+              In GitLab, open your group or project, then <strong>Settings</strong>,{' '}
+              <strong>Webhooks</strong>, <strong>Add new webhook</strong>. Paste this URL:
+              <div className="workspace-settings__copy">
+                <code data-gitlab-webhook-url>{address}</code>
                 <CopyButton text={address} />
               </div>
             </li>
@@ -208,61 +237,46 @@ export function GitlabAutomation({
               <strong>Pipeline events</strong>.
             </li>
             <li>Generate a signing token, copy it, and add the webhook.</li>
-            <li>Paste the signing token here.</li>
+            <li>
+              Paste the signing token here:
+              <form
+                className="workspace-settings__field"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveSecret(secret);
+                }}
+              >
+                <input
+                  id="workspace-gitlab-webhook"
+                  aria-label="Signing token"
+                  className="trusted-workspace__input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={secret}
+                  placeholder="whsec_..."
+                  onChange={(event) => setSecret(event.target.value)}
+                />
+                <Button type="submit" variant="primary" size="sm" disabled={busy || !secret.trim()}>
+                  Save
+                </Button>
+                {isReplacing && (
+                  <Button variant="ghost" size="sm" onClick={() => setIsReplacing(false)}>
+                    Cancel
+                  </Button>
+                )}
+              </form>
+            </li>
           </ol>
-          <form
-            className="trusted-workspace__row"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveSecret(secret);
-            }}
-          >
-            <label htmlFor="workspace-gitlab-webhook">Signing token</label>
-            <input
-              id="workspace-gitlab-webhook"
-              className="trusted-workspace__input"
-              type="password"
-              autoComplete="new-password"
-              value={secret}
-              placeholder="whsec_..."
-              onChange={(event) => setSecret(event.target.value)}
-            />
-            <Button type="submit" variant="primary" size="sm" disabled={busy || !secret.trim()}>
-              Save
-            </Button>
-            {isReplacing && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setIsReplacing(false)}>
-                Cancel
-              </Button>
-            )}
-          </form>
-        </>
-      )}
-      {canChange && webhook && !isReplacing && (
-        <div className="trusted-workspace__row">
-          <Button type="button" variant="secondary" size="sm" onClick={() => setIsReplacing(true)}>
-            Set up again
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => void saveSecret(null)}
-          >
-            Turn off
-          </Button>
-        </div>
-      )}
-      <p className="trusted-workspace__status">
-        <a
-          href={`${getDocsUrl()}guide/workspaces#connecting-gitlab`}
-          target="_blank"
-          rel="noopener"
-        >
-          How this works
-        </a>
-      </p>
+        )}
+        {hook.error && (
+          <p className="trusted-workspace__error" role="alert">
+            {hook.error}
+          </p>
+        )}
+      </SettingsCard>
+      <a href={`${getDocsUrl()}guide/workspaces#connecting-gitlab`} target="_blank" rel="noopener">
+        How GitLab works with tickets
+      </a>
     </div>
   );
 }

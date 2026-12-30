@@ -220,20 +220,6 @@
 
 /* ---------- Trusted store: workspaces inside File > Documents ---------- */
 
-.trusted-workspace__notice {
-  margin: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--warning);
-  line-height: 1.45;
-}
-
-.trusted-workspace__notice svg {
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
 .trusted-workspace__status {
   margin: 0;
   color: var(--chrome-text-dim);
@@ -261,7 +247,6 @@
   color: var(--chrome-text-dim);
 }
 
-.trusted-workspace__select,
 .trusted-workspace__input {
   background: var(--chrome-bg);
   border: 1px solid var(--chrome-border);
@@ -320,10 +305,6 @@
 
 .trusted-workspace__document-meta {
   color: var(--chrome-text-dim);
-}
-
-.trusted-workspace__manage {
-  gap: 4px;
 }
 
 /* ---------- Trusted store: who is in a workspace ---------- */
@@ -426,39 +407,221 @@
 
 /* ---------- Workspace settings ---------- */
 
-.workspace-settings__body {
-  overflow-y: auto;
-}
-
-.workspace-settings__heading {
-  margin: 10px 0 0;
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--chrome-text-dim);
-}
-
-/* ---------- Automation: a workspace's service accounts ---------- */
-
-.workspace-automation,
-.workspace-gitlab {
+.workspace-settings__title {
   display: grid;
-  gap: 8px;
+  gap: 2px;
+  min-width: 0;
 }
 
-.workspace-gitlab__toggle {
+.workspace-settings__name {
+  font-size: var(--text-lg);
+}
+
+.workspace-settings__title .trusted-workspace__role {
+  font-size: var(--text-xs);
+}
+
+.workspace-settings__body {
+  flex: 1;
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  min-height: 0;
+  font-size: var(--text-sm);
+}
+
+.workspace-settings__nav {
+  flex: 0 0 176px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 10px;
+  border-right: 1px solid var(--chrome-border);
+  overflow: auto;
+}
+
+.workspace-settings__nav button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
   color: var(--chrome-text-dim);
-  line-height: 1.45;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.workspace-gitlab__toggle strong {
+.workspace-settings__nav button:hover {
+  background: var(--chrome-bg-hover);
   color: var(--chrome-text);
 }
+
+.workspace-settings__nav button.is-current {
+  background: var(--chrome-bg-active);
+  color: var(--chrome-text);
+  font-weight: 600;
+}
+
+.workspace-settings__nav button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.workspace-settings__content {
+  flex: 1;
+  min-width: 0;
+  padding: 18px 22px 24px;
+  overflow-y: auto;
+}
+
+.workspace-settings__content > p {
+  margin-bottom: 14px;
+}
+
+.workspace-settings__section,
+.workspace-gitlab,
+.workspace-automation,
+.workspace-settings .workspace-access {
+  display: grid;
+  gap: 14px;
+}
+
+.workspace-settings__section[hidden] {
+  display: none;
+}
+
+/* The cards are the frame here: lists inside them need none. */
+.workspace-settings .workspace-access {
+  padding: 0;
+  border: none;
+}
+
+.workspace-settings .workspace-access__section {
+  gap: 8px;
+  padding: 18px 20px;
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+}
+
+.workspace-settings .workspace-access__heading {
+  font-size: var(--text-base);
+}
+
+.workspace-settings .workspace-access__heading svg {
+  display: none;
+}
+
+.workspace-settings .workspace-access__entry {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.workspace-settings .settings-section-card__header > div:first-child {
+  min-width: 0;
+}
+
+.workspace-settings .settings-section-card__header > .toggle-switch,
+.workspace-settings .settings-section-card__header > .workspace-settings__field {
+  flex: none;
+}
+
+.workspace-settings .toggle-switch input:focus-visible + .toggle-slider {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.workspace-settings .toggle-switch input:disabled + .toggle-slider {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.workspace-settings .settings-section-card__body:empty {
+  display: none;
+}
+
+.workspace-settings .workspace-access__add label {
+  flex: 0 0 90px;
+}
+
+.settings-section-card--danger {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--chrome-border));
+}
+
+.workspace-settings__field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-settings .trusted-workspace__input {
+  height: 26px;
+  max-width: 320px;
+  box-sizing: border-box;
+}
+
+.workspace-settings .workspace-settings__short {
+  flex: 0 1 120px;
+}
+
+.workspace-settings__warning {
+  margin: 0;
+  color: color-mix(in srgb, var(--warning) 80%, var(--chrome-text));
+  line-height: 1.45;
+}
+
+.workspace-settings code {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+/* An address or a token to copy. */
+.workspace-settings__copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+}
+
+.workspace-settings__copy code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.workspace-settings input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
+.workspace-settings a {
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .workspace-settings__body {
+    flex-direction: column;
+  }
+
+  .workspace-settings__nav {
+    flex: none;
+    flex-direction: row;
+    padding: 8px 10px;
+    border-right: none;
+    border-bottom: 1px solid var(--chrome-border);
+  }
+
+  .workspace-settings .settings-section-card__header {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---------- Automation: a workspace's service accounts ---------- */
 
 .workspace-gitlab__confirm {
   display: grid;
@@ -481,29 +644,26 @@
 
 .workspace-gitlab__stages {
   display: grid;
-  gap: 6px;
-  margin-left: 24px;
-}
-
-.workspace-gitlab__stages label {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 200px);
-  align-items: center;
   gap: 8px;
-  color: var(--chrome-text-dim);
 }
-
-.workspace-gitlab__heading {
-  margin: 6px 0 0;
-  font-size: var(--text-sm);
+.workspace-gitlab__stages > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .workspace-gitlab__steps {
   display: grid;
-  gap: 6px;
+  gap: 12px;
   margin: 0;
   padding-left: 20px;
   line-height: 1.45;
+}
+
+.workspace-gitlab__steps li > div,
+.workspace-gitlab__steps li > form {
+  margin-top: 6px;
 }
 
 .new-workspace-prefix {
@@ -559,6 +719,16 @@
   color: var(--danger);
 }
 
+.workspace-automation__statuses {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px 16px;
+}
+
+.workspace-automation__statuses code {
+  color: var(--chrome-text-dim);
+}
+
 .workspace-automation__token {
   display: grid;
   gap: 6px;
@@ -568,35 +738,7 @@
   background: color-mix(in srgb, var(--warning) 10%, transparent);
 }
 
-.workspace-automation__calls {
-  display: grid;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--chrome-border);
-  border-radius: var(--radius-sm);
-}
-
-.workspace-automation__calls p {
-  margin: 0;
-  line-height: 1.45;
-}
-
-.workspace-automation code {
-  font-family: var(--mono);
-  font-size: var(--text-xs);
-  color: var(--chrome-text-dim);
-}
-
 .workspace-automation__token p {
   margin: 0;
   line-height: 1.45;
-}
-
-.workspace-automation__address,
-.workspace-automation__token-value {
-  flex: 1 1 260px;
-  font-family: var(--mono);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-  user-select: all;
 }

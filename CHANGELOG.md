@@ -46,6 +46,8 @@ token warning and the new GitLab settings aren't there.
 
 ### Workspaces
 
+- [MINOR] Workspace settings are easier to find your way around. General, Members, Documents, GitLab and Automation each
+  have their own page instead of one long scroll.
 - [MINOR] Every workspace has its own ticket prefix, and you choose it when you create the workspace. If two of yours
   already share one, they keep working, but you need to change one before linking merge requests by title.
 - [MINOR] You can `@mention` people in comments from the workspace view. The notification takes them straight to the

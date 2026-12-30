@@ -47,8 +47,8 @@ document**, create a **New workspace** if your organization lets you, and
 open **Storage and local documents**, where the documents kept in this
 browser are renamed, duplicated and removed.
 
-Choose a workspace and then **Workspace settings** to open its **settings**: who is in it, its
-documents, what has been deleted from it, and for owners its name.
+Choose a workspace and then **Workspace settings** to open its **settings**. They have a section for
+each thing you can look after: **General**, **Members**, **Documents**, and for owners **GitLab** and **Automation**.
 
 ### If your editor has no store
 
@@ -282,7 +282,7 @@ instead of the last document. A document you choose, there or anywhere else in
 the notebook, still opens directly. **Back to the document** closes the view.
 
 What the ids start with is chosen when the workspace is made, and an owner can
-change it under **Ticket ids** in the workspace's settings. A new prefix applies
+change it under **General > Ticket ids** in the workspace's settings. A new prefix applies
 to new tickets; existing ones keep their ids, and no number is ever used twice.
 
 No two workspaces can have the same prefix, including one a workspace used
@@ -394,7 +394,7 @@ the workspace's settings. It is gone for everyone in the workspace, but not at o
 organization keeps deleted documents for a period, so a mistake can be
 undone.
 
-Choose **Deleted documents** in the workspace's settings to see what is being kept and for
+Open **Documents** in the workspace's settings and choose **Show** beside **Deleted documents** to see what is being kept and for
 how long, and **Restore** to bring one back. If you had it open, saving
 resumes when you return to the tab.
 
@@ -421,7 +421,7 @@ come out of the group.
 The editor asks before a change that would take away your own access or
 leave the workspace with no owner.
 
-**Rename** changes the workspace's name for everyone.
+The workspace's name is under **General**. Changing it changes it for everyone.
 
 ### Connecting GitLab
 
@@ -440,7 +440,7 @@ before it expires, and **Remove** deletes it from the server. It still works in 
 
 #### Link by title
 
-Turn on **Link merge requests by the ticket in their title** and nobody has to paste links. Start the title with the
+Turn on **Link by title** and nobody has to paste links. Start the title with the
 ticket's id:
 
 | Title                          | Linked to           |
@@ -460,7 +460,7 @@ ticket's id:
 
 #### Move tickets
 
-Turn on **Move tickets as their merge requests move** and the status follows GitLab:
+Turn on **Move tickets** and the status follows GitLab:
 
 | Merge requests on the ticket       | Status      |
 | ---------------------------------- | ----------- |

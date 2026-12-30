@@ -43,7 +43,10 @@ import { DurabilityIndicator } from './components/workspace/DurabilityIndicator'
 import { JumpToDocument } from './components/jump/JumpToDocument';
 import { LeaveGuardDialog } from './components/workspace/LeaveGuardDialog';
 import { LocationSwitcher } from './components/workspace/LocationSwitcher';
-import { WorkspaceSettingsModal } from './components/workspace/WorkspaceSettingsModal';
+import {
+  WorkspaceSettingsModal,
+  type WorkspaceSettingsSection,
+} from './components/workspace/WorkspaceSettingsModal';
 import { StoreAdministrationHost } from './components/workspace/StoreAdministrationHost';
 import { ExportImagesDialog } from './components/export/ExportImagesDialog';
 import { WorkspacePageHost } from './components/workspace/WorkspacePageHost';
@@ -147,7 +150,14 @@ function App() {
   const [isDocumentManagerOpen, setIsDocumentManagerOpen] = useState(false);
   // The breadcrumb's menu, and the two windows it leads to.
   const [isLocationMenuOpen, setIsLocationMenuOpen] = useState(false);
-  const [workspaceSettingsId, setWorkspaceSettingsId] = useState<string | null>(null);
+  const [workspaceSettings, setWorkspaceSettings] = useState<{
+    workspaceId: string;
+    section?: WorkspaceSettingsSection;
+  } | null>(null);
+  const openWorkspaceSettings = useCallback(
+    (workspaceId: string) => setWorkspaceSettings({ workspaceId }),
+    [],
+  );
   const [isAdministering, setIsAdministering] = useState(false);
   // A workspace's own view (WorkspacePage), over the document. This browser
   // can be set to open on one (landing.ts). A link to an item decides for
@@ -1014,7 +1024,7 @@ ${liveOther.position.demoId}`
   const openNotification = useCallback(
     (notification: Notification) => {
       if (notification.kind === 'gitlab-token') {
-        setWorkspaceSettingsId(notification.workspaceId);
+        setWorkspaceSettings({ workspaceId: notification.workspaceId, section: 'gitlab' });
       } else if (notification.kind !== 'mention' || notification.docId === null) {
         setWorkspacePageCommentId(notification.kind === 'mention' ? notification.commentId : null);
         setWorkspacePageItemId(notification.itemId);
@@ -1051,7 +1061,7 @@ ${liveOther.position.demoId}`
   const handleOpenWorkspaceDocument = useCallback(
     (docId: string) => {
       setIsDocumentManagerOpen(false);
-      setWorkspaceSettingsId(null);
+      setWorkspaceSettings(null);
       openDocumentInTab(docId);
     },
     [openDocumentInTab],
@@ -1069,7 +1079,7 @@ ${liveOther.position.demoId}`
     },
     [workspacePageId],
   );
-  const closeWorkspaceSettings = useCallback(() => setWorkspaceSettingsId(null), []);
+  const closeWorkspaceSettings = useCallback(() => setWorkspaceSettings(null), []);
 
   const planSection = planSectionFor(viewMode, planChartMode);
   // The team's statuses, for everything that shows one (workflowContext.ts).
@@ -1191,7 +1201,7 @@ ${liveOther.position.demoId}`
                 onNewDocument={onNew}
                 onSignIn={!storeIdentity && isOidcAvailable ? handleLoginOidc : undefined}
                 onOpenStorage={openDocumentManager}
-                onOpenWorkspaceSettings={setWorkspaceSettingsId}
+                onOpenWorkspaceSettings={openWorkspaceSettings}
                 onOpenWorkspacePage={setWorkspacePageId}
                 onOpenAdministration={openAdministration}
                 promotion={documentPromotion}
@@ -1225,7 +1235,11 @@ ${liveOther.position.demoId}`
                     ? {
                         name: workspaceSync.workspace.name,
                         onManage: () =>
-                          setWorkspaceSettingsId(workspaceSync.workspace?.workspaceId ?? null),
+                          sharedWorkspaceId &&
+                          setWorkspaceSettings({
+                            workspaceId: sharedWorkspaceId,
+                            section: 'members',
+                          }),
                       }
                     : null
                 }
@@ -1520,10 +1534,12 @@ ${liveOther.position.demoId}`
           onOpenDocument={openDocumentInTab}
           onNewDocument={onNew}
         />
-        {trustedStoreUrl && workspaceSettingsId && (
+        {trustedStoreUrl && workspaceSettings && (
           <WorkspaceSettingsModal
             storeUrl={trustedStoreUrl}
-            workspaceId={workspaceSettingsId}
+            key={`${workspaceSettings.workspaceId}:${workspaceSettings.section ?? ''}`}
+            workspaceId={workspaceSettings.workspaceId}
+            section={workspaceSettings.section}
             currentDocId={openDocId}
             onOpenDocument={handleOpenWorkspaceDocument}
             onClose={closeWorkspaceSettings}

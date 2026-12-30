@@ -299,7 +299,7 @@ async function run() {
     const vic = await openBrowser();
     await signInAs(vic, 'vic', ['/auditors']);
     await openLocationMenu(vic);
-    await openWorkspaceSettings(vic, 'Platform Team');
+    await openWorkspaceSettings(vic, 'Platform Team', 'documents');
     await vic.waitForSelector('.trusted-workspace__open');
     await Promise.all([vic.waitForNavigation(), vic.click('.trusted-workspace__open')]);
     await ready(vic);
