@@ -49,7 +49,7 @@ a column by itself, there's nothing to run.
 - [MINOR] Filter by what the merge requests need: blocked, in review, ready to merge, merged or none. Only shows up if
   the workspace is connected to GitLab.
 - [MINOR] **My work** is on the workspace's **Tickets** tab too.
-- [MINOR] The **Cards** view is gone from **Tickets** and **Requirements**, **Table** and **Split** do the job better. 
+- [MINOR] The **Cards** view is gone from **Tickets** and **Requirements**, **Table** and **Split** do the job better.
 - [PATCH] Performance enhancements have been made to make hundreds to thousands of tickets more scalable.
   - Scroll-based pagination to reduce DOM clutter
   - Memoization enhancements
@@ -83,6 +83,11 @@ a column by itself, there's nothing to run.
   demo** makes a demo out of them.
 - [MINOR] The demo you link to an epic plays right after it, and the note you wrote shows under the epic's slide. Before,
   neither made it into a demo.
+- [MINOR] Show what a sprint delivered in a demo: add a **Plan** segment and pick **What we delivered**. You get the goal,
+  each epic with the work you finished, and what's in the next sprint. Add a note to an epic, or a demo to play right after it.
+  It follows the latest sprint, so you can use the same demo every review. Works for a program increment too.
+- [MINOR] See how your last sprints went side by side, what you committed to and what you finished. It's on **Plan > Retro**,
+  and there's a **Trend** for demos. Use program increments to look further back.
 - [MINOR] Mark your demos with a classification, like CUI. It's a thin banner at the top and bottom of every slide, when you
   present and in every export, and the exported file's name starts with it. Set it once in the workspace's settings under
   **General**, or per demo. You get a warning when a demo has less than its workspace. It's only a label, it doesn't

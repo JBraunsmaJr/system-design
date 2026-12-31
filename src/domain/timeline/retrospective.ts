@@ -170,6 +170,28 @@ export function defaultRetroScope(scopes: readonly RetroScope[], today: string):
   return sprints[0] ?? scopes[0] ?? null;
 }
 
+/**
+ * The sprint a review is about when none was chosen: the one in progress
+ * once it is past its middle, and until then the one before it. A review is
+ * held at the end of a sprint or in the first days of the next, and is of
+ * the same sprint either way.
+ */
+export function defaultReviewScope(
+  scopes: readonly RetroScope[],
+  today: string,
+): RetroScope | null {
+  const latest = defaultRetroScope(scopes, today);
+  if (!latest || latest.kind !== 'sprint' || today > latest.endDate) return latest;
+  const [start, end, day] = [latest.startDate, latest.endDate, today].map(parseISODate);
+  if (day - start >= (end - start + 1) / 2) return latest;
+  return (
+    defaultRetroScope(
+      scopes.filter((scope) => scope.endDate < latest.startDate),
+      today,
+    ) ?? latest
+  );
+}
+
 export type RetroState = 'upcoming' | 'running' | 'finished';
 
 export interface RetroStatusTime {

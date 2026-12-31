@@ -3,8 +3,8 @@
  *
  * A plan segment puts part of the Plan tab on stage: a Gantt chart of the
  * whole plan, one PI or one epic; a summary of one PI or of one sprint;
- * where the features stand; a retrospective of a sprint or a PI; or what a
- * release delivered. It holds only what to show (demoTypes.ts) - never a
+ * where the features stand; a retrospective of a sprint or a PI; what a
+ * release or a sprint delivered; or how the last sprints went. It holds only what to show (demoTypes.ts) - never a
  * copy of the plan - so what is on stage is the plan as it stands when it is shown.
  *
  * This works out what there is to draw. Everything is sized as a fraction
@@ -61,6 +61,8 @@ import {
   releaseAfter,
   releaseLabel,
   releaseOutline,
+  type ReleaseOutlineSection,
+  sectionsByEpic,
 } from '../timeline/releases.ts';
 import { computeSprintCapacity } from '../timeline/teamCapacity.ts';
 import {
@@ -74,12 +76,14 @@ import { lateReasonLabel } from '../requirements/itemHistory.ts';
 import {
   computeRetrospective,
   defaultRetroScope,
+  defaultReviewScope,
   formatRetroDays,
   type RetroCount,
   type RetroScope,
   type RetroTicket,
   retroScopes,
 } from '../timeline/retrospective.ts';
+import { computeTrend, type Trend } from '../timeline/trend.ts';
 import type { TeamDocument } from '../timeline/teamTypes.ts';
 import type { PlanSegment } from './demoTypes.ts';
 
@@ -418,32 +422,53 @@ export interface PlanReleaseEpic {
   lines: PlanDetailLine[];
 }
 
-/** What a release delivered, epic by epic, and what comes next. */
+/** What a release, a sprint or a PI delivered, epic by epic, and what comes
+ * next. */
 export interface PlanRelease {
   view: 'release';
   heading: string;
   /** "Shipped Sep 15, 2026", "Planned for Sep 15, 2026" */
   detail: string;
+  /** What the sprint or PI set out to do. */
+  goal?: string;
   tiles: PlanTile[];
   /** Said when the release has nothing to show yet. */
   empty: string;
   /** The ones with something delivered. */
   epics: PlanReleaseEpic[];
-  /** The release that comes after. Absent when the segment does not ask for
+  /** What comes after: a release, sprint or PI. Absent when the segment does not ask for
    * it, or there is none. */
   next?: {
     /** "Checkout v2 GA 2.0.0" */
     heading: string;
     /** "Planned for Oct 30, 2026" */
     detail: string;
+    goal?: string;
     /** "12 tickets", or that there are none yet. */
     count: string;
     lines: PlanDetailLine[];
   };
 }
 
+/** The last sprints or program increments side by side (trend.ts). */
+export interface PlanTrend {
+  view: 'trend';
+  heading: string;
+  /** "Sprint 1 to Sprint 6 · Jan 5 – Mar 29, 2026" */
+  detail: string;
+  trend: Trend;
+  /** "27 pts finished in a sprint on average, of 31 committed to". */
+  facts: string;
+}
+
 export type PlanView =
-  PlanGantt | PlanPiSummary | PlanSprintSummary | PlanFeatures | PlanRetro | PlanRelease;
+  | PlanGantt
+  | PlanPiSummary
+  | PlanSprintSummary
+  | PlanFeatures
+  | PlanRetro
+  | PlanRelease
+  | PlanTrend;
 
 /** Why there is nothing to show. `missing` when what the segment points at
  * no longer exists, as opposed to not being there yet. */
@@ -1081,8 +1106,11 @@ function retroNow(sources: PlanSources): number {
   return Date.now();
 }
 
-/** What a retrospective segment looks back over. */
-function retroScopeOf(segment: PlanSegment, sources: PlanSources): RetroScope | PlanUnavailable {
+/** What a segment that looks back over a sprint or a PI is of. */
+export function retroScopeOf(
+  segment: PlanSegment,
+  sources: PlanSources,
+): RetroScope | PlanUnavailable {
   const { programIncrements } = sources;
   const scopes = retroScopes(programIncrements);
   if (segment.sprintId) {
@@ -1099,11 +1127,24 @@ function retroScopeOf(segment: PlanSegment, sources: PlanSources): RetroScope | 
       ? unavailable('This program increment has no sprints yet')
       : unavailable('This program increment no longer exists', true);
   }
-  return (
-    defaultRetroScope(scopes, sources.today ?? planToday()) ??
-    unavailable('The plan has no sprints yet')
-  );
+  const latest = segment.view === 'delivered' ? defaultReviewScope : defaultRetroScope;
+  return latest(scopes, sources.today ?? planToday()) ?? unavailable('The plan has no sprints yet');
 }
+
+/** What a sprint or a PI set out to do. */
+function goalOf(scope: RetroScope, sources: PlanSources): string {
+  const goal =
+    scope.kind === 'pi'
+      ? sources.programIncrements.find((p) => p.id === scope.id)?.goal
+      : sources.programIncrements.flatMap((p) => p.sprints).find((s) => s.id === scope.id)?.goal;
+  return goal?.trim() ?? '';
+}
+
+/** "PI 2026.1 · Jan 5 – Jan 18, 2026 · Finished" */
+const scopeDetail = (scope: RetroScope, state?: keyof typeof RETRO_STATE): string =>
+  [scope.piName, formatPlanDateRange(scope.startDate, scope.endDate), state && RETRO_STATE[state]]
+    .filter(Boolean)
+    .join(' · ');
 
 function retroOf(segment: PlanSegment, sources: PlanSources): PlanRetro | PlanUnavailable {
   const scope = retroScopeOf(segment, sources);
@@ -1115,12 +1156,6 @@ function retroOf(segment: PlanSegment, sources: PlanSources): PlanRetro | PlanUn
   });
   const noun = scope.kind === 'pi' ? 'program increment' : 'sprint';
   const finished = retro.state === 'finished';
-  const pi = sources.programIncrements.find((p) =>
-    scope.kind === 'pi' ? p.id === scope.id : p.sprints.some((s) => s.id === scope.id),
-  );
-  const goal =
-    (scope.kind === 'pi' ? pi?.goal : pi?.sprints.find((s) => s.id === scope.id)?.goal)?.trim() ??
-    '';
 
   const endPoints = (t: RetroTicket) => t.pointsAtEnd ?? pointsOf(t.item);
   const stayed = retro.tickets.filter((t) => t.removedAt === undefined);
@@ -1237,14 +1272,8 @@ function retroOf(segment: PlanSegment, sources: PlanSources): PlanRetro | PlanUn
   return {
     view: 'retro',
     heading: `${scope.name} retrospective`,
-    detail: [
-      scope.piName,
-      formatPlanDateRange(scope.startDate, scope.endDate),
-      RETRO_STATE[retro.state],
-    ]
-      .filter(Boolean)
-      .join(' · '),
-    goal,
+    detail: scopeDetail(scope, retro.state),
+    goal: goalOf(scope, sources),
     empty: retro.tickets.length === 0 ? `No work was planned into this ${noun}` : '',
     note:
       !retro.hasHistory && retro.tickets.length > 0
@@ -1338,6 +1367,70 @@ export function nextReleaseOf(
   );
 }
 
+/** A work item as a line, colored by what kind of work it is. */
+const workLine = (
+  requirements: RequirementsDocument,
+  workflow: Workflow,
+  item: RequirementItem,
+  facts: (string | false | undefined)[],
+): PlanDetailLine => ({
+  id: item.id,
+  title: itemTitle(item),
+  note: '',
+  detail: facts.filter(Boolean).join(' · '),
+  color:
+    getItemType(requirements, item.typeId)?.color ?? resolveStatus(workflow, item.status).color,
+});
+
+/** The epics something was delivered of, each with that work. */
+const deliveredEpics = (
+  requirements: RequirementsDocument,
+  workflow: Workflow,
+  sections: readonly ReleaseOutlineSection[],
+  /** "delivered", "done" */
+  said: string,
+): PlanReleaseEpic[] =>
+  sections
+    .filter((section) => section.shipped.length > 0)
+    .map((section) => ({
+      key: section.key,
+      id: section.epic?.id ?? '',
+      title: section.epic ? itemTitle(section.epic) : 'Other work',
+      count: `${section.shipped.length} ${said}`,
+      ...(section.delivery && section.delivery.total > 0
+        ? {
+            progress: {
+              text: section.delivery.complete
+                ? 'Epic complete'
+                : `${section.delivery.closed} of ${section.delivery.total} done overall`,
+              share: section.delivery.closed / section.delivery.total,
+            },
+          }
+        : {}),
+      note: section.note?.note?.trim() ?? '',
+      ...(section.note?.demoId ? { demoId: section.note.demoId } : {}),
+      lines: section.shipped.map((item) =>
+        workLine(requirements, workflow, item, [
+          getItemType(requirements, item.typeId)?.label,
+          pointsOf(item) > 0 && pts(pointsOf(item)),
+        ]),
+      ),
+    }));
+
+/** How many epics, as a figure; none when there are none. */
+const epicsTile = (epics: readonly PlanReleaseEpic[]): PlanTile[] => {
+  const count = epics.filter((epic) => epic.id !== '').length;
+  return count > 0 ? [{ id: 'epics', label: count === 1 ? 'Epic' : 'Epics', count }] : [];
+};
+
+/** The epic each item is listed under. */
+const epicIdsOf = (sections: readonly ReleaseOutlineSection[]) =>
+  new Map(
+    sections.flatMap((section) =>
+      [...section.slipped, ...section.shipped].map((item) => [item.id, section.epic?.id]),
+    ),
+  );
+
 /**
  * What a release delivered: the figures and the epics, then each epic's
  * work, and what is in the release after it when that is asked for.
@@ -1355,42 +1448,7 @@ export function releaseViewOf(
   const outline = releaseOutline(requirements, index, workflow, release);
   const delivered = outline.shipped ? 'delivered' : 'done';
 
-  const line = (item: RequirementItem, facts: (string | false | undefined)[]): PlanDetailLine => ({
-    id: item.id,
-    title: itemTitle(item),
-    note: '',
-    detail: facts.filter(Boolean).join(' · '),
-    color:
-      getItemType(requirements, item.typeId)?.color ?? resolveStatus(workflow, item.status).color,
-  });
-  const epics = outline.sections
-    .filter((section) => section.shipped.length > 0)
-    .map((section): PlanReleaseEpic => ({
-      key: section.key,
-      id: section.epic?.id ?? '',
-      title: section.epic ? itemTitle(section.epic) : 'Other work',
-      count: `${section.shipped.length} ${delivered}`,
-      ...(section.delivery && section.delivery.total > 0
-        ? {
-            progress: {
-              text: section.delivery.complete
-                ? 'Epic complete'
-                : `${section.delivery.closed} of ${section.delivery.total} done overall`,
-              share: section.delivery.closed / section.delivery.total,
-            },
-          }
-        : {}),
-      note: section.note?.note?.trim() ?? '',
-      ...(section.note?.demoId ? { demoId: section.note.demoId } : {}),
-      lines: section.shipped.map((item) =>
-        line(item, [
-          getItemType(requirements, item.typeId)?.label,
-          pointsOf(item) > 0 && pts(pointsOf(item)),
-        ]),
-      ),
-    }));
-
-  const epicCount = epics.filter((epic) => epic.id !== '').length;
+  const epics = deliveredEpics(requirements, workflow, outline.sections, delivered);
 
   const when = (one: Milestone) =>
     isShipped(one)
@@ -1400,13 +1458,12 @@ export function releaseViewOf(
   let next: PlanRelease['next'];
   if (following) {
     const planned = releaseOutline(requirements, index, workflow, following);
-    const epicIdOf = new Map(
-      planned.sections.flatMap((section) =>
-        [...section.slipped, ...section.shipped].map((item) => [item.id, section.epic?.id]),
-      ),
-    );
+    const epicIdOf = epicIdsOf(planned.sections);
     const lines = plannedWork(planned).map((item) =>
-      line(item, [epicIdOf.get(item.id), resolveStatus(workflow, item.status).label]),
+      workLine(requirements, workflow, item, [
+        epicIdOf.get(item.id),
+        resolveStatus(workflow, item.status).label,
+      ]),
     );
     next = {
       heading: releaseLabel(following),
@@ -1441,9 +1498,7 @@ export function releaseViewOf(
             },
           ]
         : []),
-      ...(epicCount > 0
-        ? [{ id: 'epics', label: epicCount === 1 ? 'Epic' : 'Epics', count: epicCount }]
-        : []),
+      ...epicsTile(epics),
     ],
     empty:
       epics.length > 0
@@ -1456,12 +1511,150 @@ export function releaseViewOf(
   };
 }
 
+/**
+ * What was finished in a sprint or a PI, the way a release is shown: the
+ * figures and the epics, then each epic's work, and what the next one holds.
+ * Finished is what the retrospective counts as done, so the two agree.
+ */
+function deliveredOf(segment: PlanSegment, sources: PlanSources): PlanRelease | PlanUnavailable {
+  const scope = retroScopeOf(segment, sources);
+  if ('view' in scope) return scope;
+  const { requirements, team } = sources;
+  const workflow = workflowOf(team.settings);
+  const retro = computeRetrospective(scope, { requirements, team, now: retroNow(sources) });
+  const stayed = retro.tickets.filter((t) => t.removedAt === undefined);
+  const open = stayed.filter((t) => t.outcome === 'open');
+  const index = buildReleaseIndex(requirements, sources.milestones);
+  const epics = deliveredEpics(
+    requirements,
+    workflow,
+    sectionsByEpic(
+      requirements,
+      index,
+      workflow,
+      { shipped: stayed.filter((t) => t.outcome === 'done').map((t) => t.item), slipped: [] },
+      segment.notes?.[scope.id],
+    ),
+    'done',
+  );
+  const noun = scope.kind === 'pi' ? 'program increment' : 'sprint';
+  const isFinished = retro.state === 'finished';
+
+  let next: PlanRelease['next'];
+  const following = segment.next
+    ? retroScopes(sources.programIncrements)
+        .filter((other) => other.kind === scope.kind && other.startDate > scope.startDate)
+        .sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+    : undefined;
+  if (following) {
+    const planned = requirements.items.filter(
+      (item) =>
+        item.sprintId !== undefined &&
+        following.sprintIds.includes(item.sprintId) &&
+        isItemWorkable(requirements, item) &&
+        !isDropped(workflow, item),
+    );
+    const sections = sectionsByEpic(requirements, index, workflow, {
+      shipped: planned.filter((item) => isDone(workflow, item)),
+      slipped: planned.filter((item) => !isDone(workflow, item)),
+    });
+    const epicIdOf = epicIdsOf(sections);
+    const lines = plannedWork({ sections }).map((item) =>
+      workLine(requirements, workflow, item, [
+        epicIdOf.get(item.id),
+        resolveStatus(workflow, item.status).label,
+      ]),
+    );
+    const goal = goalOf(following, sources);
+    next = {
+      heading: following.name,
+      detail: scopeDetail(following),
+      ...(goal ? { goal } : {}),
+      count: lines.length > 0 ? ticketCount(lines.length) : 'Nothing is planned into it yet',
+      lines,
+    };
+  }
+
+  const goal = goalOf(scope, sources);
+  return {
+    view: 'release',
+    heading: deliveredTitle(scope),
+    detail: scopeDetail(scope, retro.state),
+    ...(goal ? { goal } : {}),
+    tiles: [
+      { id: 'delivered', label: isFinished ? 'Done' : 'Done so far', ...retro.done, tone: 'good' },
+      ...(open.length > 0
+        ? [
+            {
+              id: 'open',
+              label: isFinished ? 'Carried over' : 'Still open',
+              count: open.length,
+              points: open.reduce((sum, t) => sum + (t.pointsAtEnd ?? pointsOf(t.item)), 0),
+            },
+          ]
+        : []),
+      ...epicsTile(epics),
+    ],
+    empty:
+      epics.length > 0
+        ? ''
+        : isFinished
+          ? `Nothing was finished in this ${noun}`
+          : `Nothing in this ${noun} is done yet`,
+    epics,
+    ...(next ? { next } : {}),
+  };
+}
+
+const deliveredTitle = (scope: RetroScope) => `What we delivered in ${scope.name}`;
+const trendTitle = (segment: PlanSegment) =>
+  segment.trendOf === 'pi' ? 'Program increment trend' : 'Sprint trend';
+
+/** What the average comes to, in words; empty when nothing was averaged. */
+export function describeTrend(trend: Trend): string {
+  if (!trend.average) return '';
+  const { committed, done, over } = trend.average;
+  const amount = (value: number) => {
+    const rounded = Math.round(value * 10) / 10;
+    return trend.unit === 'points' ? pts(rounded) : ticketCount(rounded);
+  };
+  const noun = trend.kind === 'pi' ? 'program increment' : 'sprint';
+  return over === 1
+    ? `${amount(done)} finished of ${amount(committed)} committed, in the one finished ${noun} on record`
+    : `On average ${amount(done)} finished and ${amount(committed)} committed per ${noun}, over ${over} finished ${noun}s`;
+}
+
+function trendOf(segment: PlanSegment, sources: PlanSources): PlanTrend | PlanUnavailable {
+  const kind = segment.trendOf ?? 'sprint';
+  const trend = computeTrend(
+    kind,
+    sources.programIncrements,
+    { requirements: sources.requirements, team: sources.team, now: retroNow(sources) },
+    segment.last,
+  );
+  const [first, last] = [trend.entries[0], trend.entries.at(-1)];
+  if (!first || !last) {
+    return unavailable(
+      kind === 'pi' ? 'No program increment has started yet' : 'No sprint has started yet',
+    );
+  }
+  return {
+    view: 'trend',
+    heading: trendTitle(segment),
+    detail: formatPlanDateRange(first.scope.startDate, last.scope.endDate),
+    trend,
+    facts: describeTrend(trend),
+  };
+}
+
 export function resolvePlanView(
   segment: PlanSegment,
   sources: PlanSources,
 ): PlanView | PlanUnavailable {
   if (segment.view === 'features') return featuresOf(segment, sources);
   if (segment.view === 'retro') return retroOf(segment, sources);
+  if (segment.view === 'delivered') return deliveredOf(segment, sources);
+  if (segment.view === 'trend') return trendOf(segment, sources);
   if (segment.view === 'release') {
     return releaseViewOf(
       sources.requirements,
@@ -1488,6 +1681,11 @@ export function planSegmentTitle(segment: PlanSegment, sources: PlanSources | un
     const scope = sources ? retroScopeOf(segment, sources) : null;
     return scope && !('view' in scope) ? `${scope.name} retrospective` : 'Retrospective';
   }
+  if (segment.view === 'delivered') {
+    const scope = sources ? retroScopeOf(segment, sources) : null;
+    return scope && !('view' in scope) ? deliveredTitle(scope) : 'What we delivered';
+  }
+  if (segment.view === 'trend') return trendTitle(segment);
   if (segment.view === 'release') {
     const release = sources?.milestones.find((m) => m.id === segment.releaseId);
     return release ? releaseLabel(release) : 'Release';

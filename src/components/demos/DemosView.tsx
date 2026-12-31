@@ -683,6 +683,7 @@ export default function DemosView({
               scenarios={scenarios}
               media={demos.media}
               plan={plan}
+              otherDemos={demos.demos.filter((other) => other.id !== demo.id)}
               activeStateId={beat?.kind === 'code' ? beat.state.id : null}
               readOnly={readOnly}
               onChange={onChangeSegment(segment.id)}

@@ -1,5 +1,6 @@
 import { formatPlanDate, formatPlanDateRange } from '../../../domain/timeline/planDates';
 import type { CSSProperties } from 'react';
+import { TrendChart } from '../../timeline/TrendChart';
 import type { PlanFocus } from '../../../domain/demos/demoBeats';
 import {
   MAX_FLAGGED_ITEMS,
@@ -16,6 +17,7 @@ import {
   type PlanSprintSummary,
   type PlanSummaryLine,
   type PlanTile,
+  type PlanTrend,
   type PlanView,
   releaseEpicPages,
   releaseNextPages,
@@ -615,7 +617,7 @@ function DetailLines({ lines }: { lines: readonly PlanDetailLine[] }) {
 }
 
 /**
- * What a release delivered: the figures and its epics, then an epic at a
+ * What a release or a sprint delivered: the figures and its epics, then an epic at a
  * time with the work itself, and what comes next.
  */
 function ReleaseStage({
@@ -655,7 +657,11 @@ function ReleaseStage({
     const page = pageOf(releaseNextPages(plan));
     return (
       <div className="demo-plan demo-plan--summary demo-plan--release">
-        <Header title={`What’s next: ${plan.next.heading}`} detail={plan.next.detail} />
+        <Header
+          title={`What’s next: ${plan.next.heading}`}
+          detail={plan.next.detail}
+          goal={plan.next.goal}
+        />
         <section className="demo-plan__section demo-plan__section--alone">
           <h2 className="demo-plan__section-title">
             {plan.next.count}
@@ -669,7 +675,7 @@ function ReleaseStage({
   const page = pageOf(releaseOverviewPages(plan));
   return (
     <div className="demo-plan demo-plan--summary demo-plan--release">
-      <Header title={title} detail={plan.detail + page.said} />
+      <Header title={title} detail={plan.detail + page.said} goal={plan.goal} />
       <Tiles tiles={plan.tiles} />
       {plan.empty ? (
         <p className="demo-plan__empty">{plan.empty}</p>
@@ -778,6 +784,21 @@ function RetroStage({
   );
 }
 
+/** How the last sprints or program increments went, side by side. */
+function TrendStage({ plan, title }: { plan: PlanTrend; title: string }) {
+  return (
+    <div className="demo-plan demo-plan--summary demo-plan--trend">
+      <Header title={title} detail={plan.detail} />
+      <TrendChart trend={plan.trend} />
+      {plan.facts && (
+        <div className="demo-plan__facts">
+          <p>{plan.facts}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Part of the plan, as it stands, drawn for an audience. */
 export function PlanStage({ plan, title, focus, before = null, progress = 1 }: PlanStageProps) {
   if (plan.view === 'features') {
@@ -787,6 +808,7 @@ export function PlanStage({ plan, title, focus, before = null, progress = 1 }: P
   }
   if (plan.view === 'retro') return <RetroStage plan={plan} title={title} focus={focus} />;
   if (plan.view === 'release') return <ReleaseStage plan={plan} title={title} focus={focus} />;
+  if (plan.view === 'trend') return <TrendStage plan={plan} title={title} />;
   if (plan.view === 'pi') return <PiStage plan={plan} title={title} />;
   if (plan.view === 'sprint') return <SprintStage plan={plan} title={title} />;
   return <GanttStage plan={plan} title={title} focus={focus} />;

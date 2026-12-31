@@ -92,6 +92,14 @@ is given. There is deliberately no snapshot: a demo is of the current plan.
   release after it: `nextReleaseId`, or `releaseAfter`, the next semantic version up, else the next by date.
   The notes stay on the release marker. An epic that names a demo has that demo's beats follow its last page, under the
   release's segment; a demo is never played in itself, and one played this way plays no others, so it always ends.
+- **What was delivered** (`view: 'delivered'`) is a sprint or a PI as a `PlanRelease`, so its beats and stage are the
+  release's. What counts as done is `computeRetrospective`'s. With nothing chosen it is of `defaultReviewScope`: the sprint
+  in progress from its middle on, else the one before, since a review is held at the end of a sprint or just after. Notes and
+  linked demos are on the segment (`notes`), by sprint or PI id: a sprint has no marker to keep them on, and what was said at one
+  review must not come up at the next.
+- **A trend** (`view: 'trend'`, `PlanTrend`) is `computeTrend` (`trend.ts`): a retrospective per sprint, or per PI with
+  `trendOf: 'pi'`, for the last `last`. `TrendChart` draws it here and on Plan > Retro, sized in ems. An entry whose work has no
+  history from before it ended is `unrecorded`, never zero.
 - **A retrospective** (`view: 'retro'`, `PlanRetro`) is `computeRetrospective` (`retrospective.ts`) laid out for
   the stage: the same figures as Plan > Retro, none of its controls. It is of `sprintId`, of `piId`, or with
   neither of `defaultRetroScope` - the sprint in progress, else the last one finished - worked out when the beats

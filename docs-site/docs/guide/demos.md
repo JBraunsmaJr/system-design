@@ -141,6 +141,17 @@ nothing to refresh before a review, and nothing on the stage can change the plan
   - A note on an epic is shown under its beat, and an epic can name another demo to play right after it: the work, then
     the work in action. Set both on the release itself, see [Demo](./timeline). A demo played this way doesn't play
     others in turn.
+- **What we delivered**: a [release](#showing-the-plan)'s slides for a sprint, or a whole program increment: the goal, how much is
+  done and what carried over, then a beat for each epic with the work finished in it. Made for a sprint review: the
+  summary and the retrospective say how the sprint went, this shows what came out of it.
+  - **Of**: **The latest sprint** is the one in progress once it's past its middle, and the one before it until then. So it's
+    right on the last day of a sprint and in the days after, and one demo does for every review. Or choose one yourself.
+  - **End on what's planned for the next sprint** adds the next sprint's goal and work.
+  - **Epics**: write a note to show under an epic's slide, and choose another demo to play right after it. They are kept for
+    that sprint only, so last review's notes don't come up in the next one.
+- **Trend**: what was committed and what was finished in the last 4, 6, 8 or 12 sprints, or program increments for a longer
+  view, with the average finished. The figures are the retrospective's, in points, or in tickets if nothing is estimated. A
+  sprint nothing was recorded for says **Not recorded**. It's left out of the average, and so is the one in progress.
 - **Retrospective**: how a sprint, or a whole program increment, went, drawn from the same record as
   [Plan > Retro](./timeline#_8-retro). It shows how many tickets and points were committed, added after the start,
   removed, done and carried over (**Still open** while the sprint is running), the points at the start against the
@@ -165,7 +176,7 @@ the sprint's goal as its narration; a sprint with nothing in it gets no beat. Be
 drawn, tickets the whole chart had no room for are seen when their sprint comes up. A row's beat picks that row
 out and the rest step back.
 
-A segment with no title of its own is named for what it shows, such as _PI 2026.1 plan_, _Sprint 3 summary_ or _Sprint 3 retrospective_. If
+A segment with no title of its own is named for what it shows, such as _PI 2026.1 plan_, _Sprint 3 summary_ or _What we delivered in Sprint 3_. If
 the PI, epic or sprint it shows is deleted, it becomes a placeholder like any other broken reference.
 
 The sprint board itself is not offered: it is a working view, too dense to read from a seat in the audience. Use a

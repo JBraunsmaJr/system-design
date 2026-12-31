@@ -1221,6 +1221,14 @@
   color: var(--success);
 }
 
+/* --- Trend: the last sprints or program increments side by side --- */
+
+.demo-plan--trend .trend-chart {
+  flex: 1;
+  min-height: 0;
+  font-size: 1.5cqw;
+}
+
 /* --- Feature status: where each epic stands, and why --- */
 
 .demo-plan__status--off-track {
@@ -2046,6 +2054,28 @@
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--chrome-text-dim);
+}
+
+.demo-editor__epic {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: stretch;
+  margin-top: 6px;
+}
+
+.demo-editor__epic > select,
+.demo-editor__epic > textarea {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.demo-editor__epic-name {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--chrome-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .demo-field__hint,

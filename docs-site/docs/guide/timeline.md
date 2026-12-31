@@ -479,6 +479,11 @@ sprint or program increment.
 | **Points**                | The points at the start against the points at the end, and how many were re-estimated.    |
 | **Where time went**       | Working days in each status, for every ticket and in total, and how often work went back. |
 
+**Sprints over time** puts the last six sprints side by side: what was committed, what was finished, and the average
+finished. Choose one to look at it. When you're looking at a program increment, it compares program increments
+instead. A sprint nothing was recorded for says so and isn't in the average. You can put the same chart
+[in a demo](./demos#showing-the-plan).
+
 Work added and finished within the sprint, and work started before it began, are called out as the good signs they are.
 
 - **Working days.** Weekends, holidays and team days off are not counted. Time spent building also leaves out the

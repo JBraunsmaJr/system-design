@@ -1341,5 +1341,150 @@ console.log('\n=== A retrospective ===');
   );
 }
 
+console.log('\n=== What a sprint delivered ===');
+{
+  // Local times, as the record is read. Sprint 1 is January 5 to 18.
+  const at = (month: number, day: number) => new Date(2026, month - 1, day, 10).toISOString();
+  const worked = (id: string, sprintId: string, done: string | null, points: number) =>
+    item(id, 'ticket', {
+      sprintId,
+      points,
+      status: done ? 'done' : 'in-progress',
+      history: [
+        { id: 'a', at: at(1, 2), field: 'created' },
+        ...(done ? [{ id: 'b', at: done, field: 'status', from: 'todo', to: 'done' }] : []),
+      ],
+    } as Partial<RequirementItem>);
+  const moved = {
+    ...worked('TICKET-2', 's2', null, 5),
+    history: [
+      { id: 'a', at: at(1, 2), field: 'created' },
+      { id: 'c', at: at(1, 19), field: 'sprint', from: 's1', to: 's2' },
+    ],
+  } as RequirementItem;
+  const from: PlanSources = {
+    ...sources,
+    today: '2026-01-20',
+    requirements: {
+      ...requirements,
+      items: [
+        item('EPIC-1', 'epic'),
+        item('EPIC-2', 'epic'),
+        worked('TICKET-1', 's1', at(1, 12), 3),
+        moved,
+        worked('TICKET-3', 's1', at(1, 14), 2),
+        worked('TICKET-4', 's2', null, 1),
+        worked('TICKET-9', 's1', at(1, 15), 1),
+      ],
+    },
+  };
+  const delivered = (extra: Partial<PlanSegment> = {}, of = from) =>
+    resolvePlanView(plan({ view: 'delivered', ...extra }), of) as PlanRelease;
+  const first = delivered({ next: true });
+  assert(
+    first.heading === 'What we delivered in Sprint 1' &&
+      first.goal === 'Tokens' &&
+      /PI 1 .* Finished/.test(first.detail),
+    `just after a sprint, the latest is the one that ended (${first.heading}, ${first.detail})`,
+  );
+  assert(
+    delivered({}, { ...from, today: '2026-01-26' }).heading === 'What we delivered in Sprint 2' &&
+      delivered({}, { ...from, today: '2026-01-25' }).heading === 'What we delivered in Sprint 1',
+    'and the one in progress once it is past its middle',
+  );
+  assert(
+    delivered({}, { ...from, today: '2026-01-06' }).heading === 'What we delivered in Sprint 1',
+    'the first sprint is shown from its start: there is none before it',
+  );
+  assert(
+    first.epics.map((e) => `${e.id}:${e.lines.map((l) => l.id)}`).join(' ') ===
+      'EPIC-1:TICKET-1 EPIC-2:TICKET-3 :TICKET-9' && first.epics[2].title === 'Other work',
+    'each epic has what was finished of it, and work under none comes last',
+  );
+  const looked = resolvePlanView(plan({ view: 'retro', sprintId: 's1' }), from) as PlanRetro;
+  assert(
+    first.tiles[0].count === 3 &&
+      first.tiles[0].points === 6 &&
+      looked.tiles.find((t) => t.id === 'done')?.count === first.tiles[0].count &&
+      looked.tiles.find((t) => t.id === 'open')?.count ===
+        first.tiles.find((t) => t.id === 'open')?.count,
+    'the figures are the ones the retrospective has',
+  );
+  assert(
+    first.next?.heading === 'Sprint 2' &&
+      first.next.lines.map((l) => l.id).join() === 'TICKET-2,TICKET-4' &&
+      delivered().next === undefined,
+    'it ends on the next sprint, when that is asked for',
+  );
+  const whole = delivered({ piId: 'pi-1', next: true }, { ...from, today: '2026-02-10' });
+  assert(
+    whole.heading === 'What we delivered in PI 1' && whole.next?.heading === 'PI 2',
+    'a program increment works the same way',
+  );
+  const noted = {
+    s1: { 'EPIC-1': { note: 'Try it', demoId: 'other' } },
+    s2: { 'EPIC-1': { note: 'Not yet' } },
+  };
+  assert(
+    delivered({ notes: noted }).epics[0].note === 'Try it' &&
+      delivered({ notes: noted, sprintId: 's2' }, { ...from, today: '2026-01-26' }).empty !== '',
+    'a note is said for the sprint it was written for',
+  );
+  const demo: Demo = {
+    id: 'd',
+    title: 'Review',
+    createdAt: '',
+    segments: [plan({ view: 'delivered', next: true, notes: noted })],
+  };
+  const other: Demo = {
+    id: 'other',
+    title: 'Tokens',
+    createdAt: '',
+    segments: [{ id: 'x', kind: 'slide', title: 'Live', layout: 'content', body: '' }],
+  };
+  const stops = planDemoBeats(demo, {
+    scenarios: [],
+    media: {},
+    plan: from,
+    demos: [demo, other],
+  });
+  assert(
+    stops.map((b) => b.title).join(' | ') ===
+      'What we delivered in Sprint 1 | Title of EPIC-1 | Live | Title of EPIC-2 | Other work | What’s next: Sprint 2',
+    `the figures, a beat an epic with its demo right after, and what is next (${stops
+      .map((b) => b.title)
+      .join(' | ')})`,
+  );
+  const read = (segment: object) =>
+    parseDemo({ id: 'd', title: '', createdAt: '', segments: [segment] })!.segments[0];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  assert(
+    same(read(read(demo.segments[0])), read(demo.segments[0])) &&
+      same((read(demo.segments[0]) as PlanSegment).notes, noted) &&
+      same((read({ ...demo.segments[0], view: 'gantt' }) as PlanSegment).notes, noted),
+    'it is read back as it was, and its notes outlast showing something else',
+  );
+  assert(
+    same(
+      ['trendOf', 'last'].map(
+        (key) => (read(plan({ view: 'trend', trendOf: 'pi', last: 8 })) as never)[key],
+      ),
+      ['pi', 8],
+    ) && !('last' in read({ ...plan({ view: 'trend' }), last: 5000 })),
+    'so is a trend, within the lengths there are',
+  );
+  const trend = resolvePlanView(plan({ view: 'trend' }), from);
+  assert(
+    trend.view === 'trend' &&
+      trend.trend.entries.length === 2 &&
+      planSegmentTitle(plan({ view: 'trend', trendOf: 'pi' }), from) === 'Program increment trend',
+    'a trend shows the sprints that have begun',
+  );
+  assert(
+    resolvePlanView(plan({ view: 'trend' }), { ...from, programIncrements: [] }).view === null,
+    'and says so when none has',
+  );
+}
+
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);
 if (failures > 0) throw new Error(`${failures} test(s) failed`);

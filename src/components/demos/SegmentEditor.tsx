@@ -35,6 +35,7 @@ import { useAddImages } from '../images/useAddImages';
 import type {
   CodeSegment,
   CodeState,
+  Demo,
   DemoMedia,
   DemoSegment,
   ImageSegment,
@@ -46,8 +47,16 @@ import type {
   TimelineSegment,
 } from '../../domain/demos/demoTypes';
 import { MAX_TIMELINE_ENTRIES, parseTimeline } from '../../domain/demos/timelineEntries';
-import { type PlanSources, resolvePlanView } from '../../domain/demos/planViews';
-import { isShipped, releaseLabel, releasesOf } from '../../domain/timeline/releases';
+import { type PlanSources, resolvePlanView, retroScopeOf } from '../../domain/demos/planViews';
+import {
+  isShipped,
+  MAX_DEMO_NOTE,
+  type ReleaseDemoNote,
+  releaseLabel,
+  releasesOf,
+  withDemoNote,
+} from '../../domain/timeline/releases';
+import { DEFAULT_TREND_LENGTH, TREND_LENGTHS } from '../../domain/timeline/trend';
 import { CodeField, type CodeFieldHandle } from './editor/CodeField';
 
 export interface SegmentEditorProps {
@@ -58,6 +67,8 @@ export interface SegmentEditorProps {
   media: Readonly<Record<string, DemoMedia>>;
   /** The document's plan, for a plan segment's choices. */
   plan: PlanSources;
+  /** The document's demos but the one edited, for what can play in it. */
+  otherDemos: readonly Pick<Demo, 'id' | 'title'>[];
   /** The code state on stage, when the segment is code. */
   activeStateId: string | null;
   readOnly: boolean;
@@ -755,14 +766,148 @@ const EACH_CHAMPION = ':each';
 const ganttScope = (segment: PlanSegment) =>
   segment.epicId ? `epic:${segment.epicId}` : segment.piId ? `pi:${segment.piId}` : 'all';
 
-function PlanEditor({
+/** Which sprint or PI a segment looks back over. */
+function LooksBackOver({
+  segment,
+  pis,
+  latest,
+  hint,
+  readOnly,
+  onChange,
+}: {
+  segment: PlanSegment;
+  pis: PlanSources['programIncrements'];
+  /** What choosing none comes to. */
+  latest: string;
+  hint?: string;
+  readOnly: boolean;
+  onChange: (update: (s: PlanSegment) => PlanSegment) => void;
+}) {
+  const pi = pis.find((p) => p.id === segment.piId);
+  const sprintExists = pis.some((p) => p.sprints.some((s) => s.id === segment.sprintId));
+  return (
+    <Field label="Of" hint={hint}>
+      <select
+        value={
+          segment.sprintId ? `sprint:${segment.sprintId}` : segment.piId ? `pi:${segment.piId}` : ''
+        }
+        disabled={readOnly}
+        onChange={(e) =>
+          onChange((s) => {
+            const { piId: _pi, sprintId: _sprint, ...rest } = s;
+            const value = e.target.value;
+            if (value.startsWith('sprint:')) return { ...rest, sprintId: value.slice(7) };
+            if (value.startsWith('pi:')) return { ...rest, piId: value.slice(3) };
+            return rest;
+          })
+        }
+      >
+        <option value="">{latest}</option>
+        {segment.sprintId && !sprintExists && (
+          <option value={`sprint:${segment.sprintId}`}>Deleted sprint</option>
+        )}
+        {!segment.sprintId && segment.piId && !pi && (
+          <option value={`pi:${segment.piId}`}>Deleted program increment</option>
+        )}
+        {pis.map((p) => (
+          <optgroup key={p.id} label={p.name}>
+            <option value={`pi:${p.id}`}>All of {p.name}</option>
+            {p.sprints.map((s) => (
+              <option key={s.id} value={`sprint:${s.id}`}>
+                {s.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+/** What is said of each epic delivered, and the demo played after it. Kept
+ * for the sprint or PI that is shown. */
+function DeliveredNotes({
   segment,
   plan,
+  demos,
   readOnly,
   onChange,
 }: {
   segment: PlanSegment;
   plan: PlanSources;
+  demos: readonly Pick<Demo, 'id' | 'title'>[];
+  readOnly: boolean;
+  onChange: (update: (s: PlanSegment) => PlanSegment) => void;
+}) {
+  const scope = retroScopeOf(segment, plan);
+  const view = resolvePlanView(segment, plan);
+  if ('view' in scope || view.view !== 'release' || view.epics.length === 0) return null;
+  const notes = segment.notes?.[scope.id];
+  const setNote = (key: string, patch: ReleaseDemoNote) =>
+    onChange((s) => ({
+      ...s,
+      notes: { ...s.notes, [scope.id]: withDemoNote(s.notes?.[scope.id], key, patch) },
+    }));
+  return (
+    <div className="demo-field" role="group" aria-label="Epics">
+      <span className="demo-field__label">Epics</span>
+      <span className="demo-field__hint">
+        What to say about each one, and a demo that shows it working. These are for {scope.name}{' '}
+        only.
+      </span>
+      {view.epics.map((epic) => {
+        const name = [epic.id, epic.title].filter(Boolean).join(' ');
+        const played = notes?.[epic.key]?.demoId ?? '';
+        return (
+          <div key={epic.key} className="demo-editor__epic">
+            <span className="demo-editor__epic-name" title={name}>
+              {name}
+            </span>
+            <textarea
+              className="demo-field__textarea"
+              rows={2}
+              value={notes?.[epic.key]?.note ?? ''}
+              readOnly={readOnly}
+              maxLength={MAX_DEMO_NOTE}
+              placeholder="A note, shown under its slide"
+              aria-label={`Note about ${name}`}
+              onChange={(e) => setNote(epic.key, { note: e.target.value })}
+            />
+            {(demos.length > 0 || played) && (
+              <select
+                value={played}
+                disabled={readOnly}
+                aria-label={`Demo to play after ${name}`}
+                onChange={(e) => setNote(epic.key, { demoId: e.target.value })}
+              >
+                <option value="">Then play: nothing</option>
+                {played && !demos.some((demo) => demo.id === played) && (
+                  <option value={played}>Deleted demo</option>
+                )}
+                {demos.map((demo) => (
+                  <option key={demo.id} value={demo.id}>
+                    Then play: {demo.title || 'Untitled demo'}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function PlanEditor({
+  segment,
+  plan,
+  demos,
+  readOnly,
+  onChange,
+}: {
+  segment: PlanSegment;
+  plan: PlanSources;
+  demos: readonly Pick<Demo, 'id' | 'title'>[];
   readOnly: boolean;
   onChange: (update: (s: PlanSegment) => PlanSegment) => void;
 }) {
@@ -791,6 +936,8 @@ function PlanEditor({
         releaseId: _release,
         next: _next,
         nextReleaseId: _nextRelease,
+        trendOf: _trendOf,
+        last: _last,
         ...rest
       } = s;
       if (next === 'release') {
@@ -806,10 +953,10 @@ function PlanEditor({
         };
       }
       if (next === 'gantt') return { ...rest, view: next };
-      // A retrospective starts on the latest sprint, which needs nothing chosen.
-      if (next === 'features' || next === 'retro') {
+      // What looks back starts on the latest sprint, which needs nothing chosen.
+      if (next === 'features' || next === 'retro' || next === 'delivered' || next === 'trend') {
         const { piId: _pi, ...bare } = rest;
-        return { ...bare, view: next };
+        return { ...bare, view: next, ...(next === 'delivered' ? { next: true } : {}) };
       }
       if (next === 'pi') return { ...rest, view: next, piId: s.piId ?? pis[0]?.id };
       const { piId: _pi, ...bare } = rest;
@@ -844,6 +991,8 @@ function PlanEditor({
           <option value="retro">
             Retrospective - what was committed, what changed and what carried over
           </option>
+          <option value="delivered">What we delivered - a sprint’s work, epic by epic</option>
+          <option value="trend">Trend - the last sprints or PIs side by side</option>
           <option value="release">Release - what was delivered, epic by epic</option>
         </select>
       </Field>
@@ -1061,45 +1210,10 @@ function PlanEditor({
 
       {segment.view === 'retro' && (
         <>
-          <Field label="Of">
-            <select
-              value={
-                segment.sprintId
-                  ? `sprint:${segment.sprintId}`
-                  : segment.piId
-                    ? `pi:${segment.piId}`
-                    : ''
-              }
-              disabled={readOnly}
-              onChange={(e) =>
-                onChange((s) => {
-                  const { piId: _pi, sprintId: _sprint, ...rest } = s;
-                  const value = e.target.value;
-                  if (value.startsWith('sprint:')) return { ...rest, sprintId: value.slice(7) };
-                  if (value.startsWith('pi:')) return { ...rest, piId: value.slice(3) };
-                  return rest;
-                })
-              }
-            >
-              <option value="">The sprint in progress, or the last one finished</option>
-              {segment.sprintId && !sprintExists && (
-                <option value={`sprint:${segment.sprintId}`}>Deleted sprint</option>
-              )}
-              {!segment.sprintId && segment.piId && !pi && (
-                <option value={`pi:${segment.piId}`}>Deleted program increment</option>
-              )}
-              {pis.map((p) => (
-                <optgroup key={p.id} label={p.name}>
-                  <option value={`pi:${p.id}`}>All of {p.name}</option>
-                  {p.sprints.map((s) => (
-                    <option key={s.id} value={`sprint:${s.id}`}>
-                      {s.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </Field>
+          <LooksBackOver
+            {...{ segment, pis, readOnly, onChange }}
+            latest="The sprint in progress, or the last one finished"
+          />
           <Field
             label="Step through"
             hint="Each list that has anything in it - added after the start, carried over, removed - gets the stage to itself after the figures, and continues on the next beat when it is long."
@@ -1132,6 +1246,70 @@ function PlanEditor({
             />
             <span>Show the working days spent in each status</span>
           </label>
+        </>
+      )}
+
+      {segment.view === 'delivered' && (
+        <>
+          <LooksBackOver
+            {...{ segment, pis, readOnly, onChange }}
+            latest="The latest sprint"
+            hint="The latest is the sprint in progress once it is past its middle, and the one before it until then: right for a review on the last day or in the days after."
+          />
+          <label className="demo-check">
+            <input
+              type="checkbox"
+              checked={segment.next === true}
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => {
+                  const { next: _next, ...rest } = s;
+                  return e.target.checked ? { ...rest, next: true } : rest;
+                })
+              }
+            />
+            <span>
+              End on what’s planned for the next{' '}
+              {segment.piId && !segment.sprintId ? 'program increment' : 'sprint'}
+            </span>
+          </label>
+          <DeliveredNotes {...{ segment, plan, demos, readOnly, onChange }} />
+        </>
+      )}
+
+      {segment.view === 'trend' && (
+        <>
+          <Field label="Of" hint="Program increments show how things went over a longer time.">
+            <select
+              value={segment.trendOf ?? 'sprint'}
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => {
+                  const { trendOf: _trendOf, ...rest } = s;
+                  return e.target.value === 'pi' ? { ...rest, trendOf: 'pi' } : rest;
+                })
+              }
+            >
+              <option value="sprint">Sprints</option>
+              <option value="pi">Program increments</option>
+            </select>
+          </Field>
+          <Field
+            label="How many"
+            hint="The latest ones that have begun. One that nothing was recorded for says so, and the average leaves it out."
+          >
+            <select
+              value={segment.last ?? DEFAULT_TREND_LENGTH}
+              disabled={readOnly}
+              onChange={(e) => onChange((s) => ({ ...s, last: Number(e.target.value) }))}
+            >
+              {TREND_LENGTHS.map((length) => (
+                <option key={length} value={length}>
+                  The last {length}
+                </option>
+              ))}
+            </select>
+          </Field>
         </>
       )}
 
@@ -1209,6 +1387,7 @@ export function SegmentEditor(props: SegmentEditorProps) {
         <PlanEditor
           segment={segment}
           plan={props.plan}
+          demos={props.otherDemos}
           readOnly={readOnly}
           onChange={changeAs('plan')}
         />

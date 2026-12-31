@@ -390,10 +390,11 @@ export function withDemoNote(
   return parseReleaseDemoNotes(next) ?? {};
 }
 
+/** One epic's part of what a release, or a sprint, delivered. */
 export interface ReleaseOutlineSection {
   /** The epic, or null for work under no epic. */
   epic: RequirementItem | null;
-  /** Its key in the release's notes. */
+  /** Its key in the notes. */
   key: string;
   /** Done, in this release. */
   shipped: RequirementItem[];
@@ -413,17 +414,16 @@ export interface ReleaseOutline {
 }
 
 /**
- * The outline of a release's demo: for each epic with work in the release,
- * what shipped and what slipped; then the work under no epic.
- * Generated from the plan each time, so it is never out of date; only the
- * notes are written by hand.
+ * Work by the epic it is under, in the order the document lists its epics;
+ * then the work under no epic.
  */
-export function releaseOutline(
+export function sectionsByEpic(
   doc: RequirementsDocument,
   index: ReleaseIndex,
   workflow: Workflow,
-  release: Milestone,
-): ReleaseOutline {
+  work: { shipped: readonly RequirementItem[]; slipped: readonly RequirementItem[] },
+  notes: ReleaseDemoNotes = {},
+): ReleaseOutlineSection[] {
   const hierarchy = buildHierarchyIndex(doc);
   const items = new Map(doc.items.map((item) => [item.id, item]));
   /** The nearest epic above an item. */
@@ -445,8 +445,6 @@ export function releaseOutline(
     return null;
   };
 
-  const summary = summarizeRelease(doc, index, workflow, release);
-  const notes = parseReleaseDemoNotes(release.demoNotes) ?? {};
   const sections = new Map<string, ReleaseOutlineSection>();
   const sectionFor = (epic: RequirementItem | null) => {
     const key = epic?.id ?? OTHER_WORK;
@@ -458,30 +456,50 @@ export function releaseOutline(
     }
     return section;
   };
-  for (const item of summary.done) sectionFor(epicOf(item)).shipped.push(item);
-  for (const item of summary.open) sectionFor(epicOf(item)).slipped.push(item);
+  for (const item of work.shipped) sectionFor(epicOf(item)).shipped.push(item);
+  for (const item of work.slipped) sectionFor(epicOf(item)).slipped.push(item);
   for (const section of sections.values()) {
     if (!section.epic) continue;
     section.delivery = epicDelivery(index, workflow, section.epic);
   }
-  // In the order the document lists its epics, work under no epic last.
   const order = new Map(doc.items.map((item, position) => [item.id, position]));
-  const ordered = [...sections.values()].sort(
+  return [...sections.values()].sort(
     (a, b) =>
       (a.epic ? (order.get(a.epic.id) ?? 0) : Number.MAX_SAFE_INTEGER) -
       (b.epic ? (order.get(b.epic.id) ?? 0) : Number.MAX_SAFE_INTEGER),
   );
+}
+
+/**
+ * The outline of a release's demo: for each epic with work in the release,
+ * what shipped and what slipped; then the work under no epic.
+ * Generated from the plan each time, so it is never out of date; only the
+ * notes are written by hand.
+ */
+export function releaseOutline(
+  doc: RequirementsDocument,
+  index: ReleaseIndex,
+  workflow: Workflow,
+  release: Milestone,
+): ReleaseOutline {
+  const summary = summarizeRelease(doc, index, workflow, release);
   return {
     release,
     shipped: summary.shipped,
-    sections: ordered,
+    sections: sectionsByEpic(
+      doc,
+      index,
+      workflow,
+      { shipped: summary.done, slipped: summary.open },
+      parseReleaseDemoNotes(release.demoNotes),
+    ),
     shippedCount: summary.done.length,
     slippedCount: summary.open.length,
   };
 }
 
 /** All the work in a release, epic by epic, what is still to do first. */
-export const plannedWork = (outline: ReleaseOutline): RequirementItem[] =>
+export const plannedWork = (outline: Pick<ReleaseOutline, 'sections'>): RequirementItem[] =>
   outline.sections.flatMap((section) => [...section.slipped, ...section.shipped]);
 
 /** The outline as Markdown, to paste into notes or an announcement; with

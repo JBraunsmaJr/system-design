@@ -7,6 +7,8 @@
  * the document as it changes.
  */
 import { normalizeMarking } from '../classification/marking.ts';
+import { parseReleaseDemoNotes, type ReleaseDemoNotes } from '../timeline/releases.ts';
+import { TREND_LENGTHS } from '../timeline/trend.ts';
 import { type FeedbackItem, parseFeedbackItems } from './feedback.ts';
 
 /** One state of a code segment: what the snippet looks like at one beat. */
@@ -90,7 +92,8 @@ export interface TimelineSegment extends DemoSegmentBase {
   narration?: string;
 }
 
-export type PlanSegmentView = 'gantt' | 'pi' | 'sprint' | 'features' | 'retro' | 'release';
+export type PlanSegmentView =
+  'gantt' | 'pi' | 'sprint' | 'features' | 'retro' | 'release' | 'delivered' | 'trend';
 /** What Next steps through: nothing, a Gantt chart's sprints, its rows (or
  * a feature at a time), the features that are at risk or off track, or what
  * changed in a retrospective. */
@@ -99,8 +102,9 @@ export type PlanStepping = 'none' | 'sprint' | 'row' | 'flagged' | 'changes';
 /**
  * Part of the plan (planViews.ts): a Gantt chart, a summary of one PI or
  * one sprint, where the features stand, a retrospective of a sprint or a
- * PI, or what a release delivered. Like a scenario segment it says what to show and holds none
- * of it, so the stage shows the plan as it is when the demo is given.
+ * PI, what a release or a sprint delivered, or how the last sprints went.
+ * Like a scenario segment it says what to show and holds none of it, so the
+ * stage shows the plan as it is when the demo is given.
  */
 export interface PlanSegment extends DemoSegmentBase {
   kind: 'plan';
@@ -112,7 +116,8 @@ export interface PlanSegment extends DemoSegmentBase {
   epicId?: string;
   /** The sprint summarized, or looked back over. A retrospective with
    * neither this nor a PI is of the sprint in progress, else the one most
-   * recently finished. */
+   * recently finished. What was delivered is the same, but stays with the
+   * sprint before until the one in progress is past its middle. */
   sprintId?: string;
   /** Feature status only: the team member whose features are shown.
    * Absent shows every feature. */
@@ -133,11 +138,20 @@ export interface PlanSegment extends DemoSegmentBase {
   time?: true;
   /** Release only: the release shown, epic by epic. */
   releaseId?: string;
-  /** Release only: end on the release that comes next. */
+  /** Release and delivered: end on the release, or the sprint or PI, that
+   * comes next. */
   next?: true;
   /** With `next`, which release that is. Absent means the one that follows
    * (releaseAfter), whichever it is when the demo is given. */
   nextReleaseId?: string;
+  /** Delivered only: what is said of each epic and the demo played after it,
+   * by the sprint or PI it was written for. One segment serves every review,
+   * and what was said at the last one is not said again at the next. */
+  notes?: Record<string, ReleaseDemoNotes>;
+  /** Trend only: of program increments rather than of sprints. */
+  trendOf?: 'pi';
+  /** Trend only: how many are shown. Absent is DEFAULT_TREND_LENGTH. */
+  last?: number;
   narration?: string;
 }
 
@@ -207,6 +221,16 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const text = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const optionalText = (v: unknown): string | undefined =>
   typeof v === 'string' && v !== '' ? v : undefined;
+
+/** What a delivered segment says, by what it was written for. */
+function parseNotes(raw: unknown): Record<string, ReleaseDemoNotes> | undefined {
+  if (!isRecord(raw) || Array.isArray(raw)) return undefined;
+  const notes = Object.entries(raw).flatMap(([scopeId, value]) => {
+    const parsed = parseReleaseDemoNotes(value);
+    return parsed ? [[scopeId, parsed] as const] : [];
+  });
+  return notes.length > 0 ? Object.fromEntries(notes) : undefined;
+}
 
 function parseCodeState(raw: unknown): CodeState | null {
   if (!isRecord(raw) || typeof raw.id !== 'string') return null;
@@ -279,19 +303,24 @@ function parseSegment(raw: unknown): DemoSegment | null {
         raw.view === 'sprint' ||
         raw.view === 'features' ||
         raw.view === 'retro' ||
-        raw.view === 'release'
+        raw.view === 'release' ||
+        raw.view === 'delivered' ||
+        raw.view === 'trend'
           ? raw.view
           : 'gantt';
       const id = (v: unknown) => optionalText(v);
+      const looksBack = view === 'retro' || view === 'delivered';
+      const notes = parseNotes(raw.notes);
       return {
         ...base,
         kind: 'plan',
         view,
-        // A retrospective is of a sprint or of a PI, never both.
+        // What looks back is of a sprint or of a PI, never both.
         ...(view !== 'features' &&
         view !== 'release' &&
+        view !== 'trend' &&
         id(raw.piId) &&
-        !(view === 'retro' && id(raw.sprintId))
+        !(looksBack && id(raw.sprintId))
           ? { piId: raw.piId as string }
           : {}),
         ...(view === 'features' && id(raw.championId)
@@ -304,7 +333,7 @@ function parseSegment(raw: unknown): DemoSegment | null {
           ? { stepping: raw.stepping }
           : {}),
         ...(view === 'gantt' && id(raw.epicId) ? { epicId: raw.epicId as string } : {}),
-        ...((view === 'sprint' || view === 'retro') && id(raw.sprintId)
+        ...((view === 'sprint' || looksBack) && id(raw.sprintId)
           ? { sprintId: raw.sprintId as string }
           : {}),
         ...(view === 'retro' && raw.stepping === 'changes' ? { stepping: 'changes' as const } : {}),
@@ -315,6 +344,14 @@ function parseSegment(raw: unknown): DemoSegment | null {
               next: true as const,
               ...(id(raw.nextReleaseId) ? { nextReleaseId: raw.nextReleaseId as string } : {}),
             }
+          : {}),
+        ...(view === 'delivered' && raw.next === true ? { next: true as const } : {}),
+        // Kept whatever is shown: they are typed, and showing something else
+        // for a moment does not throw them away.
+        ...(notes ? { notes } : {}),
+        ...(view === 'trend' && raw.trendOf === 'pi' ? { trendOf: 'pi' as const } : {}),
+        ...(view === 'trend' && TREND_LENGTHS.includes(raw.last as number)
+          ? { last: raw.last as number }
           : {}),
         ...(view === 'gantt' && raw.rows === 'items' && !id(raw.epicId) ? { rows: 'items' } : {}),
         ...(view === 'gantt' && (raw.stepping === 'sprint' || raw.stepping === 'row')

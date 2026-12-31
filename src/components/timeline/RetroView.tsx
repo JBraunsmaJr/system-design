@@ -20,6 +20,9 @@ import {
 import { EMPTY_TEAM_DOCUMENT, type TeamDocument } from '../../domain/timeline/teamTypes';
 import { FilterMenu } from '../requirements/FilterMenu';
 import { StatusIcon } from '../requirements/StatusIcon';
+import { computeTrend } from '../../domain/timeline/trend';
+import { describeTrend } from '../../domain/demos/planViews';
+import { TrendChart } from './TrendChart';
 
 interface RetroViewProps {
   programIncrements: readonly ProgramIncrement[];
@@ -102,6 +105,13 @@ export function RetroView({
   const retro = useMemo(
     () => (scope ? computeRetrospective(scope, { requirements, team, now }) : null),
     [scope, requirements, team, now],
+  );
+  // The same kind as is looked at: sprints, or program increments for a
+  // longer view.
+  const kind = scope?.kind ?? 'sprint';
+  const trend = useMemo(
+    () => computeTrend(kind, programIncrements, { requirements, team, now }),
+    [kind, programIncrements, requirements, team, now],
   );
 
   if (!scope || !retro) {
@@ -307,6 +317,16 @@ export function RetroView({
                     .filter(Boolean)
                     .join(' · ')}
                 </p>
+              )}
+
+              {trend.entries.filter((entry) => entry.known === 'yes').length > 1 && (
+                <section className="retro-section" data-section="trend">
+                  <h3 className="features__group-title">
+                    {kind === 'pi' ? 'Program increments over time' : 'Sprints over time'}
+                  </h3>
+                  <p className="retro-section__hint">{describeTrend(trend)}</p>
+                  <TrendChart trend={trend} selectedId={scope.id} onSelect={setChosenId} />
+                </section>
               )}
 
               {totalDays > 0 && (
