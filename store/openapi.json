@@ -2298,7 +2298,7 @@
                   "count": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 100,
+                    "maximum": 5000,
                     "default": 1
                   }
                 }
@@ -5423,7 +5423,7 @@
                   "moves": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 100,
+                    "maxItems": 5000,
                     "items": {
                       "type": "object",
                       "properties": {

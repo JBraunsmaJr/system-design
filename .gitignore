@@ -30,3 +30,6 @@ dist-ssr
 docker/store/recovery-*.pem
 
 build-test.sh
+
+# Made by scripts/gen-sample-tickets.ts
+/sample-*-tickets.json

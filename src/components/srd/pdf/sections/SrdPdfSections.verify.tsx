@@ -4,6 +4,7 @@
  * settings, and the template registry. *
  * Run with: npx tsx --tsconfig tsconfig.app.json src/components/srd/pdf/sections/SrdPdfSections.verify.tsx
  */
+import { formatIfPlanDate, formatPlanDateRange } from '../../../../domain/timeline/planDates';
 import { pdf } from '@react-pdf/renderer';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { SrdPdfDocument } from '../SrdPdfDocument';
@@ -61,7 +62,7 @@ function expectedContent(data: SrdDataContext, cfg: SrdTemplateConfig): string[]
   return [
     metadata.title,
     metadata.version,
-    metadata.generatedAt,
+    formatIfPlanDate(metadata.generatedAt),
     metadata.organization ?? '',
     ...metadata.authors.map((a) => a.name),
     'card payments',
@@ -87,10 +88,14 @@ function expectedContent(data: SrdDataContext, cfg: SrdTemplateConfig): string[]
     ...roadmap.milestones.flatMap((m) => [
       m.title,
       m.type,
-      m.targetDate ?? '',
+      formatIfPlanDate(m.targetDate) ?? '',
       m.description ?? '',
     ]),
-    ...roadmap.sprints.flatMap((x) => [x.piName, x.name, x.startDate, x.endDate]),
+    ...roadmap.sprints.flatMap((x) => [
+      x.piName,
+      x.name,
+      formatPlanDateRange(x.startDate, x.endDate),
+    ]),
   ].filter((text) => text.length > 0);
 }
 

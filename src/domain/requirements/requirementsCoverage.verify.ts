@@ -4,6 +4,7 @@
  *
  *   npx tsx src/domain/requirements/requirementsCoverage.verify.ts
  */
+import { DEFAULT_WORKFLOW } from './workflow.ts';
 import { computeCoverage, percentOf } from './requirementsCoverage.ts';
 import {
   activeFilterCount,
@@ -74,7 +75,14 @@ console.log('\n=== Coverage ===');
   const c = computeCoverage(doc, linkedItemIds);
   assert(c.total === 6, 'every item is counted');
   assert(c.descriptive === 3 && c.onDiagram === 1, 'one of three descriptive items is linked');
-  assert(c.described === 4, 'four items have a description');
+  assert(c.undescribed === 2, 'two items need a description');
+  const closed = (status: string) =>
+    computeCoverage(
+      { ...doc, items: items.map((i) => (i.id === 'TICKET-2' ? { ...i, status } : i)) },
+      linkedItemIds,
+      [...DEFAULT_WORKFLOW, { id: 'wont', label: "Won't do", color: '#888', category: 'dropped' }],
+    ).undescribed;
+  assert(closed('done') === 1 && closed('wont') === 1, 'work that is done or dropped does not');
   assert(c.workable === 2 && c.done === 1, 'one of two work items is done');
   const empty = computeCoverage({ ...doc, items: [] }, new Set());
   assert(empty.total === 0 && empty.descriptive === 0, 'an empty document counts nothing');
@@ -93,6 +101,14 @@ console.log('\n=== The gap filter ===');
   assert(
     matching(['no-description']).join() === 'GOAL-1,TICKET-2',
     'no description: items of any kind',
+  );
+  assert(
+    !itemMatchesFilter(
+      { ...byId('TICKET-2'), status: 'done' },
+      { gaps: ['no-description'] },
+      context,
+    ),
+    'and not finished work, which is not counted either',
   );
   assert(
     matching(['not-on-diagram', 'no-description']).join() === 'REQ-2,GOAL-1,TICKET-2',

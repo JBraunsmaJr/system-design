@@ -35,8 +35,9 @@ import { workspaceLog } from './teamRoutes.ts';
 import { changeIds, ownPrefixes, readIds, requirePrefix, setPrefix } from './workIds.ts';
 import { holdWorkCopy, inTurn, recordWorkChange, workspaceWorkHistory } from './workHistory.ts';
 
-/** The most ids taken in one request. */
-export const MAX_IDS_PER_REQUEST = 100;
+/** The most ids taken in one request. A document is promoted in one, with
+ * everything it has; MAX_COMMENT_MOVES goes with it. */
+export const MAX_IDS_PER_REQUEST = 5000;
 
 /** Everything under /v2/workspaces/:id/work. */
 export async function workspaceWork(context: V2Context, workspaceId: string): Promise<void> {

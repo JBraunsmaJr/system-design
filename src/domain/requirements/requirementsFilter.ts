@@ -1,4 +1,4 @@
-import { DEFAULT_WORKFLOW, resolveStatus, type Workflow } from './workflow';
+import { DEFAULT_WORKFLOW, isClosed, resolveStatus, type Workflow } from './workflow';
 import type { ItemChampions } from './champions';
 import { isObjectiveItem } from './objectives';
 import type { RequirementItem, RequirementsDocument, RequirementStatus } from './requirementsTypes';
@@ -41,7 +41,8 @@ export const NO_PRIORITY_FILTER_VALUE = '__no-priority__';
  * - `not-on-diagram`: a descriptive item (a requirement, a goal, a
  *   constraint) that no component on the diagram is linked to. Work items
  *   and epics are left out - see isExpectedOnDiagram.
- * - `no-description`: an item of any kind whose body is empty.
+ * - `no-description`: an item of any kind whose body is empty, except work
+ *   that is closed: nobody goes back to describe it.
  * - `no-acceptance-criteria`: a verifiable item (a requirement, a
  *   constraint - see verification.ts) whose description has no task-list
  *   lines, so nothing says what "done" means for it.
@@ -159,10 +160,15 @@ export function isExpectedOnDiagram(doc: RequirementsDocument, item: Requirement
 export function itemHasGap(
   item: RequirementItem,
   gap: RequirementGap,
-  context: Pick<FilterContext, 'doc' | 'linkedItemIds' | 'openCommentItemIds'>,
+  context: Pick<FilterContext, 'doc' | 'linkedItemIds' | 'openCommentItemIds' | 'workflow'>,
 ): boolean {
   if (gap === 'unresolved-comments') return context.openCommentItemIds?.has(item.id) ?? false;
-  if (gap === 'no-description') return item.body.trim().length === 0;
+  if (gap === 'no-description') {
+    return (
+      item.body.trim().length === 0 &&
+      !(isItemWorkable(context.doc, item) && isClosed(context.workflow ?? DEFAULT_WORKFLOW, item))
+    );
+  }
   if (gap === 'no-acceptance-criteria') {
     return isVerifiable(context.doc, item) && parseAcceptanceCriteria(item.body).total === 0;
   }

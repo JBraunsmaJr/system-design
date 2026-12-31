@@ -91,8 +91,9 @@ export const MAX_COMMENT_TEXT = 2000;
 export const MAX_COMMENTS = 2000;
 /** Comments a workspace may hold about its own items. */
 export const MAX_WORKSPACE_COMMENTS = 10000;
-/** Items whose comments one request may move to the workspace. */
-export const MAX_COMMENT_MOVES = 100;
+/** Items whose comments one request may move to the workspace: as many as can
+ * be promoted together (MAX_IDS_PER_REQUEST). */
+export const MAX_COMMENT_MOVES = 5000;
 /** Of which one person's. */
 export const MAX_COMMENTS_EACH = 500;
 /** Replies one thread may have. */

@@ -48,6 +48,8 @@ Upgrade the store together with the editor, the new notifications come from it.
 - [MINOR] Filter by what the merge requests need: blocked, in review, ready to merge, merged or none. Only shows up if
   the workspace is connected to GitLab.
 - [MINOR] **My work** is on the workspace's **Tickets** tab too.
+- [PATCH] **No description** only counts work that isn't finished, nobody goes back to describe the rest.
+- [PATCH] **Promote this document** works with more than 100 tickets. It used to say the store couldn't be reached.
 - [PATCH] In **Split**, the list marks the tickets whose merge requests need something.
 - [PATCH] The buttons at the top of a card wrap to a second line instead of being cut off.
 - [PATCH] The workspace says "tickets" where it used to say "requirements", and a description is called **Description**
@@ -60,6 +62,11 @@ Upgrade the store together with the editor, the new notifications come from it.
 - [PATCH] Sprint dates read like "Dec 12 – Dec 25, 2026". In the list of sprints, the start matches the date box next to it.
 - [PATCH] A ticket that's in no sprint is in the **Backlog** everywhere, not "Unassigned" in the sprint menu.
 - [PATCH] A ticket's links are under **Merge requests and links**, it used to say pull requests.
+
+### Solution requirement document
+
+- [PATCH] Dates in the PDF and Markdown read like "Dec 12, 2026", same as the rest of the app.
+- [PATCH] The date it's generated on is today where you are. In the evening it could say tomorrow.
 
 ### View only
 

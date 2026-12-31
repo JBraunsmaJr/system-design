@@ -1268,7 +1268,7 @@ async function run(label: string, backend: Backend) {
       );
       check(
         (await call(ed, 'POST', ids, { count: 0 })).status === 400 &&
-          (await call(ed, 'POST', ids, { count: 1000 })).status === 400,
+          (await call(ed, 'POST', ids, { count: 5001 })).status === 400,
         'a request takes a sensible number of ids',
       );
       // Twenty requests at once: twenty different ids.
@@ -1282,6 +1282,11 @@ async function run(label: string, backend: Backend) {
       );
       const after = (await call(vic, 'GET', ids)).body.ids as { next: number };
       check(after.next === 25, `and the next number is past all of them (${after.next})`);
+      const many = (await call(ed, 'POST', ids, { count: 600 })).body.taken as string[];
+      check(
+        many?.length === 600 && many[599] === 'PLAT-624',
+        'a big document can be promoted in one go',
+      );
 
       check((await call(out, 'GET', work)).status === 404, 'to an outsider there is no work');
       check((await call(out, 'POST', ids, {})).status === 404, 'nor ids to take');
@@ -3211,7 +3216,14 @@ async function run(label: string, backend: Backend) {
           (
             await call(vic, 'POST', moves, {
               docId: DC,
-              moves: [{ from: 'TICKET-7', to: 'PLAT-2' }],
+              // Along with hundreds nobody said anything about.
+              moves: [
+                ...Array.from({ length: 600 }, (_, n) => ({
+                  from: `QUIET-${n}`,
+                  to: `PLAT-${n + 1000}`,
+                })),
+                { from: 'TICKET-7', to: 'PLAT-2' },
+              ],
             })
           ).status === 403 &&
             (await call(ed, 'POST', moves, { docId: DC, moves: [] })).status === 400 &&

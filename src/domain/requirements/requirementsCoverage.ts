@@ -12,8 +12,8 @@ import { isVerifiable } from './verification';
  */
 export interface RequirementsCoverage {
   total: number;
-  /** Items with a body. */
-  described: number;
+  /** Items that still need a description. */
+  undescribed: number;
   /** Items expected on the diagram: descriptive ones, not work or epics. */
   descriptive: number;
   /** Descriptive items some component is linked to. */
@@ -35,7 +35,7 @@ export function computeCoverage(
 ): RequirementsCoverage {
   const coverage: RequirementsCoverage = {
     total: doc.items.length,
-    described: 0,
+    undescribed: 0,
     descriptive: 0,
     onDiagram: 0,
     workable: 0,
@@ -44,9 +44,9 @@ export function computeCoverage(
     withCriteria: 0,
     verified: 0,
   };
-  const context = { doc, linkedItemIds };
+  const context = { doc, linkedItemIds, workflow };
   for (const item of doc.items) {
-    if (!itemHasGap(item, 'no-description', context)) coverage.described += 1;
+    if (itemHasGap(item, 'no-description', context)) coverage.undescribed += 1;
     // Dropped work is not waiting to be done, and was not done.
     if (isItemWorkable(doc, item) && !isDropped(workflow, item)) {
       coverage.workable += 1;

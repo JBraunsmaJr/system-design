@@ -2,7 +2,7 @@ import type { Edge, Node } from '@xyflow/react';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes';
 import type { Milestone } from '../timeline/milestones';
 import type { ProgramIncrement } from '../timeline/programIncrements';
-import { computeSprintDateRanges } from '../timeline/programIncrements';
+import { computeSprintDateRanges, todayISO } from '../timeline/programIncrements';
 import type { TeamDocument } from '../timeline/teamTypes';
 import { isItemWorkable } from '../requirements/requirementsRegistry';
 import { composeItemMarkdown } from '../requirements/decisionRecords';
@@ -79,7 +79,7 @@ export function aggregateSrdData(params: AggregateSrdDataParams): SrdDataContext
   } = params;
 
   const docTitle = (metadataOverrides?.title || title || 'Solution Requirement Document').trim();
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = todayISO();
 
   // 1. Authors & Organization
   const authors =

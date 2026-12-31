@@ -1,3 +1,4 @@
+import { formatIfPlanDate } from '../../../../domain/timeline/planDates';
 import { Text, View } from '@react-pdf/renderer';
 import type { SrdDataContext, SrdTemplateConfig } from '../../../../domain/srd/srdTypes';
 import { interpolateTokens } from '../../../../domain/srd/srdMarkdownExport';
@@ -64,7 +65,7 @@ export function SrdPdfTitleBlock({ data }: { data: SrdDataContext }) {
   const { metadata } = data;
   const entries: Array<[string, string]> = [
     ['Version', metadata.version],
-    ['Date', metadata.generatedAt],
+    ['Date', formatIfPlanDate(metadata.generatedAt)],
   ];
   if (metadata.organization) entries.push(['Organization', metadata.organization]);
   if (metadata.authors.length > 0) {

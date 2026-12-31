@@ -1,3 +1,4 @@
+import { formatIfPlanDate, formatPlanDateRange } from '../../../../domain/timeline/planDates';
 import { Fragment, type ReactNode } from 'react';
 import { Image, Text, View } from '@react-pdf/renderer';
 import type {
@@ -424,7 +425,7 @@ function Roadmap({ lead, data }: SectionProps) {
           columns={[
             { header: 'Milestone', weight: 2, cell: (m) => <Strong>{m.title}</Strong> },
             { header: 'Type', cell: (m) => <Code>{m.type}</Code> },
-            { header: 'Target Date', cell: (m) => dash(m.targetDate) },
+            { header: 'Target Date', cell: (m) => dash(formatIfPlanDate(m.targetDate)) },
             { header: 'Description', weight: 2.5, cell: (m) => dash(m.description) },
           ]}
         />
@@ -443,7 +444,11 @@ function Roadmap({ lead, data }: SectionProps) {
           columns={[
             { header: 'PI', cell: (s) => <Strong>{s.piName}</Strong> },
             { header: 'Sprint', cell: (s) => s.name },
-            { header: 'Timeline', weight: 1.8, cell: (s) => `${s.startDate} - ${s.endDate}` },
+            {
+              header: 'Timeline',
+              weight: 1.8,
+              cell: (s) => formatPlanDateRange(s.startDate, s.endDate),
+            },
             { header: 'Effort', weight: 0.8, cell: (s) => `${s.totalPoints} pts` },
             {
               header: 'Assigned Scope',

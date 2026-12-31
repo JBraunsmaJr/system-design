@@ -171,7 +171,7 @@ The line above the items shows how complete the document is:
 - **Work done**: how many work items are done.
 
 At the right of that line is a button for each gap that exists, with how many items have it: **Not on diagram**,
-**Not verified**, **No acceptance criteria** and **No description**. Click one to show only those items, and again to
+**Not verified**, **No acceptance criteria** and **No description** (finished work isn't counted there). Click one to show only those items, and again to
 show everything. In the table, a descriptive item with no component reads **Not linked**.
 
 ### Status, Priority, Owner and Target

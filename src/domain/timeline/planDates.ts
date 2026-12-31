@@ -29,6 +29,13 @@ export function formatPlanDate(iso: string): string {
 export const formatPlanDateInFull = (iso: string): string =>
   `${formatPlanDate(iso)}, ${iso.slice(0, 4)}`;
 
+/** Someone's own text, with a date in it written out: "Jan 5, 2026". Anything
+ * else is left as it is. */
+export function formatIfPlanDate<T extends string | undefined>(text: T): T | string {
+  const isDate = text !== undefined && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(text);
+  return isDate ? formatPlanDateInFull(text) : text;
+}
+
 /** "Jan 5 – Mar 1, 2026", with both years when they differ. */
 export function formatPlanDateRange(startDate: string, endDate: string): string {
   const isOneYear = startDate.slice(0, 4) === endDate.slice(0, 4);

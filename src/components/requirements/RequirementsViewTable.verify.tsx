@@ -260,7 +260,7 @@ console.log('\n=== Coverage ===');
     <RequirementsCoverageBar
       coverage={{
         total: 2,
-        described: 2,
+        undescribed: 0,
         descriptive: 2,
         onDiagram: 2,
         workable: 0,

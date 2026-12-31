@@ -225,6 +225,12 @@ const srdData = aggregateSrdData({
   assert(md.includes('## 4. Traceability & Dependency Matrix'), 'Includes Section 4');
   assert(md.includes('## 5. Delivery Roadmap & Program Increments'), 'Includes Section 5');
   assert(md.includes('Alpha Launch'), 'Includes milestone in roadmap');
+  assert(
+    md.includes('Nov 1, 2026') &&
+      md.includes('| Oct 1, 2026 | Oct 14, 2026 |') &&
+      !/20\d\d-\d\d-\d\d/.test(md),
+    'Dates are written as they are on the plan',
+  );
 
   console.log('✓ Test 1: Enterprise Formal Markdown output passed');
 }

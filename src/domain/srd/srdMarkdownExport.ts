@@ -1,3 +1,4 @@
+import { formatIfPlanDate } from '../timeline/planDates';
 import type { SrdDataContext, SrdMarkdownDiagramFormat, SrdTemplateConfig } from './srdTypes';
 import { mermaidFlowchart } from './srdMermaid';
 import { sanitizeFileName } from '../../common/utils/string';
@@ -19,8 +20,8 @@ export function interpolateTokens(
     .replace(/\{\{title\}\}/g, data.metadata.title)
     .replace(/\{\{metadata\.version\}\}/g, data.metadata.version)
     .replace(/\{\{version\}\}/g, data.metadata.version)
-    .replace(/\{\{metadata\.generatedAt\}\}/g, data.metadata.generatedAt)
-    .replace(/\{\{generatedAt\}\}/g, data.metadata.generatedAt)
+    .replace(/\{\{metadata\.generatedAt\}\}/g, formatIfPlanDate(data.metadata.generatedAt))
+    .replace(/\{\{generatedAt\}\}/g, formatIfPlanDate(data.metadata.generatedAt))
     .replace(/\{\{metadata\.organization\}\}/g, data.metadata.organization || '')
     .replace(/\{\{organization\}\}/g, data.metadata.organization || '')
     .replace(/\{\{year\}\}/g, currentYear)
@@ -69,7 +70,9 @@ export function generateSrdMarkdown(
   lines.push('| Document Property | Value |');
   lines.push('| ----------------- | ----- |');
   lines.push(`| **Document Version** | ${escapeTableCol(data.metadata.version)} |`);
-  lines.push(`| **Generated Date** | ${escapeTableCol(data.metadata.generatedAt)} |`);
+  lines.push(
+    `| **Generated Date** | ${escapeTableCol(formatIfPlanDate(data.metadata.generatedAt))} |`,
+  );
   if (data.metadata.organization) {
     lines.push(`| **Organization** | ${escapeTableCol(data.metadata.organization)} |`);
   }
@@ -275,7 +278,7 @@ export function generateSrdMarkdown(
             const relItems =
               m.relatedItemIds && m.relatedItemIds.length > 0 ? m.relatedItemIds.join(', ') : '-';
             lines.push(
-              `| **${escapeTableCol(m.title)}** | \`${escapeTableCol(m.type)}\` | ${escapeTableCol(m.targetDate)} | ${escapeTableCol(m.description)} | ${escapeTableCol(relItems)} |`,
+              `| **${escapeTableCol(m.title)}** | \`${escapeTableCol(m.type)}\` | ${escapeTableCol(formatIfPlanDate(m.targetDate))} | ${escapeTableCol(m.description)} | ${escapeTableCol(relItems)} |`,
             );
           }
           lines.push('');
@@ -311,7 +314,7 @@ export function generateSrdMarkdown(
                 ? `${s.assignedItems.length} items (${s.assignedItems.join(', ')})`
                 : '-';
             lines.push(
-              `| **${escapeTableCol(s.piName)}** | ${escapeTableCol(s.name)} | ${escapeTableCol(s.goal ?? '-')} | ${escapeTableCol(s.startDate)} | ${escapeTableCol(s.endDate)} | ${s.totalPoints} pts | ${escapeTableCol(itemsStr)} |`,
+              `| **${escapeTableCol(s.piName)}** | ${escapeTableCol(s.name)} | ${escapeTableCol(s.goal ?? '-')} | ${escapeTableCol(formatIfPlanDate(s.startDate))} | ${escapeTableCol(formatIfPlanDate(s.endDate))} | ${s.totalPoints} pts | ${escapeTableCol(itemsStr)} |`,
             );
           }
           lines.push('');
@@ -346,7 +349,7 @@ export function generateSrdMarkdown(
             const statusLabel = epic.isFullyScheduled ? 'Scheduled' : 'In Progress / Partial';
             const childProgress = `${epic.completedChildrenCount}/${epic.totalChildrenCount} done (${epic.scheduledChildrenCount} scheduled)`;
             lines.push(
-              `| \`${escapeTableCol(epic.epicId)}\` ${escapeTableCol(epic.epicTitle)} | ${escapeTableCol(epic.startDate)} | ${escapeTableCol(epic.endDate)} | ${escapeTableCol(statusLabel)} | ${escapeTableCol(childProgress)} | ${epic.totalPoints} pts |`,
+              `| \`${escapeTableCol(epic.epicId)}\` ${escapeTableCol(epic.epicTitle)} | ${escapeTableCol(formatIfPlanDate(epic.startDate))} | ${escapeTableCol(formatIfPlanDate(epic.endDate))} | ${escapeTableCol(statusLabel)} | ${escapeTableCol(childProgress)} | ${epic.totalPoints} pts |`,
             );
           }
           lines.push('');

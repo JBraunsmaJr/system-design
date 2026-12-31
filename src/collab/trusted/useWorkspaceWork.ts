@@ -38,6 +38,7 @@ import type { ProgramIncrement } from '../../domain/timeline/programIncrements.t
 import type { ScheduleAdoption } from '../../domain/timeline/scheduleAdoption.ts';
 import { mediaHashesIn } from '../../domain/images/imageText.ts';
 import { copyImagesToWorkspace } from './moveImages.ts';
+import { StoreClientError } from '../access/storeErrors.ts';
 import { useMergedMembers } from './useTeamAccounts.ts';
 import { createTrustedStoreClient, type TrustedStoreClient } from './trustedStoreClient.ts';
 import {
@@ -423,12 +424,18 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
   );
   const workspaceTickets = useMemo<WorkspaceTickets | null>(() => {
     if (!work || !client || !workspaceId || !workspaceName) return null;
-    const unreachable = (what: string) =>
+    const failed = (what: string, error: unknown) => {
+      // One that answered was reached: what it said is what helps.
+      const refused =
+        error instanceof StoreClientError && (error.status ?? 0) >= 400 && error.status! < 500;
       showToast(
         what,
         'error',
-        `The store of ${workspaceName} could not be reached. Nothing was changed; try again.`,
+        refused
+          ? `The store of ${workspaceName} refused: ${error.message} Nothing was changed.`
+          : `The store of ${workspaceName} could not be reached. Nothing was changed; try again.`,
       );
+    };
     return {
       workspaceName,
       editable: workEditable,
@@ -483,8 +490,8 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
             );
           }
           return promoted;
-        } catch {
-          unreachable('Nothing was moved to the workspace');
+        } catch (error) {
+          failed('Nothing was moved to the workspace', error);
           return [];
         }
       },
@@ -509,8 +516,8 @@ export function useWorkspaceWork(options: UseWorkspaceWorkOptions) {
           });
           if (id) referenceWorkspaceItems([id], rawDocumentRequirementsStore, work.requirements);
           return id;
-        } catch {
-          unreachable('The ticket was not created');
+        } catch (error) {
+          failed('The ticket was not created', error);
           return null;
         }
       },

@@ -222,8 +222,8 @@ const GAP_CHIPS: {
   {
     gap: 'no-description',
     label: 'No description',
-    title: 'Items of any kind with nothing written in them',
-    count: (c) => c.total - c.described,
+    title: 'Items with nothing written in them, other than finished work',
+    count: (c) => c.undescribed,
   },
 ];
 const DETAIL_KEY = '__detail__';
@@ -414,7 +414,7 @@ export function RequirementsView({
   );
   const looksThroughDone =
     Boolean(search.trim()) ||
-    (filter.gaps?.length ?? 0) > 0 ||
+    (filter.gaps ?? NO_GAPS).includes('unresolved-comments') ||
     (filter.statuses ?? []).some((status) => isClosed(workflow, { status }));
   const hiddenIds = useMemo(
     () =>
