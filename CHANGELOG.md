@@ -18,6 +18,8 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
+## [Unreleased]
+
 ## [1.10.0] - 2026-12-31
 
 Upgrade the store together with the editor, the new notifications and the workspace's classification come from it. It adds
