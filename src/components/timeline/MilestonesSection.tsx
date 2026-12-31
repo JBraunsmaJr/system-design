@@ -1,3 +1,4 @@
+import { formatPlanDateInFull } from '../../domain/timeline/planDates';
 import { PackageCheck } from 'lucide-react';
 import { isShipped } from '../../domain/timeline/releases';
 import { useState } from 'react';
@@ -70,10 +71,10 @@ export function MilestonesSection({
                 className="milestones-section__chip"
                 style={{ borderColor: `color-mix(in srgb, ${color} 55%, transparent)` }}
                 onClick={() => onSelectMilestone(m.id)}
-                title={`${typeLabel}: ${m.name} \u2022 ${isShipped(m) ? `Shipped: ${m.shippedAt}` : `Scheduled: ${m.scheduledAt}`}${relatedCount > 0 ? ` \u2022 ${relatedCount} related work item${relatedCount === 1 ? '' : 's'}` : ''}`}
+                title={`${typeLabel}: ${m.name} \u2022 ${isShipped(m) ? `Shipped: ${formatPlanDateInFull(m.shippedAt!)}` : `Scheduled: ${formatPlanDateInFull(m.scheduledAt)}`}${relatedCount > 0 ? ` \u2022 ${relatedCount} related work item${relatedCount === 1 ? '' : 's'}` : ''}`}
               >
                 <span className="milestones-section__chip-date">
-                  {isShipped(m) ? m.shippedAt : m.scheduledAt}
+                  {formatPlanDateInFull(isShipped(m) ? m.shippedAt! : m.scheduledAt)}
                 </span>
                 {isShipped(m) && (
                   <span className="milestones-section__chip-shipped" title="Shipped">

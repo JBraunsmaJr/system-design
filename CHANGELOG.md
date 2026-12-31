@@ -50,6 +50,8 @@ Upgrade the store together with the editor, the new notifications come from it.
 - [MINOR] **My work** is on the workspace's **Tickets** tab too.
 - [PATCH] **No description** only counts work that isn't finished, nobody goes back to describe the rest.
 - [PATCH] **Promote this document** works with more than 100 tickets. It used to say the store couldn't be reached.
+- [PATCH] Long lists of relationships and children scroll on their own now, so an epic with 80 tickets doesn't push its
+  comments way down the page. Same for the finished work in a release.
 - [PATCH] In **Split**, the list marks the tickets whose merge requests need something.
 - [PATCH] The buttons at the top of a card wrap to a second line instead of being cut off.
 - [PATCH] The workspace says "tickets" where it used to say "requirements", and a description is called **Description**

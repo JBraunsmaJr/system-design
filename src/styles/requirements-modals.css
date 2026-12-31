@@ -408,12 +408,23 @@
   white-space: nowrap;
 }
 
+/* A long list scrolls on its own: an epic can have a hundred, and what is
+ * beneath has to stay within reach. Each kind has its own, so that many of
+ * one do not hide the one that blocks. */
 .relationship-manager__group-targets {
+  max-height: 180px;
+  overflow-y: auto;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   min-width: 0;
   padding-bottom: 8px;
+}
+
+.relationship-manager__group-count {
+  margin-left: 6px;
+  color: var(--chrome-text-dim);
+  font-weight: 500;
 }
 
 .relationship-manager__chip {

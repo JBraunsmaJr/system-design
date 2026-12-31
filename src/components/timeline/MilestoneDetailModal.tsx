@@ -1,4 +1,4 @@
-import { formatPlanDateRange } from '../../domain/timeline/planDates';
+import { formatPlanDateRange, formatPlanDateInFull } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { ReleaseDemoModal } from './ReleaseDemoModal';
 import { isRelease } from '../../domain/timeline/releases';
@@ -347,7 +347,7 @@ export function MilestoneDetailModal({
               <>
                 <Calendar size={14} className="milestone-detail-modal__meta-icon" />
                 <span>
-                  Scheduled: <strong>{milestone.scheduledAt}</strong>
+                  Scheduled: <strong>{formatPlanDateInFull(milestone.scheduledAt)}</strong>
                 </span>
               </>
             ) : (

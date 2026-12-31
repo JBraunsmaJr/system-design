@@ -1,3 +1,4 @@
+import { formatPlanDateInFull } from '../../domain/timeline/planDates';
 import { useMemo, useState } from 'react';
 import { Check, Copy, Play } from 'lucide-react';
 import { BaseModal } from '../../common/components/modal/BaseModal';
@@ -159,8 +160,8 @@ export function ReleaseDemoModal({
     >
       <p className="release-demo__summary">
         {outline.shipped
-          ? `Shipped ${release.shippedAt}.`
-          : `Planned for ${release.scheduledAt}. Not shipped yet.`}{' '}
+          ? `Shipped ${formatPlanDateInFull(release.shippedAt!)}.`
+          : `Planned for ${formatPlanDateInFull(release.scheduledAt)}. Not shipped yet.`}{' '}
         {outline.shippedCount} {outline.shipped ? 'shipped' : 'done'}
         {outline.slippedCount > 0 &&
           `, ${outline.slippedCount} ${outline.shipped ? 'slipped' : 'still open'}`}

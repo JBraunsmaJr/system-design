@@ -3789,7 +3789,9 @@ mark.search-highlight--ellipsis {
   list-style: none;
   border: 1px solid var(--chrome-border);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  /* Eight and a half, so that it shows there are more. */
+  max-height: 298px;
+  overflow: hidden auto;
 }
 
 .requirement-children > li + li {

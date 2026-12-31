@@ -832,8 +832,8 @@ export function GanttChart({
                         className="gantt-chart__milestone-marker"
                         style={{ borderColor: color, color }}
                         onClick={() => onSelectMilestone?.(milestone.id)}
-                        title={`${typeLabel}: ${milestone.name}${milestone.version ? ` (v${milestone.version})` : ''} \u2022 Scheduled: ${milestone.scheduledAt}${relatedCount > 0 ? ` \u2022 ${relatedCount} related item${relatedCount === 1 ? '' : 's'}` : ''}`}
-                        aria-label={`${typeLabel} ${milestone.name}, scheduled ${milestone.scheduledAt}`}
+                        title={`${typeLabel}: ${milestone.name}${milestone.version ? ` (v${milestone.version})` : ''} \u2022 Scheduled: ${formatPlanDateInFull(milestone.scheduledAt)}${relatedCount > 0 ? ` \u2022 ${relatedCount} related item${relatedCount === 1 ? '' : 's'}` : ''}`}
+                        aria-label={`${typeLabel} ${milestone.name}, scheduled ${formatPlanDateInFull(milestone.scheduledAt)}`}
                       >
                         <span
                           className="gantt-chart__milestone-shape"

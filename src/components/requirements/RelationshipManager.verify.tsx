@@ -49,6 +49,7 @@ const testDoc: RequirementsDocument = {
   assert(html.includes('Add relationship'), "renders 'Add relationship' button");
   assert(html.includes('Blocks'), "renders existing relationship group verb 'Blocks'");
   assert(html.includes('DEP-1: Database Dependency'), 'renders existing target item chip');
+  assert(!html.includes('__group-count'), 'one of a kind is not counted');
 }
 
 // === Test 2: Renders for target item with inverse relationship label ===
@@ -65,6 +66,26 @@ const testDoc: RequirementsDocument = {
 
   assert(html.includes('Is blocked by'), "renders inverse label 'Is blocked by' from target side");
   assert(html.includes('REQ-1: First Requirement'), 'renders linked item chip on target side');
+}
+
+// === Test 3: Several of one kind say how many there are ===
+{
+  const html = renderToStaticMarkup(
+    React.createElement(RelationshipManager, {
+      itemId: 'REQ-1',
+      doc: {
+        ...testDoc,
+        relationships: [
+          ...testDoc.relationships,
+          { id: 'rel-2', typeId: 'blocks', fromItemId: 'REQ-1', toItemId: 'CON-1' },
+        ],
+      },
+      onAddRelationship: () => null,
+      onDeleteRelationship: () => {},
+      onNavigateToItem: () => {},
+    }),
+  );
+  assert(/__group-count">2</.test(html), 'several are counted, as not all may be in sight');
 }
 
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);

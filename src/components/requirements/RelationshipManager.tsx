@@ -252,6 +252,9 @@ export function RelationshipManager({
             <div key={`${group.label}-${group.color}`} className="relationship-manager__group">
               <span className="relationship-manager__group-verb" style={{ color: group.color }}>
                 {group.label}
+                {group.entries.length > 1 && (
+                  <span className="relationship-manager__group-count">{group.entries.length}</span>
+                )}
               </span>
               <div className="relationship-manager__group-targets">
                 {group.entries.map((entry) => (

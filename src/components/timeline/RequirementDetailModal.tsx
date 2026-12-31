@@ -585,12 +585,14 @@ export function RequirementDetailModal({
                         onSelectMilestone(m.id);
                       }
                     }}
-                    title={`${mLabel}: ${m.name} • Scheduled: ${m.scheduledAt}`}
+                    title={`${mLabel}: ${m.name} • Scheduled: ${formatPlanDateInFull(m.scheduledAt)}`}
                   >
                     <span className="pi-board-column__milestone-shape">◆</span>
                     <span>{renderMilestoneIcon(m.type)}</span>
                     <span className="pi-board-column__milestone-name">{m.name}</span>
-                    <span style={{ opacity: 0.8, fontSize: '11px' }}>({m.scheduledAt})</span>
+                    <span style={{ opacity: 0.8, fontSize: '11px' }}>
+                      ({formatPlanDateInFull(m.scheduledAt)})
+                    </span>
                   </button>
                 );
               })}

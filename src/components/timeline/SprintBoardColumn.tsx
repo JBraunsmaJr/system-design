@@ -1,4 +1,8 @@
-import { formatPlanDate, formatPlanDateRange } from '../../domain/timeline/planDates';
+import {
+  formatPlanDate,
+  formatPlanDateRange,
+  formatPlanDateInFull,
+} from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useRef, useState } from 'react';
@@ -263,7 +267,7 @@ export function SprintBoardColumn({
                     className="pi-board-column__milestone-pill"
                     style={{ borderColor: color, color }}
                     onClick={() => onSelectMilestone?.(m.id)}
-                    title={`${typeLabel}: ${m.name} \u2022 Scheduled: ${m.scheduledAt}`}
+                    title={`${typeLabel}: ${m.name} \u2022 Scheduled: ${formatPlanDateInFull(m.scheduledAt)}`}
                   >
                     <span className="pi-board-column__milestone-shape">◆</span>
                     <span className="pi-board-column__milestone-name">{m.name}</span>
