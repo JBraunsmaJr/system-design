@@ -77,6 +77,8 @@ const toMapping = (row: MappingRow): GroupMapping => ({
 });
 
 const WORKSPACE_COLUMNS = 'workspace_id, name, created_by, created_at, archived_at, classification';
+/** The same, where the table is joined to others as `w`. */
+const WORKSPACE_COLUMNS_OF_W = WORKSPACE_COLUMNS.replace(/\w+/g, 'w.$&');
 const UNIQUE_VIOLATION = '23505';
 const FOREIGN_KEY_VIOLATION = '23503';
 
@@ -354,7 +356,7 @@ export function createPostgresWorkspaceStore(
           group_roles: { group: string; role: WorkspaceRole }[];
         }
       >(
-        `SELECT w.workspace_id, w.name, w.created_by, w.created_at, w.archived_at,
+        `SELECT ${WORKSPACE_COLUMNS_OF_W},
                 m.role AS member_role,
                 COALESCE(
                   (SELECT json_agg(json_build_object('group', g.group_name, 'role', g.role))
@@ -383,7 +385,7 @@ export function createPostgresWorkspaceStore(
           group_roles: { group: string; role: WorkspaceRole }[];
         }
       >(
-        `SELECT w.workspace_id, w.name, w.created_by, w.created_at, w.archived_at,
+        `SELECT ${WORKSPACE_COLUMNS_OF_W},
                 m.role AS member_role,
                 COALESCE(
                   (SELECT json_agg(json_build_object('group', g.group_name, 'role', g.role))

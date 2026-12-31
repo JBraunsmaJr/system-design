@@ -355,6 +355,15 @@ async function run(label: string, store: WorkspaceStore, users: Users) {
       (await store.getWorkspace(payments.workspaceId))?.classification === 'CUI//SP-PRVCY',
     'a marking is kept trimmed and in capitals',
   );
+  const markedOwner = { userId: payments.createdBy!, groups: [], isAdmin: false };
+  check(
+    (await store.grantsFor(payments.workspaceId, markedOwner.userId))?.workspace.classification ===
+      'CUI//SP-PRVCY' &&
+      (await store.listAccessible(markedOwner)).find(
+        (access) => access.workspace.workspaceId === payments.workspaceId,
+      )?.workspace.classification === 'CUI//SP-PRVCY',
+    'and comes with the workspace wherever it is looked up for a person',
+  );
   check(
     (await store.renameWorkspace(payments.workspaceId, 'Payments')).classification ===
       'CUI//SP-PRVCY',
