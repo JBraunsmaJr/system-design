@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useState } from 'react';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
 import { useDragReorder } from '../demos/useDragReorder';
@@ -49,6 +50,7 @@ interface StatusRowProps {
 }
 
 function StatusRow({ status, inUse, canGo, onSave, handleProps, onDelete }: StatusRowProps) {
+  const canEdit = useCanEdit();
   const [draft, setDraft] = useFollowingDraft(status.label);
   const commit = () => {
     const label = cleanStatusLabel(draft);
@@ -81,6 +83,7 @@ function StatusRow({ status, inUse, canGo, onSave, handleProps, onDelete }: Stat
         type="color"
         className="priority-level__color"
         value={status.color}
+        disabled={!canEdit}
         aria-label={`Color of ${status.label}`}
         onChange={(e) => onSave({ ...status, color: e.target.value })}
       />
@@ -88,6 +91,7 @@ function StatusRow({ status, inUse, canGo, onSave, handleProps, onDelete }: Stat
         type="text"
         className="priority-level__label"
         value={draft}
+        readOnly={!canEdit}
         maxLength={MAX_STATUS_LABEL}
         aria-label={`Name of status ${status.label}`}
         onChange={(e) => setDraft(e.target.value)}
@@ -96,7 +100,7 @@ function StatusRow({ status, inUse, canGo, onSave, handleProps, onDelete }: Stat
           if (e.key === 'Enter') e.currentTarget.blur();
         }}
       />
-      {canGo ? (
+      {canEdit && canGo ? (
         <FilterMenu
           single
           label="Means"
@@ -107,7 +111,7 @@ function StatusRow({ status, inUse, canGo, onSave, handleProps, onDelete }: Stat
           clearText={null}
         />
       ) : (
-        <span className="status-level__pinned" title={pinned}>
+        <span className="status-level__pinned" title={canEdit ? pinned : undefined}>
           Means: {statusCategoryLabel(status.category)}
         </span>
       )}
@@ -119,22 +123,24 @@ function StatusRow({ status, inUse, canGo, onSave, handleProps, onDelete }: Stat
           {inUse} in use
         </span>
       )}
-      <button
-        type="button"
-        className="extra-day-chip__remove"
-        onClick={onDelete}
-        disabled={!canGo}
-        title={
-          !canGo
-            ? pinned
-            : inUse > 0
-              ? `Remove this status. The ${inUse} ${inUse === 1 ? 'item' : 'items'} in it will show as not started.`
-              : 'Remove this status'
-        }
-        aria-label={`Remove ${status.label}`}
-      >
-        <Trash2 size={13} />
-      </button>
+      {canEdit && (
+        <button
+          type="button"
+          className="extra-day-chip__remove"
+          onClick={onDelete}
+          disabled={!canGo}
+          title={
+            !canGo
+              ? pinned
+              : inUse > 0
+                ? `Remove this status. The ${inUse} ${inUse === 1 ? 'item' : 'items'} in it will show as not started.`
+                : 'Remove this status'
+          }
+          aria-label={`Remove ${status.label}`}
+        >
+          <Trash2 size={13} />
+        </button>
+      )}
     </div>
   );
 }
@@ -146,6 +152,7 @@ function StatusRow({ status, inUse, canGo, onSave, handleProps, onDelete }: Stat
  * settings beside it.
  */
 export function StatusSettingsCard({ team, teamStore, requirements }: StatusSettingsCardProps) {
+  const canEdit = useCanEdit();
   const workflow = workflowOf(team.settings);
   const [newLabel, setNewLabel] = useState('');
   const [newCategory, setNewCategory] = useState<StatusCategory>('in-verification');
@@ -199,51 +206,53 @@ export function StatusSettingsCard({ team, teamStore, requirements }: StatusSett
                 inUse={inUseById.get(status.id) ?? 0}
                 canGo={canRemoveStatus(workflow, status.id)}
                 onSave={teamStore.saveStatus}
-                handleProps={workflow.length > 1 ? itemProps(index) : undefined}
+                handleProps={canEdit && workflow.length > 1 ? itemProps(index) : undefined}
                 onDelete={() => teamStore.deleteStatus(status.id)}
               />
             </li>
           ))}
         </ol>
-        <form
-          className="priority-level-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <input
-            type="text"
-            className="priority-level__label"
-            value={newLabel}
-            maxLength={MAX_STATUS_LABEL}
-            placeholder="New status, e.g. In review"
-            aria-label="Name of a new status"
-            disabled={full}
-            onChange={(e) => setNewLabel(e.target.value)}
-          />
-          <FilterMenu
-            single
-            label="Means"
-            options={CATEGORY_OPTIONS}
-            selected={[newCategory]}
-            onToggle={(category) => setNewCategory(category as StatusCategory)}
-            onClear={() => {}}
-            clearText={null}
-          />
-          <button
-            type="submit"
-            className="team-view__secondary-btn"
-            disabled={full || !cleanStatusLabel(newLabel)}
-            title={
-              full
-                ? `A team can have up to ${MAX_STATUSES} statuses`
-                : 'Add at the end, then move it to where it belongs'
-            }
+        {canEdit && (
+          <form
+            className="priority-level-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add();
+            }}
           >
-            <Plus size={13} /> Add Status
-          </button>
-        </form>
+            <input
+              type="text"
+              className="priority-level__label"
+              value={newLabel}
+              maxLength={MAX_STATUS_LABEL}
+              placeholder="New status, e.g. In review"
+              aria-label="Name of a new status"
+              disabled={full}
+              onChange={(e) => setNewLabel(e.target.value)}
+            />
+            <FilterMenu
+              single
+              label="Means"
+              options={CATEGORY_OPTIONS}
+              selected={[newCategory]}
+              onToggle={(category) => setNewCategory(category as StatusCategory)}
+              onClear={() => {}}
+              clearText={null}
+            />
+            <button
+              type="submit"
+              className="team-view__secondary-btn"
+              disabled={full || !cleanStatusLabel(newLabel)}
+              title={
+                full
+                  ? `A team can have up to ${MAX_STATUSES} statuses`
+                  : 'Add at the end, then move it to where it belongs'
+              }
+            >
+              <Plus size={13} /> Add Status
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

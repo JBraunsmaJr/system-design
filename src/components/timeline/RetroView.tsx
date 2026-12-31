@@ -26,7 +26,8 @@ interface RetroViewProps {
   team?: TeamDocument;
   onSelectItem: (itemId: string) => void;
   /** Says why an item was added late, or with no reason takes that back. */
-  onSetReason: (itemId: string, entryId: string, reason: LateReason | undefined) => void;
+  /** Left out where the plan cannot be changed. */
+  onSetReason?: (itemId: string, entryId: string, reason: LateReason | undefined) => void;
 }
 
 const shortDate = (iso: string): string => {
@@ -165,7 +166,7 @@ export function RetroView({
   );
 
   const reasonMenu = (ticket: RetroTicket) =>
-    ticket.addedEntryId ? (
+    !ticket.addedEntryId ? null : onSetReason ? (
       <FilterMenu
         single
         label="Reason"
@@ -182,7 +183,9 @@ export function RetroView({
         }
         onClear={() => onSetReason(ticket.item.id, ticket.addedEntryId!, undefined)}
       />
-    ) : null;
+    ) : (
+      ticket.reason && <span>{LATE_REASONS.find((r) => r.id === ticket.reason)?.label}</span>
+    );
 
   const section = (
     id: string,

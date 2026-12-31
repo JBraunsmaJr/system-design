@@ -12,7 +12,7 @@ import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
-import { MenuPicker } from './MenuPicker';
+import { ValuePicker } from './ValuePicker';
 import { ReleasePicker } from './ReleasePicker';
 import { releaseIndexFor } from './releaseMenu';
 import { useMarkers } from './releasesContext';
@@ -41,7 +41,7 @@ export function ItemReleaseFields({ doc, item, onUpdateItem }: ItemReleaseFields
     // A bug always has the place for it, so it reads as a bug from the
     // start; with no release on the plan there is nothing to choose yet.
     return bug && onUpdateItem ? (
-      <MenuPicker
+      <ValuePicker
         label="Release this was found in"
         value=""
         options={[]}

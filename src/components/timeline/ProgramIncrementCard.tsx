@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useMemo, useState } from 'react';
 import { CalendarRange, ChevronDown, ChevronRight, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import {
@@ -18,7 +19,6 @@ import { computePICapacities } from '../../domain/timeline/teamCapacity';
 import { ManageReservationsModal } from './ManageReservationsModal';
 import { SprintRow } from './SprintRow';
 import { SprintBoardColumn } from './SprintBoardColumn';
-import type { MergeRequestAnswers } from '../../domain/requirements/mergeRequests';
 import { PlanningDetailsFields } from './PlanningDetailsFields';
 import { PiObjectives } from './PiObjectives';
 
@@ -64,8 +64,6 @@ interface ProgramIncrementCardProps {
   /** Focus mode: the header and the board only. Goal, notes, objectives and
    * the sprint list are a click away outside it. */
   isFocused?: boolean;
-  /** What GitLab said, for the cards. */
-  mergeRequestAnswers?: MergeRequestAnswers;
 }
 
 /**
@@ -80,7 +78,6 @@ export function ProgramIncrementCard({
   milestones,
   team,
   itemsBySprintId,
-  mergeRequestAnswers,
   backlogItems,
   conflictSeverityByItemId,
   draggedItemId,
@@ -109,6 +106,7 @@ export function ProgramIncrementCard({
   visibleSprintIds,
   isFocused = false,
 }: ProgramIncrementCardProps) {
+  const canEdit = useCanEdit();
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   // Folded by default: sprint names and dates are set up once per PI, and
   // open they push the board itself most of a screen down the page.
@@ -176,6 +174,7 @@ export function ProgramIncrementCard({
         <input
           className="pi-card__name"
           value={pi.name}
+          readOnly={!canEdit}
           onChange={(e) => onUpdateName(e.target.value)}
         />
         <label className="pi-card__start-label">
@@ -184,6 +183,7 @@ export function ProgramIncrementCard({
             type="date"
             className="pi-card__start-input"
             value={pi.startDate}
+            readOnly={!canEdit}
             onChange={(e) => onUpdateStart(e.target.value)}
           />
         </label>
@@ -233,19 +233,22 @@ export function ProgramIncrementCard({
           </div>
         )}
 
-        {team && (
+        {team && (canEdit || reservationsCount > 0) && (
           <button
             type="button"
             className={`pi-card__reserve-btn${reservationsCount > 0 ? ' has-reservations' : ''}`}
             onClick={() => setIsManagingReservations(true)}
-            title="Manage Capacity Reservations for this PI"
+            title={`${canEdit ? 'Manage' : 'See the'} Capacity Reservations for this PI`}
           >
             <ShieldAlert size={13} />
-            <span>Reserve Capacity{reservationsCount > 0 ? ` (${reservationsCount})` : ''}</span>
+            <span>
+              {canEdit ? 'Reserve Capacity' : 'Reserved Capacity'}
+              {reservationsCount > 0 ? ` (${reservationsCount})` : ''}
+            </span>
           </button>
         )}
 
-        {isFocused ? null : isConfirmingDelete ? (
+        {isFocused || !canEdit ? null : isConfirmingDelete ? (
           <span className="pi-card__confirm-delete">
             Delete this PI and all its sprints?
             <button type="button" className="pi-card__confirm-yes" onClick={onDelete}>
@@ -292,7 +295,7 @@ export function ProgramIncrementCard({
             aria-expanded={!isSprintListCollapsed}
           >
             {isSprintListCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-            Edit sprints
+            {canEdit ? 'Edit sprints' : 'Sprints'}
             <span className="pi-card__sprints-toggle-count">
               {pi.sprints.length} sprint{pi.sprints.length === 1 ? '' : 's'}
             </span>
@@ -321,10 +324,12 @@ export function ProgramIncrementCard({
                 ))}
               </div>
 
-              <button type="button" className="pi-card__add-sprint" onClick={onAddSprint}>
-                <Plus size={12} />
-                Sprint
-              </button>
+              {canEdit && (
+                <button type="button" className="pi-card__add-sprint" onClick={onAddSprint}>
+                  <Plus size={12} />
+                  Sprint
+                </button>
+              )}
             </>
           )}
         </>
@@ -356,7 +361,6 @@ export function ProgramIncrementCard({
                 requirements={requirements}
                 milestones={milestones}
                 team={team}
-                mergeRequestAnswers={mergeRequestAnswers}
                 backlogItems={backlogItems}
                 conflictSeverityByItemId={conflictSeverityByItemId}
                 draggedItemId={draggedItemId}

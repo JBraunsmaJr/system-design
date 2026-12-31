@@ -1,5 +1,6 @@
 import { resolveStatus } from '../../domain/requirements/workflow';
 import { useWorkflow } from './workflowContext';
+import { MergeRequestBadge } from './MergeRequestBadge';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { useEffect, useRef } from 'react';
 import {
@@ -372,6 +373,7 @@ export function RequirementsOutline({
                 <TriangleAlert size={11} />
               </span>
             )}
+            <MergeRequestBadge item={node.item} iconOnly />
             {status && (
               <span
                 className="requirements-outline__status"

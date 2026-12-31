@@ -7,6 +7,7 @@ interface AutoResizeTextareaProps {
   placeholder?: string;
   className?: string;
   minHeight?: number;
+  readOnly?: boolean;
 }
 
 /** A textarea that grows with its content. Moved unchanged from the SRD modal. */
@@ -16,6 +17,7 @@ export function AutoResizeTextarea({
   placeholder,
   className,
   minHeight = 44,
+  readOnly,
 }: AutoResizeTextareaProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -31,6 +33,7 @@ export function AutoResizeTextarea({
       className={className}
       value={value}
       placeholder={placeholder}
+      readOnly={readOnly}
       onChange={(e) => {
         onChange(e.target.value);
         const el = textareaRef.current;

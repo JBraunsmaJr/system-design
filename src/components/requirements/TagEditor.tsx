@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useId, useState } from 'react';
 import { Plus, Tag, X } from 'lucide-react';
 import {
@@ -27,6 +28,7 @@ interface TagEditorProps {
  * open for the next one; Escape or leaving the field closes it.
  */
 export function TagEditor({ itemId, tags, suggestions, onChange, searchQuery }: TagEditorProps) {
+  const canEdit = useCanEdit();
   const [isAdding, setIsAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const listId = useId();
@@ -39,24 +41,27 @@ export function TagEditor({ itemId, tags, suggestions, onChange, searchQuery }: 
 
   const available = suggestions.filter((s) => !hasTag({ tags }, s));
 
+  if (!canEdit && current.length === 0) return null;
   return (
     <div className="requirement-tags" aria-label={`Tags for ${itemId}`}>
       {current.map((tag) => (
         <span key={tag} className="requirement-tags__chip">
           <Tag size={9} aria-hidden />
           <HighlightedText text={tag} search={searchQuery} />
-          <button
-            type="button"
-            className="requirement-tags__remove"
-            onClick={() => onChange(withTagRemoved(tags, tag))}
-            aria-label={`Remove tag ${tag} from ${itemId}`}
-            title="Remove tag"
-          >
-            <X size={9} />
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className="requirement-tags__remove"
+              onClick={() => onChange(withTagRemoved(tags, tag))}
+              aria-label={`Remove tag ${tag} from ${itemId}`}
+              title="Remove tag"
+            >
+              <X size={9} />
+            </button>
+          )}
         </span>
       ))}
-      {isAdding ? (
+      {!canEdit ? null : isAdding ? (
         <>
           <input
             className="requirement-tags__input"

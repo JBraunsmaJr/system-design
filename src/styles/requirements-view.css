@@ -953,8 +953,9 @@
 
 .requirement-card__header-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
 }
 
 .requirement-card__id {
@@ -1003,6 +1004,10 @@
   padding: 1px 0;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.requirement-card__title--display.is-read-only {
+  cursor: default;
 }
 
 .requirement-card__title--display:empty::before {
@@ -2528,6 +2533,40 @@ mark.search-highlight--ellipsis {
   font-size: var(--text-sm);
 }
 
+/* A workspace's: who has a ticket and when, in place of what a requirement
+   has. */
+.requirements-table--work {
+  --requirements-table-columns: 28px 84px minmax(220px, 1fr) 76px 76px 112px 112px 132px 48px 184px;
+  min-width: 1190px;
+}
+
+/* The type goes first: a row's id says much the same. */
+@media (max-width: 1240px) {
+  .requirements-table--work {
+    --requirements-table-columns: 28px 84px minmax(220px, 1fr) 76px 112px 112px 132px 48px 184px;
+    min-width: 1100px;
+  }
+
+  .requirements-table--work .requirements-table__type {
+    display: none;
+  }
+}
+
+.requirements-table__head > .requirements-table__type {
+  font-size: inherit;
+}
+
+.requirements-table__merge-requests {
+  display: flex;
+  min-width: 0;
+}
+
+.requirements-table__merge-requests .merge-request-badge__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .requirements-table__head,
 .requirements-table__row {
   display: grid;
@@ -3563,11 +3602,11 @@ mark.search-highlight--ellipsis {
   line-height: 1.25;
 }
 
-.requirement-item__title:hover {
+.requirement-item__title:hover:not(:read-only) {
   border-color: var(--chrome-border);
 }
 
-.requirement-item__title:focus {
+.requirement-item__title:focus:not(:read-only) {
   outline: 0;
   border-color: var(--accent);
   background: var(--chrome-bg);

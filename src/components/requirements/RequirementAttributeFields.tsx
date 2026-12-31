@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useState } from 'react';
 import { useFollowingDraft } from '../../common/hooks/useFollowingDraft';
 import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
@@ -9,7 +10,8 @@ import {
 } from '../../domain/requirements/requirementAttributes';
 import { priorityIdOf, priorityPatch } from '../../domain/requirements/workPriority';
 import type { TeamDocument } from '../../domain/timeline/teamTypes';
-import { MenuPicker, type MenuOption } from './MenuPicker';
+import type { MenuOption } from './MenuPicker';
+import { ValuePicker } from './ValuePicker';
 import { WorkPriorityPicker } from './WorkPriorityPicker';
 
 export interface AttributeOption {
@@ -46,6 +48,7 @@ export function RequirementAttributeFields({
 }: RequirementAttributeFieldsProps) {
   // Typing a name for someone outside the team: on when one is stored, or
   // when "Someone else..." was just chosen and nothing is typed yet.
+  const canEdit = useCanEdit();
   const [isNamingOwner, setIsNamingOwner] = useState(false);
   const [ownerDraft, setOwnerDraft] = useFollowingDraft(item.ownerName ?? '');
   const namingOwner = isNamingOwner || (item.ownerName !== undefined && !item.ownerId);
@@ -71,7 +74,8 @@ export function RequirementAttributeFields({
     <div className="requirement-attributes">
       <div className="requirement-attributes__field">
         <span>Status</span>
-        <MenuPicker
+        <ValuePicker
+          labeled
           label="Status"
           value={getLifecycleMeta(item.lifecycle).id}
           options={LIFECYCLES}
@@ -88,6 +92,7 @@ export function RequirementAttributeFields({
           team={team}
           priorityId={priorityIdOf(item)}
           placeholder="Not set"
+          labeled
           onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
         />
       </div>
@@ -97,7 +102,8 @@ export function RequirementAttributeFields({
           Owner
         </span>
         <span className="requirement-attributes__owner">
-          <MenuPicker
+          <ValuePicker
+            labeled
             label="Owner"
             value={namingOwner ? OTHER_OWNER : (item.ownerId ?? '')}
             options={ownerOptions}
@@ -117,6 +123,7 @@ export function RequirementAttributeFields({
             <input
               type="text"
               className="requirement-attributes__owner-name"
+              readOnly={!canEdit}
               value={ownerDraft}
               placeholder="Name or team"
               aria-label="Owner's name"
@@ -135,7 +142,8 @@ export function RequirementAttributeFields({
         <span title="The milestone this is due for. Milestones are created on the Plan tab.">
           Target
         </span>
-        <MenuPicker
+        <ValuePicker
+          labeled
           label="Target"
           value={item.targetMilestoneId ?? ''}
           options={targetOptions}

@@ -8,7 +8,8 @@ import { getMilestoneColor, getMilestoneTypeLabel } from '../../domain/timeline/
 interface MilestonesSectionProps {
   milestones: Milestone[];
   onSelectMilestone: (id: string) => void;
-  onAddMilestone: () => void;
+  /** Left out where the plan cannot be changed. */
+  onAddMilestone?: () => void;
   /** Focus mode: one line that scrolls sideways, however many markers. */
   isSingleLine?: boolean;
 }
@@ -94,15 +95,17 @@ export function MilestonesSection({
           })
         ))}
 
-      <button
-        type="button"
-        className="milestones-section__add-btn"
-        onClick={onAddMilestone}
-        title="Create a new Marker"
-      >
-        <Plus size={12} />
-        <span>Add Marker</span>
-      </button>
+      {onAddMilestone && (
+        <button
+          type="button"
+          className="milestones-section__add-btn"
+          onClick={onAddMilestone}
+          title="Create a new Marker"
+        >
+          <Plus size={12} />
+          <span>Add Marker</span>
+        </button>
+      )}
     </section>
   );
 }

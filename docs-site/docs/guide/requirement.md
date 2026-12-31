@@ -101,7 +101,8 @@ The **Table / Cards / Split** buttons in the toolbar choose how the items are la
 - **Table** (the default): one line per item with its type, priority, status, the components linked to it and how
   it is verified. Each group's heading shows how much of it is verified. Click a line to open the item beneath it;
   click the line again to close it. When grouping by epic, children are indented under their epic and the count beside
-  an epic's title folds them away.
+  an epic's title folds them away. A workspace's **Tickets** have
+  [columns of their own](./workspaces#the-workspace-s-own-view).
 - **Cards**: every item as a full card in one scrolling column.
 - **Split**: an outline on the left and the open item as a page on the right, with its children listed below; click
   a child to open it. Outline rows show whether a descriptive item is on the diagram, and the status of work items,
@@ -115,7 +116,7 @@ In the table and the split view an open item is edited where it stands; there is
 
 - **Title**: type in it.
 - **Type, category, tags**: the pickers at the top. The bin beside them deletes the item.
-- **Description**: click the pencil beside **Statement**, or double-click the text. Click away when you are done.
+- **Description**: click the pencil beside **Description**, or double-click the text. Click away when you are done.
 - **Acceptance criteria**: click one to check it, hover it and click the cross to remove it, or type a new one in the
   box beneath and press Enter.
 - **Relationships**: **Add relationship** adds one; the cross on a relationship removes it.

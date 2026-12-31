@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import type { ItemComments } from '../requirements/comments/useItemComments';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -163,6 +164,7 @@ export function TimelineView({
 
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedMilestoneId, setSelectedMilestoneId] = useState<string | null>(null);
+  const canEdit = useCanEdit();
   const [isAddingMilestone, setIsAddingMilestone] = useState(false);
   const [addMilestoneDate, setAddMilestoneDate] = useState<string | undefined>(undefined);
   // Board preferences are this person's, per document, and never part of
@@ -618,7 +620,7 @@ export function TimelineView({
   return (
     <div className={`timeline-view${isFocused ? ' timeline-view--focus' : ''}`}>
       <div className="timeline-view__toolbar" hidden={chartMode === 'retro'}>
-        {!isFocused && (
+        {!isFocused && canEdit && (
           <>
             <button type="button" className="timeline-view__add-pi" onClick={onAddPI}>
               <Plus size={13} />
@@ -816,7 +818,7 @@ export function TimelineView({
           requirements={requirements}
           team={team}
           onSelectItem={(id) => setSelectedItemId(id)}
-          onSetReason={requirementsStore.setItemHistoryReason}
+          onSetReason={canEdit ? requirementsStore.setItemHistoryReason : undefined}
         />
       ) : chartMode === 'gantt' ? (
         <GanttChart
@@ -855,16 +857,21 @@ export function TimelineView({
             <MilestonesSection
               milestones={milestones}
               onSelectMilestone={(id) => setSelectedMilestoneId(id)}
-              onAddMilestone={() => {
-                setAddMilestoneDate(undefined);
-                setIsAddingMilestone(true);
-              }}
+              onAddMilestone={
+                canEdit
+                  ? () => {
+                      setAddMilestoneDate(undefined);
+                      setIsAddingMilestone(true);
+                    }
+                  : undefined
+              }
               isSingleLine={isFocused}
             />
 
             {programIncrements.length === 0 ? (
               <p className="timeline-view__empty">
-                No program increments yet - add one above to start defining sprints.
+                No program increments yet
+                {canEdit ? ' - add one above to start defining sprints.' : '.'}
               </p>
             ) : (
               visibleProgramIncrements(programIncrements, shownFilter).map((pi) => (
@@ -877,7 +884,6 @@ export function TimelineView({
                   milestones={milestones}
                   team={team}
                   itemsBySprintId={itemsBySprintId}
-                  mergeRequestAnswers={mergeRequests?.answers}
                   backlogItems={backlogItems}
                   conflictSeverityByItemId={conflictSeverityByItemId}
                   draggedItemId={draggedItemId}
@@ -896,7 +902,9 @@ export function TimelineView({
                   onUpdateDetails={(patch) => programIncrementsStore.updatePIDetails(pi.id, patch)}
                   onDelete={() => onDeletePI(pi.id)}
                   onAddSprint={() => onAddSprint(pi.id)}
-                  onAddObjective={canAddObjective ? () => onAddObjective(pi.id) : undefined}
+                  onAddObjective={
+                    canEdit && canAddObjective ? () => onAddObjective(pi.id) : undefined
+                  }
                   onUpdateSprintName={(sprintId, name) => onUpdateSprintName(pi.id, sprintId, name)}
                   onUpdateSprintEnd={(sprintId, endDate) =>
                     onUpdateSprintEnd(pi.id, sprintId, endDate)

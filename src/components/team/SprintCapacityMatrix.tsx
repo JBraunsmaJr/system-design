@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { Palmtree, ShieldAlert } from 'lucide-react';
 import { initials } from '../../common/utils/string';
 import type { ProgramIncrement } from '../../domain/timeline/programIncrements';
@@ -26,6 +27,7 @@ export function SprintCapacityMatrix({
   sprintSummaries,
   onManageReservations,
 }: SprintCapacityMatrixProps) {
+  const canEdit = useCanEdit();
   return (
     <div className="sprint-matrix-table-wrap">
       <table className="sprint-matrix-table">
@@ -70,17 +72,19 @@ export function SprintCapacityMatrix({
                   <div className="sprint-matrix-cell__sprint-info">
                     <div className="sprint-matrix-cell__pi-row">
                       <span className="sprint-matrix-cell__pi-badge">{pi.name}</span>
-                      <button
-                        type="button"
-                        className="sprint-matrix-cell__manage-res-btn"
-                        onClick={() => onManageReservations(pi.id)}
-                        title={`Manage Capacity Reservations for ${pi.name}`}
-                      >
-                        <ShieldAlert size={10} />
-                        <span>
-                          {pi.reservations?.length ? `${pi.reservations.length} res` : 'Reserve'}
-                        </span>
-                      </button>
+                      {(canEdit || (pi.reservations?.length ?? 0) > 0) && (
+                        <button
+                          type="button"
+                          className="sprint-matrix-cell__manage-res-btn"
+                          onClick={() => onManageReservations(pi.id)}
+                          title={`${canEdit ? 'Manage' : 'See the'} Capacity Reservations for ${pi.name}`}
+                        >
+                          <ShieldAlert size={10} />
+                          <span>
+                            {pi.reservations?.length ? `${pi.reservations.length} res` : 'Reserve'}
+                          </span>
+                        </button>
+                      )}
                     </div>
                     <strong className="sprint-matrix-cell__sprint-name">
                       {summary.sprintName}

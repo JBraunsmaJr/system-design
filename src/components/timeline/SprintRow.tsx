@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Target, Trash2 } from 'lucide-react';
@@ -46,6 +47,7 @@ export function SprintRow({
   onMoveDown,
 }: SprintRowProps) {
   const workflow = useWorkflow();
+  const canEdit = useCanEdit();
   const sprintSummary = useMemo(() => {
     return computeSprintMilestoneSummary(sprint, range, milestones, requirements, workflow);
   }, [sprint, range, milestones, requirements, workflow]);
@@ -55,27 +57,30 @@ export function SprintRow({
   return (
     <div className="sprint-row-group">
       <div className="sprint-row">
-        <div className="sprint-row__reorder">
-          <button
-            type="button"
-            disabled={isFirst}
-            onClick={onMoveUp}
-            aria-label="Move sprint earlier"
-          >
-            <ChevronUp size={12} />
-          </button>
-          <button
-            type="button"
-            disabled={isLast}
-            onClick={onMoveDown}
-            aria-label="Move sprint later"
-          >
-            <ChevronDown size={12} />
-          </button>
-        </div>
+        {canEdit && (
+          <div className="sprint-row__reorder">
+            <button
+              type="button"
+              disabled={isFirst}
+              onClick={onMoveUp}
+              aria-label="Move sprint earlier"
+            >
+              <ChevronUp size={12} />
+            </button>
+            <button
+              type="button"
+              disabled={isLast}
+              onClick={onMoveDown}
+              aria-label="Move sprint later"
+            >
+              <ChevronDown size={12} />
+            </button>
+          </div>
+        )}
         <input
           className="sprint-row__name"
           value={sprint.name}
+          readOnly={!canEdit}
           onChange={(e) => onUpdateName(e.target.value)}
         />
         <span
@@ -89,6 +94,7 @@ export function SprintRow({
           type="date"
           className="sprint-row__end"
           value={range?.endDate ?? ''}
+          readOnly={!canEdit}
           onChange={(e) => onUpdateEnd(e.target.value)}
         />
         <span className="sprint-row__duration">{sprint.durationDays}d</span>
@@ -124,24 +130,28 @@ export function SprintRow({
             {itemCount}
           </span>
         )}
-        <button
-          type="button"
-          className={`sprint-row__details-toggle${hasDetails ? ' has-details' : ''}${showDetails ? ' is-open' : ''}`}
-          onClick={() => setShowDetails((v) => !v)}
-          aria-expanded={showDetails}
-          aria-label={`${showDetails ? 'Hide' : 'Edit'} goal and notes for ${sprint.name}`}
-          title={sprint.goal ? `Goal: ${sprint.goal}` : 'Add a sprint goal and notes'}
-        >
-          <Target size={12} />
-        </button>
-        <button
-          type="button"
-          className="sprint-row__delete"
-          onClick={onDelete}
-          aria-label={`Delete ${sprint.name}`}
-        >
-          <Trash2 size={12} />
-        </button>
+        {(canEdit || hasDetails) && (
+          <button
+            type="button"
+            className={`sprint-row__details-toggle${hasDetails ? ' has-details' : ''}${showDetails ? ' is-open' : ''}`}
+            onClick={() => setShowDetails((v) => !v)}
+            aria-expanded={showDetails}
+            aria-label={`${showDetails ? 'Hide' : canEdit ? 'Edit' : 'Show'} goal and notes for ${sprint.name}`}
+            title={sprint.goal ? `Goal: ${sprint.goal}` : 'Add a sprint goal and notes'}
+          >
+            <Target size={12} />
+          </button>
+        )}
+        {canEdit && (
+          <button
+            type="button"
+            className="sprint-row__delete"
+            onClick={onDelete}
+            aria-label={`Delete ${sprint.name}`}
+          >
+            <Trash2 size={12} />
+          </button>
+        )}
       </div>
       {showDetails && (
         <div className="sprint-row__details">

@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Briefcase, Check, ChevronDown } from 'lucide-react';
@@ -30,13 +31,15 @@ export function TypePicker({
   doc,
   typeId,
   onChange,
-  disabled,
+  disabled: isDisabled,
   className,
   headerLabel = 'Convert Type',
   triggerTitle,
   triggerAriaLabel,
   onClosed,
 }: TypePickerProps) {
+  const canEdit = useCanEdit();
+  const disabled = isDisabled || !canEdit;
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -98,7 +101,10 @@ export function TypePicker({
             ? undefined
             : (triggerTitle ?? `Type: ${currentType?.label ?? typeId} (Click to convert)`)
         }
-        aria-label={triggerAriaLabel ?? `Convert type from ${currentType?.label ?? typeId}`}
+        aria-label={
+          triggerAriaLabel ??
+          `${disabled ? 'Type:' : 'Convert type from'} ${currentType?.label ?? typeId}`
+        }
         aria-haspopup="listbox"
         aria-expanded={isOpen}
       >

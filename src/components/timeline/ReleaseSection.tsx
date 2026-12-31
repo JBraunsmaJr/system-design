@@ -28,7 +28,7 @@ interface ReleaseSectionProps {
   /** Every marker of the plan, for the other releases. */
   markers: readonly Milestone[];
   doc: RequirementsDocument;
-  onUpdateMilestone: (id: string, patch: Partial<Omit<Milestone, 'id'>>) => void;
+  onUpdateMilestone?: (id: string, patch: Partial<Omit<Milestone, 'id'>>) => void;
   /** Left out, the release's tickets are shown and cannot be changed. */
   onUpdateItems?: (updates: { id: string; patch: Partial<RequirementItem> }[]) => void;
   onSelectItem?: (itemId: string) => void;
@@ -154,37 +154,45 @@ export function ReleaseSection({
           <span className="release-section__state release-section__state--shipped">
             <PackageCheck size={13} />
             Shipped
-            <input
-              type="date"
-              className="milestone-detail-modal__date-input"
-              aria-label="Shipped on"
-              value={shippedAt}
-              max={todayAsDay()}
-              onChange={(event) => {
-                const day = parseShippedAt(event.target.value);
-                if (day) onUpdateMilestone(release.id, { shippedAt: day });
-              }}
-            />
-            <button
-              type="button"
-              className="milestone-detail-modal__add-work-btn"
-              onClick={() => onUpdateMilestone(release.id, { shippedAt: undefined })}
-              title="This release has not shipped after all"
-            >
-              <Undo2 size={13} />
-              <span>Not shipped</span>
-            </button>
+            {onUpdateMilestone ? (
+              <>
+                <input
+                  type="date"
+                  className="milestone-detail-modal__date-input"
+                  aria-label="Shipped on"
+                  value={shippedAt}
+                  max={todayAsDay()}
+                  onChange={(event) => {
+                    const day = parseShippedAt(event.target.value);
+                    if (day) onUpdateMilestone(release.id, { shippedAt: day });
+                  }}
+                />
+                <button
+                  type="button"
+                  className="milestone-detail-modal__add-work-btn"
+                  onClick={() => onUpdateMilestone(release.id, { shippedAt: undefined })}
+                  title="This release has not shipped after all"
+                >
+                  <Undo2 size={13} />
+                  <span>Not shipped</span>
+                </button>
+              </>
+            ) : (
+              ` ${shippedAt}`
+            )}
           </span>
         ) : (
-          <button
-            type="button"
-            className="milestone-detail-modal__add-work-btn release-section__ship"
-            onClick={() => onUpdateMilestone(release.id, { shippedAt: todayAsDay() })}
-            title="Say that this release shipped today. The date can be changed afterward."
-          >
-            <PackageCheck size={13} />
-            <span>Mark as shipped</span>
-          </button>
+          onUpdateMilestone && (
+            <button
+              type="button"
+              className="milestone-detail-modal__add-work-btn release-section__ship"
+              onClick={() => onUpdateMilestone(release.id, { shippedAt: todayAsDay() })}
+              title="Say that this release shipped today. The date can be changed afterward."
+            >
+              <PackageCheck size={13} />
+              <span>Mark as shipped</span>
+            </button>
+          )
         )}
       </div>
 

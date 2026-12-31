@@ -1123,6 +1123,7 @@ ${liveOther.position.demoId}`
       itemTemplates={teamSnapshot.settings.itemTemplates}
       images={imageLibrary}
       mergeRequests={mergeRequests}
+      canEdit={viewOnlyIn === null}
     >
       <div className="app">
         {appVersion && <div className="app-version">{appVersion}</div>}

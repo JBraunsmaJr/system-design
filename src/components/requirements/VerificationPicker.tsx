@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, FlaskConical } from 'lucide-react';
@@ -34,6 +35,7 @@ const DROPDOWN_WIDTH = 190;
  * same kind of thing as a ticket's status.
  */
 export function VerificationPicker({ method, status, onChange }: VerificationPickerProps) {
+  const canEdit = useCanEdit();
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -49,7 +51,8 @@ export function VerificationPicker({ method, status, onChange }: VerificationPic
       <button
         ref={triggerRef}
         type="button"
-        className="status-picker__trigger"
+        className={`status-picker__trigger${canEdit ? '' : ' is-read-only'}`}
+        disabled={!canEdit}
         style={{ color: statusMeta.color, borderColor: `${statusMeta.color}66` }}
         aria-haspopup="menu"
         aria-expanded={isOpen}
@@ -59,7 +62,7 @@ export function VerificationPicker({ method, status, onChange }: VerificationPic
         <FlaskConical size={11} />
         <span>{statusMeta.label}</span>
         {methodMeta && <span className="status-picker__detail">{methodMeta.label}</span>}
-        <ChevronDown size={10} className="status-picker__chevron" />
+        {canEdit && <ChevronDown size={10} className="status-picker__chevron" />}
       </button>
 
       {isOpen &&

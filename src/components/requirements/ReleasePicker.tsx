@@ -2,7 +2,8 @@ import { Bug, Package } from 'lucide-react';
 import type { Milestone } from '../../domain/timeline/milestones';
 import { NO_RELEASE, releaseLabel } from '../../domain/timeline/releases';
 import { releaseOptions } from './releaseMenu';
-import { MenuPicker, type MenuOption } from './MenuPicker';
+import type { MenuOption } from './MenuPicker';
+import { ValuePicker } from './ValuePicker';
 
 const CLEAR = '__clear';
 
@@ -39,7 +40,8 @@ export function ReleasePicker({
     ? []
     : [{ id: NO_RELEASE, label: kind === 'target' ? 'No target' : 'No release' }];
   return (
-    <MenuPicker
+    <ValuePicker
+      labeled={inherited !== undefined}
       label={
         foundIn
           ? 'Release this was found in'

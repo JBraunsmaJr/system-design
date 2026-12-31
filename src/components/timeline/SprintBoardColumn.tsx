@@ -1,7 +1,8 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useRef, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
-import { AlertTriangle, Bug, CircleSlash, GitPullRequest, Target } from 'lucide-react';
+import { AlertTriangle, Bug, CircleSlash, Target } from 'lucide-react';
 import {
   type CapacityReservation,
   getSprintActiveReservations,
@@ -30,9 +31,7 @@ import { MemberPicker } from '../team/MemberPicker';
 import { resolveWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { PointsPicker } from '../team/PointsPicker';
 import { SprintQuickAdd } from './SprintQuickAdd';
-import { type MergeRequestAnswers, NO_ANSWERS } from '../../domain/requirements/mergeRequests';
-import { isOpen } from '../../domain/requirements/workflow';
-import { mergeRequestBadge } from '../../domain/timeline/boardMergeRequests';
+import { MergeRequestBadge } from '../requirements/MergeRequestBadge';
 import { deprioritizedIn, describeDeprioritized } from '../../domain/requirements/scope';
 
 interface SprintBoardColumnProps {
@@ -59,8 +58,6 @@ interface SprintBoardColumnProps {
   onDragEndItem: () => void;
   onDropItem: (itemId: string, sprintId: string) => string | null;
   onUpdateItem: (id: string, patch: Partial<RequirementItem>) => void;
-  /** What GitLab said about the cards' merge requests. */
-  mergeRequestAnswers?: MergeRequestAnswers;
 }
 
 /**
@@ -90,9 +87,9 @@ export function SprintBoardColumn({
   onDragEndItem,
   onDropItem,
   onUpdateItem,
-  mergeRequestAnswers = NO_ANSWERS,
 }: SprintBoardColumnProps) {
   const workflow = useWorkflow();
+  const canEdit = useCanEdit();
   const dragOver = useDragOverState(draggedItemId);
   const isDragOver = dragOver.isDragOver;
   const [dropError, setDropError] = useState<string | null>(null);
@@ -217,11 +214,13 @@ export function SprintBoardColumn({
           >
             {isFiltered ? `${visibleItems.length} of ${items.length}` : visibleItems.length}
           </span>
-          <SprintQuickAdd
-            backlogItems={backlogItems}
-            requirements={requirements}
-            onAssign={(itemId) => onDropItem(itemId, sprint.id)}
-          />
+          {canEdit && (
+            <SprintQuickAdd
+              backlogItems={backlogItems}
+              requirements={requirements}
+              onAssign={(itemId) => onDropItem(itemId, sprint.id)}
+            />
+          )}
         </div>
         <div className="pi-board-column__meta">
           <span className="pi-board-column__dates">
@@ -334,15 +333,17 @@ export function SprintBoardColumn({
         <div className="pi-board-column__set-aside" role="status">
           <CircleSlash size={12} aria-hidden="true" />
           <span>{setAside.length} deprioritized</span>
-          <button
-            type="button"
-            title={`Takes the deprioritized work out of ${sprint.name} and puts it back in the backlog: ${setAside.map((item) => item.id).join(', ')}`}
-            onClick={() => {
-              for (const item of setAside) onUpdateItem(item.id, { sprintId: undefined });
-            }}
-          >
-            Move to backlog
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              title={`Takes the deprioritized work out of ${sprint.name} and puts it back in the backlog: ${setAside.map((item) => item.id).join(', ')}`}
+              onClick={() => {
+                for (const item of setAside) onUpdateItem(item.id, { sprintId: undefined });
+              }}
+            >
+              Move to backlog
+            </button>
+          )}
         </div>
       )}
       {dropError && <p className="pi-board-column__drop-error">{dropError}</p>}
@@ -371,14 +372,11 @@ export function SprintBoardColumn({
             const isBlocker = blockingItemIds.has(item.id);
             const parentEpic = parentEpicByItemId?.get(item.id);
             const aside = deprioritized.get(item.id);
-            const merge = isOpen(workflow, item)
-              ? mergeRequestBadge(item, mergeRequestAnswers)
-              : null;
             return (
               <div
                 key={item.id}
                 className={`pi-board-item${isDragging ? ' is-dragging' : ''}${isConflicted ? ' is-conflicted' : ''}${isAtRisk ? ' is-at-risk' : ''}${isBlocker ? ' is-blocker-highlight' : ''}${aside ? ' is-deprioritized' : ''}`}
-                draggable={true}
+                draggable={canEdit}
                 onDragStart={(e) => {
                   e.dataTransfer.setData('text/plain', item.id);
                   e.dataTransfer.effectAllowed = 'move';
@@ -398,7 +396,7 @@ export function SprintBoardColumn({
                     onSelectItem(item.id);
                   }
                 }}
-                title={`Click to view description • Drag to move to another sprint`}
+                title={`Click to view description${canEdit ? ' • Drag to move to another sprint' : ''}`}
               >
                 <div className="pi-board-item__header">
                   <span
@@ -476,16 +474,7 @@ export function SprintBoardColumn({
                   )}
                 </div>
                 <div className="pi-board-item__title">{item.title || 'Untitled'}</div>
-                {merge && (
-                  <div
-                    className={`pi-board-item__merge-request is-${merge.tone}`}
-                    title={merge.detail}
-                  >
-                    <GitPullRequest size={11} aria-hidden="true" />
-                    {merge.label}
-                    {merge.more > 0 && ` +${merge.more} more`}
-                  </div>
-                )}
+                <MergeRequestBadge item={item} />
                 <div className="pi-board-item__footer">
                   {team && isItemWorkable(requirements, item) && (
                     <MemberPicker

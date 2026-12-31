@@ -422,9 +422,9 @@ async function run() {
       ),
       'sees the workspace\u2019s ticket',
     );
-    await vic.click('button[aria-pressed]:has-text("Select")');
     check(
-      (await vic.locator('.bulk-edit-bar button:has-text("Move to workspace")').count()) === 0,
+      (await vic.locator('button[aria-pressed]:has-text("Select")').count()) === 0 &&
+        (await vic.locator('button:has-text("Move to workspace")').count()) === 0,
       'and is not offered moving anything there',
     );
 
@@ -706,7 +706,6 @@ async function run() {
       'unchosen, it opens on the document again',
     );
 
-    await vic.click('button[aria-pressed]:has-text("Select")');
     await openWorkspacePage(vic);
     check(
       await eventually(async () => (await pageIds(vic)).includes('WORK-1')),
@@ -718,16 +717,10 @@ async function run() {
       ),
       'and is told it is view only',
     );
-    const seenByVic = (await pageIds(vic)).length;
-    await vic.click('.workspace-page .add-item-dropdown__primary-btn');
-    await sleep(600);
-    check((await pageIds(vic)).length === seenByVic, 'and cannot add to it');
-    const vicSearch = vic.locator('.workspace-page .requirements-view__search-input');
-    await vicSearch.fill('WORK-1');
-    await vic.click('.workspace-page .add-item-dropdown__primary-btn');
-    await sleep(600);
-    check((await vicSearch.inputValue()) === 'WORK-1', 'and trying to leaves their search alone');
-    await vicSearch.fill('');
+    check(
+      (await vic.locator('.workspace-page .add-item-dropdown').count()) === 0,
+      'and is not offered adding to it',
+    );
 
     await vic.click('.workspace-page .store-admin__tab:has-text("Breakdown")');
     check(
@@ -827,12 +820,9 @@ async function run() {
     await ticket(ada, short!).locator('.item-comments__composer button[type="submit"]').click();
     check(await says(vic, short!, 'Goes with the ticket.'), 'a new ticket can be commented on');
 
-    await ticket(vic, short!).locator('.requirement-card__delete').click();
-    await sleep(800);
     check(
-      (await workComments()).some((c) => c.itemId === short) &&
-        (await pageIds(ada)).includes(short!),
-      'someone who may only view cannot delete it, and what was said about it stays',
+      (await ticket(vic, short!).locator('.requirement-card__delete').count()) === 0,
+      'someone who may only view is not offered deleting it',
     );
     asked = '';
     agrees = false;

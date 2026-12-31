@@ -16,6 +16,8 @@ import {
 } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import { createLocalRequirementsStore } from '../../collab/stores/requirementsStore';
+import { CanEditContext } from './canEditContext';
+import { ItemPlaceContext } from './itemPlaceContext';
 import type { SubDiagram } from '../../domain/canvas/types';
 
 /** React separates adjacent text pieces with empty comments; they only get
@@ -45,6 +47,10 @@ function rowOf(html: string, itemId: string): string {
   const next = html.indexOf('data-requirement-id="', start + 1);
   return html.slice(start, next === -1 ? undefined : next);
 }
+
+/** The table's column names. */
+const headOf = (html: string): string =>
+  [...html.matchAll(/role="columnheader"[^>]*>([^<]+)</g)].map((m) => m[1].trim()).join(', ');
 
 const doc: RequirementsDocument = {
   itemTypes: BUILT_IN_ITEM_TYPES,
@@ -315,8 +321,8 @@ for (const variant of ['row', 'page'] as const) {
     `${variant}: its type can be changed and it can be deleted`,
   );
   assert(
-    html.includes('>Statement') && html.includes('Described.'),
-    `${variant}: shows the statement`,
+    html.includes('>Description') && html.includes('Described.'),
+    `${variant}: shows the description`,
   );
   assert(
     html.includes('aria-label="Edit the description of REQ-1"'),
@@ -451,6 +457,62 @@ console.log('\n=== Who else is editing ===');
     !render({ initialGroupBy: 'type' }).includes('requirements-table__editing'),
     'outside a session no line has one',
   );
+}
+
+console.log("\n=== A workspace's columns are a ticket's ===");
+{
+  const view = (docId: string | null) =>
+    renderPlain(
+      <ItemPlaceContext.Provider value={{ docId, workspaceId: 'w' }}>
+        <RequirementsView
+          requirementsStore={createLocalRequirementsStore(doc)}
+          programIncrements={programIncrements}
+          team={team}
+          initialGroupBy="type"
+        />
+      </ItemPlaceContext.Provider>,
+    );
+  const html = view(null);
+  const ticket = rowOf(html, 'TICKET-1');
+  assert(ticket.includes('Sprint 1') && ticket.includes('Ana Ruiz'), 'when, and who has it');
+  assert(
+    html.includes('>Merge requests</span>') && !headOf(html).includes('On the diagram'),
+    'and nothing about a diagram or verification, which it has none of',
+  );
+  assert(html.includes('Search tickets...'), 'they are called tickets');
+  const inDocument = view('d');
+  assert(
+    headOf(inDocument).includes('On the diagram') && !headOf(inDocument).includes('Assignee'),
+    "a document in a workspace keeps a requirement's",
+  );
+  assert(inDocument.includes('Search requirements...'), 'and calls them requirements');
+}
+
+console.log('\n=== Someone who cannot change it ===');
+{
+  const view = (canEdit: boolean, layout: 'table' | 'list' | 'split') =>
+    renderPlain(
+      <CanEditContext.Provider value={canEdit}>
+        <RequirementsView
+          requirementsStore={createLocalRequirementsStore(doc)}
+          programIncrements={programIncrements}
+          team={team}
+          diagramRoot={diagramRoot}
+          onCreateLinkedNode={() => undefined}
+          initialGroupBy="type"
+          initialLayout={layout}
+        />
+      </CanEditContext.Provider>,
+    );
+  const offered =
+    /aria-label="(Delete|Remove|Add|Edit|Manage|Convert)|Add relationship|Write a description|Double-click|>Select</;
+  for (const layout of ['table', 'list', 'split'] as const) {
+    assert(offered.test(view(true, layout)), `${layout}: an editor is offered changes`);
+    const found = offered.exec(view(false, layout));
+    assert(found === null, `${layout}: a viewer is not (${found?.[0] ?? ''})`);
+  }
+  const cards = view(false, 'list');
+  assert(cards.includes('Ana Ruiz') && cards.includes('In Progress'), 'and sees what is set');
 }
 
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);

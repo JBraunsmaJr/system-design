@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { ItemReleaseFields } from './ItemReleaseFields';
 import { WorkspaceBadge } from './WorkspaceBadge';
 import { isUnwritten } from '../../domain/requirements/itemTemplates';
@@ -30,7 +31,6 @@ import { DecisionSections } from './DecisionSections';
 import { VerificationPicker } from './VerificationPicker';
 import { RelationshipManager } from './RelationshipManager';
 import { ItemLinksSection } from './ItemLinksSection';
-import { ItemMergeRequests } from './ItemMergeRequests';
 import { MemberPicker } from '../team/MemberPicker';
 import { ChampionPicker, InheritedChampions } from '../team/ChampionPicker';
 import { canHaveChampions, resolveChampions } from '../../domain/requirements/champions';
@@ -116,6 +116,7 @@ export function RequirementItemView({
   sectionKey,
 }: RequirementItemViewProps) {
   const { doc, onUpdateItem, searchQuery } = context;
+  const canEdit = useCanEdit();
   // A new item has nothing to read, so its statement starts as the editor.
   const [isEditingBody, setIsEditingBody] = useState(false);
   const [editingField, setEditingField] = useState<ItemMarkdownField | null>(null);
@@ -247,15 +248,17 @@ export function RequirementItemView({
         </button>
       )}
       <CopyItemLink item={item} className="requirement-item__copy-link" />
-      <button
-        type="button"
-        className="requirement-item__delete"
-        onClick={() => context.onDeleteItem(item.id)}
-        aria-label={`Delete ${item.id}`}
-        title={`Delete ${item.id}`}
-      >
-        <Trash2 size={13} />
-      </button>
+      {canEdit && (
+        <button
+          type="button"
+          className="requirement-item__delete"
+          onClick={() => context.onDeleteItem(item.id)}
+          aria-label={`Delete ${item.id}`}
+          title={`Delete ${item.id}`}
+        >
+          <Trash2 size={13} />
+        </button>
+      )}
     </div>
   );
 
@@ -263,10 +266,11 @@ export function RequirementItemView({
     <input
       className={`requirement-item__title${isPage ? ' requirement-item__title--page' : ''}`}
       value={item.title}
+      readOnly={!canEdit}
       placeholder="Untitled"
       aria-label={`Title of ${item.id}`}
       // A brand-new item: start in the one thing it needs first.
-      autoFocus={!item.title && isUnwritten(templates, item.body)}
+      autoFocus={canEdit && !item.title && isUnwritten(templates, item.body)}
       onChange={(e) => onUpdateItem(item.id, { title: e.target.value })}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
@@ -377,8 +381,8 @@ export function RequirementItemView({
   ) : (
     <section className="requirement-detail__section requirement-item__statement">
       <h4 className="requirement-detail__label">
-        Statement
-        {!isEditingBody && (
+        Description
+        {canEdit && !isEditingBody && (
           <button
             type="button"
             className="requirement-item__edit"
@@ -390,7 +394,7 @@ export function RequirementItemView({
           </button>
         )}
       </h4>
-      {isEditingBody ? (
+      {canEdit && isEditingBody ? (
         // The whole description, criteria lines included: it is one piece
         // of Markdown, and editing it whole loses nothing.
         <RequirementEditor
@@ -404,7 +408,10 @@ export function RequirementItemView({
           placeholder="Write a description... type # to reference another item"
         />
       ) : statement ? (
-        <div className="requirement-detail__statement" onDoubleClick={() => setIsEditingBody(true)}>
+        <div
+          className="requirement-detail__statement"
+          onDoubleClick={canEdit ? () => setIsEditingBody(true) : undefined}
+        >
           <RequirementBody
             text={statement}
             imagePlace={imagePlaceOf(item)}
@@ -413,6 +420,8 @@ export function RequirementItemView({
             searchQuery={searchQuery}
           />
         </div>
+      ) : !canEdit ? (
+        <p className="item-links__none">Nothing written yet.</p>
       ) : (
         <button
           type="button"
@@ -431,8 +440,10 @@ export function RequirementItemView({
       'Acceptance criteria',
       criteria.length > 0 ? `${met} of ${criteria.length} met` : null,
       <>
-        {criteria.length > 0 && (
+        {criteria.length > 0 ? (
           <CriteriaList item={item} criteria={criteria} onUpdateItem={onUpdateItem} />
+        ) : (
+          !canEdit && <p className="item-links__none">None yet.</p>
         )}
         <AddCriterion item={item} onUpdateItem={onUpdateItem} />
       </>,
@@ -479,7 +490,7 @@ export function RequirementItemView({
             ))}
           </div>
         )}
-        {context.onCreateLinkedNode && (
+        {canEdit && context.onCreateLinkedNode && (
           <button
             type="button"
             className="requirement-item__add"
@@ -513,14 +524,7 @@ export function RequirementItemView({
     part(
       'Pull requests and links',
       item.links?.length || null,
-      <>
-        <ItemLinksSection
-          itemId={item.id}
-          links={item.links}
-          onChange={(links) => onUpdateItem(item.id, { links })}
-        />
-        <ItemMergeRequests item={item} />
-      </>,
+      <ItemLinksSection item={item} onChange={(links) => onUpdateItem(item.id, { links })} />,
     );
 
   const itemComments = context.comments;

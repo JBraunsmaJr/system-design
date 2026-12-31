@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useState, useMemo, useSyncExternalStore } from 'react';
 import { PrioritySettingsCard } from './PrioritySettingsCard';
 import { TemplateSettingsCard } from './TemplateSettingsCard';
@@ -87,6 +88,7 @@ export function TeamView({
     programIncrementsStore.getSnapshot,
   );
   const [activeTab, setActiveTab] = useState<'members' | 'settings' | 'sprints'>('members');
+  const canEdit = useCanEdit();
   const [isAddingMember, setIsAddingMember] = useState(false);
   const [newMemberName, setNewMemberName] = useState('');
   const [newMemberRole, setNewMemberRole] = useState('');
@@ -269,17 +271,19 @@ export function TeamView({
             </>
           )}
         </p>
-        <button
-          type="button"
-          className="team-view__primary-btn team-view__header-action"
-          onClick={() => {
-            setIsAddingMember(true);
-            setActiveTab('members');
-          }}
-        >
-          <UserPlus size={14} />
-          <span>Add Member</span>
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="team-view__primary-btn team-view__header-action"
+            onClick={() => {
+              setIsAddingMember(true);
+              setActiveTab('members');
+            }}
+          >
+            <UserPlus size={14} />
+            <span>Add Member</span>
+          </button>
+        )}
       </div>
 
       {scope && (
@@ -288,7 +292,7 @@ export function TeamView({
           <span>
             This is the team of the workspace <strong>{scope.workspaceName}</strong>. Every document
             in the workspace shares it, so a change here shows in all of them.
-            {scope.readOnly && ' You can see it but not change it.'}
+            {!canEdit && ' You can see it but not change it.'}
           </span>
         </p>
       )}
@@ -409,14 +413,18 @@ export function TeamView({
               <div className="team-view__empty-state">
                 <Users size={36} className="team-view__empty-icon" />
                 <h3>No Team Members Added</h3>
-                <p>Add team members to calculate sprint capacity, assign items, and track PTO.</p>
-                <button
-                  type="button"
-                  className="team-view__primary-btn"
-                  onClick={() => setIsAddingMember(true)}
-                >
-                  <UserPlus size={14} /> Add First Member
-                </button>
+                {canEdit && (
+                  <p>Add team members to calculate sprint capacity, assign items, and track PTO.</p>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="team-view__primary-btn"
+                    onClick={() => setIsAddingMember(true)}
+                  >
+                    <UserPlus size={14} /> Add First Member
+                  </button>
+                )}
               </div>
             ) : (
               <div className="team-members-grid">
@@ -481,6 +489,7 @@ export function TeamView({
                       min="0.1"
                       max="50"
                       value={team.settings.defaultPointsPerDay}
+                      disabled={!canEdit}
                       onChange={(e) => {
                         const val = parseFloat(e.target.value);
                         if (!isNaN(val) && val > 0) {
@@ -522,6 +531,7 @@ export function TeamView({
                       min="1"
                       max={MAX_CHAMPIONS_LIMIT}
                       value={maxChampionsOf(team.settings)}
+                      disabled={!canEdit}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
                         if (!isNaN(val) && val >= 1 && val <= MAX_CHAMPIONS_LIMIT) {
@@ -552,6 +562,7 @@ export function TeamView({
                   <input
                     type="checkbox"
                     checked={team.settings.excludeUsHolidays}
+                    disabled={!canEdit}
                     onChange={(e) => {
                       const checked = e.target.checked;
                       teamStore.updateSettings({ excludeUsHolidays: checked });
@@ -598,13 +609,15 @@ export function TeamView({
                     half-days not recognized as standard federal holidays.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="team-view__secondary-btn"
-                  onClick={() => setIsAddingExtraDay(true)}
-                >
-                  <Plus size={13} /> Add Extra Day Off
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="team-view__secondary-btn"
+                    onClick={() => setIsAddingExtraDay(true)}
+                  >
+                    <Plus size={13} /> Add Extra Day Off
+                  </button>
+                )}
               </div>
 
               <div className="settings-section-card__body">
@@ -674,7 +687,8 @@ export function TeamView({
 
                 {team.settings.extraDaysOff.length === 0 ? (
                   <div className="extra-days__empty">
-                    No extra days off configured. Click "Add Extra Day Off" to add one.
+                    No extra days off configured.
+                    {canEdit && ' Click "Add Extra Day Off" to add one.'}
                   </div>
                 ) : (
                   <div className="extra-days__list">
@@ -692,14 +706,16 @@ export function TeamView({
                           </div>
                           {extra.note && <div className="extra-day-chip__note">{extra.note}</div>}
                         </div>
-                        <button
-                          type="button"
-                          className="extra-day-chip__remove"
-                          onClick={() => handleDeleteExtraDayOff(extra.id)}
-                          title="Remove extra day off"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="extra-day-chip__remove"
+                            onClick={() => handleDeleteExtraDayOff(extra.id)}
+                            title="Remove extra day off"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>

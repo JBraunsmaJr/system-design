@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useId } from 'react';
 import { Palmtree, Plus, Trash2 } from 'lucide-react';
 import type { TeamAccount, TeamAccounts } from '../../collab/trusted/useTeamAccounts';
@@ -97,6 +98,7 @@ export function TeamMemberCard({
   accounts,
   memberNames,
 }: TeamMemberCardProps) {
+  const canEdit = useCanEdit();
   const totalPto = calculateTotalPtoDays(member);
 
   return (
@@ -113,25 +115,29 @@ export function TeamMemberCard({
             <input
               className="team-member-card__name-input"
               value={member.name}
+              readOnly={!canEdit}
               onChange={(e) => onUpdate({ name: e.target.value })}
             />
             <input
               className="team-member-card__role-input"
-              placeholder="Add role..."
+              placeholder={canEdit ? 'Add role...' : ''}
+              readOnly={!canEdit}
               value={member.role ?? ''}
               onChange={(e) => onUpdate({ role: e.target.value || undefined })}
             />
           </div>
         </div>
 
-        <button
-          type="button"
-          className="team-member-card__delete-btn"
-          onClick={() => onDelete()}
-          title={`Remove ${member.name}`}
-        >
-          <Trash2 size={13} />
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="team-member-card__delete-btn"
+            onClick={() => onDelete()}
+            title={`Remove ${member.name}`}
+          >
+            <Trash2 size={13} />
+          </button>
+        )}
       </div>
 
       {accounts && <MemberAccount member={member} accounts={accounts} memberNames={memberNames} />}
@@ -147,6 +153,7 @@ export function TeamMemberCard({
             max="50"
             className="team-member-card__rate-input"
             value={member.defaultPointsPerDay ?? ''}
+            readOnly={!canEdit}
             placeholder={`${defaultPointsPerDay}`}
             onChange={(e) => {
               const val = e.target.value.trim();
@@ -169,13 +176,15 @@ export function TeamMemberCard({
             <Palmtree size={13} />
             <span>PTO Spans ({member.ptoSpans.length})</span>
           </span>
-          <button
-            type="button"
-            className="team-member-card__add-pto-btn"
-            onClick={() => onAddPto()}
-          >
-            <Plus size={12} /> Add PTO
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className="team-member-card__add-pto-btn"
+              onClick={() => onAddPto()}
+            >
+              <Plus size={12} /> Add PTO
+            </button>
+          )}
         </div>
 
         {member.ptoSpans.length === 0 ? (
@@ -222,14 +231,16 @@ export function TeamMemberCard({
                       </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className="pto-span-chip__remove"
-                    onClick={() => onDeletePto(span.id)}
-                    title="Delete PTO span"
-                  >
-                    <Trash2 size={11} />
-                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="pto-span-chip__remove"
+                      onClick={() => onDeletePto(span.id)}
+                      title="Delete PTO span"
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  )}
                 </div>
               );
             })}

@@ -1,10 +1,10 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { ItemReleaseFields } from '../requirements/ItemReleaseFields';
 import { WorkspaceBadge } from '../requirements/WorkspaceBadge';
 import { CopyItemLink } from '../requirements/CopyItemLink';
 import { promoteAfterAsking, useWorkspaceTickets } from '../requirements/workspaceTicketsContext';
 import { canPromote } from '../../domain/requirements/workspaceItems';
 import { ItemLinksSection } from '../requirements/ItemLinksSection';
-import { ItemMergeRequests } from '../requirements/ItemMergeRequests';
 import { formatRetroDays, itemStatusTime } from '../../domain/timeline/retrospective';
 import { EMPTY_TEAM_DOCUMENT } from '../../domain/timeline/teamTypes';
 import { useWorkflow } from '../requirements/workflowContext';
@@ -120,7 +120,9 @@ export function RequirementDetailModal({
   const workspaceTickets = useWorkspaceTickets();
   const [openedAt] = useState(() => Date.now());
   const spent = itemStatusTime(item, team ?? EMPTY_TEAM_DOCUMENT, openedAt);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isWriting, setIsEditing] = useState(false);
+  const canEdit = useCanEdit() && onUpdateItem !== undefined;
+  const isEditing = canEdit && isWriting;
 
   // Close edit mode on Escape
   useEffect(() => {
@@ -306,7 +308,7 @@ export function RequirementDetailModal({
               <Building2 size={14} />
             </button>
           )}
-          {onDeleteItem && (
+          {canEdit && onDeleteItem && (
             <button
               type="button"
               className="requirement-detail-modal__action-btn requirement-detail-modal__action-btn--delete"
@@ -393,12 +395,14 @@ export function RequirementDetailModal({
             id="requirement-detail-title"
             className="requirement-detail-modal__title-input"
             value={item.title}
-            placeholder="Requirement Title"
+            readOnly={!canEdit}
+            placeholder="Untitled"
+            aria-label={`Title of ${item.id}`}
             onChange={(e) => onUpdateItem(item.id, { title: e.target.value })}
           />
         ) : (
           <h2 id="requirement-detail-title" className="requirement-detail-modal__title">
-            {item.title || 'Untitled Requirement'}
+            {item.title || 'Untitled'}
           </h2>
         )}
 
@@ -481,7 +485,7 @@ export function RequirementDetailModal({
 
         <div className="requirement-detail-modal__desc-header">
           <span className="requirement-detail-modal__desc-label">Description</span>
-          {onUpdateItem && (
+          {canEdit && (
             <button
               type="button"
               className="requirement-detail-modal__edit-toggle"
@@ -517,7 +521,7 @@ export function RequirementDetailModal({
           ) : (
             <div
               className="requirement-detail-modal__body-wrap"
-              onDoubleClick={() => onUpdateItem && setIsEditing(true)}
+              onDoubleClick={() => canEdit && setIsEditing(true)}
             >
               <RequirementBody
                 text={item.body}
@@ -593,11 +597,9 @@ export function RequirementDetailModal({
           <div className="requirement-detail-modal__section" style={{ marginTop: '16px' }}>
             <span className="requirement-detail-modal__desc-label">Pull requests and links</span>
             <ItemLinksSection
-              itemId={item.id}
-              links={item.links}
+              item={item}
               onChange={onUpdateItem ? (links) => onUpdateItem(item.id, { links }) : undefined}
             />
-            <ItemMergeRequests item={item} />
           </div>
         )}
 

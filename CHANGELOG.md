@@ -24,6 +24,23 @@ American English.
 
 - [PATCH] A ticket shows what its merge requests are waiting for wherever you open it. Before, you only got that on the
   board, in the scrum and in the ticket's dialog, not under **Tickets** or a document's **Requirements** tab.
+- [PATCH] It's right under each link now, so a merge request isn't listed twice. One that's ready to merge is green.
+- [PATCH] An open ticket says how long ago GitLab was asked, and has its own **Refresh**.
+
+### Tickets
+
+- [MINOR] The workspace's **Tickets** table shows the sprint, the assignee, the points and what the merge requests are
+  waiting for. **On the diagram** and **Verification** are gone from it, tickets never had either. A document's
+  **Requirements** table hasn't changed.
+- [PATCH] In **Split**, the list marks the tickets whose merge requests need something.
+- [PATCH] The buttons at the top of a card wrap to a second line instead of being cut off.
+- [PATCH] The workspace says "tickets" where it used to say "requirements", and a description is called **Description**
+  everywhere, not **Statement** in some places.
+
+### View only
+
+- [PATCH] If you can only view a workspace or a document, you no longer get buttons and boxes that refuse you when you
+  use them. You still see everything that's set, and you can still comment.
 
 ## [1.9.0] - 2026-12-30
 

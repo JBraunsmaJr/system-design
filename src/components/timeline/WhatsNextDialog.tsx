@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useMemo, useState } from 'react';
 import { ArrowRight, Bug, Play, User } from 'lucide-react';
 import { BaseModal } from '../../common/components/modal/BaseModal';
@@ -46,6 +47,7 @@ export function WhatsNextDialog({
   onClose,
 }: WhatsNextDialogProps) {
   const workflow = useWorkflow();
+  const canEdit = useCanEdit();
   const myMemberId = useMyTeamMemberId();
   const [today] = useState(todayISO);
   const [forId, setForId] = useState<string>(myMemberId ?? ANYONE);
@@ -141,7 +143,8 @@ export function WhatsNextDialog({
   if (!next) {
     body = (
       <p className="next-work__empty">
-        No sprint is in progress or still to come. Add a program increment on the board to plan one.
+        No sprint is in progress or still to come.
+        {canEdit && ' Add a program increment on the board to plan one.'}
       </p>
     );
   } else {
@@ -188,7 +191,7 @@ export function WhatsNextDialog({
           `In ${sprint.name}, not started, and nothing in its way. ${member ? `${member.name}'s own first, then work nobody has taken.` : 'Best first.'}`,
           next.ready.map((entry) =>
             row(entry, {
-              action: member && startStatus && (
+              action: canEdit && member && startStatus && (
                 <button
                   type="button"
                   className="backlog-panel__add"
@@ -209,7 +212,7 @@ export function WhatsNextDialog({
           `Could start now, and fits the room ${sprint.name}${member ? ` and ${member.name}` : ''} still ${member ? 'have' : 'has'}. Best first.`,
           shownPullIn.map((entry) =>
             row(entry, {
-              action: (
+              action: canEdit && (
                 <button
                   type="button"
                   className="backlog-panel__add"

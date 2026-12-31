@@ -442,6 +442,7 @@ export function WorkspacePage({
             itemTemplates={page.team.settings.itemTemplates}
             images={imageLibrary}
             mergeRequests={mergeRequests}
+            canEdit={!readOnly}
           >
             {tab === 'demos' ? (
               page.demosStore ? (
@@ -467,7 +468,7 @@ export function WorkspacePage({
                   teamStore={page.teamStore}
                   programIncrementsStore={page.programIncrements}
                   requirements={requirements}
-                  scope={{ workspaceName: name, readOnly, accounts: page.accounts }}
+                  scope={{ workspaceName: name, accounts: page.accounts }}
                 />
               ) : (
                 <p className="workspace-page__note">

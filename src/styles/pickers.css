@@ -575,3 +575,61 @@
   background: var(--chrome-bg);
   font-weight: 700;
 }
+
+/* ---------- For someone who can look and not change (canEditContext) ---------- */
+
+.status-picker__trigger.is-read-only:disabled,
+.category-picker__trigger:disabled,
+.sprint-picker__trigger:disabled,
+.member-picker__trigger:disabled,
+.points-picker__trigger:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.status-picker__trigger.is-read-only:disabled:hover,
+.category-picker__trigger:disabled:hover {
+  background: transparent;
+}
+
+.member-picker__trigger:disabled:hover {
+  border-color: var(--chrome-border);
+}
+
+.points-picker__trigger:disabled:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: color-mix(in srgb, var(--accent) 80%, var(--white));
+}
+
+.requirement-detail__criterion:disabled {
+  cursor: default;
+}
+
+/* What would be a box to type in is only its text. */
+:is(
+  .requirement-item__title,
+  .requirement-detail-modal__title-input,
+  .requirement-detail__note,
+  .requirement-attributes__owner-name,
+  .scope-note,
+  .pi-card__name,
+  .pi-card__start-input,
+  .planning-details__goal,
+  .planning-details__notes,
+  .sprint-row__name,
+  .sprint-row__end,
+  .team-member-card__name-input,
+  .team-member-card__role-input,
+  .team-member-card__rate-input,
+  .priority-level__label
+):read-only {
+  border-color: transparent;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
+}
+
+input[type='date']:read-only::-webkit-calendar-picker-indicator {
+  display: none;
+}

@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useFollowingDraft } from '../../common/hooks/useFollowingDraft';
 import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
 import {
@@ -11,7 +12,8 @@ import {
   realizedBusinessValueOf,
 } from '../../domain/requirements/objectives';
 import type { ProgramIncrement } from '../../domain/timeline/programIncrements';
-import { MenuPicker, type MenuOption } from './MenuPicker';
+import type { MenuOption } from './MenuPicker';
+import { ValuePicker } from './ValuePicker';
 
 interface ObjectiveFieldsProps {
   item: RequirementItem;
@@ -46,6 +48,7 @@ const REALIZED_VALUE_OPTIONS: MenuOption[] = [
  * empty until someone enters them. See objectives.ts.
  */
 export function ObjectiveFields({ item, programIncrements, onUpdateItem }: ObjectiveFieldsProps) {
+  const canEdit = useCanEdit();
   const [noteDraft, setNoteDraft] = useFollowingDraft(item.businessValueNote ?? '');
   const commitNote = () => {
     const note = cleanBusinessValueNote(noteDraft);
@@ -67,7 +70,8 @@ export function ObjectiveFields({ item, programIncrements, onUpdateItem }: Objec
           <span title="The program increment this is an objective of. Program increments are created on the Plan tab.">
             Program increment
           </span>
-          <MenuPicker
+          <ValuePicker
+            labeled
             label="Program increment"
             value={item.objectivePiId ?? ''}
             options={piOptions}
@@ -83,7 +87,8 @@ export function ObjectiveFields({ item, programIncrements, onUpdateItem }: Objec
           <span title="A committed objective counts toward the PI's planned value. A stretch objective counts only toward what was realized.">
             Commitment
           </span>
-          <MenuPicker
+          <ValuePicker
+            labeled
             label="Commitment"
             value={getObjectiveCommitmentMeta(item.objectiveCommitment).id}
             options={OBJECTIVE_COMMITMENTS}
@@ -101,7 +106,8 @@ export function ObjectiveFields({ item, programIncrements, onUpdateItem }: Objec
           <span title="Given by the business owners at PI planning, from 1 (lowest) to 10 (highest)">
             Business value
           </span>
-          <MenuPicker
+          <ValuePicker
+            labeled
             label="Business value"
             value={planned === undefined ? '' : String(planned)}
             options={BUSINESS_VALUE_OPTIONS}
@@ -117,7 +123,8 @@ export function ObjectiveFields({ item, programIncrements, onUpdateItem }: Objec
           <span title="Scored at the end of the PI, from 0 (nothing delivered) to 10">
             Realized value
           </span>
-          <MenuPicker
+          <ValuePicker
+            labeled
             label="Realized value"
             value={realized === undefined ? '' : String(realized)}
             options={REALIZED_VALUE_OPTIONS}
@@ -131,19 +138,22 @@ export function ObjectiveFields({ item, programIncrements, onUpdateItem }: Objec
           />
         </div>
       </div>
-      <input
-        type="text"
-        className="requirement-detail__note"
-        value={noteDraft}
-        maxLength={MAX_BUSINESS_VALUE_NOTE}
-        placeholder="Why the realized value is what it is"
-        aria-label={`Business value note for ${item.id}`}
-        onChange={(e) => setNoteDraft(e.target.value)}
-        onBlur={commitNote}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-        }}
-      />
+      {(canEdit || noteDraft !== '') && (
+        <input
+          type="text"
+          className="requirement-detail__note"
+          readOnly={!canEdit}
+          value={noteDraft}
+          maxLength={MAX_BUSINESS_VALUE_NOTE}
+          placeholder="Why the realized value is what it is"
+          aria-label={`Business value note for ${item.id}`}
+          onChange={(e) => setNoteDraft(e.target.value)}
+          onBlur={commitNote}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+          }}
+        />
+      )}
     </>
   );
 }

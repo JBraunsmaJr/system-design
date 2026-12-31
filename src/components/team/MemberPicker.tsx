@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { User, UserX, Check, ChevronDown } from 'lucide-react';
@@ -27,6 +28,7 @@ export function MemberPicker({
   onClear,
   compact = false,
 }: MemberPickerProps) {
+  const canEdit = useCanEdit();
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -55,6 +57,7 @@ export function MemberPicker({
     ? [...team.members].sort((a, b) => Number(b.id === myMemberId) - Number(a.id === myMemberId))
     : team.members;
 
+  if (!canEdit && !assignedMember) return null;
   return (
     <div className="member-picker" onClick={(e) => e.stopPropagation()}>
       <button
@@ -63,6 +66,7 @@ export function MemberPicker({
         className={`member-picker__trigger${compact ? ' member-picker__trigger--compact' : ''}${
           assignedMember ? ' is-assigned' : ''
         }`}
+        disabled={!canEdit}
         onClick={() => setIsOpen((prev) => !prev)}
         title={assignedMember ? `Assigned to ${assignedMember.name}` : 'Assign team member'}
         aria-label={assignedMember ? `Assigned to ${assignedMember.name}` : 'Assign team member'}
@@ -85,7 +89,7 @@ export function MemberPicker({
             {!compact && <span className="member-picker__placeholder">Unassigned</span>}
           </>
         )}
-        <ChevronDown size={11} className="member-picker__chevron" />
+        {canEdit && <ChevronDown size={11} className="member-picker__chevron" />}
       </button>
 
       {isOpen &&

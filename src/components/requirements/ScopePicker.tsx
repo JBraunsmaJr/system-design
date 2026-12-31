@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useMemo, useState } from 'react';
 import { CircleSlash } from 'lucide-react';
 import type {
@@ -11,7 +12,8 @@ import {
   MAX_SCOPE_NOTE,
   scopePatch,
 } from '../../domain/requirements/scope';
-import { MenuPicker, type MenuOption } from './MenuPicker';
+import type { MenuOption } from './MenuPicker';
+import { ValuePicker } from './ValuePicker';
 import { useWorkflow } from './workflowContext';
 
 /** The color deprioritized work is marked with wherever it shows. */
@@ -33,6 +35,7 @@ interface ScopePickerProps {
  */
 export function ScopePicker({ doc, item, onChange, withNote = false }: ScopePickerProps) {
   const workflow = useWorkflow();
+  const canEdit = useCanEdit();
   // What it would be if it said nothing itself: what it follows.
   const followed = useMemo(() => {
     const without = {
@@ -89,7 +92,7 @@ export function ScopePicker({ doc, item, onChange, withNote = false }: ScopePick
 
   return (
     <>
-      <MenuPicker
+      <ValuePicker
         label="Scope"
         value={value}
         options={options}
@@ -106,9 +109,10 @@ export function ScopePicker({ doc, item, onChange, withNote = false }: ScopePick
           )
         }
       />
-      {withNote && item.scope === 'deprioritized' && (
+      {withNote && item.scope === 'deprioritized' && (canEdit || note !== '') && (
         <input
           className="scope-note"
+          readOnly={!canEdit}
           aria-label="Why it was deprioritized"
           placeholder="Why? (optional)"
           value={note}

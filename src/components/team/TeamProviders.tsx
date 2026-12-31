@@ -1,3 +1,4 @@
+import { CanEditContext } from '../requirements/canEditContext';
 import { type DocumentDemos, DocumentDemosContext } from '../requirements/documentDemosContext';
 import { type ItemPlace, ItemPlaceContext } from '../requirements/itemPlaceContext';
 import type { Milestone } from '../../domain/timeline/milestones';
@@ -32,6 +33,7 @@ export function TeamProviders({
   itemTemplates = NO_TEMPLATES,
   images = null,
   mergeRequests = null,
+  canEdit = true,
   children,
 }: {
   myMemberId: string | null;
@@ -50,6 +52,8 @@ export function TeamProviders({
   images?: ImageLibrary | null;
   /** What GitLab says about the tickets' merge requests, in a workspace. */
   mergeRequests?: MergeRequests | null;
+  /** Whether the person may change what is shown. */
+  canEdit?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -62,7 +66,7 @@ export function TeamProviders({
                 <ItemTemplatesContext.Provider value={itemTemplates}>
                   <ImagesContext.Provider value={images}>
                     <MergeRequestsContext.Provider value={mergeRequests}>
-                      {children}
+                      <CanEditContext.Provider value={canEdit}>{children}</CanEditContext.Provider>
                     </MergeRequestsContext.Provider>
                   </ImagesContext.Provider>
                 </ItemTemplatesContext.Provider>

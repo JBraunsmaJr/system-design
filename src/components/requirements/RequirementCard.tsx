@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { ItemReleaseFields } from './ItemReleaseFields';
 import { WorkspaceBadge } from './WorkspaceBadge';
 import { CopyItemLink } from './CopyItemLink';
@@ -13,7 +14,6 @@ import { imagePlaceOf } from '../images/imagesContext';
 import { RequirementBody } from './RequirementBody';
 import { peerBadgesAreEqual } from '../../domain/network/presenceComparison';
 import { ItemLinksSection } from './ItemLinksSection';
-import { ItemMergeRequests } from './ItemMergeRequests';
 import { LinkedDiagramsSection } from './LinkedDiagramsSection';
 import { RequirementEditor } from './RequirementEditor';
 import { CategoryPicker } from './CategoryPicker';
@@ -182,7 +182,8 @@ function RequirementCardImpl({
   // any of a decision's sections. One slot rather than a flag per section,
   // so presence ("editing this item") and collapsing treat them all alike.
   const [editingField, setEditingField] = useState<ItemMarkdownField | null>(null);
-  const isEditingBody = editingField !== null;
+  const canEdit = useCanEdit();
+  const isEditingBody = canEdit && editingField !== null;
   const setIsEditingBody = useCallback(
     (editing: boolean) => setEditingField(editing ? 'body' : null),
     [],
@@ -213,7 +214,7 @@ function RequirementCardImpl({
   }, [isEditingBody]);
   const type = getItemType(doc, item.typeId);
   const canAddChildren =
-    Boolean(onAddChildItem) && Boolean(defaultChildTypeId) && isEpicItem(doc, item);
+    canEdit && Boolean(onAddChildItem) && Boolean(defaultChildTypeId) && isEpicItem(doc, item);
   const collapsed = isCollapsed && Boolean(onToggleCollapsed);
   const isDecision = isDecisionItem(item);
   const verifiable = isVerifiable(doc, item);
@@ -440,17 +441,23 @@ function RequirementCardImpl({
               <span>Child</span>
             </button>
           )}
-          <button
-            type="button"
-            className="requirement-card__delete"
-            onClick={() => onDeleteItem(item.id)}
-            aria-label={`Delete ${item.id}`}
-            title={`Delete ${item.id}`}
-          >
-            <Trash2 size={13} />
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className="requirement-card__delete"
+              onClick={() => onDeleteItem(item.id)}
+              aria-label={`Delete ${item.id}`}
+              title={`Delete ${item.id}`}
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
         </div>
-        {isEditingTitle ? (
+        {!canEdit ? (
+          <div className="requirement-card__title requirement-card__title--display is-read-only">
+            <HighlightedTitle text={item.title} search={searchQuery} />
+          </div>
+        ) : isEditingTitle ? (
           <input
             className="requirement-card__title"
             autoFocus
@@ -516,7 +523,7 @@ function RequirementCardImpl({
             />
           ) : (
             <div
-              onDoubleClick={() => setIsEditingBody(true)}
+              onDoubleClick={canEdit ? () => setIsEditingBody(true) : undefined}
               className="requirement-card__body-wrap"
             >
               <RequirementBody
@@ -562,11 +569,10 @@ function RequirementCardImpl({
             <span>Pull requests and links</span>
           </div>
           <ItemLinksSection
-            itemId={item.id}
-            links={item.links}
+            item={item}
+            asks={false}
             onChange={(links) => onUpdateItem(item.id, { links })}
           />
-          <ItemMergeRequests item={item} asks={false} />
         </div>
       )}
       {!collapsed && comments && (

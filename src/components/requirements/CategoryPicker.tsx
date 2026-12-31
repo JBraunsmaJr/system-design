@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Tag, Trash2, X } from 'lucide-react';
@@ -44,6 +45,7 @@ export function CategoryPicker({
   onDelete,
   searchQuery,
 }: CategoryPickerProps) {
+  const canEdit = useCanEdit();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   // Which row is showing its inline "really delete?" strip.
@@ -87,12 +89,14 @@ export function CategoryPicker({
   const exactMatch = findCategoryByLabel(doc, query);
   const canCreate = query.trim().length > 0 && !exactMatch;
 
+  if (!canEdit && !current) return null;
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
         className={`category-picker__trigger${current ? '' : ' is-empty'}`}
+        disabled={!canEdit}
         style={current ? { borderColor: `${current.color}66`, color: current.color } : undefined}
         onClick={() => (isOpen ? close() : setIsOpen(true))}
       >

@@ -260,7 +260,7 @@ same status.
   worked out from that record. A ticket moved from a document keeps what the
   document had recorded.
 - **Viewers** see workspace tickets and can comment on them, and cannot
-  change or move them.
+  change or move them. They aren't offered the controls that would.
 
 ### The workspace's own view
 
@@ -273,6 +273,8 @@ view**. The view that opens has:
   belong to the workspace from the start and need no document. Each has its
   [comments](./requirement#comments), here and when opened from the other tabs. They are the
   same ones you see on that ticket in a document. Type `@` to mention someone in the workspace.
+  The table has a column each for the sprint, the assignee, the points and
+  [what the merge requests are waiting for](#merge-requests).
 - **Board**, **Gantt** and **Retro**: the workspace's plan across all of its
   documents, as on a document's [Plan](/guide/timeline) tab, with
   [planning poker](/guide/timeline#planning-poker) for its tickets.
@@ -352,7 +354,8 @@ You see this wherever a ticket is:
 
 - **the scrum**;
 - **a ticket's dialog**, opened from the Board, Gantt or Breakdown;
-- **the open ticket** under Tickets, whether as a card, in the table or on its own;
+- **the open ticket** under Tickets, whether as a card, in the table or on its own, beneath each link;
+- **the list of tickets**: a column in the workspace's table, and an icon beside a ticket in **Split**;
 - **the Board**, where a card says the most serious thing and how many more there are. Point at it for all of them. Only
   open tickets in sprints that have started say anything.
 
@@ -362,8 +365,8 @@ have the link.
 What GitLab said is saved in the workspace, so everyone sees the same thing. An open page picks up changes within 30
 seconds.
 
-The board and the scrum say how up to date it is. **Refresh** asks GitLab again about every ticket shown, and everyone
-else gets the answer too. Viewers can use it. GitLab is also asked when a link is added, when a scrum starts, and when
+The board, the scrum and an open ticket say how up to date it is. **Refresh** asks GitLab again about every ticket shown,
+or the open one, and everyone else gets the answer too. Viewers can use it. GitLab is also asked when a link is added, when a scrum starts, and when
 you open a board or a ticket that wasn't checked in the last five minutes. With a [webhook](#webhook), GitLab says when
 something changes and you rarely need **Refresh**.
 

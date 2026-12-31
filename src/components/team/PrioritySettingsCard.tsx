@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useState } from 'react';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
 import { useDragReorder } from '../demos/useDragReorder';
@@ -35,6 +36,7 @@ interface LevelRowProps {
 }
 
 function LevelRow({ level, position, inUse, onSave, handleProps, onDelete }: LevelRowProps) {
+  const canEdit = useCanEdit();
   const [draft, setDraft] = useFollowingDraft(level.label);
   const commit = () => {
     const label = cleanWorkPriorityLabel(draft);
@@ -65,6 +67,7 @@ function LevelRow({ level, position, inUse, onSave, handleProps, onDelete }: Lev
         type="color"
         className="priority-level__color"
         value={level.color}
+        disabled={!canEdit}
         aria-label={`Color of ${level.label}`}
         onChange={(e) => onSave({ ...level, color: e.target.value })}
       />
@@ -72,6 +75,7 @@ function LevelRow({ level, position, inUse, onSave, handleProps, onDelete }: Lev
         type="text"
         className="priority-level__label"
         value={draft}
+        readOnly={!canEdit}
         maxLength={MAX_WORK_PRIORITY_LABEL}
         aria-label={`Name of priority ${position + 1}`}
         onChange={(e) => setDraft(e.target.value)}
@@ -88,19 +92,21 @@ function LevelRow({ level, position, inUse, onSave, handleProps, onDelete }: Lev
           {inUse} in use
         </span>
       )}
-      <button
-        type="button"
-        className="extra-day-chip__remove"
-        onClick={onDelete}
-        title={
-          inUse > 0
-            ? `Remove this priority. The ${inUse} ${inUse === 1 ? 'item' : 'items'} at it will show as having no priority.`
-            : 'Remove this priority'
-        }
-        aria-label={`Remove ${level.label}`}
-      >
-        <Trash2 size={13} />
-      </button>
+      {canEdit && (
+        <button
+          type="button"
+          className="extra-day-chip__remove"
+          onClick={onDelete}
+          title={
+            inUse > 0
+              ? `Remove this priority. The ${inUse} ${inUse === 1 ? 'item' : 'items'} at it will show as having no priority.`
+              : 'Remove this priority'
+          }
+          aria-label={`Remove ${level.label}`}
+        >
+          <Trash2 size={13} />
+        </button>
+      )}
     </div>
   );
 }
@@ -112,6 +118,7 @@ function LevelRow({ level, position, inUse, onSave, handleProps, onDelete }: Lev
  * change is written as it is made, like the settings beside it.
  */
 export function PrioritySettingsCard({ team, teamStore, requirements }: PrioritySettingsCardProps) {
+  const canEdit = useCanEdit();
   const levels = workPrioritiesOf(team.settings);
   const [newLabel, setNewLabel] = useState('');
   const full = levels.length >= MAX_WORK_PRIORITIES;
@@ -153,7 +160,7 @@ export function PrioritySettingsCard({ team, teamStore, requirements }: Priority
       <div className="settings-section-card__body">
         {levels.length === 0 ? (
           <div className="extra-days__empty">
-            No priorities. Add one below to be able to prioritize work.
+            No priorities.{canEdit && ' Add one below to be able to prioritize work.'}
           </div>
         ) : (
           <ol
@@ -167,43 +174,45 @@ export function PrioritySettingsCard({ team, teamStore, requirements }: Priority
                   position={index}
                   inUse={inUseById.get(level.id) ?? 0}
                   onSave={teamStore.savePriority}
-                  handleProps={levels.length > 1 ? itemProps(index) : undefined}
+                  handleProps={canEdit && levels.length > 1 ? itemProps(index) : undefined}
                   onDelete={() => teamStore.deletePriority(level.id)}
                 />
               </li>
             ))}
           </ol>
         )}
-        <form
-          className="priority-level-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <input
-            type="text"
-            className="priority-level__label"
-            value={newLabel}
-            maxLength={MAX_WORK_PRIORITY_LABEL}
-            placeholder="New priority, e.g. Mission critical"
-            aria-label="Name of a new priority"
-            disabled={full}
-            onChange={(e) => setNewLabel(e.target.value)}
-          />
-          <button
-            type="submit"
-            className="team-view__secondary-btn"
-            disabled={full || !cleanWorkPriorityLabel(newLabel)}
-            title={
-              full
-                ? `A team can have up to ${MAX_WORK_PRIORITIES} priorities`
-                : 'Add at the bottom, then move it to where it belongs'
-            }
+        {canEdit && (
+          <form
+            className="priority-level-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add();
+            }}
           >
-            <Plus size={13} /> Add Priority
-          </button>
-        </form>
+            <input
+              type="text"
+              className="priority-level__label"
+              value={newLabel}
+              maxLength={MAX_WORK_PRIORITY_LABEL}
+              placeholder="New priority, e.g. Mission critical"
+              aria-label="Name of a new priority"
+              disabled={full}
+              onChange={(e) => setNewLabel(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="team-view__secondary-btn"
+              disabled={full || !cleanWorkPriorityLabel(newLabel)}
+              title={
+                full
+                  ? `A team can have up to ${MAX_WORK_PRIORITIES} priorities`
+                  : 'Add at the bottom, then move it to where it belongs'
+              }
+            >
+              <Plus size={13} /> Add Priority
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

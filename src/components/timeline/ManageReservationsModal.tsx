@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useState, useMemo } from 'react';
 import {
   ShieldAlert,
@@ -82,6 +83,7 @@ export function ManageReservationsModal({
   programIncrementsStore,
   onClose,
 }: ManageReservationsModalProps) {
+  const canEdit = useCanEdit();
   const [isAdding, setIsAdding] = useState(false);
   const [editingReservationId, setEditingReservationId] = useState<string | null>(null);
 
@@ -388,7 +390,7 @@ export function ManageReservationsModal({
                 {totalReservationsCount}
               </span>
             </div>
-            {!isAdding && (
+            {canEdit && !isAdding && (
               <button
                 type="button"
                 className="manage-reservations-modal__add-btn"
@@ -409,7 +411,7 @@ export function ManageReservationsModal({
                 Reserve buffer capacity for risks, bug fixes, tech debt, or meetings. You can apply
                 reservations at the PI level (impacting all sprints) or granularly per sprint.
               </p>
-              {!isAdding && (
+              {canEdit && !isAdding && (
                 <button
                   type="button"
                   className="manage-reservations-modal__primary-btn"
@@ -473,24 +475,26 @@ export function ManageReservationsModal({
                         </span>
                       </div>
 
-                      <div className="reservation-card__actions">
-                        <button
-                          type="button"
-                          className="reservation-card__action-btn"
-                          onClick={() => handleStartEdit(r)}
-                          title="Edit reservation"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className="reservation-card__action-btn is-delete"
-                          onClick={() => handleDeleteReservation(r.id)}
-                          title="Delete reservation"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
+                      {canEdit && (
+                        <div className="reservation-card__actions">
+                          <button
+                            type="button"
+                            className="reservation-card__action-btn"
+                            onClick={() => handleStartEdit(r)}
+                            title="Edit reservation"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="reservation-card__action-btn is-delete"
+                            onClick={() => handleDeleteReservation(r.id)}
+                            title="Delete reservation"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, NotebookPen, Target } from 'lucide-react';
 import type {
@@ -29,9 +30,11 @@ export function PlanningDetailsFields({
   onChange,
   initiallyShowNotes,
 }: PlanningDetailsFieldsProps) {
+  const canEdit = useCanEdit();
   const [showNotes, setShowNotes] = useState(initiallyShowNotes ?? Boolean(details.notes));
   const hasNotes = Boolean(details.notes);
 
+  if (!canEdit && !details.goal && !hasNotes) return null;
   return (
     <div className="planning-details">
       <div className="planning-details__goal-row">
@@ -39,27 +42,35 @@ export function PlanningDetailsFields({
         <input
           className="planning-details__goal"
           value={details.goal ?? ''}
-          placeholder={`${scope} goal - what should this ${scope.toLowerCase()} achieve?`}
+          readOnly={!canEdit}
+          placeholder={
+            canEdit
+              ? `${scope} goal - what should this ${scope.toLowerCase()} achieve?`
+              : 'No goal set'
+          }
           aria-label={`${scope} goal`}
           onChange={(e) => onChange({ goal: e.target.value })}
         />
-        <button
-          type="button"
-          className={`planning-details__notes-toggle${hasNotes ? ' has-notes' : ''}`}
-          onClick={() => setShowNotes((v) => !v)}
-          aria-expanded={showNotes}
-          title={
-            showNotes ? `Hide ${scope.toLowerCase()} notes` : `Show ${scope.toLowerCase()} notes`
-          }
-        >
-          {showNotes ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          <NotebookPen size={12} />
-          Notes{hasNotes && !showNotes ? ' •' : ''}
-        </button>
+        {(canEdit || hasNotes) && (
+          <button
+            type="button"
+            className={`planning-details__notes-toggle${hasNotes ? ' has-notes' : ''}`}
+            onClick={() => setShowNotes((v) => !v)}
+            aria-expanded={showNotes}
+            title={
+              showNotes ? `Hide ${scope.toLowerCase()} notes` : `Show ${scope.toLowerCase()} notes`
+            }
+          >
+            {showNotes ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            <NotebookPen size={12} />
+            Notes{hasNotes && !showNotes ? ' •' : ''}
+          </button>
+        )}
       </div>
-      {showNotes && (
+      {showNotes && (canEdit || hasNotes) && (
         <AutoResizeTextarea
           className="planning-details__notes"
+          readOnly={!canEdit}
           value={details.notes ?? ''}
           placeholder={`${scope} notes - context, risks, decisions, retro points…`}
           onChange={(notes) => onChange({ notes })}

@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -170,6 +171,7 @@ export function RequirementBody({
       : null,
   );
   const { peekHandlers, peekNode } = useItemPeek(doc, onNavigateToItem);
+  const canEdit = useCanEdit();
 
   const trimmedQuery = searchQuery?.trim();
 
@@ -193,7 +195,9 @@ export function RequirementBody({
           </ReactMarkdown>
         </BodyLinksContext>
       ) : (
-        <span className="requirement-body__placeholder">Double-click to edit</span>
+        <span className="requirement-body__placeholder">
+          {canEdit ? 'Double-click to edit' : 'Nothing written yet.'}
+        </span>
       )}
       {peekNode}
     </div>

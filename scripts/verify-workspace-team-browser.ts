@@ -480,15 +480,12 @@ async function run() {
       await eventually(async () => /see it but not change it/.test(await scopeOf(vic))),
       'is told they cannot change it',
     );
-    const versionBefore = (await theStore.documents.head(logId)).version;
-    await addMember(vic, 'Mallory');
-    await vic.click('.team-member-card__delete-btn[title="Remove Grace Shared"]');
-    await sleep(3000);
     check(
-      (await members(vic)) === 'Ada, Ben, Grace Shared, Hopper New' &&
-        (await members(ben)) === 'Ada, Ben, Grace Shared, Hopper New' &&
-        (await theStore.documents.head(logId)).version === versionBefore,
-      'and what they try changes nothing, for them or for anyone else',
+      (await vic.locator('.team-view__header-action, .team-member-card__delete-btn').count()) ===
+        0 &&
+        (await vic.locator('.team-member-card__name-input:not([readonly])').count()) === 0 &&
+        (await ben.locator('.team-member-card__delete-btn').count()) > 0,
+      'and is not offered changing it, as an editor is',
     );
     check(/view only/i.test((await vic.textContent('body')) ?? ''), 'the editor says why');
 

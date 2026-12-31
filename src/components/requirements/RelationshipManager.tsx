@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, ChevronUp, Link2, Plus, Search, X } from 'lucide-react';
@@ -83,6 +84,7 @@ export function RelationshipManager({
   onVerbUsed,
 }: RelationshipManagerProps) {
   const { peekHandlers, peekNode } = useItemPeek(doc, onNavigateToItem);
+  const canEdit = useCanEdit();
   const [isOpen, setIsOpen] = useState(false);
   const [isSelectingVerb, setIsSelectingVerb] = useState(false);
   const [query, setQuery] = useState('');
@@ -266,14 +268,16 @@ export function RelationshipManager({
                     >
                       {entry.text}
                     </button>
-                    <button
-                      type="button"
-                      className="relationship-manager__chip-remove"
-                      onClick={() => onDeleteRelationship(entry.relationshipId)}
-                      aria-label={`Remove relationship to ${entry.itemId}`}
-                    >
-                      <X size={10} />
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="relationship-manager__chip-remove"
+                        onClick={() => onDeleteRelationship(entry.relationshipId)}
+                        aria-label={`Remove relationship to ${entry.itemId}`}
+                      >
+                        <X size={10} />
+                      </button>
+                    )}
                   </span>
                 ))}
               </div>
@@ -282,17 +286,22 @@ export function RelationshipManager({
         </div>
       )}
 
-      <button
-        ref={triggerRef}
-        type="button"
-        className="relationship-manager__add"
-        onClick={() => (isOpen ? close() : open())}
-      >
-        <Link2 size={11} />
-        Add relationship
-      </button>
+      {canEdit ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          className="relationship-manager__add"
+          onClick={() => (isOpen ? close() : open())}
+        >
+          <Link2 size={11} />
+          Add relationship
+        </button>
+      ) : (
+        groupedRelationships.length === 0 && <p className="item-links__none">None yet.</p>
+      )}
 
-      {isOpen &&
+      {canEdit &&
+        isOpen &&
         dropdownPos &&
         verbOptions.length > 0 &&
         createPortal(

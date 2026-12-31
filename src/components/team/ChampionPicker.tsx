@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Flag } from 'lucide-react';
@@ -93,6 +94,7 @@ export function ChampionPicker({
   onChange,
   compact = false,
 }: ChampionPickerProps) {
+  const canEdit = useCanEdit();
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -115,6 +117,7 @@ export function ChampionPicker({
       ? `Championed by ${champions.map((m) => m.name).join(', ')}`
       : 'Choose champions';
 
+  if (!canEdit && champions.length === 0) return null;
   return (
     <div className="member-picker champion-picker" onClick={(e) => e.stopPropagation()}>
       <button
@@ -123,6 +126,7 @@ export function ChampionPicker({
         className={`member-picker__trigger${compact ? ' member-picker__trigger--compact' : ''}${
           champions.length > 0 ? ' is-assigned' : ''
         }`}
+        disabled={!canEdit}
         onClick={() => setIsOpen((prev) => !prev)}
         title={label}
         aria-label={label}
@@ -140,7 +144,7 @@ export function ChampionPicker({
         ) : (
           !compact && <span className="member-picker__placeholder">No champion</span>
         )}
-        <ChevronDown size={11} className="member-picker__chevron" />
+        {canEdit && <ChevronDown size={11} className="member-picker__chevron" />}
       </button>
 
       {isOpen &&

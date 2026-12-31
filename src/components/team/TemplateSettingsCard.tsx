@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import type { TeamStore } from '../../collab/stores/teamStore';
@@ -39,6 +40,7 @@ function TemplateRow({
   onSave: (template: ItemTemplate) => void;
   onDelete: () => void;
 }) {
+  const canEdit = useCanEdit();
   const [name, setName] = useFollowingDraft(template.name);
   const [body, setBody] = useFollowingDraft(template.body);
   const commitName = () => {
@@ -56,7 +58,7 @@ function TemplateRow({
           className="item-template__toggle"
           onClick={onToggle}
           aria-expanded={open}
-          aria-label={`${open ? 'Close' : 'Edit'} the ${template.name} template`}
+          aria-label={`${open ? 'Close' : canEdit ? 'Edit' : 'Show'} the ${template.name} template`}
         >
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </button>
@@ -64,6 +66,7 @@ function TemplateRow({
           type="text"
           className="priority-level__label"
           value={name}
+          readOnly={!canEdit}
           maxLength={MAX_TEMPLATE_NAME}
           aria-label={`Name of the ${template.name} template`}
           onChange={(e) => setName(e.target.value)}
@@ -79,24 +82,28 @@ function TemplateRow({
           <input
             type="checkbox"
             checked={template.isDefault}
+            disabled={!canEdit}
             onChange={(e) => onSave({ ...template, isDefault: e.target.checked })}
           />
           Default
         </label>
-        <button
-          type="button"
-          className="extra-day-chip__remove"
-          onClick={onDelete}
-          title="Remove this template. Items made from it keep their text."
-          aria-label={`Remove the ${template.name} template`}
-        >
-          <Trash2 size={13} />
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="extra-day-chip__remove"
+            onClick={onDelete}
+            title="Remove this template. Items made from it keep their text."
+            aria-label={`Remove the ${template.name} template`}
+          >
+            <Trash2 size={13} />
+          </button>
+        )}
       </div>
       {open && (
         <textarea
           className="item-template__body"
           value={body}
+          readOnly={!canEdit}
           rows={10}
           maxLength={MAX_TEMPLATE_BODY}
           aria-label={`Text of the ${template.name} template`}
@@ -117,6 +124,7 @@ function TemplateRow({
  * (itemTemplates.ts). Written when a box is left, like the settings beside it.
  */
 export function TemplateSettingsCard({ team, teamStore, requirements }: TemplateSettingsCardProps) {
+  const canEdit = useCanEdit();
   const templates = team.settings.itemTemplates ?? [];
   const types = requirements.itemTypes;
   const [openId, setOpenId] = useState<string | null>(null);
@@ -195,7 +203,7 @@ export function TemplateSettingsCard({ team, teamStore, requirements }: Template
             </ul>
           </section>
         ))}
-        {newType && (
+        {canEdit && newType && (
           <div className="priority-level-add item-template-add">
             <FilterMenu
               single

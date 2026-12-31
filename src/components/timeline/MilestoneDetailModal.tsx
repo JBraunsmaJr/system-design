@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { ReleaseDemoModal } from './ReleaseDemoModal';
 import { isRelease } from '../../domain/timeline/releases';
 import { useMarkers } from '../requirements/releasesContext';
@@ -82,6 +83,7 @@ export function MilestoneDetailModal({
 }: MilestoneDetailModalProps) {
   const workflow = useWorkflow();
   const markers = useMarkers();
+  const canEdit = useCanEdit();
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(milestone.name);
   const [scheduledAt, setScheduledAt] = useState(milestone.scheduledAt);
@@ -282,7 +284,7 @@ export function MilestoneDetailModal({
           )}
 
           <div className="milestone-detail-modal__actions">
-            {!isEditing ? (
+            {!canEdit ? null : !isEditing ? (
               <button
                 type="button"
                 className="milestone-detail-modal__btn milestone-detail-modal__btn--edit"
@@ -401,7 +403,10 @@ export function MilestoneDetailModal({
         <div className="milestone-detail-modal__section">
           <h3 className="milestone-detail-modal__section-title">Description</h3>
           {!isEditing ? (
-            <div className="milestone-detail-modal__desc-wrap" onDoubleClick={startEditing}>
+            <div
+              className="milestone-detail-modal__desc-wrap"
+              onDoubleClick={canEdit ? startEditing : undefined}
+            >
               <RequirementBody
                 text={milestone.description || ''}
                 doc={doc}
@@ -425,8 +430,8 @@ export function MilestoneDetailModal({
             release={milestone}
             markers={markers}
             doc={doc}
-            onUpdateMilestone={onUpdateMilestone}
-            onUpdateItems={onUpdateItems}
+            onUpdateMilestone={canEdit ? onUpdateMilestone : undefined}
+            onUpdateItems={canEdit ? onUpdateItems : undefined}
             onOpenDemo={() => setShowDemo(true)}
             onSelectItem={
               onSelectItem
@@ -445,17 +450,19 @@ export function MilestoneDetailModal({
             <h3 className="milestone-detail-modal__section-title">
               Associated Requirement Items & Epics ({relatedItems.length})
             </h3>
-            <button
-              type="button"
-              className={`milestone-detail-modal__add-work-btn${isAddingWork ? ' is-active' : ''}`}
-              onClick={() => {
-                setIsAddingWork(!isAddingWork);
-                if (isAddingWork) setWorkableSearch('');
-              }}
-            >
-              {isAddingWork ? <Check size={13} /> : <Plus size={13} />}
-              <span>{isAddingWork ? 'Done' : 'Add Associated Item'}</span>
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                className={`milestone-detail-modal__add-work-btn${isAddingWork ? ' is-active' : ''}`}
+                onClick={() => {
+                  setIsAddingWork(!isAddingWork);
+                  if (isAddingWork) setWorkableSearch('');
+                }}
+              >
+                {isAddingWork ? <Check size={13} /> : <Plus size={13} />}
+                <span>{isAddingWork ? 'Done' : 'Add Associated Item'}</span>
+              </button>
+            )}
           </div>
 
           <p className="milestone-detail-modal__info-hint">
@@ -627,15 +634,17 @@ export function MilestoneDetailModal({
                           View Item
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className="milestone-detail-modal__remove-work-btn"
-                        onClick={() => handleRemoveItem(item.id)}
-                        title={`Unlink ${item.id} from this marker`}
-                        aria-label={`Unlink ${item.id}`}
-                      >
-                        <X size={13} />
-                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="milestone-detail-modal__remove-work-btn"
+                          onClick={() => handleRemoveItem(item.id)}
+                          title={`Unlink ${item.id} from this marker`}
+                          aria-label={`Unlink ${item.id}`}
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
                     </div>
                   </li>
                 );
@@ -650,14 +659,14 @@ export function MilestoneDetailModal({
           release={milestone}
           markers={markers}
           doc={doc}
-          onUpdateMilestone={onUpdateMilestone}
+          onUpdateMilestone={canEdit ? onUpdateMilestone : undefined}
           onClose={() => setShowDemo(false)}
         />
       )}
 
       {/* Footer / Delete actions */}
       <div className="milestone-detail-modal__footer">
-        {isConfirmingDelete ? (
+        {!canEdit ? null : isConfirmingDelete ? (
           <div className="milestone-detail-modal__confirm-delete">
             <span>
               Delete this {typeLabel.toLowerCase()}? Associated work items will not be deleted.

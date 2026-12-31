@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import {
   DECISION_SECTIONS,
   getDecisionStatusMeta,
@@ -44,6 +45,7 @@ export function DecisionSections({
   onNavigateToItem,
   searchQuery,
 }: DecisionSectionsProps) {
+  const canEdit = useCanEdit();
   const supersededBy = getSupersedingDecisionIds(doc, item.id);
   const status = getDecisionStatusMeta(item.decisionStatus);
 
@@ -64,12 +66,12 @@ export function DecisionSections({
               </button>
             </span>
           ))}
-          {status.id !== 'superseded' && ' - consider marking it Superseded.'}
+          {status.id !== 'superseded' && canEdit && ' - consider marking it Superseded.'}
         </p>
       )}
       {DECISION_SECTIONS.map((section) => {
         const value = item[section.field] ?? '';
-        const isEditing = editingField === section.field;
+        const isEditing = canEdit && editingField === section.field;
         return (
           <section key={section.field} className="decision-sections__section">
             <h4 className="decision-sections__label">{section.label}</h4>
@@ -86,7 +88,7 @@ export function DecisionSections({
             ) : (
               <div
                 className="requirement-card__body-wrap decision-sections__body"
-                onDoubleClick={() => onEditField(section.field)}
+                onDoubleClick={canEdit ? () => onEditField(section.field) : undefined}
                 title={value.trim() ? undefined : section.placeholder}
               >
                 <RequirementBody

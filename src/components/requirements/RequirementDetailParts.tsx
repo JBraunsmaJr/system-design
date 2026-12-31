@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { type FormEvent, useState } from 'react';
 import { useFollowingDraft } from '../../common/hooks/useFollowingDraft';
 import { Check, Plus, X } from 'lucide-react';
@@ -28,6 +29,7 @@ export function CriteriaList({
   criteria: AcceptanceCriterion[];
   onUpdateItem: UpdateItem;
 }) {
+  const canEdit = useCanEdit();
   return (
     <ul className="requirement-detail__criteria">
       {criteria.map((criterion, index) => (
@@ -36,6 +38,7 @@ export function CriteriaList({
             type="button"
             role="checkbox"
             aria-checked={criterion.met}
+            disabled={!canEdit}
             className={`requirement-detail__criterion${criterion.met ? ' is-met' : ''}`}
             onClick={() =>
               onUpdateItem(item.id, { body: toggleAcceptanceCriterion(item.body, index) })
@@ -46,17 +49,19 @@ export function CriteriaList({
             </span>
             <span>{criterion.text}</span>
           </button>
-          <button
-            type="button"
-            className="requirement-detail__criterion-remove"
-            onClick={() =>
-              onUpdateItem(item.id, { body: removeAcceptanceCriterion(item.body, index) })
-            }
-            aria-label={`Remove the criterion "${criterion.text}"`}
-            title="Remove this criterion"
-          >
-            <X size={11} />
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className="requirement-detail__criterion-remove"
+              onClick={() =>
+                onUpdateItem(item.id, { body: removeAcceptanceCriterion(item.body, index) })
+              }
+              aria-label={`Remove the criterion "${criterion.text}"`}
+              title="Remove this criterion"
+            >
+              <X size={11} />
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -71,6 +76,7 @@ export function AddCriterion({
   item: RequirementItem;
   onUpdateItem: UpdateItem;
 }) {
+  const canEdit = useCanEdit();
   const [text, setText] = useState('');
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -78,6 +84,7 @@ export function AddCriterion({
     onUpdateItem(item.id, { body: addAcceptanceCriterion(item.body, text) });
     setText('');
   };
+  if (!canEdit) return null;
   return (
     <form className="requirement-detail__add" onSubmit={onSubmit}>
       <Plus size={12} aria-hidden />
@@ -101,6 +108,7 @@ export function VerificationNote({
   item: RequirementItem;
   onUpdateItem: UpdateItem;
 }) {
+  const canEdit = useCanEdit();
   const [draft, setDraft] = useFollowingDraft(item.verificationNote ?? '');
   const commit = () => {
     const note = draft.trim();
@@ -109,10 +117,12 @@ export function VerificationNote({
       onUpdateItem(item.id, { verificationNote: note || undefined });
     }
   };
+  if (!canEdit && draft === '') return null;
   return (
     <input
       type="text"
       className="requirement-detail__note"
+      readOnly={!canEdit}
       value={draft}
       placeholder="What verifies it: a suite, a link, the last result"
       aria-label={`Verification note for ${item.id}`}

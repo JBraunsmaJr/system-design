@@ -16,7 +16,7 @@ export interface MenuOption {
   group?: string;
 }
 
-interface MenuPickerProps {
+export interface MenuPickerProps {
   /** What this menu sets, for screen readers and the tooltip: "Priority". */
   label: string;
   /** The chosen option's id; '' or an unknown id shows the placeholder. */
@@ -29,6 +29,8 @@ interface MenuPickerProps {
   icon?: ReactNode;
   width?: number;
   disabled?: boolean;
+  /** Shows what is chosen and offers nothing. */
+  readOnly?: boolean;
   /** Replaces the tooltip - for saying why the menu is disabled. */
   title?: string;
 }
@@ -51,6 +53,7 @@ export function MenuPicker({
   icon,
   width = 180,
   disabled = false,
+  readOnly = false,
   title,
 }: MenuPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -66,7 +69,7 @@ export function MenuPicker({
       <button
         ref={triggerRef}
         type="button"
-        className={`status-picker__trigger${chosen ? '' : ' is-unset'}`}
+        className={`status-picker__trigger${chosen ? '' : ' is-unset'}${readOnly ? ' is-read-only' : ''}`}
         style={
           chosen?.color ? { color: chosen.color, borderColor: `${chosen.color}66` } : undefined
         }
@@ -77,12 +80,12 @@ export function MenuPicker({
           title ??
           (chosen?.description ? `${label}: ${chosen.label} - ${chosen.description}` : label)
         }
-        disabled={disabled}
+        disabled={disabled || readOnly}
         onClick={() => setIsOpen((open) => !open)}
       >
         {icon}
         <span>{chosen?.label ?? placeholder}</span>
-        <ChevronDown size={10} className="status-picker__chevron" />
+        {!readOnly && <ChevronDown size={10} className="status-picker__chevron" />}
       </button>
 
       {isOpen &&

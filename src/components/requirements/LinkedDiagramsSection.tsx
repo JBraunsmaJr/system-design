@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useState } from 'react';
 import { Plus, Workflow, FileText } from 'lucide-react';
 import type { LinkedNodeRef, DiagramPath } from '../../domain/canvas/subDiagramTree';
@@ -32,6 +33,7 @@ export function LinkedDiagramsSection({
   onNavigateToNode,
   onCreateLinkedNode,
 }: LinkedDiagramsSectionProps) {
+  const canEdit = useCanEdit();
   const [expanded, setExpanded] = useState(false);
 
   const isCollapsible = linkedNodes.length > COLLAPSE_THRESHOLD;
@@ -43,7 +45,7 @@ export function LinkedDiagramsSection({
     <div className="requirement-card__diagrams">
       <div className="requirement-card__diagrams-header">
         <span>Linked Diagrams</span>
-        {onCreateLinkedNode && (
+        {canEdit && onCreateLinkedNode && (
           <button
             type="button"
             className="requirement-card__diagrams-add"

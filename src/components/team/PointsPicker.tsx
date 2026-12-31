@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Hash, X } from 'lucide-react';
@@ -17,6 +18,7 @@ const POPOVER_WIDTH = 170;
  * Portals its popover to document.body with flip-positioning.
  */
 export function PointsPicker({ points, onChange, compact = false }: PointsPickerProps) {
+  const canEdit = useCanEdit();
   const [isOpen, setIsOpen] = useState(false);
   const [customInput, setCustomInput] = useState<string>('');
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -58,6 +60,7 @@ export function PointsPicker({ points, onChange, compact = false }: PointsPicker
 
   const hasPoints = points !== undefined && !isNaN(points);
 
+  if (!canEdit && !hasPoints) return null;
   return (
     <div className="points-picker" onClick={(e) => e.stopPropagation()}>
       <button
@@ -66,6 +69,7 @@ export function PointsPicker({ points, onChange, compact = false }: PointsPicker
         className={`points-picker__trigger${compact ? ' points-picker__trigger--compact' : ''}${
           hasPoints ? ' has-points' : ''
         }`}
+        disabled={!canEdit}
         onClick={() => (isOpen ? close() : open())}
         title={hasPoints ? `${points} point${points === 1 ? '' : 's'}` : 'Assign points'}
         aria-label={hasPoints ? `${points} points` : 'Assign points'}

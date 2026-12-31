@@ -119,6 +119,10 @@ export function mergeRequestState(status: MergeRequestStatus): string {
   return status.mergeable ? 'Ready to merge' : 'Open';
 }
 
+/** Nothing is in its way: someone only has to merge it. */
+export const isReadyToMerge = (status: MergeRequestStatus): boolean =>
+  mergeRequestIssues(status).length === 0 && mergeRequestState(status) === 'Ready to merge';
+
 export const describeProblem = (problem: MergeRequestProblem | undefined): string =>
   problem === 'not-found'
     ? "The workspace's token can't see this merge request"

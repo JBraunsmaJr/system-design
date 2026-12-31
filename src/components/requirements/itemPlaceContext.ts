@@ -17,6 +17,10 @@ export const ItemPlaceContext = createContext<ItemPlace | null>(null);
 
 export const useItemPlace = (): ItemPlace | null => useContext(ItemPlaceContext);
 
+/** The workspace's own view, where every item is a ticket and there is no
+ * diagram. */
+export const isWorkspaceView = (place: ItemPlace | null): boolean => place?.docId === null;
+
 /** Whether an item shown there belongs to the workspace, and not only to the
  * document: one the workspace no longer has is only in the document. */
 export const isTheWorkspaces = (

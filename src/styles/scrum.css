@@ -359,7 +359,11 @@
   color: color-mix(in srgb, var(--warning) 80%, var(--chrome-text));
 }
 
-/* What a merge request is waiting for: on a card, and in a ticket's dialog. */
+.scrum-issue--ready {
+  color: color-mix(in srgb, var(--success) 80%, var(--chrome-text));
+}
+
+/* What a card's merge requests are waiting for. */
 .merge-requests {
   display: grid;
   gap: 8px;
@@ -385,27 +389,23 @@
 }
 
 .merge-requests__moved {
-  margin: 8px 0 0;
+  margin: 0;
   color: var(--chrome-text-dim);
   font-size: var(--text-sm);
 }
 
-.item-merge-requests {
-  display: grid;
-  gap: 6px;
-  margin-top: 12px;
-}
-
-.item-merge-requests > p {
-  margin: 0;
-}
-
-/* How up to date the merge requests are, on the board and in scrum mode. */
+/* How up to date the merge requests are: on the board, in scrum mode and on
+   a ticket. */
 .gitlab-status {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   margin-left: 8px;
+}
+
+.item-links .gitlab-status {
+  flex-wrap: wrap;
+  margin-left: 0;
 }
 
 .gitlab-status__text {

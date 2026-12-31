@@ -97,8 +97,6 @@ export interface UseWorkspaceTeamOptions {
 /** Whose team the editor is showing, for the Team page to say. */
 export interface TeamScope {
   workspaceName: string;
-  /** This person may see the team but not change it. */
-  readOnly: boolean;
   /** Who signs in as which member. Null where that is not known. */
   accounts: TeamAccountsSource | null;
 }
@@ -292,11 +290,10 @@ export function useWorkspaceTeam(options: UseWorkspaceTeamOptions) {
       team && workspaceName !== null
         ? {
             workspaceName,
-            readOnly,
             accounts: client ? { client, team, canLink: isOwner && teamSynced } : null,
           }
         : null,
-    [team, workspaceName, readOnly, client, isOwner, teamSynced],
+    [team, workspaceName, client, isOwner, teamSynced],
   );
 
   const myMemberId = useMyMemberId(links, teamSnapshot, team ? people : null);

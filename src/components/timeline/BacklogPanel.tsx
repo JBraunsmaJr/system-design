@@ -1,3 +1,4 @@
+import { useCanEdit } from '../requirements/canEditContext';
 import { useMemo, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
 import { ArrowRight, Bug, ChevronLeft, ChevronRight, Inbox, ListOrdered } from 'lucide-react';
@@ -95,6 +96,7 @@ export function BacklogPanel({
   const [query, setQuery] = useState('');
   const priorityLevels = workPrioritiesOf(team?.settings);
   const workflow = useWorkflow();
+  const canEdit = useCanEdit();
   const deprioritized = deprioritizedIn(requirements, workflow);
   const titleOf = (id: string) => requirements.items.find((other) => other.id === id)?.title;
 
@@ -178,7 +180,7 @@ export function BacklogPanel({
       <div
         key={item.id}
         className={`pi-board-item backlog-panel__item${isDragging ? ' is-dragging' : ''}${isBlocker ? ' is-blocker-highlight' : ''}${aside ? ' is-deprioritized' : ''}`}
-        draggable={true}
+        draggable={canEdit}
         onDragStart={(e) => {
           e.dataTransfer.setData('text/plain', item.id);
           e.dataTransfer.effectAllowed = 'move';
@@ -194,7 +196,7 @@ export function BacklogPanel({
             onSelectItem(item.id);
           }
         }}
-        title="Click to view description • Drag into a sprint to schedule it"
+        title={`Click to view description${canEdit ? ' • Drag into a sprint to schedule it' : ''}`}
       >
         <div className="pi-board-item__header">
           <span
@@ -330,7 +332,7 @@ export function BacklogPanel({
           onClick={onToggleCollapsed}
           aria-expanded={false}
           aria-label={`Expand backlog (${countLabel})`}
-          title={`Backlog - ${countLabel}. Drop a card here to unschedule it.`}
+          title={`Backlog - ${countLabel}.${canEdit ? ' Drop a card here to unschedule it.' : ''}`}
         >
           <ChevronRight size={14} />
           <Inbox size={14} />
@@ -419,9 +421,11 @@ export function BacklogPanel({
               : `It is over capacity by ${-candidates.room} ${candidates.room === -1 ? 'pt' : 'pts'}.`}
         </p>
       ) : (
-        <p className="backlog-panel__hint">
-          Drag a card into a sprint to schedule it. Drop one here to unschedule it.
-        </p>
+        canEdit && (
+          <p className="backlog-panel__hint">
+            Drag a card into a sprint to schedule it. Drop one here to unschedule it.
+          </p>
+        )
       )}
       {assignError && (
         <p className="backlog-panel__error" role="alert">
@@ -456,7 +460,7 @@ export function BacklogPanel({
                         )}
                       </div>
                     ),
-                    action: onAssignItem && (
+                    action: canEdit && onAssignItem && (
                       <button
                         type="button"
                         className="backlog-panel__add"

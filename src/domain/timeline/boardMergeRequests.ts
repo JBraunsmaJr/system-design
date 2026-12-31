@@ -8,6 +8,7 @@ import { describeLink } from '../requirements/itemLinks.ts';
 import {
   answersFor,
   isMergedThroughout,
+  isReadyToMerge,
   type MergeRequestAnswers,
   mergeRequestIssues,
   mergeRequestState,
@@ -16,8 +17,11 @@ import type { RequirementItem, RequirementsDocument } from '../requirements/requ
 import { isOpen, type Workflow } from '../requirements/workflow.ts';
 import { computeSprintDateRanges, type ProgramIncrement } from './programIncrements.ts';
 
-export const hasMergeRequest = (item: RequirementItem): boolean =>
-  (item.links ?? []).some((link) => describeLink(link).kind === 'pull-request');
+export const mergeRequestCount = (item: Pick<RequirementItem, 'links'>): number =>
+  (item.links ?? []).filter((link) => describeLink(link).kind === 'pull-request').length;
+
+export const hasMergeRequest = (item: Pick<RequirementItem, 'links'>): boolean =>
+  mergeRequestCount(item) > 0;
 
 /**
  * The tickets the board asks about: open ones with a merge request in a
@@ -80,7 +84,7 @@ export function mergeRequestBadge(
   }
   if (isMergedThroughout(statuses)) return { tone: 'wait', label: 'Merged', more: 0, detail };
   const open = statuses.filter((status) => status.state === 'opened');
-  const isReady =
-    open.length > 0 && open.every((status) => mergeRequestState(status) === 'Ready to merge');
-  return isReady ? { tone: 'ready', label: 'Ready to merge', more: 0, detail } : null;
+  return open.length > 0 && open.every(isReadyToMerge)
+    ? { tone: 'ready', label: 'Ready to merge', more: 0, detail }
+    : null;
 }

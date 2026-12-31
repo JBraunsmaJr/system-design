@@ -381,11 +381,11 @@ async function run() {
     const badge = (page: Page, id: string) =>
       page
         .locator(`.pi-board-item:has(.pi-board-item__id:text-is("${id}"))`)
-        .locator('.pi-board-item__merge-request');
+        .locator('.merge-request-badge');
     // Before the board, which has GitLab asked about some of them.
     const lines = (within: string) =>
       eventually(async () => {
-        const said = await ada.locator(`${within} .item-merge-requests`).first().textContent();
+        const said = await ada.locator(`${within} .item-links`).first().textContent();
         return /Pipeline failed/.test(said!) && /3 unresolved threads/.test(said!);
       });
     const layout = (name: string) => ada.click(`button:has(span:text-is("${name}"))`);
@@ -401,24 +401,74 @@ async function run() {
       await eventually(async () =>
         /Merged/.test(
           (await ada
-            .locator('.workspace-page [data-requirement-id="WORK-4"] .item-merge-requests')
+            .locator('.workspace-page [data-requirement-id="WORK-4"] .item-links')
             .first()
             .textContent()) ?? '',
         ),
       ),
       'also a ticket that is done, which the board does not ask about',
     );
-    await ada.locator('.item-merge-requests').first().scrollIntoViewIfNeeded();
+    await ada.locator('.item-links').first().scrollIntoViewIfNeeded();
     await shot(ada, '00-tickets-cards');
     await layout('Split');
     await ada.fill('.requirements-view__search-input', 'WORK-1');
     check(await lines('.requirement-page'), 'and so does the ticket opened as a page');
-    await ada.locator('.item-merge-requests').first().scrollIntoViewIfNeeded();
+    await ada.locator('.item-links').first().scrollIntoViewIfNeeded();
     await shot(ada, '00-tickets-page');
+    check(
+      (await ada
+        .locator('.requirement-page .item-links__list li')
+        .first()
+        .evaluate(
+          (one) => /!1/.test(one.textContent!) && /Pipeline failed/.test(one.textContent!),
+        )) && (await ada.locator('.requirement-page a:has-text("!1")').count()) === 1,
+      'under the link it is about, which is there once',
+    );
+    check(
+      await eventually(async () =>
+        /GitLab checked /.test(await text(ada, '.requirement-page .gitlab-status')),
+      ),
+      'with how long ago GitLab was asked',
+    );
+    const asked = await text(ada, '.requirement-page .gitlab-status__text');
+    await ada.click('.requirement-page .gitlab-status button:has-text("Refresh")');
+    check(
+      await eventually(async () =>
+        /GitLab checked /.test(await text(ada, '.requirement-page .gitlab-status')),
+      ),
+      `and a way to ask again (${asked})`,
+    );
+    check(
+      await eventually(
+        async () =>
+          (await ada
+            .locator('.requirements-outline .merge-request-badge')
+            .first()
+            .getAttribute('aria-label')) === 'Pipeline failed +2 more',
+      ),
+      'the list beside it marks the ticket',
+    );
     await layout('Table');
+    const cells = await ada
+      .locator('.workspace-page .requirements-table__row')
+      .first()
+      .locator('[role="cell"]')
+      .allTextContents();
+    check(
+      cells.slice(-4).join(' | ') === 'Sprint 14 | Alex Rivera | 3 | Pipeline failed +2 more',
+      `a line says when, who, how big, and what its merge requests wait for (${cells.slice(-4).join(' | ')})`,
+    );
+    check(
+      (await ada.getAttribute('.requirements-view__search-input', 'placeholder')) ===
+        'Search tickets...',
+      "a workspace's are tickets",
+    );
     await ada.locator('.workspace-page .requirements-table__row [aria-expanded]').first().click();
     check(await lines('.requirement-detail'), 'and one opened in the table');
     await shot(ada, '00-tickets-table');
+    await ada.locator('.workspace-page .requirements-table__row [aria-expanded]').first().click();
+    await ada.fill('.requirements-view__search-input', '');
+    await shot(ada, '00-tickets-table-all');
     await ada.fill('.requirements-view__search-input', '');
     await ada.click('.workspace-page__close');
 
@@ -530,12 +580,12 @@ async function run() {
     check(
       await eventually(async () =>
         /Pipeline failed/.test(
-          (await ada.textContent('.requirement-detail-modal .merge-requests')) ?? '',
+          (await ada.textContent('.requirement-detail-modal .item-links')) ?? '',
         ),
       ),
       'its dialog has the merge request in full',
     );
-    await ada.locator('.requirement-detail-modal .merge-requests').scrollIntoViewIfNeeded();
+    await ada.locator('.requirement-detail-modal .item-links').scrollIntoViewIfNeeded();
     await shot(ada, '03-ticket');
     await ada.keyboard.press('ArrowRight');
     await ada.locator('.requirement-detail-modal textarea').last().click();
@@ -833,7 +883,7 @@ async function run() {
     const inDialog = () =>
       eventually(async () =>
         /3 unresolved threads/.test(
-          (await ada.textContent('.requirement-detail-modal .merge-requests')) ?? '',
+          (await ada.textContent('.requirement-detail-modal .item-links')) ?? '',
         ),
       );
     await ada.click('.pi-board-item:has(.pi-board-item__id:text-is("WORK-1"))');
@@ -925,7 +975,7 @@ async function run() {
     await vic.click('.pi-board-item:has(.pi-board-item__id:text-is("WORK-6"))');
     check(
       await eventually(async () => {
-        const said = (await vic.textContent('.requirement-detail-modal .merge-requests')) ?? '';
+        const said = (await vic.textContent('.requirement-detail-modal .item-links')) ?? '';
         const why = (await vic.textContent('.merge-requests__moved')) ?? '';
         return (
           /Linked by its title/.test(said) && /payments !5\) moved this to In Review/.test(why)
@@ -934,8 +984,79 @@ async function run() {
       'the ticket says who moved it, and why the link is there',
     );
     await shot(vic, '14-ticket');
+
+    // --- Someone who may only look ------------------------------------------------------
+    console.log('\n=== Someone who may only look ===');
+    // What on screen offers to change something. Commenting is for everyone.
+    const offers = (page: Page) =>
+      page.evaluate(() => {
+        const found: string[] = [];
+        const changes =
+          /^(add|new|delete|remove|edit|write|assign|reserve|select|move|mark|manage|convert|child|double-click)\b/i;
+        const all = document.querySelectorAll<HTMLElement>(
+          '.workspace-page :is(button, input, textarea, [draggable="true"], .requirement-body__placeholder), .requirement-detail-modal :is(button, input, textarea, .requirement-body__placeholder)',
+        );
+        for (const each of all) {
+          if (each.closest('.item-comments, .requirement-card__comments')) continue;
+          // Settings of this browser's own.
+          if (each.closest('.workspace-page__landing, .breakdown__check')) continue;
+          if (each.getClientRects().length === 0) continue;
+          const name = (each.getAttribute('aria-label') ?? each.textContent ?? '').trim();
+          if (each instanceof HTMLInputElement || each instanceof HTMLTextAreaElement) {
+            const looks = /search|filter/i.test(`${each.className} ${each.placeholder}`);
+            if (!each.readOnly && !each.disabled && !looks)
+              found.push(`box: ${name || each.className || each.outerHTML.slice(0, 160)}`);
+          } else if (each.draggable) {
+            found.push(`drag: ${name.slice(0, 20)}`);
+          } else if (!(each as HTMLButtonElement).disabled) {
+            if (changes.test(name) || /picker__trigger/.test(each.className)) {
+              if (!each.closest('.requirements-view__group-by, .backlog-panel__plan'))
+                found.push(name);
+            }
+          }
+        }
+        return found;
+      });
+    const onlyLooks = async (where: string) => {
+      const found = await offers(vic);
+      check(found.length === 0, `${where} offers nothing that is refused (${found.join(', ')})`);
+    };
+    await onlyLooks('a ticket');
+    check(
+      /Jo Lindqvist/.test(await text(vic, '.requirement-detail-modal__pickers')) &&
+        /3 pts/.test(await text(vic, '.requirement-detail-modal__pickers')),
+      'and still says who has it, and how big it is',
+    );
     await vic.keyboard.press('Escape');
+    await onlyLooks('the board');
+    await vic.locator('.pi-card__sprints-toggle').last().click();
+    await onlyLooks("the board's list of sprints");
+    await shot(vic, '15-board-viewer');
+    await vic.click('.workspace-page .store-admin__tab:has-text("Tickets")');
+    await vic.waitForSelector('.requirements-view__search-input');
+    for (const name of ['Table', 'Cards', 'Split']) {
+      await vic.click(`button:has(span:text-is("${name}"))`);
+      if (name === 'Table') {
+        await vic.locator('.requirements-table__row [aria-expanded]').first().click();
+      }
+      await onlyLooks(`Tickets as ${name}`);
+      await shot(vic, `15-tickets-viewer-${name.toLowerCase()}`);
+    }
+    for (const name of ['Retro', 'Breakdown', 'Gantt', 'Team', 'Demos', 'Documents']) {
+      await vic.click(`.workspace-page .store-admin__tab:has-text("${name}")`);
+      await sleep(200);
+      await onlyLooks(name);
+      if (name === 'Team') {
+        await vic.click('.team-view__tab:has-text("Capacity by sprint")');
+        await onlyLooks("the team's capacity");
+        await vic.click('.team-view__tab:has-text("Settings")');
+        await onlyLooks("the team's settings");
+        await shot(vic, '15-team-viewer');
+      }
+    }
     await openScrum(ada);
+    // The board is still there beneath it.
+    check((await offers(ada)).length > 0, 'where someone who may change things is offered them');
 
     // --- GitLab stops -----------------------------------------------------------------
     console.log('\n=== When GitLab refuses ===');

@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarRange, X } from 'lucide-react';
@@ -43,6 +44,7 @@ export function SprintPicker({
   onAssign,
   onClear,
 }: SprintPickerProps) {
+  const canEdit = useCanEdit();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -81,12 +83,14 @@ export function SprintPicker({
     })
     .filter((g) => g.sprints.length > 0);
 
+  if (!canEdit && !current) return null;
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
         className={`sprint-picker__trigger${current ? '' : ' is-empty'}`}
+        disabled={!canEdit}
         onClick={() => (isOpen ? close() : setIsOpen(true))}
         title={
           current

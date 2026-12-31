@@ -308,12 +308,10 @@ async function run() {
       await eventually(async () => (await piNames(vic)).length === shared.length + 1),
       "sees the workspace's schedule",
     );
-    await vic.click('.timeline-view__add-pi');
-    await sleep(600);
     check(
-      (await piNames(vic)).length === shared.length + 1 &&
-        (await piNames(ada)).length === shared.length + 1,
-      'and cannot add to it',
+      (await vic.locator('.timeline-view__add-pi').count()) === 0 &&
+        (await ada.locator('.timeline-view__add-pi').count()) > 0,
+      'and is not offered adding to it, as an editor is',
     );
   } finally {
     for (const context of contexts) await context.close().catch(() => {});

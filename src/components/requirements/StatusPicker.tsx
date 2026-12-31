@@ -1,3 +1,4 @@
+import { useCanEdit } from './canEditContext';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
@@ -25,6 +26,7 @@ const DROPDOWN_WIDTH = 170;
  */
 export function StatusPicker({ status, onChange }: StatusPickerProps) {
   const workflow = useWorkflow();
+  const canEdit = useCanEdit();
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -48,14 +50,15 @@ export function StatusPicker({ status, onChange }: StatusPickerProps) {
       <button
         ref={triggerRef}
         type="button"
-        className="status-picker__trigger"
+        className={`status-picker__trigger${canEdit ? '' : ' is-read-only'}`}
+        disabled={!canEdit}
         style={{ color: meta.color, borderColor: `${meta.color}66` }}
         onClick={() => setIsOpen((prev) => !prev)}
         title={`Status: ${meta.label}`}
       >
         <StatusIcon category={meta.category} size={11} />
         <span>{meta.label}</span>
-        <ChevronDown size={10} className="status-picker__chevron" />
+        {canEdit && <ChevronDown size={10} className="status-picker__chevron" />}
       </button>
 
       {isOpen &&

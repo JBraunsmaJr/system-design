@@ -415,6 +415,21 @@ async function run() {
         (await vic.getAttribute('[aria-label="Diagram title"]', 'readonly')) !== null,
       'the toolbar says the document is view only, and the title cannot be typed into',
     );
+    await vic.click('button:has-text("Requirements")');
+    await vic.waitForSelector('.requirements-view__search-input');
+    check(
+      (await vic.locator('.add-item-dropdown').count()) === 0 &&
+        (await vic.locator('.requirements-view__toolbar button:has-text("Select")').count()) === 0,
+      'its Requirements offer nothing to add or change',
+    );
+    await vic.click('button:has-text("Plan")');
+    await vic.waitForSelector('.timeline-view__board');
+    check(
+      (await vic.locator('.timeline-view__add-pi, .milestones-section__add-btn').count()) === 0,
+      'and neither does its plan',
+    );
+    await vic.click('button:has-text("Diagram")');
+    await vic.waitForSelector('.react-flow__node');
     const versionBefore = (await record(docId)).version;
     const stateOf = (page: Page) =>
       page.evaluate(() =>

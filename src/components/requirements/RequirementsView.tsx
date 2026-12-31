@@ -2,6 +2,7 @@ import { WorkspaceItemsModal } from './WorkspaceItemsModal';
 import { useWorkspaceTickets } from './workspaceTicketsContext';
 import { resolveStatus } from '../../domain/requirements/workflow';
 import { useWorkflow } from './workflowContext';
+import { useCanEdit } from './canEditContext';
 import {
   useCallback,
   useEffect,
@@ -31,7 +32,8 @@ import {
   X,
 } from 'lucide-react';
 import { RequirementCard } from './RequirementCard';
-import { AskAboutCards } from './ItemMergeRequests';
+import { AskAboutCards } from './AskAboutCards';
+import { isWorkspaceView, useItemPlace } from './itemPlaceContext';
 import { ManageTypesModal } from './ManageTypesModal';
 import { ManageRelationshipTypesModal } from './ManageRelationshipTypesModal';
 import { AddItemDropdown } from './AddItemDropdown';
@@ -340,6 +342,11 @@ export function RequirementsView({
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [isManagingTypes, setIsManagingTypes] = useState(false);
   const workspaceTickets = useWorkspaceTickets();
+  const isTickets = isWorkspaceView(useItemPlace());
+  const canEdit = useCanEdit();
+  const noun = isTickets ? 'tickets' : 'requirements';
+  const emptyText = `No ${noun} yet${canEdit ? ' - add one above to get started' : ''}.`;
+  const typesLabel = `Manage ${isTickets ? 'ticket' : 'requirement'} types`;
   const [isAddingFromWorkspace, setIsAddingFromWorkspace] = useState(false);
   const [isManagingRelationshipTypes, setIsManagingRelationshipTypes] = useState(false);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1122,7 +1129,7 @@ export function RequirementsView({
           onNavigateToItem={(itemId) => onNavigateToItem(itemId, undefined, item.id)}
           sectionKey={DETAIL_KEY}
         />
-        {(children.length > 0 || canHaveChildren) && (
+        {(children.length > 0 || (canEdit && canHaveChildren)) && (
           <section className="requirements-split__children">
             <h3 className="requirements-view__group-title requirements-split__children-title">
               Children <span className="requirements-split__children-count">{children.length}</span>
@@ -1165,7 +1172,7 @@ export function RequirementsView({
                 })}
               </ul>
             )}
-            {canHaveChildren && defaultChildTypeId && (
+            {canEdit && canHaveChildren && defaultChildTypeId && (
               <ChildQuickAdd
                 doc={doc}
                 parentId={item.id}
@@ -1270,7 +1277,7 @@ export function RequirementsView({
             <input
               ref={searchInputRef}
               className="requirements-view__search-input"
-              placeholder="Search requirements..."
+              placeholder={`Search ${noun}...`}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -1364,16 +1371,18 @@ export function RequirementsView({
                 <span className="requirements-view__filter-count">{activeFilterCount(filter)}</span>
               )}
             </button>
-            <button
-              type="button"
-              className={isSelectMode ? 'active' : undefined}
-              aria-pressed={isSelectMode}
-              onClick={() => (isSelectMode ? exitSelectMode() : setIsSelectMode(true))}
-              title="Select items to change their status, priority, sprint, category, assignee or tags together"
-            >
-              <ListChecks size={12} />
-              <span>Select</span>
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                className={isSelectMode ? 'active' : undefined}
+                aria-pressed={isSelectMode}
+                onClick={() => (isSelectMode ? exitSelectMode() : setIsSelectMode(true))}
+                title="Select items to change their status, priority, sprint, category, assignee or tags together"
+              >
+                <ListChecks size={12} />
+                <span>Select</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1462,40 +1471,44 @@ export function RequirementsView({
             )}
           </div>
 
-          <div className="requirements-view__group-toggle">
-            <button
-              type="button"
-              onClick={() => setIsManagingTypes(true)}
-              title="Manage requirement types"
-              aria-label="Manage requirement types"
-            >
-              <Settings2 size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsManagingRelationshipTypes(true)}
-              title="Manage relationship types"
-              aria-label="Manage relationship types"
-            >
-              <Waypoints size={13} />
-            </button>
-            {workspaceTickets && (
-              <button
-                type="button"
-                onClick={() => setIsAddingFromWorkspace(true)}
-                title={`Add tickets of ${workspaceTickets.workspaceName} to this document`}
-                aria-label="Add tickets from the workspace"
-              >
-                <Building2 size={13} />
-              </button>
-            )}
-          </div>
-          <AddItemDropdown
-            itemTypes={doc.itemTypes}
-            onAddItem={onAddItem}
-            onOpenManageTypes={() => setIsManagingTypes(true)}
-            itemCountsByType={itemCountsByType}
-          />
+          {canEdit && (
+            <>
+              <div className="requirements-view__group-toggle">
+                <button
+                  type="button"
+                  onClick={() => setIsManagingTypes(true)}
+                  title={typesLabel}
+                  aria-label={typesLabel}
+                >
+                  <Settings2 size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsManagingRelationshipTypes(true)}
+                  title="Manage relationship types"
+                  aria-label="Manage relationship types"
+                >
+                  <Waypoints size={13} />
+                </button>
+                {workspaceTickets && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingFromWorkspace(true)}
+                    title={`Add tickets of ${workspaceTickets.workspaceName} to this document`}
+                    aria-label="Add tickets from the workspace"
+                  >
+                    <Building2 size={13} />
+                  </button>
+                )}
+              </div>
+              <AddItemDropdown
+                itemTypes={doc.itemTypes}
+                onAddItem={onAddItem}
+                onOpenManageTypes={() => setIsManagingTypes(true)}
+                itemCountsByType={itemCountsByType}
+              />
+            </>
+          )}
         </div>
       </div>
 
@@ -1542,7 +1555,7 @@ export function RequirementsView({
           onClose={() => setIsAddingFromWorkspace(false)}
         />
       )}
-      {isSelectMode && (
+      {canEdit && isSelectMode && (
         <BulkEditBar
           doc={doc}
           selectedItems={bulkSelectedItems}
@@ -1557,12 +1570,15 @@ export function RequirementsView({
         />
       )}
 
-      {layout === 'list' && <AskAboutCards items={visibleItems} />}
+      {/* A document's table says nothing about merge requests. */}
+      {(layout !== 'table' || isTickets) && (
+        <AskAboutCards items={visibleItems} openOnly={layout !== 'list'} />
+      )}
       {layout === 'split' ? (
         <div className="requirements-split">
           <aside className="requirements-split__outline">
             {doc.items.length === 0 ? (
-              <p className="requirements-view__empty">No requirements yet.</p>
+              <p className="requirements-view__empty">No {noun} yet.</p>
             ) : visibleItems.length === 0 ? (
               <p className="requirements-view__empty">No matches.</p>
             ) : (
@@ -1583,16 +1599,15 @@ export function RequirementsView({
                 searchQuery={trimmedSearch}
                 isFiltered={filterActive}
                 bulkSelectedIds={bulkSelectedIds}
-                onToggleBulkSelected={isSelectMode ? onToggleBulkSelected : undefined}
-                linkedItemIds={linkedItemIds}
+                onToggleBulkSelected={canEdit && isSelectMode ? onToggleBulkSelected : undefined}
+                // A workspace has no diagram.
+                linkedItemIds={isTickets ? undefined : linkedItemIds}
               />
             )}
           </aside>
           <div className="requirements-split__detail">
             {doc.items.length === 0 ? (
-              <p className="requirements-view__empty">
-                No requirements yet - add one above to get started.
-              </p>
+              <p className="requirements-view__empty">{emptyText}</p>
             ) : (
               renderDetail()
             )}
@@ -1606,18 +1621,16 @@ export function RequirementsView({
             className="requirements-view__content requirements-view__content--table"
           >
             {doc.items.length === 0 ? (
-              <p className="requirements-view__empty">
-                No requirements yet - add one above to get started.
-              </p>
+              <p className="requirements-view__empty">{emptyText}</p>
             ) : visibleItems.length === 0 ? (
               <p className="requirements-view__empty">
-                {filterActive
-                  ? 'No requirements match your search and filters.'
-                  : 'No requirements match your search.'}
+                No {noun} match your search{filterActive ? ' and filters' : ''}.
               </p>
             ) : (
               <RequirementsTable
                 doc={doc}
+                programIncrements={programIncrements}
+                team={team}
                 priorityLevels={priorityLevels}
                 commentCountByItemId={commentCountByItemId}
                 openCommentCountByItemId={comments?.openCountByItem}
@@ -1633,7 +1646,7 @@ export function RequirementsView({
                 searchQuery={trimmedSearch}
                 editorsByItemId={editorsByItemId}
                 bulkSelectedIds={bulkSelectedIds}
-                onToggleBulkSelected={isSelectMode ? onToggleBulkSelected : undefined}
+                onToggleBulkSelected={canEdit && isSelectMode ? onToggleBulkSelected : undefined}
               />
             )}
           </div>
@@ -1651,14 +1664,10 @@ export function RequirementsView({
             }}
           >
             {doc.items.length === 0 ? (
-              <p className="requirements-view__empty">
-                No requirements yet - add one above to get started.
-              </p>
+              <p className="requirements-view__empty">{emptyText}</p>
             ) : visibleItems.length === 0 ? (
               <p className="requirements-view__empty">
-                {filterActive
-                  ? 'No requirements match your search and filters.'
-                  : 'No requirements match your search.'}
+                No {noun} match your search{filterActive ? ' and filters' : ''}.
               </p>
             ) : groupBy === 'epic' ? (
               <>

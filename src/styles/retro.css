@@ -283,7 +283,21 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+}
+
+/* What a merge request is waiting for, beneath its link and in line with
+   its name. */
+.item-links__state {
+  display: grid;
+  gap: 2px;
+  padding: 2px 0 2px 19px;
+}
+
+.item-links__none {
+  margin: 4px 0 0;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-sm);
 }
 
 .item-links__link {
