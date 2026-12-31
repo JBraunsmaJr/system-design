@@ -50,7 +50,9 @@ function rowOf(html: string, itemId: string): string {
 
 /** The table's column names. */
 const headOf = (html: string): string =>
-  [...html.matchAll(/role="columnheader"[^>]*>([^<]+)</g)].map((m) => m[1].trim()).join(', ');
+  [...html.matchAll(/role="columnheader"[^>]*><button[^>]*>([^<]+)</g)]
+    .map((m) => m[1].trim())
+    .join(', ');
 
 const doc: RequirementsDocument = {
   itemTypes: BUILT_IN_ITEM_TYPES,
@@ -476,8 +478,17 @@ console.log("\n=== A workspace's columns are a ticket's ===");
   const ticket = rowOf(html, 'TICKET-1');
   assert(ticket.includes('Sprint 1') && ticket.includes('Ana Ruiz'), 'when, and who has it');
   assert(
-    html.includes('>Merge requests</span>') && !headOf(html).includes('On the diagram'),
+    headOf(html).includes('Merge requests') && !headOf(html).includes('On the diagram'),
     'and nothing about a diagram or verification, which it has none of',
+  );
+  assert(
+    ticket.includes('aria-label="Assigned to Ana Ruiz"') &&
+      ticket.includes('status-picker__trigger'),
+    'and both can be changed where they are',
+  );
+  assert(
+    !rowOf(html, 'EPIC-1').includes('sprint-picker__trigger'),
+    'on work only: an epic is in no sprint',
   );
   assert(html.includes('Search tickets...'), 'they are called tickets');
   const inDocument = view('d');
@@ -513,6 +524,30 @@ console.log('\n=== Someone who cannot change it ===');
   }
   const cards = view(false, 'list');
   assert(cards.includes('Ana Ruiz') && cards.includes('In Progress'), 'and sees what is set');
+}
+
+console.log('\n=== Grouped and sorted by what work has ===');
+{
+  const view = (groupBy: 'status' | 'sprint' | 'assignee') =>
+    render({ initialGroupBy: groupBy, initialLayout: 'table' });
+  const heads = (html: string) =>
+    [...html.matchAll(/requirements-table__section-label">([^<]+)</g)].map((m) => m[1]);
+  assert(
+    heads(view('sprint'))[0] === 'Sprint 1' && heads(view('assignee'))[0] === 'Ana Ruiz',
+    'a heading for each sprint, or person, that has any',
+  );
+  for (const by of ['status', 'sprint', 'assignee'] as const) {
+    const html = view(by);
+    assert(
+      heads(html).at(-1) === 'Everything else' &&
+        doc.items.every((item) => rowOf(html, item.id) !== ''),
+      `${by}: what is not work is at the end, and nothing is missing`,
+    );
+  }
+  assert(
+    count(view('status'), 'aria-sort="none"') === 7,
+    'every column says it can be sorted by, and that it is not',
+  );
 }
 
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);

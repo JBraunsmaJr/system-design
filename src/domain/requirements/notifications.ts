@@ -1,8 +1,9 @@
 /**
  * What the store tells the signed-in person: that a comment mentions them,
  * that a workspace's ticket was given to them, that one of theirs is no
- * longer blocked, or that a workspace they own needs a new GitLab token. The store decides who is told what and keeps whether it
- * was read (store/src/v2/notificationRoutes.ts, workNotices.ts).
+ * longer blocked, that its merge requests need them, or that a workspace they
+ * own needs a new GitLab token. The store decides who is told what and keeps
+ * whether it was read (store/src/v2/notificationRoutes.ts, workNotices.ts).
  *
  * Pure: no React, no store, no window.
  */
@@ -40,8 +41,20 @@ export interface WorkspaceMentionNotification extends ItemNotification {
   commentId: string;
 }
 
+/** About a ticket or epic of a workspace; the last three, what GitLab says of
+ * a ticket's merge requests. */
+const WORK_KINDS = [
+  'assigned',
+  'unblocked',
+  'pipeline-failed',
+  'changes-requested',
+  'ready-to-merge',
+] as const;
+type WorkKind = (typeof WORK_KINDS)[number];
+const isWorkKind = (kind: unknown): kind is WorkKind => WORK_KINDS.includes(kind as WorkKind);
+
 export interface WorkNotification extends ItemNotification {
-  kind: 'assigned' | 'unblocked';
+  kind: WorkKind;
   workspaceId: string;
 }
 
@@ -96,7 +109,7 @@ export function parseNotifications(raw: unknown): Notification[] {
       byId.set(id, { ...base, kind, docId, commentId, docTitle: text(entry.docTitle, 'Untitled') });
     } else if (kind === 'mention' && !docId && isId(workspaceId) && isId(commentId)) {
       byId.set(id, { ...base, kind, docId: null, workspaceId, commentId });
-    } else if ((kind === 'assigned' || kind === 'unblocked') && isId(workspaceId)) {
+    } else if (isWorkKind(kind) && isId(workspaceId)) {
       byId.set(id, { ...base, kind, workspaceId });
     }
   }

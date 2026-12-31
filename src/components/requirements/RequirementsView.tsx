@@ -1,6 +1,10 @@
 import { WorkspaceItemsModal } from './WorkspaceItemsModal';
 import { useWorkspaceTickets } from './workspaceTicketsContext';
-import { resolveStatus } from '../../domain/requirements/workflow';
+import { isClosed, isOpen, resolveStatus } from '../../domain/requirements/workflow';
+import { nextSort, type RequirementsSortBy, type Sort } from '../../domain/requirements/itemSort';
+import { mergeRequestNeed } from '../../domain/timeline/boardMergeRequests';
+import { useMyTeamMemberId } from '../team/myTeamMember';
+import { useWorkspaceMergeRequests } from './mergeRequestsContext';
 import { useWorkflow } from './workflowContext';
 import { useCanEdit } from './canEditContext';
 import {
@@ -28,12 +32,13 @@ import {
   Search,
   Table2,
   Settings2,
+  User,
   Waypoints,
   X,
 } from 'lucide-react';
 import { RequirementCard } from './RequirementCard';
 import { AskAboutCards } from './AskAboutCards';
-import { isWorkspaceView, useItemPlace } from './itemPlaceContext';
+import { isTheWorkspaces, isWorkspaceView, useItemPlace } from './itemPlaceContext';
 import { ManageTypesModal } from './ManageTypesModal';
 import { ManageRelationshipTypesModal } from './ManageRelationshipTypesModal';
 import { AddItemDropdown } from './AddItemDropdown';
@@ -43,6 +48,7 @@ import type { BulkItemUpdate } from '../../domain/requirements/requirementsBulkE
 import { collectTags } from '../../domain/requirements/requirementTags';
 import {
   activeFilterCount,
+  clearFilterKey,
   type RequirementGap,
   type RequirementsFilter,
   toggleFilterValue,
@@ -64,7 +70,6 @@ import {
   loadRequirementsViewPrefs,
   type RequirementsGroupBy,
   type RequirementsLayout,
-  type RequirementsSortBy,
   saveRequirementsViewPrefs,
 } from '../../domain/requirements/requirementsViewPrefs';
 import { type WorkPriorityLevel, workPrioritiesOf } from '../../domain/requirements/workPriority';
@@ -151,22 +156,35 @@ const EMPTY_LINKED_NODES: LinkedNodeRef[] = [];
  */
 const EMPTY_PEERS: PresenceInfo[] = [];
 const NO_GAPS: readonly RequirementGap[] = [];
+const NO_IDS: ReadonlySet<string> = new Set();
+const ALL_DONE = 'Every ticket is done. Turn on Show done to see them.';
 
 const EPIC_SECTION_KEY = '__epics__';
 
-const SORT_BY_OPTIONS: MenuOption[] = [
+/** The headings of the table say the same and more: see RequirementsTable. */
+const SORT_BY_OPTIONS: (MenuOption & { id: RequirementsSortBy })[] = [
   { id: 'manual', label: 'Default', description: 'The order items were added in' },
+  { id: 'priority', label: 'Priority', description: 'Most urgent work first within each group' },
+  { id: 'status', label: 'Status', description: 'Least far along first' },
+  { id: 'sprint', label: 'Sprint', description: 'Earliest first' },
+  { id: 'assignee', label: 'Assignee', description: 'By name' },
+  { id: 'points', label: 'Points', description: 'Smallest first' },
   {
-    id: 'priority',
-    label: 'Priority',
-    description: 'Most urgent work first within each group; items with no priority last',
+    id: 'merge-requests',
+    label: 'Merge requests',
+    description: 'The ones that are blocked first',
   },
+  { id: 'title', label: 'Title', description: 'A to Z' },
+  { id: 'id', label: 'ID' },
 ];
 
 const GROUP_BY_OPTIONS: MenuOption[] = [
   { id: 'type', label: 'Type', description: 'Requirements, goals, tickets and so on' },
   { id: 'category', label: 'Category', description: 'By assigned category' },
   { id: 'epic', label: 'Epic', description: 'Each epic with its children beneath it' },
+  { id: 'status', label: 'Status', description: 'Work by how far along it is' },
+  { id: 'sprint', label: 'Sprint', description: 'Work by sprint, and the backlog' },
+  { id: 'assignee', label: 'Assignee', description: 'Work by who has it' },
 ];
 
 /** The gaps offered as one-click filters beside the coverage line, each
@@ -287,7 +305,11 @@ export function RequirementsView({
   const [groupBy, setGroupByState] = useState<GroupBy>(
     () => initialGroupBy ?? initialPrefs.groupBy ?? 'type',
   );
-  const [sortBy, setSortBy] = useState<RequirementsSortBy>(() => initialPrefs.sortBy ?? 'manual');
+  const [sort, setSort] = useState<Sort>(() => ({
+    by: initialPrefs.sortBy ?? 'manual',
+    isDescending: initialPrefs.sortDescending ?? false,
+  }));
+  const onSort = useCallback((by: RequirementsSortBy) => setSort((now) => nextSort(now, by)), []);
   const [layout, setLayoutState] = useState<RequirementsLayout>(
     () => initialLayout ?? initialPrefs.layout ?? 'table',
   );
@@ -303,7 +325,7 @@ export function RequirementsView({
   const [lastVerbByTypeId, setLastVerbByTypeId] = useState<Record<string, string>>(
     () => initialPrefs.lastVerbByTypeId ?? {},
   );
-  const [filter, setFilter] = useState<RequirementsFilter>(() => initialPrefs.filter ?? {});
+  const [chosenFilter, setFilter] = useState<RequirementsFilter>(() => initialPrefs.filter ?? {});
   // The filter row stays out of the way until it's wanted, but is always
   // shown while a filter is narrowing the list - so a filtered view never
   // looks like a complete one.
@@ -342,10 +364,69 @@ export function RequirementsView({
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [isManagingTypes, setIsManagingTypes] = useState(false);
   const workspaceTickets = useWorkspaceTickets();
-  const isTickets = isWorkspaceView(useItemPlace());
+  const place = useItemPlace();
+  const isTickets = isWorkspaceView(place);
+  const myMemberId = useMyTeamMemberId();
+  const mergeRequests = useWorkspaceMergeRequests();
+  const hasMergeRequests = mergeRequests?.connected ?? false;
+  // One kept from when there was a GitLab to ask is no longer offered, and
+  // so must not hide anything.
+  const filter = useMemo(
+    () => (hasMergeRequests ? chosenFilter : clearFilterKey(chosenFilter, 'mergeRequests')),
+    [chosenFilter, hasMergeRequests],
+  );
+  const filtersByMergeRequests = (filter.mergeRequests?.length ?? 0) > 0;
+  // Only where it decides what is shown: what GitLab says changes often.
+  const answers =
+    hasMergeRequests && (filtersByMergeRequests || sort.by === 'merge-requests')
+      ? mergeRequests?.answers
+      : undefined;
+  const mergeRequestNeedOf = useMemo(
+    () =>
+      answers &&
+      ((item: RequirementItem) =>
+        isTheWorkspaces(item, place) && isItemWorkable(doc, item) && isOpen(workflow, item)
+          ? mergeRequestNeed(item, answers)
+          : null),
+    [answers, place, doc, workflow],
+  );
   const canEdit = useCanEdit();
   const noun = isTickets ? 'tickets' : 'requirements';
   const emptyText = `No ${noun} yet${canEdit ? ' - add one above to get started' : ''}.`;
+  // Finished tickets are left out until asked for. Looking for something in
+  // particular looks through them too, and one that was closed here or is
+  // open on screen stays, rather than vanish from under its reader.
+  const [showDone, setShowDone] = useState(() => initialPrefs.showDone ?? false);
+  const [keptIds, setKeptIds] = useState<ReadonlySet<string>>(() => new Set<string>());
+  const keepShown = useCallback((ids: readonly string[]) => {
+    if (ids.length > 0) setKeptIds((prev) => new Set([...prev, ...ids]));
+  }, []);
+  const doneIds = useMemo(
+    () =>
+      isTickets
+        ? new Set(
+            doc.items
+              .filter((item) => isItemWorkable(doc, item) && isClosed(workflow, item))
+              .map((item) => item.id),
+          )
+        : NO_IDS,
+    [isTickets, doc, workflow],
+  );
+  const looksThroughDone =
+    Boolean(search.trim()) ||
+    (filter.gaps?.length ?? 0) > 0 ||
+    (filter.statuses ?? []).some((status) => isClosed(workflow, { status }));
+  const hiddenIds = useMemo(
+    () =>
+      showDone || looksThroughDone || doneIds.size === 0
+        ? NO_IDS
+        : new Set(
+            [...doneIds].filter(
+              (id) => !keptIds.has(id) && !expandedIds.has(id) && id !== splitSelectedId,
+            ),
+          ),
+    [showDone, looksThroughDone, doneIds, keptIds, expandedIds, splitSelectedId],
+  );
   const typesLabel = `Manage ${isTickets ? 'ticket' : 'requirement'} types`;
   const [isAddingFromWorkspace, setIsAddingFromWorkspace] = useState(false);
   const [isManagingRelationshipTypes, setIsManagingRelationshipTypes] = useState(false);
@@ -354,7 +435,7 @@ export function RequirementsView({
   const {
     requirementsStoreRef,
     onAddChildItem,
-    onUpdateItem,
+    onUpdateItem: updateItem,
     onConvertItemType,
     onConvertAllItemsOfType,
     onDeleteItem,
@@ -370,6 +451,13 @@ export function RequirementsView({
     onDeleteCustomRelationshipType,
     onSetRelationshipTypeBlockerSide,
   } = useRequirementStoreActions({ requirementsStore, onFocusedItemChange });
+  const onUpdateItem = useCallback<typeof updateItem>(
+    (id, patch) => {
+      if (isTickets && patch.status && isClosed(workflow, patch)) keepShown([id]);
+      updateItem(id, patch);
+    },
+    [isTickets, workflow, keepShown, updateItem],
+  );
   const onFocusHandledRef = useRef(onFocusHandled);
   // Was one layout effect together with requirementsStoreRef's, which now
   // lives in useRequirementStoreActions. Each ref is still set in the layout
@@ -381,24 +469,27 @@ export function RequirementsView({
   useEffect(() => {
     saveRequirementsViewPrefs(documentId, {
       groupBy,
-      sortBy,
+      sortBy: sort.by,
+      sortDescending: sort.isDescending,
+      showDone,
       layout,
       collapsedIds: [...collapsedIds],
       foldedIds: [...foldedIds],
       collapsedSectionKeys: [...collapsedSectionKeys],
       lastVerbByTypeId,
-      filter,
+      filter: chosenFilter,
     });
   }, [
     documentId,
     groupBy,
-    sortBy,
+    sort,
+    showDone,
     layout,
     collapsedIds,
     foldedIds,
     collapsedSectionKeys,
     lastVerbByTypeId,
-    filter,
+    chosenFilter,
   ]);
 
   const onToggleCollapsed = useCallback((itemId: string) => {
@@ -488,9 +579,14 @@ export function RequirementsView({
     groupBy,
     diagramRoot,
     filter,
+    hiddenIds,
     existingSprintIds,
     existingMemberIds,
-    sortBy,
+    sortBy: sort.by,
+    sortDescending: sort.isDescending,
+    programIncrements,
+    team,
+    mergeRequestNeedOf,
     priorityLevels,
     openCommentItemIds,
   });
@@ -546,9 +642,17 @@ export function RequirementsView({
 
   const onApplyBulk = useCallback(
     (updates: BulkItemUpdate[]) => {
-      if (updates.length > 0) requirementsStoreRef.current.updateItems(updates);
+      if (updates.length === 0) return;
+      if (isTickets) {
+        keepShown(
+          updates
+            .filter(({ patch }) => patch.status && isClosed(workflow, patch))
+            .map(({ id }) => id),
+        );
+      }
+      requirementsStoreRef.current.updateItems(updates);
     },
-    [requirementsStoreRef],
+    [requirementsStoreRef, isTickets, workflow, keepShown],
   );
 
   const exitSelectMode = () => {
@@ -557,6 +661,7 @@ export function RequirementsView({
     bulkRangeRef.current.anchorId = null;
   };
 
+  const isMyWork = filter.assigneeIds?.length === 1 && filter.assigneeIds[0] === myMemberId;
   const isNarrowed = Boolean(search.trim()) || filterActive;
 
   const coverage = useMemo(
@@ -599,6 +704,7 @@ export function RequirementsView({
     hierarchyIndex,
     outlineSectionOf: new Map<string, string>(),
     collapsedSectionKeys,
+    hiddenIds,
   });
 
   const flash = useCallback((itemId: string) => {
@@ -700,6 +806,14 @@ export function RequirementsView({
         scrollTo(el);
         return;
       }
+      if (nav.hiddenIds.has(itemId)) {
+        keepShown([itemId]);
+        requestAnimationFrame(() => {
+          const shown = findCardElement(itemId, fromSectionKey);
+          if (shown) scrollTo(shown);
+        });
+        return;
+      }
       if (nav.groupBy !== 'epic') return;
       const ancestors = ancestorsOf(itemId);
       if (ancestors.size === 0) return;
@@ -709,7 +823,7 @@ export function RequirementsView({
         if (unfolded) scrollTo(unfolded);
       });
     },
-    [flash, pushHistory],
+    [flash, pushHistory, keepShown],
   );
 
   const goBack = () => {
@@ -747,8 +861,17 @@ export function RequirementsView({
       hierarchyIndex,
       outlineSectionOf,
       collapsedSectionKeys,
+      hiddenIds,
     };
-  }, [layout, groupBy, selectedItemId, hierarchyIndex, outlineSectionOf, collapsedSectionKeys]);
+  }, [
+    layout,
+    groupBy,
+    selectedItemId,
+    hierarchyIndex,
+    outlineSectionOf,
+    collapsedSectionKeys,
+    hiddenIds,
+  ]);
 
   const activeIndex = useMemo(() => {
     if (!search.trim() || visibleItems.length === 0) return 0;
@@ -845,7 +968,7 @@ export function RequirementsView({
    */
   const focusIsHidden =
     Boolean(focusItemId) &&
-    isNarrowed &&
+    (isNarrowed || hiddenIds.size > 0) &&
     !visibleItems.some((item) => item.id === focusItemId) &&
     doc.items.some((item) => item.id === focusItemId);
   useEffect(() => {
@@ -856,6 +979,7 @@ export function RequirementsView({
       if (focusIsHidden) {
         setSearch('');
         setFilter({});
+        keepShown([focusItemId]);
         return;
       }
       setExpandedIds((prev) => (prev.has(focusItemId) ? prev : new Set(prev).add(focusItemId)));
@@ -863,7 +987,7 @@ export function RequirementsView({
       onFocusHandledRef.current?.();
     });
     return () => cancelAnimationFrame(frame);
-  }, [focusItemId, focusIsHidden, onNavigateToItem]);
+  }, [focusItemId, focusIsHidden, onNavigateToItem, keepShown]);
 
   const trimmedSearch = search.trim();
 
@@ -1363,7 +1487,7 @@ export function RequirementsView({
               className={isFilterBarOpen || filterActive ? 'active' : undefined}
               aria-pressed={isFilterBarOpen || filterActive}
               onClick={() => setIsFilterBarOpen((open) => !open)}
-              title="Filter by status, priority, assignee, sprint, tag or champion"
+              title={`Filter by status, priority, assignee, sprint, tag${hasMergeRequests ? ', champion or merge requests' : ' or champion'}`}
             >
               <Filter size={12} />
               <span>Filter</span>
@@ -1371,6 +1495,28 @@ export function RequirementsView({
                 <span className="requirements-view__filter-count">{activeFilterCount(filter)}</span>
               )}
             </button>
+            {isTickets && myMemberId !== null && (
+              <button
+                type="button"
+                className={isMyWork ? 'active' : undefined}
+                aria-pressed={isMyWork}
+                onClick={() =>
+                  setFilter((prev) =>
+                    isMyWork
+                      ? clearFilterKey(prev, 'assigneeIds')
+                      : { ...prev, assigneeIds: [myMemberId] },
+                  )
+                }
+                title={
+                  isMyWork
+                    ? 'Showing only tickets assigned to you'
+                    : 'Show only tickets assigned to you'
+                }
+              >
+                <User size={12} />
+                <span>My work</span>
+              </button>
+            )}
             {canEdit && (
               <button
                 type="button"
@@ -1391,11 +1537,15 @@ export function RequirementsView({
             <span className="requirements-view__toolbar-label">Sort by</span>
             <MenuPicker
               label="Sort by"
-              value={sortBy}
+              value={sort.by}
               placeholder="Default"
               width={150}
-              options={SORT_BY_OPTIONS}
-              onChange={(id) => setSortBy(id as RequirementsSortBy)}
+              options={
+                hasMergeRequests
+                  ? SORT_BY_OPTIONS
+                  : SORT_BY_OPTIONS.filter(({ id }) => id !== 'merge-requests')
+              }
+              onChange={(id) => setSort({ by: id as RequirementsSortBy, isDescending: false })}
             />
           </div>
           <div className="requirements-view__group-by">
@@ -1512,7 +1662,37 @@ export function RequirementsView({
         </div>
       </div>
 
-      <RequirementsCoverageBar coverage={coverage}>
+      <RequirementsCoverageBar
+        coverage={coverage}
+        noun={isTickets ? 'ticket' : 'item'}
+        after={
+          doneIds.size > 0 && (
+            <label
+              className="requirements-view__show-done"
+              title={
+                looksThroughDone
+                  ? 'What you are looking for is looked for among finished tickets too'
+                  : 'List the tickets that are done or were dropped too'
+              }
+            >
+              <span className="toggle-switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={showDone || looksThroughDone}
+                  disabled={looksThroughDone}
+                  onChange={(event) => {
+                    setShowDone(event.target.checked);
+                    setKeptIds(NO_IDS);
+                  }}
+                />
+                <span className="toggle-slider" />
+              </span>
+              Show done <span className="requirements-coverage__of">({doneIds.size})</span>
+            </label>
+          )
+        }
+      >
         <div className="requirements-view__gaps" role="group" aria-label="Show only gaps">
           {GAP_CHIPS.map(({ gap, label, title, count }) => {
             const missing = count(coverage, openCommentItemIds?.size ?? 0);
@@ -1541,6 +1721,7 @@ export function RequirementsView({
           team={team}
           programIncrements={programIncrements}
           allTags={allTags}
+          hasMergeRequests={hasMergeRequests}
           shownCount={visibleUniqueItems.length}
           totalCount={doc.items.length}
         />
@@ -1570,9 +1751,10 @@ export function RequirementsView({
         />
       )}
 
-      {/* A document's table says nothing about merge requests. */}
-      {(layout !== 'table' || isTickets) && (
-        <AskAboutCards items={visibleItems} openOnly={layout !== 'list'} />
+      {/* A document's table says nothing about merge requests. Choosing by
+          them needs to know about the ones not shown too. */}
+      {(layout !== 'table' || isTickets || answers) && (
+        <AskAboutCards items={answers ? doc.items : visibleItems} openOnly={layout !== 'list'} />
       )}
       {layout === 'split' ? (
         <div className="requirements-split">
@@ -1580,7 +1762,7 @@ export function RequirementsView({
             {doc.items.length === 0 ? (
               <p className="requirements-view__empty">No {noun} yet.</p>
             ) : visibleItems.length === 0 ? (
-              <p className="requirements-view__empty">No matches.</p>
+              <p className="requirements-view__empty">{isNarrowed ? 'No matches.' : ALL_DONE}</p>
             ) : (
               <RequirementsOutline
                 doc={doc}
@@ -1624,7 +1806,9 @@ export function RequirementsView({
               <p className="requirements-view__empty">{emptyText}</p>
             ) : visibleItems.length === 0 ? (
               <p className="requirements-view__empty">
-                No {noun} match your search{filterActive ? ' and filters' : ''}.
+                {isNarrowed
+                  ? `No ${noun} match your search${filterActive ? ' and filters' : ''}.`
+                  : ALL_DONE}
               </p>
             ) : (
               <RequirementsTable
@@ -1635,6 +1819,9 @@ export function RequirementsView({
                 commentCountByItemId={commentCountByItemId}
                 openCommentCountByItemId={comments?.openCountByItem}
                 sections={tableSections}
+                sort={sort}
+                onSort={onSort}
+                onUpdateItem={canEdit ? onUpdateItem : undefined}
                 linkedNodesByItemId={linkedNodesByItemId}
                 expandedIds={expandedIds}
                 onToggleExpanded={onToggleExpanded}
@@ -1667,7 +1854,9 @@ export function RequirementsView({
               <p className="requirements-view__empty">{emptyText}</p>
             ) : visibleItems.length === 0 ? (
               <p className="requirements-view__empty">
-                No {noun} match your search{filterActive ? ' and filters' : ''}.
+                {isNarrowed
+                  ? `No ${noun} match your search${filterActive ? ' and filters' : ''}.`
+                  : ALL_DONE}
               </p>
             ) : groupBy === 'epic' ? (
               <>

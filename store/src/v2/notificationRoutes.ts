@@ -24,7 +24,8 @@
  * Someone is also told when a workspace's ticket is given to them, and when
  * one of theirs is no longer blocked (workNotices.ts). Those name the
  * workspace instead of a document, and are shown only while the caller may
- * read it.
+ * read it. So do the ones about a ticket's merge requests: its pipeline
+ * failed, someone asked for changes, or it is ready to merge (gitlabSync.ts).
  *
  * And an owner is told when the workspace's GitLab token is about to stop
  * working, and when it has. Nothing in the store runs on a schedule, so
@@ -49,6 +50,7 @@ import {
   workspaceFor,
 } from './context.ts';
 import { createEventLog } from './eventLog.ts';
+import type { Need } from './gitlabRules.ts';
 import { readToken, warningDue } from './gitlabToken.ts';
 
 /** Notifications one person may hold; the oldest make way for new ones. */
@@ -79,7 +81,7 @@ interface MentionNotice {
   read?: boolean;
 }
 
-export type WorkNoticeKind = 'assigned' | 'unblocked';
+export type WorkNoticeKind = 'assigned' | 'unblocked' | Need;
 
 /** About a ticket or epic of a workspace. */
 interface WorkNotification {
@@ -230,7 +232,8 @@ export async function notifyWork(
   context: V2Context,
   userId: string,
   workspaceId: string,
-  notices: readonly { kind: WorkNoticeKind; itemId: string; title: string }[],
+  /** `by` is who did it, where that is not the caller. */
+  notices: readonly { kind: WorkNoticeKind; itemId: string; title: string; by?: string }[],
   createdAt: string,
 ): Promise<void> {
   const { caller } = context;
@@ -244,7 +247,7 @@ export async function notifyWork(
         kind: notice.kind,
         workspaceId,
         itemId: notice.itemId,
-        from: { userId: caller.principal.userId, name: caller.displayName },
+        from: { userId: caller.principal.userId, name: notice.by ?? caller.displayName },
         excerpt: notice.title.slice(0, MAX_EXCERPT),
         createdAt,
       },

@@ -1,3 +1,4 @@
+import { formatPlanDateRange } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { Palmtree, ShieldAlert } from 'lucide-react';
 import { initials } from '../../common/utils/string';
@@ -90,7 +91,9 @@ export function SprintCapacityMatrix({
                       {summary.sprintName}
                     </strong>
                     <span className="sprint-matrix-cell__dates">
-                      {summary.startDate} → {summary.endDate}
+                      {summary.startDate &&
+                        summary.endDate &&
+                        formatPlanDateRange(summary.startDate, summary.endDate)}
                     </span>
                   </div>
                 </td>

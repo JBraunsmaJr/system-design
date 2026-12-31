@@ -16,7 +16,7 @@ const ACTIONS: { id: AutomationAction; label: string; description: string }[] = 
   {
     id: 'links',
     label: 'Set links',
-    description: 'Add and remove links on tickets, such as pull requests. A link moves no status.',
+    description: 'Add and remove links on tickets, such as merge requests. A link moves no status.',
   },
   {
     id: 'status',

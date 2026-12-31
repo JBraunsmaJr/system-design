@@ -566,7 +566,7 @@ function RequirementCardImpl({
       {!collapsed && isItemWorkable(doc, item) && (
         <div className="requirement-card__diagrams">
           <div className="requirement-card__diagrams-header">
-            <span>Pull requests and links</span>
+            <span>Merge requests and links</span>
           </div>
           <ItemLinksSection
             item={item}

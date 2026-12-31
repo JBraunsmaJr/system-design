@@ -1,3 +1,4 @@
+import { formatPlanDate, formatPlanDateRange } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useRef, useState } from 'react';
@@ -224,7 +225,7 @@ export function SprintBoardColumn({
         </div>
         <div className="pi-board-column__meta">
           <span className="pi-board-column__dates">
-            {range ? `${range.startDate} → ${range.endDate}` : '—'}
+            {range ? formatPlanDateRange(range.startDate, range.endDate) : '—'}
           </span>
           <span className="pi-board-column__duration">{sprint.durationDays}d</span>
         </div>
@@ -315,7 +316,7 @@ export function SprintBoardColumn({
             isAtRisk
               ? `Same sprint as its blocker ${dropConflict.blocker.id}${dropConflict.blocker.title ? ` (${dropConflict.blocker.title})` : ''} - allowed, but make sure ${dropConflict.blocker.id} is done first.`
               : dropConflict.blockerRange
-                ? `Can't schedule here - blocked by ${dropConflict.blocker.id}${dropConflict.blocker.title ? ` (${dropConflict.blocker.title})` : ''}, which isn't finished until ${dropConflict.blockerRange.endDate}.`
+                ? `Can't schedule here - blocked by ${dropConflict.blocker.id}${dropConflict.blocker.title ? ` (${dropConflict.blocker.title})` : ''}, which isn't finished until ${formatPlanDate(dropConflict.blockerRange.endDate)}.`
                 : `Can't schedule here - blocked by ${dropConflict.blocker.id}${dropConflict.blocker.title ? ` (${dropConflict.blocker.title})` : ''}, which isn't scheduled yet.`
           }
         >
@@ -324,7 +325,7 @@ export function SprintBoardColumn({
             {isAtRisk
               ? `Same sprint as blocker ${dropConflict.blocker.id} - do that first`
               : dropConflict.blockerRange
-                ? `Blocked by ${dropConflict.blocker.id} (ends ${dropConflict.blockerRange.endDate})`
+                ? `Blocked by ${dropConflict.blocker.id} (ends ${formatPlanDate(dropConflict.blockerRange.endDate)})`
                 : `Blocked by ${dropConflict.blocker.id} (unscheduled)`}
           </span>
         </div>

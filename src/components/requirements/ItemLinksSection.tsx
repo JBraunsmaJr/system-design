@@ -32,7 +32,7 @@ function MovedByGitlab({ item }: { item: RequirementItem }) {
 }
 
 /**
- * A work item's links: its pull requests, and anything else worth a click
+ * A work item's links: its merge requests, and anything else worth a click
  * (itemLinks.ts). Pasting an address and pressing Enter adds one. On a
  * workspace's ticket, each merge request says what it is waiting for.
  */
@@ -123,7 +123,7 @@ export function ItemLinksSection({
             type="url"
             inputMode="url"
             value={draft}
-            placeholder="Paste a pull request or any other link"
+            placeholder="Paste a merge request or any other link"
             aria-label={`Add a link to ${item.id}`}
             aria-invalid={refused}
             onChange={(event) => {

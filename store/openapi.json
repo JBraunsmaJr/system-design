@@ -7897,8 +7897,16 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["mention", "assigned", "unblocked", "gitlab-token"],
-            "description": "`mention`: a comment mentions the caller. `assigned`: a ticket or epic of a workspace was given to them. `unblocked`: one of theirs is no longer waiting on other work. `gitlab-token`: the GitLab token of a workspace the caller owns runs out within 14 days, within 3, or has; given once for each."
+            "enum": [
+              "mention",
+              "assigned",
+              "unblocked",
+              "pipeline-failed",
+              "changes-requested",
+              "ready-to-merge",
+              "gitlab-token"
+            ],
+            "description": "`mention`: a comment mentions the caller. `assigned`: a ticket or epic of a workspace was given to them. `unblocked`: one of theirs is no longer waiting on other work. `pipeline-failed`, `changes-requested` and `ready-to-merge`: that became so of the merge requests on a ticket of theirs; each is taken back when it no longer is, and `from` is GitLab or whoever asked for the changes. `gitlab-token`: the GitLab token of a workspace the caller owns runs out within 14 days, within 3, or has; given once for each."
           },
           "docId": {
             "type": "string",

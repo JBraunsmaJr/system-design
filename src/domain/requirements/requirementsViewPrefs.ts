@@ -4,20 +4,21 @@
 // layout must not change anyone else's view. Same namespacing and "a
 // convenience, never a blocker" error handling as presenceIdentity.ts.
 
+import { SORT_KEYS, type RequirementsSortBy } from './itemSort';
 import { normalizeFilter, type RequirementsFilter } from './requirementsFilter';
 
-export type RequirementsGroupBy = 'type' | 'category' | 'epic';
+export type RequirementsGroupBy = 'type' | 'category' | 'epic' | 'status' | 'sprint' | 'assignee';
 /** `table` is one line per item with the rest a click away, `list` is every
  * item as a full card, `split` is an outline beside one open item. */
 export type RequirementsLayout = 'table' | 'list' | 'split';
 
-/** The order of items within a group: `manual` is the document's own order,
- * `priority` puts the most urgent work first (see workPriority.ts). */
-export type RequirementsSortBy = 'manual' | 'priority';
-
 export interface RequirementsViewPrefs {
   groupBy?: RequirementsGroupBy;
   sortBy?: RequirementsSortBy;
+  /** The other way around. */
+  sortDescending?: boolean;
+  /** Whether a workspace's finished tickets are listed too. */
+  showDone?: boolean;
   layout?: RequirementsLayout;
   /** Items whose cards are collapsed to their header. By item id, so an
    * item shown twice (under two epics) is collapsed in both places. */
@@ -39,8 +40,14 @@ export interface RequirementsViewPrefs {
 }
 
 const KEY_PREFIX = 'system-design-editor:requirements-view:';
-const GROUP_BY_VALUES: readonly RequirementsGroupBy[] = ['type', 'category', 'epic'];
-const SORT_BY_VALUES: readonly RequirementsSortBy[] = ['manual', 'priority'];
+const GROUP_BY_VALUES: readonly RequirementsGroupBy[] = [
+  'type',
+  'category',
+  'epic',
+  'status',
+  'sprint',
+  'assignee',
+];
 const LAYOUT_VALUES: readonly RequirementsLayout[] = ['table', 'list', 'split'];
 
 function keyFor(documentId: string | undefined): string {
@@ -63,9 +70,11 @@ export function loadRequirementsViewPrefs(documentId?: string): RequirementsView
     if (GROUP_BY_VALUES.includes(parsed.groupBy as RequirementsGroupBy)) {
       prefs.groupBy = parsed.groupBy as RequirementsGroupBy;
     }
-    if (SORT_BY_VALUES.includes(parsed.sortBy as RequirementsSortBy)) {
+    if (SORT_KEYS.includes(parsed.sortBy as RequirementsSortBy)) {
       prefs.sortBy = parsed.sortBy as RequirementsSortBy;
     }
+    if (parsed.sortDescending === true) prefs.sortDescending = true;
+    if (parsed.showDone === true) prefs.showDone = true;
     if (LAYOUT_VALUES.includes(parsed.layout as RequirementsLayout)) {
       prefs.layout = parsed.layout as RequirementsLayout;
     }

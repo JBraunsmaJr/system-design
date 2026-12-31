@@ -12,7 +12,7 @@ import type { MergeRequestAnswer } from '../gitlab.ts';
 import { workspaceGitlabLogId } from '../documentCatalog.ts';
 import type { V2Context } from './context.ts';
 import { createEventLog } from './eventLog.ts';
-import type { Stage } from './gitlabRules.ts';
+import type { Need, Stage } from './gitlabRules.ts';
 
 export interface GitlabSettings {
   /** What GitLab signs its calls with, sealed. Null until an owner gives it. */
@@ -78,6 +78,8 @@ interface Snapshot {
   linked: Pair[];
   dismissed: Pair[];
   stages: [string, Stage | null][];
+  /** Absent in one written before needs were kept. */
+  needs?: [string, Need[]][];
   problem: string | null;
   eventAt: number | null;
   searchedAt: number | null;
@@ -95,6 +97,8 @@ export interface GitlabState {
   dismissed: Pair[];
   /** Where each ticket's merge requests last put it. */
   stages: Map<string, Stage | null>;
+  /** What each ticket's merge requests need of whoever has it. */
+  needs: Map<string, Need[]>;
   /** Why GitLab could not be asked, the last time it was. */
   problem: string | null;
   /** When GitLab last called. */
@@ -110,6 +114,7 @@ export type GitlabEvent =
   | { t: 'linked'; pairs: Pair[] }
   | { t: 'unlinked'; pairs: Pair[]; dismissed: boolean }
   | { t: 'stages'; stages: [string, Stage | null][]; all?: boolean }
+  | { t: 'needs'; needs: [string, Need[]][] }
   | { t: 'said'; problem?: string | null; eventAt?: number; searchedAt?: number }
   /** The token is another one: what the last was told is not its to give. */
   | { t: 'clear' }
@@ -124,6 +129,7 @@ function fold(events: GitlabEvent[]): GitlabState {
     linked: [],
     dismissed: [],
     stages: new Map(),
+    needs: new Map(),
     problem: null,
     eventAt: null,
     searchedAt: null,
@@ -138,6 +144,7 @@ function fold(events: GitlabEvent[]): GitlabState {
           linked: [...event.state.linked],
           dismissed: [...event.state.dismissed],
           stages: new Map(event.state.stages),
+          needs: new Map(event.state.needs),
         };
         break;
       case 'answers':
@@ -168,6 +175,12 @@ function fold(events: GitlabEvent[]): GitlabState {
         if (event.all) state.stages.clear();
         for (const [itemId, stage] of event.stages) state.stages.set(itemId, stage);
         break;
+      case 'needs':
+        for (const [itemId, needs] of event.needs) {
+          if (needs.length > 0) state.needs.set(itemId, needs);
+          else state.needs.delete(itemId);
+        }
+        break;
       case 'said':
         if (event.problem !== undefined) state.problem = event.problem;
         if (event.eventAt !== undefined) state.eventAt = event.eventAt;
@@ -194,6 +207,7 @@ const stateLog = createEventLog<GitlabEvent, GitlabState>({
       answers: [...state.answers.values()],
       stale: [...state.stale],
       stages: [...state.stages],
+      needs: [...state.needs],
     },
   }),
   compactAfter: 100,

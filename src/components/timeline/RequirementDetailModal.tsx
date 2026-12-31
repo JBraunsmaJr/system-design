@@ -1,3 +1,8 @@
+import {
+  formatPlanDate,
+  formatPlanDateInFull,
+  formatPlanDateRange,
+} from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { ItemReleaseFields } from '../requirements/ItemReleaseFields';
 import { WorkspaceBadge } from '../requirements/WorkspaceBadge';
@@ -342,7 +347,7 @@ export function RequirementDetailModal({
             {sprintInfo.startDate && sprintInfo.endDate && (
               <span className="requirement-detail-modal__dates">
                 {' '}
-                ({sprintInfo.startDate} → {sprintInfo.endDate})
+                ({formatPlanDateRange(sprintInfo.startDate, sprintInfo.endDate)})
               </span>
             )}
           </span>
@@ -362,9 +367,9 @@ export function RequirementDetailModal({
             <strong style={{ color: '#8b5cf6' }}>Inferred Schedule:</strong>{' '}
             {epicSchedule.startDate ? (
               <>
-                {epicSchedule.startDate} →{' '}
+                {formatPlanDate(epicSchedule.startDate)} –{' '}
                 {epicSchedule.endDate ? (
-                  epicSchedule.endDate
+                  formatPlanDateInFull(epicSchedule.endDate)
                 ) : (
                   <span style={{ color: '#f59e0b' }}>
                     Open-ended ({epicSchedule.unscheduledChildrenCount} unscheduled)
@@ -595,7 +600,7 @@ export function RequirementDetailModal({
 
         {isItemWorkable(doc, item) && (
           <div className="requirement-detail-modal__section" style={{ marginTop: '16px' }}>
-            <span className="requirement-detail-modal__desc-label">Pull requests and links</span>
+            <span className="requirement-detail-modal__desc-label">Merge requests and links</span>
             <ItemLinksSection
               item={item}
               onChange={onUpdateItem ? (links) => onUpdateItem(item.id, { links }) : undefined}

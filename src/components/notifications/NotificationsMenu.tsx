@@ -49,19 +49,31 @@ function What({ notification }: { notification: Notification }) {
     );
   }
   const item = <span className="notifications-menu__item-id">{notification.itemId}</span>;
-  if (notification.kind === 'unblocked') return <>{item} is no longer blocked</>;
+  switch (notification.kind) {
+    case 'unblocked':
+      return <>{item} is no longer blocked</>;
+    case 'pipeline-failed':
+      return <>The pipeline failed on {item}</>;
+    case 'ready-to-merge':
+      return <>{item} is ready to merge</>;
+  }
+  const did = {
+    assigned: 'assigned you',
+    'changes-requested': 'asked for changes on',
+    mention: 'mentioned you on',
+  }[notification.kind];
   return (
     <>
-      <strong>{notification.fromName}</strong>{' '}
-      {notification.kind === 'assigned' ? 'assigned you' : 'mentioned you on'} {item}
+      <strong>{notification.fromName}</strong> {did} {item}
     </>
   );
 }
 
 /**
  * The bell in the toolbar: the comments that mention the signed-in person,
- * the tickets given to them, the ones no longer blocked and the GitLab
- * tokens running out, with a count of the ones not yet read.
+ * the tickets given to them, the ones no longer blocked, the ones whose merge
+ * requests need them and the GitLab tokens running out, with a count of the
+ * ones not yet read.
  *
  * Choosing one goes to what it is about and marks it read. Each can also be
  * marked read or unread, or dismissed, without going anywhere; dismissing
@@ -142,8 +154,8 @@ export function NotificationsMenu({ storeUrl, onOpen }: NotificationsMenuProps) 
             {items.length === 0 ? (
               <p className="notifications-menu__empty">
                 No notifications. You are told here when someone mentions you in a comment or
-                assigns you a workspace ticket, when one of yours is no longer blocked, and when a
-                GitLab token of a workspace you own runs out.
+                assigns you a workspace ticket, when one of yours is no longer blocked or its merge
+                request needs you, and when a GitLab token of a workspace you own runs out.
               </p>
             ) : (
               <ul className="notifications-menu__list">

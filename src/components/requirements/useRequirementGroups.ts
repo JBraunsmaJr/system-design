@@ -19,13 +19,14 @@ import {
   flattenEpicTreeMatches,
   sortEpicTree,
 } from '../../domain/requirements/requirementsHierarchy';
-import type {
-  RequirementsGroupBy,
-  RequirementsSortBy,
-} from '../../domain/requirements/requirementsViewPrefs';
+import type { RequirementsGroupBy } from '../../domain/requirements/requirementsViewPrefs';
+import { type RequirementsSortBy, sortItemsBy } from '../../domain/requirements/itemSort';
+import { groupWork, type ItemGroup, isWorkGrouping } from '../../domain/requirements/workGroups';
+import type { MergeRequestNeed } from '../../domain/timeline/boardMergeRequests';
+import type { ProgramIncrement } from '../../domain/timeline/programIncrements';
+import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import {
   DEFAULT_WORK_PRIORITIES,
-  sortByWorkPriority,
   type WorkPriorityLevel,
 } from '../../domain/requirements/workPriority';
 import {
@@ -49,13 +50,6 @@ function pickDefaultChildTypeId(itemTypes: RequirementItemType[]): string | unde
   );
 }
 
-export interface ItemGroup {
-  key: string;
-  label: string;
-  color: string;
-  items: RequirementItem[];
-}
-
 export interface UseRequirementGroupsOptions {
   doc: RequirementsDocument;
   search: string;
@@ -64,6 +58,8 @@ export interface UseRequirementGroupsOptions {
   /** Status/assignee/sprint/tag narrowing, applied together with the
    * search - see requirementsFilter.ts. */
   filter?: RequirementsFilter;
+  /** Items left out before anything else is looked at. Must be stable. */
+  hiddenIds?: ReadonlySet<string>;
   /** For the filter's "backlog" and "unassigned" values: a sprint or
    * member id that no longer exists counts as none. Both must be stable
    * (memoized by the caller). */
@@ -71,6 +67,14 @@ export interface UseRequirementGroupsOptions {
   existingMemberIds?: ReadonlySet<string>;
   /** The order within each group, and among siblings in the epic tree. */
   sortBy?: RequirementsSortBy;
+  sortDescending?: boolean;
+  /** For grouping and sorting by sprint and by who has an item. Both must be
+   * stable. */
+  programIncrements?: readonly ProgramIncrement[];
+  team?: TeamDocument;
+  /** What an open ticket's merge requests need, for the filter and the sort.
+   * Must be stable. Left out where nothing says. */
+  mergeRequestNeedOf?: (item: RequirementItem) => MergeRequestNeed | null;
   /** The team's priority levels, for the priority filter and sort. Must be
    * stable (memoized by the caller). */
   priorityLevels?: readonly WorkPriorityLevel[];
@@ -79,6 +83,7 @@ export interface UseRequirementGroupsOptions {
 }
 
 const NO_IDS: ReadonlySet<string> = new Set();
+const NO_INCREMENTS: readonly ProgramIncrement[] = [];
 
 /**
  * What the Requirements view shows and in what order: the search-filtered
@@ -102,9 +107,14 @@ export function useRequirementGroups({
   groupBy,
   diagramRoot,
   filter = EMPTY_REQUIREMENTS_FILTER,
+  hiddenIds = NO_IDS,
   existingSprintIds = NO_IDS,
   existingMemberIds,
   sortBy = 'manual',
+  sortDescending = false,
+  programIncrements = NO_INCREMENTS,
+  team,
+  mergeRequestNeedOf,
   priorityLevels = DEFAULT_WORK_PRIORITIES,
   openCommentItemIds,
 }: UseRequirementGroupsOptions) {
@@ -148,7 +158,7 @@ export function useRequirementGroups({
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q && !filterActive) return doc.items;
+    if (!q && !filterActive && hiddenIds.size === 0) return doc.items;
     const context = {
       doc,
       championsByItemId,
@@ -158,6 +168,7 @@ export function useRequirementGroups({
       priorityLevels,
       workflow,
       openCommentItemIds,
+      mergeRequestNeedOf,
     };
     const textMatches = (item: RequirementItem) => {
       if (item.id.toLowerCase().includes(q)) return true;
@@ -172,13 +183,16 @@ export function useRequirementGroups({
     };
     return doc.items.filter(
       (item) =>
-        (!filterActive || itemMatchesFilter(item, filter, context)) && (!q || textMatches(item)),
+        !hiddenIds.has(item.id) &&
+        (!filterActive || itemMatchesFilter(item, filter, context)) &&
+        (!q || textMatches(item)),
     );
   }, [
     doc,
     search,
     filter,
     filterActive,
+    hiddenIds,
     existingSprintIds,
     existingMemberIds,
     linkedItemIds,
@@ -186,16 +200,35 @@ export function useRequirementGroups({
     workflow,
     openCommentItemIds,
     championsByItemId,
+    mergeRequestNeedOf,
   ]);
 
-  /** A group's items in the chosen order. Sorting by priority is stable, so
-   * items at the same level keep the document's order. */
+  /** A group's items in the chosen order. */
   const sortItems = useMemo(
     () =>
-      sortBy === 'priority'
-        ? (items: RequirementItem[]) => sortByWorkPriority(items, priorityLevels)
-        : undefined,
-    [sortBy, priorityLevels],
+      sortBy === 'manual'
+        ? undefined
+        : (items: RequirementItem[]) =>
+            sortItemsBy(items, sortBy, sortDescending, {
+              doc,
+              workflow,
+              priorityLevels,
+              programIncrements,
+              team,
+              linkedNodesByItemId,
+              mergeRequestNeedOf,
+            }),
+    [
+      sortBy,
+      sortDescending,
+      doc,
+      workflow,
+      priorityLevels,
+      programIncrements,
+      team,
+      linkedNodesByItemId,
+      mergeRequestNeedOf,
+    ],
   );
 
   /**
@@ -216,7 +249,7 @@ export function useRequirementGroups({
       hierarchyIndex,
     );
     const shown =
-      !search.trim() && !filterActive
+      !search.trim() && !filterActive && hiddenIds.size === 0
         ? tree
         : filterEpicTree(tree, new Set(filteredItems.map((i) => i.id)));
     return sortItems ? sortEpicTree(shown, sortItems) : shown;
@@ -229,6 +262,7 @@ export function useRequirementGroups({
     filteredItems,
     search,
     filterActive,
+    hiddenIds,
     sortItems,
   ]);
 
@@ -270,6 +304,11 @@ export function useRequirementGroups({
         }))
         .filter((g) => g.items.length > 0);
     }
+    if (isWorkGrouping(groupBy)) {
+      return groupWork(groupBy, filteredItems, { doc, workflow, programIncrements, team }).map(
+        (group) => ({ ...group, items: inOrder(group.items) }),
+      );
+    }
     const seenCategoryKeys = new Set<string>();
     const categoryGroups = doc.categories
       .filter((cat) => {
@@ -296,7 +335,7 @@ export function useRequirementGroups({
       });
     }
     return categoryGroups;
-  }, [groupBy, doc.itemTypes, doc.categories, filteredItems, sortItems]);
+  }, [groupBy, doc, workflow, programIncrements, team, filteredItems, sortItems]);
 
   const defaultChildTypeId = useMemo(() => pickDefaultChildTypeId(doc.itemTypes), [doc.itemTypes]);
 

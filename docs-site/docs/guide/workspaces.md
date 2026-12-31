@@ -274,7 +274,10 @@ view**. The view that opens has:
   [comments](./requirement#comments), here and when opened from the other tabs. They are the
   same ones you see on that ticket in a document. Type `@` to mention someone in the workspace.
   The table has a column each for the sprint, the assignee, the points and
-  [what the merge requests are waiting for](#merge-requests).
+  [what the merge requests are waiting for](#merge-requests). Click a column's name to
+  sort by it, and a value to change it. **My work** shows only your tickets.
+  Finished tickets are left out until you turn on **Show done**, which says how many there are. Searching, or filtering by
+  a finished status, finds them either way.
 - **Board**, **Gantt** and **Retro**: the workspace's plan across all of its
   documents, as on a document's [Plan](/guide/timeline) tab, with
   [planning poker](/guide/timeline#planning-poker) for its tickets.
@@ -313,7 +316,7 @@ so. Give each its own.
 
 ### Scrum
 
-On the workspace's **Board**, choose **Scrum** to go through the team one person at a time, full screen. It always
+On the workspace's **Board**, choose **Meetings → Scrum** to go through the team one person at a time, full screen. It always
 shows the sprint that is running. If two are, it shows both.
 
 - **Next** marks the person done and goes to whoever is next. **Back**, or choosing someone at the top, marks nobody.
@@ -346,7 +349,7 @@ editor who chooses **Go live** takes over, and leaving the scrum ends it.
 
 #### Merge requests
 
-If the workspace is connected to GitLab, each ticket that [links to a merge request](./requirement#pull-requests-and-links) shows what that is
+If the workspace is connected to GitLab, each ticket that [links to a merge request](./requirement#merge-requests-and-links) shows what that is
 waiting for: a failed pipeline, merge conflicts, requested changes, unresolved threads or approvals. It also points out a
 ticket that is still open when its merge request was merged. With several merge requests, each has its own list.
 
@@ -378,7 +381,11 @@ The bell in the toolbar, and in the workspace's own view, tells you when:
 
 - someone **assigns you** a ticket or epic that belongs to the workspace;
 - one of yours is **no longer blocked**: everything that had to be finished first is done, dropped, or no longer linked;
+- a ticket of yours **needs you in GitLab**: its pipeline failed, someone asked for changes, or it is ready to merge;
 - the **GitLab token** of a workspace you own runs out: two weeks before, three days before, and when it has.
+
+You hear about GitLab when the server does: within seconds with a [webhook](#webhook), otherwise when someone next opens
+the ticket or uses **Refresh**. What was already so when a merge request was linked isn't news.
 
 Choosing one opens the ticket in the workspace's view. You are not told about changes you make yourself or about work
 that is already closed, and a notification goes away when it stops being true, for example because the ticket went to

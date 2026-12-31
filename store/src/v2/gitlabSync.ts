@@ -7,6 +7,8 @@
  *   - a merge request is linked to the tickets its title begins with;
  *   - a ticket is moved to the status its merge requests put it in.
  *
+ * Whoever has a ticket is told when its merge requests come to need them.
+ *
  * It is never asked on a timer. What starts it is GitLab itself saying that
  * a merge request changed (gitlabWebhook.ts), someone choosing Refresh, a
  * scrum starting, or a link nothing is known about yet.
@@ -29,7 +31,14 @@ import {
 } from '../gitlab.ts';
 import type { SecretBox } from '../secrets.ts';
 import type { V2Context } from './context.ts';
-import { idsInTitle, type Stage, stageOf, statusFor } from './gitlabRules.ts';
+import {
+  idsInTitle,
+  type Need,
+  needChanges,
+  type Stage,
+  stageOf,
+  statusFor,
+} from './gitlabRules.ts';
 import {
   changeState,
   type GitlabEvent,
@@ -41,10 +50,11 @@ import {
   type SavedAnswer,
 } from './gitlabState.ts';
 import { readToken } from './gitlabToken.ts';
+import { notifyWork, withdrawWork } from './notificationRoutes.ts';
 import { inTurn } from './workHistory.ts';
 import { ownPrefixes, prefixOf } from './workIds.ts';
 import { changeItem, itemsOf, linksOf, MAX_LINKS, readWork } from './workItems.ts';
-import { closedBy, readTeam, statusesOf } from './workNotices.ts';
+import { accountsByMember, closedBy, memberNow, readTeam, statusesOf } from './workNotices.ts';
 
 export interface GitlabAccess {
   client: GitlabClient;
@@ -92,6 +102,8 @@ function describeFailure(error: unknown): string {
 
 interface Ticket {
   id: string;
+  title: string;
+  assigneeId: string | undefined;
   status: string | undefined;
   isWorkable: boolean;
   /** Its links to merge requests in this GitLab. */
@@ -115,9 +127,13 @@ function ticketsOf(work: Y.Doc, client: GitlabClient): Map<string, Ticket> {
     const id = item.get('id');
     if (typeof id !== 'string') continue;
     const status = item.get('status');
+    const title = item.get('title');
+    const assigneeId = item.get('assigneeId');
     const links = linksOf(item.get('links'));
     tickets.set(id, {
       id,
+      title: typeof title === 'string' ? title : '',
+      assigneeId: typeof assigneeId === 'string' ? assigneeId : undefined,
       status: typeof status === 'string' ? status : undefined,
       isWorkable: isWorkable(item.get('typeId')),
       requests: links.flatMap((link) => {
@@ -257,6 +273,57 @@ const audit = (
     docId: null,
     detail: { workspaceId, ...detail },
   });
+
+// --- Telling people ----------------------------------------------------------------
+
+/**
+ * Tells whoever has a ticket what GitLab now needs them for, and takes back
+ * what it no longer does. Every ticket that needed something is looked at,
+ * asked about or not: its link may be gone, or the ticket itself.
+ */
+async function tellAboutNeeds(
+  context: V2Context,
+  workspaceId: string,
+  tickets: ReadonlyMap<string, Ticket>,
+  touched: ReadonlySet<string>,
+  before: GitlabState,
+  answers: ReadonlyMap<string, SavedAnswer>,
+): Promise<void> {
+  const team = await readTeam(context, workspaceId);
+  const isClosed = closedBy(team);
+  const accounts = accountsByMember(team);
+  const whoIs = memberNow(team);
+  const as = asGitlab(context, workspaceId);
+  const at = new Date().toISOString();
+  const needs: [string, Need[]][] = [];
+  for (const itemId of new Set([...touched, ...before.needs.keys()])) {
+    const ticket = tickets.get(itemId);
+    const held = before.needs.get(itemId) ?? [];
+    const { tell, over, holds } = needChanges(
+      ticket && !isClosed(ticket.status)
+        ? ticket.requests.map(({ url }) => ({
+            before: before.answers.get(url),
+            now: answers.get(url),
+          }))
+        : [],
+      held,
+    );
+    if (holds.join() !== held.join()) needs.push([itemId, holds]);
+    const people = accounts.get(whoIs(ticket?.assigneeId) ?? '') ?? [];
+    for (const userId of people) {
+      if (over.length > 0) await withdrawWork(as, userId, { workspaceId, itemId, kinds: over });
+      if (tell.length === 0) continue;
+      const notices = tell.map(({ need, by }) => ({
+        kind: need,
+        itemId,
+        title: ticket!.title,
+        by,
+      }));
+      await notifyWork(as, userId, workspaceId, notices, at);
+    }
+  }
+  if (needs.length > 0) await changeState(context, workspaceId, { t: 'needs', needs });
+}
 
 // --- Linking by title -------------------------------------------------------------
 
@@ -550,6 +617,13 @@ async function sync(
     events.push({ t: 'said', problem: null, ...(isSearched ? { searchedAt: since } : {}) });
   }
   await changeState(context, workspaceId, ...events);
+
+  const answers = new Map(state.answers);
+  for (const answer of saved) answers.set(answer.url, answer);
+  // What GitLab said is kept whether or not anyone could be told.
+  await tellAboutNeeds(context, workspaceId, now, touched, state, answers).catch((error: unknown) =>
+    console.error('Nobody was told about a merge request:', error),
+  );
 
   const moved =
     settings.moveStatus && touched.size > 0

@@ -1,3 +1,4 @@
+import { formatPlanDateInFull, formatPlanDateRange } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useId } from 'react';
 import { Palmtree, Plus, Trash2 } from 'lucide-react';
@@ -201,11 +202,9 @@ export function TeamMemberCard({
                   <div className="pto-span-chip__info">
                     <div className="pto-span-chip__dates">
                       {isSingle ? (
-                        <span>{span.startDate}</span>
+                        <span>{formatPlanDateInFull(span.startDate)}</span>
                       ) : (
-                        <span>
-                          {span.startDate} → {span.endDate}
-                        </span>
+                        <span>{formatPlanDateRange(span.startDate, span.endDate)}</span>
                       )}
                       <span
                         className={`pto-span-chip__badge${

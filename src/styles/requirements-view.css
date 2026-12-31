@@ -2536,15 +2536,15 @@ mark.search-highlight--ellipsis {
 /* A workspace's: who has a ticket and when, in place of what a requirement
    has. */
 .requirements-table--work {
-  --requirements-table-columns: 28px 84px minmax(220px, 1fr) 76px 76px 112px 112px 132px 48px 184px;
-  min-width: 1190px;
+  --requirements-table-columns: 28px 84px minmax(200px, 1fr) 72px 84px 124px 104px 148px 60px 184px;
+  min-width: 1210px;
 }
 
 /* The type goes first: a row's id says much the same. */
 @media (max-width: 1240px) {
   .requirements-table--work {
-    --requirements-table-columns: 28px 84px minmax(220px, 1fr) 76px 112px 112px 132px 48px 184px;
-    min-width: 1100px;
+    --requirements-table-columns: 28px 84px minmax(180px, 1fr) 84px 124px 104px 148px 60px 184px;
+    min-width: 1110px;
   }
 
   .requirements-table--work .requirements-table__type {
@@ -2586,6 +2586,75 @@ mark.search-highlight--ellipsis {
   font-size: var(--text-2xs);
   font-weight: 600;
   color: var(--chrome-text-dim);
+}
+
+.requirements-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.requirements-table__sort:hover,
+.requirements-table__sort.is-sorted {
+  color: var(--chrome-text);
+}
+
+/* So that what a menu says lines up with its column's name. */
+.requirements-table__row
+  > [role='cell']:has(
+    > :is(.status-picker, .sprint-picker__trigger, .member-picker, .points-picker)
+  ) {
+  margin-left: -7px;
+}
+
+.requirements-table__row :is(.status-picker__trigger, .member-picker__trigger) > svg {
+  flex-shrink: 0;
+}
+
+/* The menus of an open item, as plain as the text around them until someone
+   points at one. */
+.requirements-table
+  .requirements-table__row
+  :is(
+    .status-picker__trigger,
+    .sprint-picker__trigger,
+    .member-picker__trigger,
+    .points-picker__trigger
+  ) {
+  max-width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  border-color: transparent !important;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.requirements-table
+  .requirements-table__row
+  :is(
+    .status-picker__trigger,
+    .sprint-picker__trigger,
+    .member-picker__trigger,
+    .points-picker__trigger
+  ):is(:hover, :focus-visible, [aria-expanded='true']) {
+  border-color: var(--chrome-border) !important;
+  background: var(--chrome-bg);
+}
+
+.requirements-table__row :is(.sprint-picker__trigger, .points-picker__trigger) > svg,
+.requirements-table__row .requirements-table__priority > .status-picker svg:first-child,
+.requirements-table__row :is(.status-picker__chevron, .member-picker__chevron) {
+  display: none;
 }
 
 .requirements-table__section {
@@ -2845,6 +2914,13 @@ mark.search-highlight--ellipsis {
 /* ---------- Gap filters (toolbar) ---------- */
 
 /* At the right end of the coverage line. */
+.requirements-view__show-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
 .requirements-view__gaps {
   display: inline-flex;
   align-items: center;

@@ -1,8 +1,7 @@
+import { formatPlanDate, formatPlanDateRange } from '../../../domain/timeline/planDates';
 import type { CSSProperties } from 'react';
 import type { PlanFocus } from '../../../domain/demos/demoBeats';
 import {
-  formatPlanDate,
-  formatPlanDateRange,
   MAX_FLAGGED_ITEMS,
   MAX_RETRO_LINES,
   type PlanFeatureRow,

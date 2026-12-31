@@ -1,3 +1,4 @@
+import { formatPlanDateInFull } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useState, useMemo, useSyncExternalStore } from 'react';
 import { PrioritySettingsCard } from './PrioritySettingsCard';
@@ -590,7 +591,7 @@ export function TeamView({
                   <div className="holidays-grid">
                     {usHolidaysCurrentYear.map((h) => (
                       <div key={h.date} className="holiday-chip">
-                        <span className="holiday-chip__date">{h.date}</span>
+                        <span className="holiday-chip__date">{formatPlanDateInFull(h.date)}</span>
                         <span className="holiday-chip__name">{h.name}</span>
                       </div>
                     ))}
@@ -696,7 +697,9 @@ export function TeamView({
                       <div key={extra.id} className="extra-day-chip">
                         <div className="extra-day-chip__content">
                           <div className="extra-day-chip__top">
-                            <span className="extra-day-chip__date">{extra.date}</span>
+                            <span className="extra-day-chip__date">
+                              {formatPlanDateInFull(extra.date)}
+                            </span>
                             <strong className="extra-day-chip__name">{extra.name}</strong>
                             <span
                               className={`extra-day-chip__badge${extra.isHalfDay ? ' is-half' : ''}`}

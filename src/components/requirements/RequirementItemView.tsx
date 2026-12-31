@@ -522,7 +522,7 @@ export function RequirementItemView({
   const linksPart =
     workable &&
     part(
-      'Pull requests and links',
+      'Merge requests and links',
       item.links?.length || null,
       <ItemLinksSection item={item} onChange={(links) => onUpdateItem(item.id, { links })} />,
     );

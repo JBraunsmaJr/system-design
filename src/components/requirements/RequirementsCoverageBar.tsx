@@ -1,3 +1,4 @@
+import plur from 'plur';
 import type { ReactNode } from 'react';
 import {
   percentOf,
@@ -6,6 +7,10 @@ import {
 
 interface RequirementsCoverageBarProps {
   coverage: RequirementsCoverage;
+  /** What one of them is called. */
+  noun?: string;
+  /** Shown after the numbers. */
+  after?: ReactNode;
   /** Shown at the right end: the gap filters. */
   children?: ReactNode;
 }
@@ -26,7 +31,12 @@ interface Measure {
  * gap filters beside them (passed as children) are what narrow the view to
  * the items still missing.
  */
-export function RequirementsCoverageBar({ coverage, children }: RequirementsCoverageBarProps) {
+export function RequirementsCoverageBar({
+  coverage,
+  noun = 'item',
+  after,
+  children,
+}: RequirementsCoverageBarProps) {
   if (coverage.total === 0) return null;
   const measures: Measure[] = [];
   if (coverage.descriptive > 0) {
@@ -73,7 +83,7 @@ export function RequirementsCoverageBar({ coverage, children }: RequirementsCove
   return (
     <div className="requirements-coverage" role="group" aria-label="Coverage">
       <span className="requirements-coverage__total">
-        {coverage.total} {coverage.total === 1 ? 'item' : 'items'}
+        {coverage.total} {plur(noun, coverage.total)}
       </span>
       {measures.map((m) => (
         <span key={m.key} className="requirements-coverage__measure" title={m.title}>
@@ -90,6 +100,7 @@ export function RequirementsCoverageBar({ coverage, children }: RequirementsCove
           </span>
         </span>
       ))}
+      {after}
       {children}
     </div>
   );

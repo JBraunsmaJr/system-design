@@ -1,3 +1,4 @@
+import { formatPlanDateRange } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { ReleaseDemoModal } from './ReleaseDemoModal';
 import { isRelease } from '../../domain/timeline/releases';
@@ -610,8 +611,8 @@ export function MilestoneDetailModal({
                           className="milestone-detail-modal__sprint-info"
                           title={`${sprintSchedule.piName} • ${sprintSchedule.sprintName}`}
                         >
-                          {sprintSchedule.sprintName} ({sprintSchedule.startDate} →{' '}
-                          {sprintSchedule.endDate})
+                          {sprintSchedule.sprintName} (
+                          {formatPlanDateRange(sprintSchedule.startDate, sprintSchedule.endDate)})
                         </span>
                       )}
                     </div>

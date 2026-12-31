@@ -1093,6 +1093,89 @@ try {
       'Refresh finds ones no call told of, open or merged since',
     );
 
+    // --- What the merge requests need of whoever has the ticket -----------------------
+    await pull();
+    const team = new Y.Doc();
+    team.getMap('workspacePeople').set(editor.userId, 'm-ed');
+    team.getMap('workspacePeople').set(viewer.userId, 'm-vic');
+    await call(owner, 'POST', `/workspaces/${D}/team/updates`, {
+      bytes: Buffer.from(Y.encodeStateAsUpdate(team)).toString('base64'),
+    });
+    /** What someone has been told, as `kind:item`. */
+    const told = async (who: Actor) => {
+      const { body } = await call(who, 'GET', '/me/notifications');
+      return (body.notifications as { items: Json[] }).items.filter((one) => one.itemId === 'AR-7');
+    };
+    const kinds = async (who: Actor) =>
+      (await told(who))
+        .map((one) => one.kind)
+        .sort()
+        .join();
+    const changesTo = async (request: Parameters<typeof gitlab.requests.set>[1]) => {
+      gitlab.requests.set('arc/api!30', { title: 'No ticket', ...request });
+      await hook(about('api', 30, 'No ticket'));
+      await settled();
+    };
+    gitlab.requests.set('arc/api!30', { title: 'No ticket', pipeline: 'failed' });
+    await send(() => {
+      const item = new Y.Map<unknown>();
+      items.set('AR-7', item);
+      item.set('id', 'AR-7');
+      item.set('typeId', 'ticket');
+      item.set('title', 'Retry');
+      item.set('assigneeId', 'm-ed');
+      item.set('links', [{ id: 'mine', url: mrOf('api', 30) }]);
+    });
+    await changesTo({ pipeline: 'failed' });
+    check((await kinds(editor)) === '', 'one linked with its pipeline failed already is no news');
+    await changesTo({ pipeline: 'running' });
+    await changesTo({ pipeline: 'failed' });
+    const [failed] = await told(editor);
+    check(
+      failed?.kind === 'pipeline-failed' &&
+        failed.excerpt === 'Retry' &&
+        (failed.from as Json).name === 'GitLab' &&
+        (await kinds(viewer)) === '',
+      'whoever has the ticket is told that its pipeline failed, and nobody else',
+    );
+    await changesTo({ pipeline: 'failed', threads: [false] });
+    check((await told(editor))[0]?.id === failed.id, 'and only once');
+    await changesTo({ pipeline: 'success', changesRequestedBy: ['Ana'] });
+    check(
+      (await kinds(editor)) === 'changes-requested' &&
+        ((await told(editor))[0].from as Json).name === 'Ana',
+      'that is taken back once it passes, and who asked for changes is told',
+    );
+    await changesTo({ pipeline: 'success', changesRequestedBy: ['Ana', 'Ben'] });
+    check(
+      ((await told(editor))[0].from as Json).name === 'Ben' && (await told(editor)).length === 1,
+      'someone else asking as well takes its place',
+    );
+    await changesTo({ pipeline: 'success' });
+    const [ready] = await told(editor);
+    check((await kinds(editor)) === 'ready-to-merge', 'with nothing in its way it can be merged');
+    await changesTo({ pipeline: 'success', mergeStatus: 'checking' });
+    await changesTo({ pipeline: 'success' });
+    check(
+      (await told(editor))[0]?.id === ready.id,
+      'GitLab working that out again does not say it again',
+    );
+    await changesTo({ pipeline: 'failed' });
+    await send(() => items.get('AR-7')!.set('assigneeId', 'm-vic'));
+    check(
+      (await kinds(editor)) === '' && (await kinds(viewer)) === 'assigned',
+      'given to someone else, it is no longer theirs to know',
+    );
+    await changesTo({ pipeline: 'running' });
+    await changesTo({ pipeline: 'failed' });
+    check((await kinds(viewer)) === 'assigned,pipeline-failed', 'but whoever has it now');
+    await pull();
+    await send(() => items.get('AR-7')!.set('status', 'done'));
+    check((await kinds(viewer)) === 'assigned', 'and nobody once the ticket is done');
+    await changesTo({ pipeline: 'running' });
+    await changesTo({ pipeline: 'failed' });
+    check((await kinds(viewer)) === 'assigned', 'whatever happens to its merge request after');
+
     // Other statuses, and none.
     const choose = await settings({ statuses: { review: '', merged: 'in-review' } });
     const chosen = ((choose.body.gitlab as Json).settings as Json).statuses as Json;

@@ -220,7 +220,7 @@ const here = { sprintId: 'B-s1' };
   assert(
     at.get('T-2')?.problem?.kind === 'started-early' &&
       at.get('T-8')?.problem?.kind === 'planned-early' &&
-      /T-7, not finished until 2026-03-29/.test(at.get('T-8')!.problem!.text),
+      /T-7, not finished until Mar 29/.test(at.get('T-8')!.problem!.text),
     'started before its blocker is finished, or planned before it, is a problem',
   );
   assert(

@@ -1,3 +1,8 @@
+import {
+  formatPlanDate,
+  formatPlanDateInFull,
+  formatPlanDateRange,
+} from '../../domain/timeline/planDates';
 import { formatRetroDays, itemStatusTime } from '../../domain/timeline/retrospective';
 import { EMPTY_TEAM_DOCUMENT, type TeamDocument } from '../../domain/timeline/teamTypes';
 import { useWorkflow } from '../requirements/workflowContext';
@@ -546,7 +551,7 @@ export function GanttChart({
           if (items.length > 0) {
             result.push({
               id: `sprint-${sprint.id}`,
-              title: `${pi.name} • ${sprint.name}${range ? ` (${range.startDate} → ${range.endDate})` : ''}`,
+              title: `${pi.name} • ${sprint.name}${range ? ` (${formatPlanDateRange(range.startDate, range.endDate)})` : ''}`,
               color: 'var(--accent)',
               badge: `${items.length} item${items.length === 1 ? '' : 's'}`,
               items,
@@ -693,12 +698,14 @@ export function GanttChart({
                       <>
                         <strong>{c.item.id}</strong>
                         {c.item.title ? `: ${c.item.title}` : ''} is scheduled starting{' '}
-                        {c.itemRange.startDate}, but it's blocked by <strong>{c.blocker.id}</strong>
+                        {formatPlanDate(c.itemRange.startDate)}, but it's blocked by{' '}
+                        <strong>{c.blocker.id}</strong>
                         {c.blocker.title ? `: ${c.blocker.title}` : ''}
                         {c.blockerRange
-                          ? `, which isn't finished until ${c.blockerRange.endDate}`
+                          ? `, which isn't finished until ${formatPlanDate(c.blockerRange.endDate)}`
                           : ", which isn't scheduled yet"}
-                        . Consider scheduling the blocker to finish before {c.itemRange.startDate}.
+                        . Consider scheduling the blocker to finish before{' '}
+                        {formatPlanDate(c.itemRange.startDate)}.
                       </>
                     )}
                   </span>
@@ -761,7 +768,7 @@ export function GanttChart({
                       key={band.sprintId}
                       className="gantt-chart__band"
                       style={{ left: pos.left, width: pos.width }}
-                      title={`${band.piName} \u2022 ${band.sprintName} (${band.startDate} \u2192 ${band.endDate})`}
+                      title={`${band.piName} \u2022 ${band.sprintName} (${formatPlanDateRange(band.startDate, band.endDate)})`}
                     >
                       <span className="gantt-chart__band-sprint">{band.sprintName}</span>
                       <span className="gantt-chart__band-pi">{band.piName}</span>
@@ -906,7 +913,7 @@ export function GanttChart({
                             className={`gantt-chart__epic-bar ${isSolid ? 'gantt-chart__epic-bar--solid' : 'gantt-chart__epic-bar--open-ended'}`}
                             style={{ left, width }}
                             onClick={() => onSelectItem(epic.id)}
-                            title={`${epic.id}: ${epic.title || 'Untitled'} (${schedule.startDate ?? '—'} \u2192 ${schedule.endDate ?? 'Open-ended'}) \u2022 ${schedule.scheduledChildrenCount}/${schedule.totalChildrenCount} scheduled \u2022 ${schedule.totalPoints} pts`}
+                            title={`${epic.id}: ${epic.title || 'Untitled'} (${schedule.startDate ? formatPlanDate(schedule.startDate) : '—'} – ${schedule.endDate ? formatPlanDateInFull(schedule.endDate) : 'Open-ended'}) \u2022 ${schedule.scheduledChildrenCount}/${schedule.totalChildrenCount} scheduled \u2022 ${schedule.totalPoints} pts`}
                           >
                             <span
                               style={{
@@ -1071,7 +1078,7 @@ export function GanttChart({
                                   borderColor: type?.color,
                                 }}
                                 onClick={() => onSelectItem(item.id)}
-                                title={`${item.id}: ${item.title || 'Untitled'} (${pos.startDate} \u2192 ${pos.endDate})${spentText ? ` - working days: ${spentText}` : ''}`}
+                                title={`${item.id}: ${item.title || 'Untitled'} (${formatPlanDateRange(pos.startDate, pos.endDate)})${spentText ? ` - working days: ${spentText}` : ''}`}
                               >
                                 {item.title || item.id}
                                 {spent.length > 0 && (

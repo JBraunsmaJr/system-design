@@ -93,6 +93,9 @@ Choose how items are grouped with **Group by** in the toolbar:
 - **Type**: by artifact type (_Requirements_, _Goals_, _Tickets_, etc.).
 - **Category**: by assigned functional category, with an _Uncategorized_ section for unsorted items.
 - **Epic**: each epic with its children nested beneath it, and a _No epic_ section for the rest.
+- **Status**, **Sprint** or **Assignee**: work items under each of the team's statuses, sprints or people. Ones in no
+  sprint are under _Backlog_, ones nobody has under _Unassigned_, and requirements, epics and the like at the end under
+  _Everything else_. The current sprint is first, then the ones ahead, then the ones that are over.
 
 ### Layouts
 
@@ -103,6 +106,11 @@ The **Table / Cards / Split** buttons in the toolbar choose how the items are la
   click the line again to close it. When grouping by epic, children are indented under their epic and the count beside
   an epic's title folds them away. A workspace's **Tickets** have
   [columns of their own](./workspaces#the-workspace-s-own-view).
+  - **Sort** by clicking a column's name. Click it again to turn the order around, and a third time to put it back.
+    Items with nothing in that column come last either way. **Sort by** in the toolbar does the same for cards and the
+    split view.
+  - **Change** a priority or a work item's status by clicking it in its line. In a workspace's **Tickets**, that goes
+    for the sprint, assignee and points too.
 - **Cards**: every item as a full card in one scrolling column.
 - **Split**: an outline on the left and the open item as a page on the right, with its children listed below; click
   a child to open it. Outline rows show whether a descriptive item is on the diagram, and the status of work items,
@@ -123,9 +131,9 @@ In the table and the split view an open item is edited where it stands; there is
 - **On the diagram**: click a component to go to it. **New component** adds one to the diagram, linked to the item.
 - **Verification**, and a requirement's **status, priority, owner and target**: their menus.
 
-### Pull Requests and Links
+### Merge Requests and Links
 
-Tickets, bugs and other work items have a **Pull requests and links** part, on the open item here and in the ticket's
+Tickets, bugs and other work items have a **Merge requests and links** part, on the open item here and in the ticket's
 dialog on the Plan tab. Paste the address of a pull request, a merge request or anything else worth a click, and press
 Enter. The cross on a link removes it. An item holds up to 20.
 
@@ -277,6 +285,10 @@ checklist:
   and assigned to Ana).
 - **Unassigned**, **Backlog** (no sprint) and **Untagged** find what hasn't been planned yet. An item assigned to a
   removed team member, or planned into a deleted sprint, counts as unassigned or backlog.
+- **Merge requests** is there when the workspace is connected to GitLab. It finds open tickets by
+  [what their merge requests need](./workspaces#merge-requests): _Blocked_ (failed pipeline or conflicts), _In review_
+  (changes asked for, unresolved threads or missing approvals), _Ready to merge_, _Merged_ with the ticket still open,
+  or _No merge request_. One that needs nothing right now, such as a draft or a running pipeline, is under none of them.
 - Status, assignee and sprint only apply to work items, so filtering on any of them hides requirements and goals.
 - **Priority** shows the requirements, work items and epics at the chosen levels. **No priority** finds the ones
   nobody has prioritized yet.

@@ -1,3 +1,4 @@
+import { formatPlanDate } from '../../domain/timeline/planDates';
 import { useState } from 'react';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import { Button } from '../../common/components/button/Button';
@@ -5,14 +6,6 @@ import type { SchedulePlacing } from '../../collab/trusted/useWorkspaceWork';
 import { computeSprintDateRanges } from '../../domain/timeline/programIncrements';
 import { suggestedSprint } from '../../domain/timeline/scheduleAdoption';
 import { FilterMenu } from '../requirements/FilterMenu';
-
-const shortDate = (iso: string): string => {
-  const [year, month, day] = iso.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
-};
 
 /**
  * A document that joined a workspace with a schedule of its own: where the
@@ -44,7 +37,9 @@ export function SchedulePlacementModal({
       return {
         value: sprint.id,
         label: `${pi.name || 'Untitled PI'}: ${sprint.name || 'Untitled sprint'}`,
-        detail: range ? `${shortDate(range.startDate)} to ${shortDate(range.endDate)}` : undefined,
+        detail: range
+          ? `${formatPlanDate(range.startDate)} to ${formatPlanDate(range.endDate)}`
+          : undefined,
       };
     });
   });
@@ -83,7 +78,7 @@ export function SchedulePlacementModal({
                 {sprint.piName}: {sprint.name}
               </strong>
               <span>
-                {shortDate(sprint.startDate)} to {shortDate(sprint.endDate)} ·{' '}
+                {formatPlanDate(sprint.startDate)} to {formatPlanDate(sprint.endDate)} ·{' '}
                 {sprint.itemIds.length} {sprint.itemIds.length === 1 ? 'ticket' : 'tickets'}
               </span>
             </div>

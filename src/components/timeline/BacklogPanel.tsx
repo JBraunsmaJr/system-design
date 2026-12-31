@@ -1,3 +1,4 @@
+import { formatPlanDateRange } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useMemo, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
@@ -391,7 +392,7 @@ export function BacklogPanel({
                 id: sprint.id,
                 label: sprint.name,
                 group: sprint.piName,
-                description: `What could go into ${sprint.name} next (${sprint.startDate} to ${sprint.endDate})`,
+                description: `What could go into ${sprint.name} next (${formatPlanDateRange(sprint.startDate, sprint.endDate)})`,
               })),
             ]}
             onChange={(id) => {

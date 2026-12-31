@@ -55,6 +55,9 @@ const list = parseNotifications([
   mention,
   assigned,
   { ...assigned, id: 'w2', kind: 'unblocked' },
+  { ...assigned, id: 'g1', kind: 'pipeline-failed' },
+  { ...assigned, id: 'g2', kind: 'changes-requested' },
+  { ...assigned, id: 'g3', kind: 'ready-to-merge' },
   { ...mention, id: 'n3', kind: 'something-else' },
   { ...mention, id: 'n4', commentId: '' },
   { ...assigned, id: 'w3', workspaceId: undefined },
@@ -65,10 +68,10 @@ const list = parseNotifications([
   'nonsense',
 ]);
 assert(
-  list.map((n) => n.id).join() === 'n1,w1,w2,n5,t1',
+  list.map((n) => n.id).join() === 'n1,w1,w2,g1,g2,g3,n5,t1',
   'they are checked, each once, and a kind this editor does not know is left out',
 );
-const [first, second, , inView, runsOut] = list;
+const [first, second, , , , , inView, runsOut] = list;
 assert(
   first.kind === 'mention' &&
     first.docId !== null &&

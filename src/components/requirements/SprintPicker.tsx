@@ -1,3 +1,4 @@
+import { formatPlanDateRange } from '../../domain/timeline/planDates';
 import { useCanEdit } from './canEditContext';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,6 +15,8 @@ interface SprintPickerProps {
   sprintId: string | undefined;
   onAssign: (sprintId: string) => void;
   onClear: () => void;
+  /** Shown when there is none. */
+  placeholder?: string;
 }
 
 const DROPDOWN_WIDTH = 240;
@@ -43,6 +46,7 @@ export function SprintPicker({
   sprintId,
   onAssign,
   onClear,
+  placeholder = 'Sprint',
 }: SprintPickerProps) {
   const canEdit = useCanEdit();
   const [isOpen, setIsOpen] = useState(false);
@@ -94,12 +98,18 @@ export function SprintPicker({
         onClick={() => (isOpen ? close() : setIsOpen(true))}
         title={
           current
-            ? `${current.pi.name} \u2022 ${current.range?.startDate} \u2013 ${current.range?.endDate}`
-            : 'Unassigned'
+            ? [
+                current.pi.name,
+                current.range &&
+                  formatPlanDateRange(current.range.startDate, current.range.endDate),
+              ]
+                .filter(Boolean)
+                .join(' \u2022 ')
+            : 'Backlog: in no sprint'
         }
       >
         <CalendarRange size={11} />
-        {current ? current.sprint.name : 'Sprint'}
+        {current ? current.sprint.name : placeholder}
       </button>
 
       {isOpen &&
@@ -136,7 +146,7 @@ export function SprintPicker({
                   }}
                 >
                   <X size={11} />
-                  Unassigned
+                  Backlog
                 </button>
               )}
               {groups.map(({ pi, sprints }) => (
@@ -155,7 +165,7 @@ export function SprintPicker({
                       <span className="sprint-picker__option-name">{sprint.name}</span>
                       {range && (
                         <span className="sprint-picker__option-range">
-                          {range.startDate} – {range.endDate}
+                          {formatPlanDateRange(range.startDate, range.endDate)}
                         </span>
                       )}
                     </button>

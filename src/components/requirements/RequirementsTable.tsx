@@ -4,10 +4,18 @@ import { mergeRequestCount } from '../../domain/timeline/boardMergeRequests';
 import { isWorkspaceView, useItemPlace } from './itemPlaceContext';
 import { MergeRequestBadge } from './MergeRequestBadge';
 import { WorkspaceBadge } from './WorkspaceBadge';
+import { StatusPicker } from './StatusPicker';
+import { SprintPicker } from './SprintPicker';
+import { WorkPriorityPicker } from './WorkPriorityPicker';
+import { MemberPicker } from '../team/MemberPicker';
+import { PointsPicker } from '../team/PointsPicker';
+import type { RequirementsSortBy, Sort } from '../../domain/requirements/itemSort';
 import { resolveStatus } from '../../domain/requirements/workflow';
 import { useWorkflow } from './workflowContext';
 import { Fragment, memo, type ReactNode } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
@@ -40,6 +48,8 @@ import { getDecisionStatusMeta, isDecisionItem } from '../../domain/requirements
 import { getObjectiveCommitmentMeta, isObjectiveItem } from '../../domain/requirements/objectives';
 import {
   hasWorkPriority,
+  priorityIdOf,
+  priorityPatch,
   resolveWorkPriority,
   type WorkPriorityLevel,
 } from '../../domain/requirements/workPriority';
@@ -75,8 +85,13 @@ export interface RequirementsTableSection {
 
 interface RequirementsTableProps {
   doc: RequirementsDocument;
-  programIncrements: readonly ProgramIncrement[];
+  programIncrements: ProgramIncrement[];
   team?: TeamDocument;
+  sort: Sort;
+  onSort: (by: RequirementsSortBy) => void;
+  /** Lets the values in a line be changed where they are. Left out for
+   * someone who may only look. */
+  onUpdateItem?: UpdateItem;
   /** The team's priority levels, for the Priority column. */
   priorityLevels: readonly WorkPriorityLevel[];
   sections: RequirementsTableSection[];
@@ -103,6 +118,8 @@ interface RequirementsTableProps {
   onToggleBulkSelected?: (itemId: string, extendRange: boolean) => void;
 }
 
+type UpdateItem = (itemId: string, patch: Partial<RequirementItem>) => void;
+
 const MAX_NODE_CHIPS = 2;
 
 interface RowProps {
@@ -127,6 +144,12 @@ interface RowProps {
   showsWork: boolean;
   sprintName?: string;
   assigneeName?: string;
+  /** It is work: it has a status, a sprint and someone who has it. */
+  isWork: boolean;
+  isPrioritized: boolean;
+  programIncrements: ProgramIncrement[];
+  team?: TeamDocument;
+  onUpdateItem?: UpdateItem;
   commentCount: number;
   openCommentCount: number;
   onToggleExpanded: (itemId: string) => void;
@@ -152,6 +175,11 @@ const Row = memo(function Row({
   showsWork,
   sprintName,
   assigneeName,
+  isWork,
+  isPrioritized,
+  programIncrements,
+  team,
+  onUpdateItem,
   commentCount,
   openCommentCount,
   onToggleExpanded,
@@ -172,7 +200,9 @@ const Row = memo(function Row({
         isHighlighted ? ' is-highlighted' : ''
       }${row.isContext ? ' is-context' : ''}${row.depth === 0 && row.descendantCount > 0 ? ' is-parent' : ''}`}
       onClick={(e) => {
-        // A click on a control inside the row is that control's business.
+        // A click on a control inside the row is that control's business, and
+        // so is one in the menu it opened, which React passes on from outside.
+        if (!e.currentTarget.contains(e.target as Node)) return;
         if ((e.target as HTMLElement).closest('button, input, a')) return;
         onToggleExpanded(item.id);
       }}
@@ -253,8 +283,15 @@ const Row = memo(function Row({
       <span role="cell" className="requirements-table__type">
         {typeLabel}
       </span>
-      <span role="cell" className="requirements-table__status">
-        {priority ? (
+      <span role="cell" className="requirements-table__status requirements-table__priority">
+        {isPrioritized && onUpdateItem ? (
+          <WorkPriorityPicker
+            team={team}
+            priorityId={priorityIdOf(item)}
+            placeholder="-"
+            onChange={(levelId) => onUpdateItem(item.id, priorityPatch(levelId))}
+          />
+        ) : priority ? (
           <>
             <span
               className="requirements-table__priority-dot"
@@ -268,7 +305,12 @@ const Row = memo(function Row({
         )}
       </span>
       <span role="cell" className="requirements-table__status">
-        {status ? (
+        {isWork && onUpdateItem ? (
+          <StatusPicker
+            status={item.status}
+            onChange={(next) => onUpdateItem(item.id, { status: next })}
+          />
+        ) : status ? (
           <>
             <span
               className="requirements-table__status-dot"
@@ -284,13 +326,39 @@ const Row = memo(function Row({
       {showsWork ? (
         <>
           <span role="cell" className="requirements-table__text" title={sprintName}>
-            {sprintName ?? dash}
+            {isWork && onUpdateItem ? (
+              <SprintPicker
+                programIncrements={programIncrements}
+                sprintId={item.sprintId}
+                placeholder="Backlog"
+                onAssign={(sprintId) => onUpdateItem(item.id, { sprintId })}
+                onClear={() => onUpdateItem(item.id, { sprintId: undefined })}
+              />
+            ) : (
+              (sprintName ?? (isWork ? 'Backlog' : dash))
+            )}
           </span>
           <span role="cell" className="requirements-table__text" title={assigneeName}>
-            {assigneeName ?? dash}
+            {isWork && team && onUpdateItem ? (
+              <MemberPicker
+                team={team}
+                assigneeId={item.assigneeId}
+                onAssign={(assigneeId) => onUpdateItem(item.id, { assigneeId })}
+                onClear={() => onUpdateItem(item.id, { assigneeId: undefined })}
+              />
+            ) : (
+              (assigneeName ?? dash)
+            )}
           </span>
           <span role="cell" className="requirements-table__text">
-            {item.points ?? dash}
+            {isWork && onUpdateItem ? (
+              <PointsPicker
+                points={item.points}
+                onChange={(points) => onUpdateItem(item.id, { points })}
+              />
+            ) : (
+              (item.points ?? dash)
+            )}
           </span>
           <span role="cell" className="requirements-table__merge-requests">
             <MergeRequestBadge
@@ -368,6 +436,44 @@ const Row = memo(function Row({
   );
 });
 
+/** A column's name, which sorts by it: once, then the other way around, then
+ * not at all. */
+function Heading({
+  by,
+  sort,
+  onSort,
+  title,
+  className,
+  children,
+}: {
+  by: RequirementsSortBy;
+  sort: Sort;
+  onSort: (by: RequirementsSortBy) => void;
+  title?: string;
+  className?: string;
+  children: string;
+}) {
+  const isSorted = sort.by === by;
+  const Arrow = sort.isDescending ? ArrowDown : ArrowUp;
+  return (
+    <span
+      role="columnheader"
+      className={className}
+      aria-sort={isSorted ? (sort.isDescending ? 'descending' : 'ascending') : 'none'}
+    >
+      <button
+        type="button"
+        className={`requirements-table__sort${isSorted ? ' is-sorted' : ''}`}
+        title={title ? `${title}. Click to sort` : `Sort by ${children.toLowerCase()}`}
+        onClick={() => onSort(by)}
+      >
+        {children}
+        {isSorted && <Arrow size={11} aria-hidden />}
+      </button>
+    </span>
+  );
+}
+
 /**
  * The Requirements view as a table: one line per item, with the item in
  * full a click away. The card view shows one item per screen; this shows
@@ -379,6 +485,9 @@ export function RequirementsTable({
   doc,
   programIncrements,
   team,
+  sort,
+  onSort,
+  onUpdateItem,
   priorityLevels,
   sections,
   linkedNodesByItemId,
@@ -398,6 +507,7 @@ export function RequirementsTable({
 }: RequirementsTableProps) {
   const workflow = useWorkflow();
   const showsWork = isWorkspaceView(useItemPlace());
+  const sorting = { sort, onSort };
   const typeById = new Map(doc.itemTypes.map((t) => [t.id, t]));
   const sprintNames = new Map(
     programIncrements.flatMap((pi) => pi.sprints.map((sprint) => [sprint.id, sprint.name])),
@@ -413,31 +523,52 @@ export function RequirementsTable({
     >
       <div role="row" className="requirements-table__head">
         <span role="columnheader" aria-label="Open" />
-        <span role="columnheader">ID</span>
-        <span role="columnheader">Title</span>
-        <span role="columnheader" className="requirements-table__type">
+        <Heading by="id" {...sorting}>
+          ID
+        </Heading>
+        <Heading by="title" {...sorting}>
+          Title
+        </Heading>
+        <Heading by="type" className="requirements-table__type" {...sorting}>
           Type
-        </span>
-        <span role="columnheader">Priority</span>
-        <span role="columnheader">Status</span>
+        </Heading>
+        <Heading by="priority" {...sorting}>
+          Priority
+        </Heading>
+        <Heading by="status" {...sorting}>
+          Status
+        </Heading>
         {showsWork ? (
           <>
-            <span role="columnheader">Sprint</span>
-            <span role="columnheader">Assignee</span>
-            <span role="columnheader">Points</span>
-            <span role="columnheader" title="What an open ticket's merge requests are waiting for">
+            <Heading by="sprint" {...sorting}>
+              Sprint
+            </Heading>
+            <Heading by="assignee" {...sorting}>
+              Assignee
+            </Heading>
+            <Heading by="points" {...sorting}>
+              Points
+            </Heading>
+            <Heading
+              by="merge-requests"
+              title="What an open ticket's merge requests are waiting for"
+              {...sorting}
+            >
               Merge requests
-            </span>
+            </Heading>
           </>
         ) : (
           <>
-            <span role="columnheader">On the diagram</span>
-            <span
-              role="columnheader"
+            <Heading by="diagram" {...sorting}>
+              On the diagram
+            </Heading>
+            <Heading
+              by="verification"
               title="Whether a requirement is verified, and how many of its acceptance criteria are checked"
+              {...sorting}
             >
               Verification
-            </span>
+            </Heading>
           </>
         )}
       </div>
@@ -466,6 +597,7 @@ export function RequirementsTable({
               const { item } = row;
               const type = typeById.get(item.typeId);
               const workable = isItemWorkable(doc, item);
+              const isPrioritized = hasWorkPriority(doc, item);
               const status = workable
                 ? resolveStatus(workflow, item.status)
                 : isDecisionItem(item)
@@ -484,11 +616,12 @@ export function RequirementsTable({
                     typeLabel={type?.label ?? 'Unknown'}
                     typeColor={type?.color ?? 'var(--chrome-text-dim)'}
                     status={status}
-                    priority={
-                      hasWorkPriority(doc, item)
-                        ? resolveWorkPriority(item, priorityLevels)
-                        : undefined
-                    }
+                    isWork={workable}
+                    isPrioritized={isPrioritized}
+                    programIncrements={programIncrements}
+                    team={team}
+                    onUpdateItem={onUpdateItem}
+                    priority={isPrioritized ? resolveWorkPriority(item, priorityLevels) : undefined}
                     linkedNodes={
                       isExpectedOnDiagram(doc, item)
                         ? (linkedNodesByItemId.get(item.id) ?? NONE)

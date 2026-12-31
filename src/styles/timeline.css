@@ -1433,6 +1433,7 @@ button.pi-objectives__row:hover {
 .timeline-view__poker,
 .timeline-view__scrum,
 .timeline-view__next,
+.timeline-view__meetings .status-picker__trigger,
 .timeline-view__sort-priority {
   display: inline-flex;
   align-items: center;
@@ -1453,6 +1454,7 @@ button.pi-objectives__row:hover {
 .timeline-view__poker:hover,
 .timeline-view__scrum:hover,
 .timeline-view__next:hover,
+.timeline-view__meetings .status-picker__trigger:hover,
 .timeline-view__sort-priority:hover {
   border-color: var(--accent);
 }

@@ -1,3 +1,4 @@
+import { formatPlanDate } from '../../domain/timeline/planDates';
 import { useMemo, useState } from 'react';
 import { CornerUpLeft } from 'lucide-react';
 import {
@@ -29,14 +30,6 @@ interface RetroViewProps {
   /** Left out where the plan cannot be changed. */
   onSetReason?: (itemId: string, entryId: string, reason: LateReason | undefined) => void;
 }
-
-const shortDate = (iso: string): string => {
-  const [year, month, day] = iso.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
-};
 
 /** The day an instant fell on, here. */
 const shortInstant = (iso: string): string =>
@@ -221,7 +214,7 @@ export function RetroView({
           options={scopes.map((s) => ({
             value: s.id,
             label: s.kind === 'pi' ? s.name : `${s.piName}: ${s.name}`,
-            detail: `${shortDate(s.startDate)} to ${shortDate(s.endDate)}`,
+            detail: `${formatPlanDate(s.startDate)} to ${formatPlanDate(s.endDate)}`,
           }))}
           selected={[scope.id]}
           onToggle={(id) => setChosenId(id)}
@@ -229,7 +222,8 @@ export function RetroView({
           clearText={null}
         />
         <span className="retro__dates" role="status">
-          {shortDate(scope.startDate)} to {shortDate(scope.endDate)} · {STATE_TEXT[retro.state]}
+          {formatPlanDate(scope.startDate)} to {formatPlanDate(scope.endDate)} ·{' '}
+          {STATE_TEXT[retro.state]}
         </span>
       </div>
 

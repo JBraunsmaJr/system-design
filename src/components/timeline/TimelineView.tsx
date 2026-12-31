@@ -1,19 +1,9 @@
+import { MeetingsMenu } from './MeetingsMenu';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import type { ItemComments } from '../requirements/comments/useItemComments';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import {
-  Diamond,
-  FilterX,
-  Flag,
-  ListTodo,
-  Maximize2,
-  Minimize2,
-  Plus,
-  Spade,
-  User,
-  Users,
-} from 'lucide-react';
+import { Diamond, FilterX, Flag, Maximize2, Minimize2, Plus, User } from 'lucide-react';
 import { useMyTeamMemberId } from '../team/myTeamMember';
 import { computeSprintDateRanges, todayISO } from '../../domain/timeline/programIncrements';
 import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
@@ -718,18 +708,6 @@ export function TimelineView({
           </button>
         )}
 
-        {programIncrements.length > 0 && (
-          <button
-            type="button"
-            className="timeline-view__next"
-            onClick={() => setIsNextOpen(true)}
-            title="What to pick up next: unstarted work in the sprint, then what the backlog offers that there is room for"
-          >
-            <ListTodo size={12} />
-            What&apos;s next
-          </button>
-        )}
-
         {myMemberId !== null && (
           <button
             type="button"
@@ -747,35 +725,14 @@ export function TimelineView({
           </button>
         )}
 
-        {poker && (
-          <button
-            type="button"
-            className={`timeline-view__poker${poker.state.live ? ' is-active' : ''}`}
-            onClick={() => setIsPokerOpen(true)}
-            title={
-              poker.state.live
-                ? `${poker.state.people.map((person) => person.name).join(', ')} ${poker.state.people.length === 1 ? 'is' : 'are'} estimating`
-                : 'Estimate work items together, with votes hidden until everyone has voted'
-            }
-          >
-            <Spade size={12} />
-            {poker.state.live && !poker.state.joined
-              ? `Join planning poker (${poker.state.people.length})`
-              : 'Planning poker'}
-          </button>
-        )}
-
-        {scrumSource && chartMode === 'board' && (
-          <button
-            type="button"
-            className="timeline-view__scrum"
-            onClick={() => scrumSource.onOpenChange(true)}
-            title="Go through the team one person at a time, full screen"
-          >
-            <Users size={12} />
-            Scrum
-          </button>
-        )}
+        <MeetingsMenu
+          onWhatsNext={programIncrements.length > 0 ? () => setIsNextOpen(true) : undefined}
+          poker={poker}
+          onPoker={() => setIsPokerOpen(true)}
+          onScrum={
+            scrumSource && chartMode === 'board' ? () => scrumSource.onOpenChange(true) : undefined
+          }
+        />
 
         {isBoard && mergeRequests?.connected && (askedAbout.length > 0 || scrumSource) && (
           <GitlabStatus mergeRequests={mergeRequests} items={askedAbout} />

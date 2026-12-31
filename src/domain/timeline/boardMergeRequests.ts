@@ -50,7 +50,13 @@ export function boardMergeRequestItems(
   );
 }
 
+/** What is to be done about an open ticket's merge requests, to filter and
+ * sort by. In the order they are worth looking at. */
+export const MERGE_REQUEST_NEEDS = ['blocked', 'waiting', 'merged', 'ready', 'none'] as const;
+export type MergeRequestNeed = (typeof MERGE_REQUEST_NEEDS)[number];
+
 export interface MergeRequestBadge {
+  need: MergeRequestNeed;
   tone: 'stop' | 'wait' | 'ready';
   /** The most serious thing, in a few words. */
   label: string;
@@ -80,11 +86,23 @@ export function mergeRequestBadge(
   const issues = statuses.flatMap(mergeRequestIssues);
   if (issues.length > 0) {
     const worst = issues.find((issue) => issue.tone === 'stop') ?? issues[0];
-    return { tone: worst.tone, label: worst.label, more: issues.length - 1, detail };
+    const need = worst.tone === 'stop' ? 'blocked' : 'waiting';
+    return { need, tone: worst.tone, label: worst.label, more: issues.length - 1, detail };
   }
-  if (isMergedThroughout(statuses)) return { tone: 'wait', label: 'Merged', more: 0, detail };
+  if (isMergedThroughout(statuses)) {
+    return { need: 'merged', tone: 'wait', label: 'Merged', more: 0, detail };
+  }
   const open = statuses.filter((status) => status.state === 'opened');
   return open.length > 0 && open.every(isReadyToMerge)
-    ? { tone: 'ready', label: 'Ready to merge', more: 0, detail }
+    ? { need: 'ready', tone: 'ready', label: 'Ready to merge', more: 0, detail }
     : null;
 }
+
+/** What an open ticket's merge requests need: the badge's own answer, or
+ * that it has none. Null where there is nothing to do about them, or nothing
+ * is known yet. */
+export const mergeRequestNeed = (
+  item: Pick<RequirementItem, 'links'>,
+  answers: MergeRequestAnswers,
+): MergeRequestNeed | null =>
+  hasMergeRequest(item) ? (mergeRequestBadge(item, answers)?.need ?? null) : 'none';

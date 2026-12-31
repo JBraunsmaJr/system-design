@@ -5,8 +5,11 @@
  *   assigned    a ticket or epic was given to you
  *   unblocked   something of yours that was waiting on other work no longer is
  *
- * Only these two. A notification for everything that happens to a ticket is
- * one nobody reads. For the same reason:
+ * and, when GitLab says so (gitlabSync.ts), that the merge requests of one of
+ * yours failed their pipeline, had changes asked for or are ready to merge.
+ *
+ * Only these. A notification for everything that happens to a ticket is one
+ * nobody reads. For the same reason:
  *
  *   - nobody is told what they did themselves, or about closed work;
  *   - a notification that has stopped being true is taken back: the ticket
@@ -27,7 +30,7 @@ import * as Y from 'yjs';
 import { workspaceTeamLogId } from '../documentCatalog.ts';
 import type { V2Context } from './context.ts';
 import { isMissing } from './eventLog.ts';
-import type { Status } from './gitlabRules.ts';
+import { NEEDS, type Status } from './gitlabRules.ts';
 import { notifyWork, withdrawWork, type WorkNoticeKind } from './notificationRoutes.ts';
 
 interface Item {
@@ -137,7 +140,7 @@ export function noticesBetween(
       changes.withdraw.push({
         memberId: was.assigneeId,
         itemId: was.id,
-        kinds: ['assigned', 'unblocked'],
+        kinds: ['assigned', 'unblocked', ...NEEDS],
       });
     }
   }
@@ -151,6 +154,9 @@ export function noticesBetween(
         changes.tell.push({ kind: 'assigned', ...about });
       }
       continue;
+    }
+    if (isClosed(now.status) && !isClosed(was.status)) {
+      changes.withdraw.push({ memberId, itemId: now.id, kinds: [...NEEDS] });
     }
     const blockedBefore = wasBlocked(was.id);
     const blockedNow = isBlocked(now.id);
@@ -230,11 +236,10 @@ export function accountsByMember(team: Y.Doc): Map<string, string[]> {
   return accounts;
 }
 
-/** `state` with work of a member who was merged into another as the other's. */
-export function withMerged(state: WorkState, team: Y.Doc): WorkState {
+/** Whom a member is now, having perhaps been merged into another. */
+export function memberNow(team: Y.Doc): (memberId: string | undefined) => string | undefined {
   const merged = team.getMap<unknown>('mergedMembers');
-  if (merged.size === 0) return state;
-  const now = (memberId: string | undefined) => {
+  return (memberId) => {
     let id = memberId;
     // No longer than there are merges, whatever the log holds.
     for (let step = 0; id !== undefined && step < merged.size; step++) {
@@ -242,6 +247,12 @@ export function withMerged(state: WorkState, team: Y.Doc): WorkState {
     }
     return id;
   };
+}
+
+/** `state` with work of a member who was merged into another as the other's. */
+export function withMerged(state: WorkState, team: Y.Doc): WorkState {
+  if (team.getMap<unknown>('mergedMembers').size === 0) return state;
+  const now = memberNow(team);
   return {
     ...state,
     items: new Map(

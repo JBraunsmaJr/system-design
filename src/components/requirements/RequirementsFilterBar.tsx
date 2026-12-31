@@ -2,6 +2,7 @@ import { useWorkflow } from './workflowContext';
 import { FilterX } from 'lucide-react';
 import { FilterMenu } from './FilterMenu';
 import {
+  MERGE_REQUEST_OPTIONS,
   memberOptions,
   priorityOptions,
   sprintOptions,
@@ -29,14 +30,16 @@ interface RequirementsFilterBarProps {
   programIncrements: ProgramIncrement[];
   /** Every tag in the document. */
   allTags: string[];
+  /** GitLab says what the merge requests need, so that can be chosen by. */
+  hasMergeRequests?: boolean;
   /** How many items the filter (and search) leave, out of all of them. */
   shownCount: number;
   totalCount: number;
 }
 
 /**
- * The Requirements view's filter row: status, priority, assignee, sprint, tag
- * and champion, each a checklist - see requirementsFilter.ts for how they combine.
+ * The Requirements view's filter row: status, priority, assignee, sprint, tag,
+ * champion and merge requests, each a checklist - see requirementsFilter.ts for how they combine.
  */
 export function RequirementsFilterBar({
   filter,
@@ -44,6 +47,7 @@ export function RequirementsFilterBar({
   team,
   programIncrements,
   allTags,
+  hasMergeRequests = false,
   shownCount,
   totalCount,
 }: RequirementsFilterBarProps) {
@@ -105,6 +109,15 @@ export function RequirementsFilterBar({
         onToggle={toggle('championIds')}
         onClear={clear('championIds')}
       />
+      {hasMergeRequests && (
+        <FilterMenu
+          label="Merge requests"
+          options={[...MERGE_REQUEST_OPTIONS]}
+          selected={filter.mergeRequests ?? []}
+          onToggle={toggle('mergeRequests')}
+          onClear={clear('mergeRequests')}
+        />
+      )}
       {isFilterActive(filter) && (
         <>
           <span className="requirements-filter-bar__count" aria-live="polite">
@@ -123,6 +136,11 @@ export function RequirementsFilterBar({
       {filter.statuses?.length || filter.assigneeIds?.length || filter.sprintIds?.length ? (
         <span className="requirements-filter-bar__note">
           Status, assignee and sprint filters show work items only.
+        </span>
+      ) : null}
+      {filter.mergeRequests?.length ? (
+        <span className="requirements-filter-bar__note">
+          Merge requests shows open tickets only.
         </span>
       ) : null}
       {filter.championIds?.length ? (

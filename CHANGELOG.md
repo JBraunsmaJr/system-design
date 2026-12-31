@@ -20,6 +20,13 @@ American English.
 
 ## [Unreleased]
 
+Upgrade the store together with the editor, the new notifications come from it.
+
+### Notifications
+
+- [MINOR] The bell tells you when a ticket of yours needs you in GitLab: its pipeline failed, someone asked for changes,
+  or it's ready to merge. It goes away once it isn't true anymore. You'll need a webhook to hear about it right away.
+
 ### GitLab
 
 - [PATCH] A ticket shows what its merge requests are waiting for wherever you open it. Before, you only got that on the
@@ -31,11 +38,28 @@ American English.
 
 - [MINOR] The workspace's **Tickets** table shows the sprint, the assignee, the points and what the merge requests are
   waiting for. **On the diagram** and **Verification** are gone from it, tickets never had either. A document's
-  **Requirements** table hasn't changed.
+  **Requirements** table keeps its columns.
+- [MINOR] Click a column's name to sort by it, click again to turn it around. Works in a document's **Requirements**
+  table too.
+- [MINOR] Change the priority, status, sprint, assignee and points right in the table, no need to open the ticket.
+- [MINOR] Group by status, sprint or assignee. By sprint, the current one is at the top.
+- [MINOR] Finished tickets are left out of the workspace's **Tickets** until you turn on **Show done**. It says how many
+  there are, and searching still finds them.
+- [MINOR] Filter by what the merge requests need: blocked, in review, ready to merge, merged or none. Only shows up if
+  the workspace is connected to GitLab.
+- [MINOR] **My work** is on the workspace's **Tickets** tab too.
 - [PATCH] In **Split**, the list marks the tickets whose merge requests need something.
 - [PATCH] The buttons at the top of a card wrap to a second line instead of being cut off.
 - [PATCH] The workspace says "tickets" where it used to say "requirements", and a description is called **Description**
   everywhere, not **Statement** in some places.
+
+### Board
+
+- [MINOR] **What's next**, **Planning poker** and **Scrum** are in one **Meetings** menu. When a planning poker session is
+  on, it still gets its own button so you can join.
+- [PATCH] Sprint dates read like "Dec 12 – Dec 25, 2026". In the list of sprints, the start matches the date box next to it.
+- [PATCH] A ticket that's in no sprint is in the **Backlog** everywhere, not "Unassigned" in the sprint menu.
+- [PATCH] A ticket's links are under **Merge requests and links**, it used to say pull requests.
 
 ### View only
 

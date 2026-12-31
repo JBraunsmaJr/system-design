@@ -217,8 +217,28 @@ async function run() {
       );
 
     const BUTTON = '.timeline-view__poker';
+    // Its own button while a session is on, otherwise in the Meetings menu.
     const buttonText = async (page: Page) =>
       ((await page.locator(BUTTON).count()) ? ((await page.textContent(BUTTON)) ?? '') : '').trim();
+    const MEETINGS = '.timeline-view__meetings .status-picker__trigger';
+    const isOffered = async (page: Page, within = '') => {
+      const menu = page.locator(`${within} ${MEETINGS}`);
+      if ((await page.locator(`${within} ${BUTTON}`).count()) > 0) return false;
+      if ((await menu.count()) === 0) return false;
+      await menu.click();
+      const offered = await page
+        .locator('.status-picker__option:text-is("Planning poker")')
+        .count();
+      await menu.click();
+      return offered === 1;
+    };
+    const openPoker = async (page: Page, within = '') => {
+      await page.waitForSelector(`${within} ${BUTTON}, ${within} ${MEETINGS}`);
+      const button = page.locator(`${within} ${BUTTON}`);
+      if ((await button.count()) > 0) return button.click();
+      await page.click(`${within} ${MEETINGS}`);
+      await page.click('.status-picker__option:text-is("Planning poker")');
+    };
     const seats = (page: Page) =>
       page.$$eval('.poker-seat', (els) =>
         els.map((el) => ({
@@ -239,7 +259,7 @@ async function run() {
     await ada.waitForSelector('.react-flow__node');
     await toPlan(ada);
     check(
-      (await ada.locator(BUTTON).count()) === 0,
+      (await ada.locator(BUTTON).count()) === 0 && (await ada.locator(MEETINGS).count()) === 0,
       'a document in no workspace is not offered planning poker',
     );
 
@@ -275,14 +295,13 @@ async function run() {
     await openShared(vic);
     for (const page of [ada, ben, vic]) await toPlan(page);
     check(
-      (await eventually(async () => (await buttonText(ada)) === 'Planning poker')) &&
-        (await eventually(async () => (await buttonText(ben)) === 'Planning poker')),
+      (await eventually(() => isOffered(ada))) && (await eventually(() => isOffered(ben))),
       'in a workspace the Plan tab offers planning poker',
     );
 
     // --- Starting and joining ----------------------------------------------------
     console.log('\n=== Starting and joining ===');
-    await ada.click(BUTTON);
+    await openPoker(ada);
     await ada.waitForSelector('.poker__lobby');
     check(
       /Nobody is estimating/.test((await ada.textContent('.poker__lobby')) ?? ''),
@@ -297,7 +316,7 @@ async function run() {
       await eventually(async () => (await buttonText(ben)) === 'Join planning poker (1)', 8000),
       `a teammate on the Plan tab is told a session is on (${await buttonText(ben)})`,
     );
-    await ben.click(BUTTON);
+    await openPoker(ben);
     await ben.waitForSelector('.poker__lobby');
     check(
       /1 person is estimating right now: Ada/.test((await ben.textContent('.poker__lobby')) ?? ''),
@@ -379,7 +398,7 @@ async function run() {
       'everyone sees how many have voted',
     );
 
-    await vic.click(BUTTON);
+    await openPoker(vic);
     await vic.waitForSelector('.poker__lobby');
     check(
       (await vic.locator('.poker__lobby button').count()) === 0 &&
@@ -560,7 +579,7 @@ async function run() {
     );
     await ada.click('button:has-text("End for everyone")');
     check(
-      (await eventually(async () => (await buttonText(ben)) === 'Planning poker', 8000)) &&
+      (await eventually(() => isOffered(ben), 8000)) &&
         (await eventually(async () => (await vic.locator('.poker-seat').count()) === 0, 8000)),
       'ending it ends it for everyone',
     );
@@ -586,7 +605,7 @@ async function run() {
       'data-requirement-id',
     );
     await onBoard(ada);
-    await workButton(ada).click();
+    await openPoker(ada, '.workspace-page');
     check(
       /everyone else in this workspace/.test((await ada.textContent('.poker__lobby')) ?? ''),
       'the workspace view offers planning poker on its board',
@@ -597,8 +616,7 @@ async function run() {
       'and a session can be started there',
     );
     check(
-      (await buttonText(ben)) === 'Planning poker' &&
-        /"live":false/.test((await ask(ben, 'GET', at)).text),
+      (await isOffered(ben)) && /"live":false/.test((await ask(ben, 'GET', at)).text),
       'it is not a session of the document',
     );
     await toWorkspaceBoard(ben);

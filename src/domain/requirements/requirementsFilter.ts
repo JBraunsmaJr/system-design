@@ -6,11 +6,12 @@ import { isItemWorkable } from './requirementsRegistry';
 import { hasTag } from './requirementTags';
 import { isEpicItem } from './requirementsHierarchy';
 import { isVerifiable, isVerified, parseAcceptanceCriteria } from './verification';
+import { MERGE_REQUEST_NEEDS, type MergeRequestNeed } from '../timeline/boardMergeRequests';
 import { hasWorkPriority, resolveWorkPriority, type WorkPriorityLevel } from './workPriority';
 
 /**
- * Narrowing the Requirements view by status, priority, assignee, sprint and
- * tag.
+ * Narrowing the Requirements view by status, priority, assignee, sprint, tag
+ * and, with GitLab, what a ticket's merge requests need.
  *
  * Within one dimension the chosen values are alternatives (status is To do
  * OR In progress); across dimensions they all have to hold (that status
@@ -77,6 +78,9 @@ export interface RequirementsFilter {
   tags?: string[];
   /** TeamMember ids: items in a feature one of them champions. */
   championIds?: string[];
+  /** What is to be done about an open ticket's merge requests. Only where
+   * GitLab says (see mergeRequestNeedOf). */
+  mergeRequests?: MergeRequestNeed[];
   /** Show only items with one of these gaps. */
   gaps?: RequirementGap[];
 }
@@ -93,6 +97,7 @@ export function isFilterActive(filter: RequirementsFilter): boolean {
     (filter.sprintIds?.length ?? 0) > 0 ||
     (filter.tags?.length ?? 0) > 0 ||
     (filter.championIds?.length ?? 0) > 0 ||
+    (filter.mergeRequests?.length ?? 0) > 0 ||
     (filter.gaps?.length ?? 0) > 0
   );
 }
@@ -105,6 +110,7 @@ export function activeFilterCount(filter: RequirementsFilter): number {
     (filter.sprintIds?.length ?? 0) +
     (filter.tags?.length ?? 0) +
     (filter.championIds?.length ?? 0) +
+    (filter.mergeRequests?.length ?? 0) +
     (filter.gaps?.length ?? 0)
   );
 }
@@ -134,6 +140,9 @@ export interface FilterContext {
   /** Who champions each item that has a champion (resolveChampions). Left
    * out, nobody champions anything. */
   championsByItemId?: ReadonlyMap<string, ItemChampions>;
+  /** What an open ticket's merge requests need. Null for anything else. Left
+   * out, no item needs anything. */
+  mergeRequestNeedOf?: (item: RequirementItem) => MergeRequestNeed | null;
 }
 
 /**
@@ -221,6 +230,12 @@ export function itemMatchesFilter(
     if (!champions.some((id) => mine.includes(id))) return false;
   }
 
+  const needs = filter.mergeRequests ?? [];
+  if (needs.length > 0) {
+    const need = context.mergeRequestNeedOf?.(item);
+    if (!need || !needs.includes(need)) return false;
+  }
+
   const gaps = filter.gaps ?? [];
   if (gaps.length > 0 && !gaps.some((gap) => itemHasGap(item, gap, context))) return false;
 
@@ -276,6 +291,10 @@ export function normalizeFilter(value: unknown): RequirementsFilter {
   if (tags) filter.tags = tags;
   const championIds = stringArray(raw.championIds);
   if (championIds) filter.championIds = championIds;
+  const mergeRequests = stringArray(raw.mergeRequests)?.filter((need): need is MergeRequestNeed =>
+    MERGE_REQUEST_NEEDS.includes(need as MergeRequestNeed),
+  );
+  if (mergeRequests && mergeRequests.length > 0) filter.mergeRequests = mergeRequests;
   const gaps = stringArray(raw.gaps)?.filter((g): g is RequirementGap =>
     GAP_VALUES.includes(g as RequirementGap),
   );

@@ -4,7 +4,7 @@
  *
  * Pure: nothing here reads or writes.
  */
-import type { MergeRequestAnswer } from '../gitlab.ts';
+import type { MergeRequestAnswer, MergeRequestStatus } from '../gitlab.ts';
 
 /** How GitLab marks a draft, before the title as it was written. */
 const DRAFT = /^\s*(?:\[(?:draft|wip)\]|\(draft\)|(?:draft|wip)\s*:)\s*/i;
@@ -59,6 +59,88 @@ export function stageOf(
   if (open) return { stage: 'review', url: open.url };
   const merged = known.findLast(({ status }) => status.state === 'merged');
   return { stage: merged ? 'merged' : null, url: merged?.url ?? null };
+}
+
+/** What GitLab can need whoever has a ticket for. */
+export const NEEDS = ['pipeline-failed', 'changes-requested', 'ready-to-merge'] as const;
+export type Need = (typeof NEEDS)[number];
+
+type KnownAnswer = Pick<MergeRequestAnswer, 'status'> | undefined;
+
+/** Nothing is in its way, as the editor has it (isReadyToMerge). Undefined
+ * while GitLab has not worked out whether it can be merged. */
+function isReady(status: MergeRequestStatus): boolean | undefined {
+  const waits =
+    status.draft ||
+    status.conflicts ||
+    status.pipeline === 'failed' ||
+    status.pipeline === 'running' ||
+    status.changesRequestedBy.length > 0 ||
+    status.unresolvedThreads > 0 ||
+    (status.approvalsLeft ?? 0) > 0;
+  if (waits) return false;
+  return status.mergeable || undefined;
+}
+
+/** Whether a ticket's merge requests need something. Undefined when that
+ * cannot be told yet. */
+function hasNeed(need: Need, open: readonly MergeRequestStatus[]): boolean | undefined {
+  if (need === 'pipeline-failed') return open.some((status) => status.pipeline === 'failed');
+  if (need === 'changes-requested') {
+    return open.some((status) => status.changesRequestedBy.length > 0);
+  }
+  if (open.length === 0) return false;
+  const ready = open.map(isReady);
+  if (ready.includes(false)) return false;
+  return ready.includes(undefined) ? undefined : true;
+}
+
+export interface NeedChanges {
+  /** What is news to whoever has the ticket. */
+  tell: { need: Need; by?: string }[];
+  /** What no longer holds. */
+  over: Need[];
+  /** What holds now. */
+  holds: Need[];
+}
+
+/**
+ * What became of a ticket's needs between two answers from GitLab. `held` is
+ * what already held. A merge request nothing was known of before is no news:
+ * someone has only just linked it, or connected the workspace.
+ */
+export function needChanges(
+  requests: readonly { before: KnownAnswer; now: KnownAnswer }[],
+  held: readonly Need[],
+): NeedChanges {
+  const openOf = (which: 'before' | 'now') =>
+    requests.flatMap((request) => {
+      const status = request[which]?.status;
+      return status?.state === 'opened' ? [status] : [];
+    });
+  const open = openOf('now');
+  const wasOpen = openOf('before');
+  const isKnown = requests.every(({ before, now }) => before?.status || !now?.status);
+  const changes: NeedChanges = { tell: [], over: [], holds: [] };
+  for (const need of NEEDS) {
+    const wasHeld = held.includes(need);
+    const holds = hasNeed(need, open) ?? wasHeld;
+    if (!holds) {
+      if (wasHeld) changes.over.push(need);
+      continue;
+    }
+    changes.holds.push(need);
+    if (!isKnown) continue;
+    if (need === 'changes-requested') {
+      // Someone else asking for changes is news again.
+      const before = new Set(wasOpen.flatMap((status) => status.changesRequestedBy));
+      const by = new Set(
+        open.flatMap((status) => status.changesRequestedBy).filter((name) => !before.has(name)),
+      );
+      if (by.size > 0) changes.tell.push({ need, by: [...by].join(' and ') });
+    } else if (!wasHeld && hasNeed(need, wasOpen) !== true) changes.tell.push({ need });
+  }
+  return changes;
 }
 
 export interface Status {

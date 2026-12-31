@@ -1,3 +1,4 @@
+import { formatPlanDateRange } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useState, useMemo } from 'react';
 import {
@@ -537,7 +538,7 @@ export function ManageReservationsModal({
                         <strong>{sprint.name}</strong>
                         {range && (
                           <span className="reservations-preview-table__dates">
-                            {range.startDate} → {range.endDate}
+                            {formatPlanDateRange(range.startDate, range.endDate)}
                           </span>
                         )}
                       </td>

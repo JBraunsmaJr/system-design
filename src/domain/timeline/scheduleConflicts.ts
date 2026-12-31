@@ -1,3 +1,4 @@
+import { formatPlanDate } from './planDates';
 import type {
   RequirementItem,
   RequirementRelationship,
@@ -308,6 +309,6 @@ export function describeConflictBriefly(
     return `At risk: same sprint as its blocker ${conflict.blocker.id}`;
   }
   return conflict.blockerRange
-    ? `Blocked by ${conflict.blocker.id}, not finished until ${conflict.blockerRange.endDate}`
+    ? `Blocked by ${conflict.blocker.id}, not finished until ${formatPlanDate(conflict.blockerRange.endDate)}`
     : `Blocked by ${conflict.blocker.id}, which is not scheduled`;
 }

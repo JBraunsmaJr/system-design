@@ -11,6 +11,7 @@
  * everything is bounded: a stage is read from across a room, so past a
  * handful of rows the rest are counted rather than drawn.
  */
+import { formatPlanDate, formatPlanDateRange, MONTHS } from '../timeline/planDates';
 import {
   describeObjectivesSummary,
   getObjectiveCommitmentMeta,
@@ -104,18 +105,6 @@ export const MAX_RETRO_PAGE = 7;
 const MAX_MARKER_LANES = 3;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** "Jan 5" - a date as the stage writes it. */
-export function formatPlanDate(iso: string): string {
-  const [, month, day] = iso.split('-').map(Number);
-  return `${MONTHS[month - 1] ?? ''} ${day}`.trim();
-}
-
-/** "Jan 5 - Mar 1, 2026" */
-export function formatPlanDateRange(startDate: string, endDate: string): string {
-  return `${formatPlanDate(startDate)} – ${formatPlanDate(endDate)}, ${endDate.slice(0, 4)}`;
-}
 
 // ---------------------------------------------------------------------------
 // Gantt

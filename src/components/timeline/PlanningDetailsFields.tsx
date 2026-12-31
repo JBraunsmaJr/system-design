@@ -31,6 +31,7 @@ export function PlanningDetailsFields({
   initiallyShowNotes,
 }: PlanningDetailsFieldsProps) {
   const canEdit = useCanEdit();
+  const inline = scope === 'PI' ? 'PI' : 'sprint';
   const [showNotes, setShowNotes] = useState(initiallyShowNotes ?? Boolean(details.notes));
   const hasNotes = Boolean(details.notes);
 
@@ -44,9 +45,7 @@ export function PlanningDetailsFields({
           value={details.goal ?? ''}
           readOnly={!canEdit}
           placeholder={
-            canEdit
-              ? `${scope} goal - what should this ${scope.toLowerCase()} achieve?`
-              : 'No goal set'
+            canEdit ? `${scope} goal - what should this ${inline} achieve?` : 'No goal set'
           }
           aria-label={`${scope} goal`}
           onChange={(e) => onChange({ goal: e.target.value })}
@@ -57,9 +56,7 @@ export function PlanningDetailsFields({
             className={`planning-details__notes-toggle${hasNotes ? ' has-notes' : ''}`}
             onClick={() => setShowNotes((v) => !v)}
             aria-expanded={showNotes}
-            title={
-              showNotes ? `Hide ${scope.toLowerCase()} notes` : `Show ${scope.toLowerCase()} notes`
-            }
+            title={showNotes ? `Hide ${inline} notes` : `Show ${inline} notes`}
           >
             {showNotes ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
             <NotebookPen size={12} />

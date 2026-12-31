@@ -1,6 +1,7 @@
 /**
  * Run with: npx tsx --tsconfig tsconfig.app.json src/domain/scheduleConflicts.verify.ts
  */
+import { formatPlanDate } from './planDates';
 import {
   findScheduleConflicts,
   checkScheduleConflict,
@@ -340,7 +341,7 @@ const SPRINT_2 = { startDate: '2026-01-15', endDate: '2026-01-28' };
   );
   assert(
     describeConflictBriefly({ severity: 'blocked', blocker, blockerRange: SPRINT_1 }) ===
-      `Blocked by TICKET-9, not finished until ${SPRINT_1.endDate}`,
+      `Blocked by TICKET-9, not finished until ${formatPlanDate(SPRINT_1.endDate)}`,
     'a blocked item says when its blocker finishes',
   );
   assert(

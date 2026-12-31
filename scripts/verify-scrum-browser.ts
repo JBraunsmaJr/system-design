@@ -362,11 +362,15 @@ async function run() {
       await page.click('.location-menu__workspace-page');
       await page.waitForSelector('.workspace-page');
       await page.click('.workspace-page .store-admin__tab:has-text("Board")');
-      await page.waitForSelector('.timeline-view__scrum');
+      await page.waitForSelector('.timeline-view__meetings');
+    };
+    const startScrum = async (page: Page) => {
+      await page.click('.timeline-view__meetings .status-picker__trigger');
+      await page.click('.status-picker__option:text-is("Scrum")');
     };
     const openScrum = async (page: Page) => {
       await openBoard(page);
-      await page.click('.timeline-view__scrum');
+      await startScrum(page);
       await page.waitForSelector('.scrum');
     };
     const text = async (page: Page, selector: string) =>
@@ -397,6 +401,7 @@ async function run() {
       await lines('.workspace-page [data-requirement-id="WORK-1"]'),
       "in the workspace's Tickets, a card says what its merge requests are waiting for",
     );
+    await ada.fill('.requirements-view__search-input', 'WORK-4');
     check(
       await eventually(async () =>
         /Merged/.test(
@@ -408,6 +413,7 @@ async function run() {
       ),
       'also a ticket that is done, which the board does not ask about',
     );
+    await ada.fill('.requirements-view__search-input', '');
     await ada.locator('.item-links').first().scrollIntoViewIfNeeded();
     await shot(ada, '00-tickets-cards');
     await layout('Split');
@@ -455,7 +461,9 @@ async function run() {
       .locator('[role="cell"]')
       .allTextContents();
     check(
-      cells.slice(-4).join(' | ') === 'Sprint 14 | Alex Rivera | 3 | Pipeline failed +2 more',
+      /^Sprint 14 \| (AR)?Alex Rivera \| 3 pts \| Pipeline failed \+2 more$/.test(
+        cells.slice(-4).join(' | '),
+      ),
       `a line says when, who, how big, and what its merge requests wait for (${cells.slice(-4).join(' | ')})`,
     );
     check(
@@ -469,6 +477,114 @@ async function run() {
     await ada.locator('.workspace-page .requirements-table__row [aria-expanded]').first().click();
     await ada.fill('.requirements-view__search-input', '');
     await shot(ada, '00-tickets-table-all');
+    const shown = async (page: Page) =>
+      (
+        await page
+          .locator('.workspace-page .requirements-table__row')
+          .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-requirement-id')))
+      ).join();
+    const showDone = ada.locator('.requirements-view__show-done input');
+    check(
+      !(await shown(ada)).includes('WORK-4') &&
+        /Show done \(1\)/.test((await ada.textContent('.requirements-view__show-done'))!) &&
+        /^8 tickets/.test((await ada.textContent('.requirements-coverage'))!),
+      `a finished ticket is left out, and counted (${await shown(ada)})`,
+    );
+    await ada.fill('.requirements-view__search-input', 'WORK-4');
+    check(
+      await eventually(async () => (await shown(ada)) === 'WORK-4'),
+      'looking for it finds it all the same',
+    );
+    await ada.fill('.requirements-view__search-input', '');
+    const row2 = ada.locator('.requirements-table__row[data-requirement-id="WORK-2"]');
+    const setStatus = async (name: string) => {
+      await row2.locator('[aria-label^="Status"], .status-picker__trigger').last().click();
+      await ada.click(`.status-picker__option:has-text("${name}")`);
+    };
+    await setStatus('Done');
+    check(
+      (await eventually(async () => /Done/.test((await row2.textContent())!))) &&
+        (await row2.count()) === 1,
+      'one finished here stays where it is',
+    );
+    await setStatus('To Do');
+    await shot(ada, '00-tickets-open-only');
+    await ada.click('[aria-label^="Group by"]');
+    await ada.click('.status-picker__option:text-is("Sprint")');
+    const sprints = await ada.locator('.requirements-table__section-label').allTextContents();
+    check(
+      sprints.join() === 'Sprint 14 (current),Sprint 13',
+      `by sprint, the current one is first (${sprints.join()})`,
+    );
+    await shot(ada, '00-tickets-by-sprint');
+    await ada.click('[aria-label^="Group by"]');
+    await ada.click('.status-picker__option:text-is("Type")');
+    await ada.click('.requirements-view__show-done');
+    check(
+      (await showDone.isChecked()) &&
+        (await eventually(async () => (await shown(ada)).includes('WORK-4'))),
+      'Show done lists the finished ones too',
+    );
+    const columnHead = (name: string) =>
+      ada.locator(`.requirements-table__sort:text-is("${name}")`);
+    await columnHead('Assignee').click();
+    check(
+      (await shown(ada)) === 'WORK-1,WORK-2,WORK-3,WORK-4,WORK-6,WORK-5,WORK-7,WORK-8',
+      `a heading sorts by its column, what has none last (${await shown(ada)})`,
+    );
+    await columnHead('Assignee').click();
+    check((await shown(ada)).startsWith('WORK-7,WORK-5,WORK-6'), 'again, the other way around');
+    await columnHead('Merge requests').click();
+    check(
+      (await shown(ada)).startsWith('WORK-1,WORK-7'),
+      'by merge requests, what is blocked comes first',
+    );
+    await shot(ada, '00-tickets-sorted');
+    await columnHead('Merge requests').click();
+    await columnHead('Merge requests').click();
+    check((await shown(ada)).startsWith('WORK-1,WORK-2,WORK-3'), 'and a third time puts it back');
+    const groupBy = async (name: string) => {
+      await ada.click('[aria-label^="Group by"]');
+      await ada.click(`.status-picker__option:text-is("${name}")`);
+    };
+    await groupBy('Assignee');
+    const people = await ada.locator('.requirements-table__section-label').allTextContents();
+    check(
+      people.join() === 'Alex Rivera,Priya Shah,Jo Lindqvist,Sam Okafor,Unassigned',
+      `tickets can be grouped by who has them (${people.join()})`,
+    );
+    await shot(ada, '00-tickets-grouped');
+    await groupBy('Type');
+    await ada.click('button:has(span:text-is("Filter"))');
+    await ada.click('.requirements-filter-bar button:has-text("Merge requests")');
+    await ada.click('.filter-menu__option:has-text("In review")');
+    check((await shown(ada)) === '', 'none waits only for a review');
+    await ada.click('.filter-menu__option:has-text("Blocked")');
+    check((await shown(ada)) === 'WORK-1', 'the filter finds what is blocked');
+    await shot(ada, '00-tickets-filtered');
+    await ada.keyboard.press('Escape');
+    await ada.click('.requirements-filter-bar__clear');
+    await ada.click('button:has(span:text-is("Filter"))');
+    const row8 = ada.locator('.requirements-table__row[data-requirement-id="WORK-8"]');
+    const setPriority = async (name: string) => {
+      await row8.locator('[aria-label^="Priority"]').click();
+      await ada.click(`.status-picker__option:text-is("${name}")`);
+    };
+    await setPriority('High');
+    check(
+      (await eventually(async () => /High/.test((await row8.textContent())!))) &&
+        (await ada.locator('.requirements-table__row.is-expanded').count()) === 0,
+      'a value is changed in its line, which stays closed',
+    );
+    await row8.locator('.sprint-picker__trigger').click();
+    await ada.click('.sprint-picker__search');
+    check(
+      (await ada.locator('.requirements-table__row.is-expanded').count()) === 0,
+      'also with a click in the menu it opened',
+    );
+    await shot(ada, '00-tickets-row-menu');
+    await ada.keyboard.press('Escape');
+    await setPriority('No priority');
     await ada.fill('.requirements-view__search-input', '');
     await ada.click('.workspace-page__close');
 
@@ -502,7 +618,7 @@ async function run() {
     );
 
     console.log('\n=== One person at a time ===');
-    await ada.click('.timeline-view__scrum');
+    await startScrum(ada);
     await ada.waitForSelector('.scrum');
     check(await at(ada, 'Alex Rivera'), 'it opens on the first person');
     check(/Sprint 14/.test(await text(ada, '.scrum__sprint')), 'with the sprint that is running');
@@ -949,17 +1065,20 @@ async function run() {
     await ada.locator('[data-gitlab-webhook]').scrollIntoViewIfNeeded();
     await shot(ada, '12-webhook');
 
-    gitlab.requests.set('platform/payments!5', { title: '#WORK-6 | Pay later' });
-    const reply = await fetch(`${theStore.origin}/v2/workspaces/${W}/gitlab/webhook`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-gitlab-token': 'a-secret-token-0123' },
-      body: JSON.stringify({
-        object_kind: 'merge_request',
-        project: { path_with_namespace: 'platform/payments' },
-        object_attributes: { iid: 5, title: '#WORK-6 | Pay later' },
-      }),
-    });
-    check(reply.status === 200, 'GitLab can call it');
+    /** GitLab calls about the merge request of WORK-6, which is now so. */
+    const becomes = (more: { pipeline?: string }) => {
+      gitlab.requests.set('platform/payments!5', { title: '#WORK-6 | Pay later', ...more });
+      return fetch(`${theStore.origin}/v2/workspaces/${W}/gitlab/webhook`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-gitlab-token': 'a-secret-token-0123' },
+        body: JSON.stringify({
+          object_kind: 'merge_request',
+          project: { path_with_namespace: 'platform/payments' },
+          object_attributes: { iid: 5, title: '#WORK-6 | Pay later' },
+        }),
+      });
+    };
+    check((await becomes({})).status === 200, 'GitLab can call it');
     const ready6 = vic.locator(
       '.pi-board-item:has(.pi-board-item__id:text-is("WORK-6")):has-text("Ready to merge")',
     );
@@ -999,7 +1118,12 @@ async function run() {
         for (const each of all) {
           if (each.closest('.item-comments, .requirement-card__comments')) continue;
           // Settings of this browser's own.
-          if (each.closest('.workspace-page__landing, .breakdown__check')) continue;
+          if (
+            each.closest(
+              '.workspace-page__landing, .breakdown__check, .requirements-view__show-done',
+            )
+          )
+            continue;
           if (each.getClientRects().length === 0) continue;
           const name = (each.getAttribute('aria-label') ?? each.textContent ?? '').trim();
           if (each instanceof HTMLInputElement || each instanceof HTMLTextAreaElement) {
@@ -1010,7 +1134,11 @@ async function run() {
             found.push(`drag: ${name.slice(0, 20)}`);
           } else if (!(each as HTMLButtonElement).disabled) {
             if (changes.test(name) || /picker__trigger/.test(each.className)) {
-              if (!each.closest('.requirements-view__group-by, .backlog-panel__plan'))
+              if (
+                !each.closest(
+                  '.requirements-view__group-by, .backlog-panel__plan, .timeline-view__meetings',
+                )
+              )
                 found.push(name);
             }
           }
@@ -1057,6 +1185,46 @@ async function run() {
     await openScrum(ada);
     // The board is still there beneath it.
     check((await offers(ada)).length > 0, 'where someone who may change things is offered them');
+
+    // --- Told by the bell --------------------------------------------------------------
+    console.log('\n=== What GitLab needs of someone ===');
+    await ada.keyboard.press('Escape');
+    await ada.waitForSelector('.scrum', { state: 'detached' });
+    const beforeJo = Y.encodeStateVector(teamDoc);
+    linkAccount(teamDoc, team, adaUser.userId, 'm-jo');
+    await send(ada, W, 'team', Y.encodeStateAsUpdate(teamDoc, beforeJo));
+    await becomes({ pipeline: 'failed' });
+    check(
+      await eventually(async () => {
+        await bell();
+        if ((await notice('The pipeline failed on WORK-6').count()) === 1) return true;
+        await ada.keyboard.press('Escape');
+        await ada.click('.workspace-page .notifications-menu__trigger');
+        return false;
+      }, 20_000),
+      'whoever has a ticket is told its pipeline failed',
+    );
+    await shot(ada, '16-bell');
+    await notice('The pipeline failed on WORK-6').click();
+    check(
+      await eventually(
+        async () => (await ada.textContent('.store-admin__tab.is-current')) === 'Tickets',
+      ),
+      'and it opens the ticket',
+    );
+    const myWork = ada.locator('button[aria-pressed]:has-text("My work")');
+    await myWork.click();
+    await ada.click('button:has(span:text-is("Table"))');
+    check(
+      await eventually(async () => (await shown(ada)) === 'WORK-6'),
+      `My work shows only what they have (${await shown(ada)})`,
+    );
+    await shot(ada, '16-my-work');
+    await myWork.click();
+    check((await shown(ada)).split(',').length === 8, 'and everything again');
+    await ada.click('.workspace-page .store-admin__tab:has-text("Board")');
+    await startScrum(ada);
+    await ada.waitForSelector('.scrum');
 
     // --- GitLab stops -----------------------------------------------------------------
     console.log('\n=== When GitLab refuses ===');

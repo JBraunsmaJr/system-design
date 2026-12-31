@@ -169,7 +169,8 @@ for** to see the backlog as it was.
 
 ### What to work on next
 
-Mid-sprint, when someone finishes a ticket and wonders what to pick up, **What's next** above the board answers. It
+Mid-sprint, when someone finishes a ticket and wonders what to pick up, **What's next** answers (under
+**Meetings** above the board, in a workspace). It
 looks at the sprint in progress (or, between sprints, the next one) and lists, in the order worth looking:
 
 1. **Ready in the sprint**: work in the sprint that has not been started and has nothing in its way, most urgent
@@ -252,11 +253,11 @@ with collaborators.
 
 ### Planning poker
 
-When the document is in a [workspace](/guide/workspaces), **Planning poker** above the board lets the team agree on
+When the document is in a [workspace](/guide/workspaces), **Meetings → Planning poker** above the board lets the team agree on
 points together, one item after another:
 
 1. One person clicks **Planning poker** and **Start a session**. That person is the **host**. For everyone else with
-   the Plan tab open, the button changes to **Join planning poker** with the number of people in it.
+   the Plan tab open, a **Join planning poker** button appears with the number of people in it.
 2. **Going through** chooses the work to estimate: a program increment (the one in progress to begin with), the
    backlog, or all open work. **Start with ...** puts the first item that has no estimate in front of everyone.
 3. The item is shown in full: its epic, category, sprint, assignee, what it is blocked by and blocks, and its whole

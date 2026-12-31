@@ -1,3 +1,4 @@
+import { formatLikeDateInput } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import { useMemo, useState } from 'react';
@@ -87,7 +88,7 @@ export function SprintRow({
           className="sprint-row__start"
           title="Computed automatically from this PI's start date and every earlier sprint's length"
         >
-          {range?.startDate ?? '—'}
+          {range ? formatLikeDateInput(range.startDate) : '—'}
         </span>
         <span className="sprint-row__arrow">→</span>
         <input
