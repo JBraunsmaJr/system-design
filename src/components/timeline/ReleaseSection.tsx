@@ -144,10 +144,10 @@ export function ReleaseSection({
             type="button"
             className="milestone-detail-modal__add-work-btn release-section__demo"
             onClick={onOpenDemo}
-            title="What shipped, what slipped and what is next, by epic"
+            title="See this release as a demo, epic by epic, and present it"
           >
             <Presentation size={13} />
-            <span>Demo outline</span>
+            <span>Demo</span>
           </button>
         )}
         {shippedAt ? (

@@ -302,7 +302,7 @@ export const canTargetRelease = (
 export interface ReleaseDemoNote {
   /** A few words to say when presenting it. */
   note?: string;
-  /** A demo of the open document to show for it. */
+  /** A demo kept beside the release, played after what was delivered. */
   demoId?: string;
 }
 
@@ -439,8 +439,9 @@ export function releaseOutline(
   };
 }
 
-/** The outline as Markdown, to paste into notes or an announcement. */
-export function releaseOutlineMarkdown(outline: ReleaseOutline): string {
+/** The outline as Markdown, to paste into notes or an announcement; without
+ * what comes next, if that is not to be told. */
+export function releaseOutlineMarkdown(outline: ReleaseOutline, withNext = true): string {
   const { release } = outline;
   const lines: string[] = [
     `# ${releaseLabel(release)}`,
@@ -458,6 +459,7 @@ export function releaseOutlineMarkdown(outline: ReleaseOutline): string {
     lines.push('', `## ${section.epic ? section.epic.title || section.epic.id : 'Other work'}`);
     if (section.note?.note) lines.push('', section.note.note);
     list(outline.shipped ? 'Shipped' : 'Done', section.shipped);
+    if (!withNext) continue;
     list(outline.shipped ? 'Slipped' : 'Still open', section.slipped);
     list('Next', section.next);
   }

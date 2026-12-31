@@ -35,6 +35,7 @@ export function WorkspaceDemosTab({
   plan,
   readOnly,
   initialDemoId,
+  initialSegmentId,
   showToast,
 }: {
   client: TrustedStoreClient;
@@ -44,6 +45,7 @@ export function WorkspaceDemosTab({
   plan: PlanSources;
   readOnly: boolean;
   initialDemoId: string | null;
+  initialSegmentId: string | null;
   showToast: (message: string, type?: ToastType, description?: string) => void;
 }) {
   const demos = useSyncExternalStore(demosStore.subscribe, demosStore.getSnapshot);
@@ -110,6 +112,7 @@ export function WorkspaceDemosTab({
           demosStore={demosStore}
           demos={demos}
           initialDemoId={initialDemoId}
+          initialSegmentId={initialSegmentId}
           scenarios={scenarios}
           plan={plan}
           diagramSnapshot={NO_DIAGRAM}

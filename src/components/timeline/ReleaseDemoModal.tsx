@@ -1,8 +1,9 @@
-import { formatPlanDateInFull } from '../../domain/timeline/planDates';
-import { useMemo, useState } from 'react';
-import { Check, Copy, Play } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { Check, Copy, MessageSquare, Play, Plus } from 'lucide-react';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import { Button } from '../../common/components/button/Button';
+import { type ReleaseStop, releaseStops } from '../../domain/demos/demoBeats';
+import { releaseViewOf } from '../../domain/demos/planViews';
 import type { Milestone } from '../../domain/timeline/milestones';
 import {
   buildReleaseIndex,
@@ -10,17 +11,16 @@ import {
   releaseLabel,
   releaseOutline,
   releaseOutlineMarkdown,
-  type ReleaseOutlineSection,
   withDemoNote,
 } from '../../domain/timeline/releases';
-import type {
-  RequirementItem,
-  RequirementsDocument,
-} from '../../domain/requirements/requirementsTypes';
+import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import { useDocumentDemos } from '../requirements/documentDemosContext';
 import { MenuPicker } from '../requirements/MenuPicker';
 import { useWorkflow } from '../requirements/workflowContext';
 import { AutoResizeTextarea } from '../srd/AutoResizeTextarea';
+
+// The stage and its styles come with the Demos tab otherwise.
+const ReleasePreview = lazy(() => import('../demos/stage/ReleasePreviewEntry'));
 
 interface ReleaseDemoModalProps {
   release: Milestone;
@@ -34,9 +34,9 @@ interface ReleaseDemoModalProps {
 const NO_DEMO = '__none';
 
 /**
- * The outline of a release's demo: per epic, what shipped, what slipped and
- * what is next, generated from the plan; with a note and a demo of the
- * document for each epic, written by hand.
+ * A release as a demo shows it: its stops on the left, the one chosen drawn
+ * as the audience will see it, and what is said about an epic beneath. Made
+ * from the plan each time; from here it goes into one of the demos.
  */
 export function ReleaseDemoModal({
   release,
@@ -47,131 +47,217 @@ export function ReleaseDemoModal({
 }: ReleaseDemoModalProps) {
   const workflow = useWorkflow();
   const demos = useDocumentDemos();
-  const outline = useMemo(
-    () => releaseOutline(doc, buildReleaseIndex(doc, markers), workflow, release),
-    [doc, markers, workflow, release],
-  );
+  const [withNext, setWithNext] = useState(true);
+  const [stopKey, setStopKey] = useState('');
   const [copied, setCopied] = useState(false);
-  const setNote = (key: string, patch: { note?: string; demoId?: string }) =>
-    onUpdateMilestone?.(release.id, { demoNotes: withDemoNote(release.demoNotes, key, patch) });
 
-  const list = (title: string, kind: string, items: RequirementItem[]) =>
-    items.length > 0 && (
-      <div className="release-demo__list" data-release-demo-list={kind}>
-        <h4>
-          {title} <span>{items.length}</span>
-        </h4>
-        <ul>
-          {items.map((item) => (
-            <li key={item.id}>
-              <span className="release-demo__id">{item.id}</span>
-              {item.title || 'Untitled'}
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
+  const plan = useMemo(
+    () =>
+      releaseViewOf(doc, markers, workflow, {
+        releaseId: release.id,
+        ...(withNext ? { next: true } : {}),
+      }),
+    [doc, markers, workflow, release.id, withNext],
+  );
+  const stops = useMemo(() => (plan.view === null ? [] : releaseStops(plan)), [plan]);
+  // A stop can go while it is shown: its work moved, or what is next left out.
+  const index = Math.max(
+    0,
+    stops.findIndex((stop) => stop.key === stopKey),
+  );
+  const stop = stops[index] as ReleaseStop | undefined;
+  if (plan.view === null || !stop) return null;
 
-  const section = (part: ReleaseOutlineSection) => {
-    const linked = demos?.demos.find((demo) => demo.id === part.note?.demoId);
-    return (
-      <section key={part.key} className="release-demo__section" data-release-demo-epic={part.key}>
-        <header>
-          <h3>
-            {part.epic && <span className="release-demo__id">{part.epic.id}</span>}
-            {part.epic ? part.epic.title || 'Untitled' : 'Other work'}
-          </h3>
-          {part.delivery && part.delivery.releasing > 0 && (
-            <span className="release-demo__progress">
-              {part.delivery.isDelivered
-                ? 'Delivered'
-                : `${part.delivery.delivered} of ${part.delivery.releasing} shipped`}
-            </span>
-          )}
-        </header>
-        {onUpdateMilestone ? (
-          <AutoResizeTextarea
-            className="release-demo__note"
-            value={part.note?.note ?? ''}
-            placeholder="A note for the demo: what to show, who it is for…"
-            onChange={(note) => setNote(part.key, { note: note.slice(0, MAX_DEMO_NOTE) })}
-          />
-        ) : (
-          part.note?.note && <p className="release-demo__note-text">{part.note.note}</p>
-        )}
-        {demos && (demos.demos.length > 0 || linked) && (
-          <div className="release-demo__link">
-            {onUpdateMilestone && (
-              <MenuPicker
-                label="Demo to show for this"
-                value={linked?.id ?? ''}
-                placeholder="Link a demo"
-                icon={<Play size={11} />}
-                width={240}
-                options={[
-                  ...(linked ? [{ id: NO_DEMO, label: 'No demo' }] : []),
-                  ...demos.demos.map((demo) => ({ id: demo.id, label: demo.title || 'Untitled' })),
-                ]}
-                onChange={(id) => setNote(part.key, { demoId: id === NO_DEMO ? '' : id })}
-              />
-            )}
-            {linked && (
-              <Button variant="secondary" size="sm" onClick={() => demos.open(linked.id)}>
-                <Play size={12} /> Open {linked.title || 'the demo'}
-              </Button>
-            )}
-          </div>
-        )}
-        {list(outline.shipped ? 'Shipped' : 'Done', 'shipped', part.shipped)}
-        {list(outline.shipped ? 'Slipped' : 'Still open', 'slipped', part.slipped)}
-        {list('Next', 'next', part.next)}
-      </section>
-    );
-  };
+  const epic =
+    stop.focus?.type === 'epic' ? plan.epics.find((e) => e.key === stop.focus?.id) : undefined;
+  const linked = demos?.demos.find((demo) => demo.id === epic?.demoId);
+  const setNote = (patch: { note?: string; demoId?: string }) =>
+    epic &&
+    onUpdateMilestone?.(release.id, {
+      demoNotes: withDemoNote(release.demoNotes, epic.key, patch),
+    });
+
+  const title = `${releaseLabel(release)} demo`;
+  const shownIn = demos?.demos.flatMap((demo) =>
+    demo.releases
+      .filter((shown) => shown.releaseId === release.id)
+      .map((shown) => ({ ...demo, segmentId: shown.segmentId })),
+  )[0];
+  const others = demos?.demos.filter((demo) => demo.id !== shownIn?.id) ?? [];
+  const add = (demoId?: string) =>
+    demos?.addRelease?.({ releaseId: release.id, next: withNext, demoId, title });
+
+  const goTo = (to: number) => setStopKey(stops[to].key);
+  const stopButton = (
+    target: Pick<ReleaseStop, 'key' | 'focus'>,
+    label: string,
+    detail: string,
+  ) => (
+    <button
+      type="button"
+      className="release-demo__stop"
+      data-release-stop={target.key || 'overview'}
+      aria-current={
+        stop.focus?.type === target.focus?.type && stop.focus?.id === target.focus?.id
+          ? 'step'
+          : undefined
+      }
+      onClick={() => setStopKey(target.key)}
+    >
+      <span className="release-demo__stop-title">{label}</span>
+      <span className="release-demo__stop-detail">{detail}</span>
+    </button>
+  );
+  const nextStop = stops.find((s) => s.focus?.type === 'next');
 
   return (
     <BaseModal
       isOpen={true}
       onClose={onClose}
-      title={`Demo outline: ${releaseLabel(release)}`}
+      title={`Demo of ${releaseLabel(release)}`}
+      ariaLabel={`Demo of ${releaseLabel(release)}`}
       className="release-demo"
-      maxWidth={760}
+      width="min(1120px, calc(100vw - 40px))"
       closeOnEscape={false}
       footer={
         <>
           <Button
             variant="secondary"
             size="sm"
+            className="release-demo__copy"
             onClick={() => {
-              void navigator.clipboard?.writeText(releaseOutlineMarkdown(outline)).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              });
+              const outline = releaseOutline(
+                doc,
+                buildReleaseIndex(doc, markers),
+                workflow,
+                release,
+              );
+              void navigator.clipboard
+                ?.writeText(releaseOutlineMarkdown(outline, withNext))
+                .then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                });
             }}
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}{' '}
             {copied ? 'Copied' : 'Copy as Markdown'}
           </Button>
-          <Button variant="primary" size="sm" onClick={onClose}>
-            Done
+          {demos?.addRelease && others.length > 0 && (
+            <MenuPicker
+              label="Add this release to a demo"
+              value=""
+              placeholder="Add to a demo"
+              icon={<Plus size={11} />}
+              width={240}
+              options={others.map((demo) => ({ id: demo.id, label: demo.title || 'Untitled' }))}
+              onChange={add}
+            />
+          )}
+          <Button variant="secondary" size="sm" onClick={onClose}>
+            Close
           </Button>
+          {shownIn ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => demos?.open(shownIn.id, shownIn.segmentId)}
+            >
+              <Play size={12} /> Open {shownIn.title || 'the demo'}
+            </Button>
+          ) : (
+            demos?.addRelease && (
+              <Button variant="primary" size="sm" onClick={() => add()}>
+                <Plus size={12} /> Create demo
+              </Button>
+            )
+          )}
         </>
       }
     >
-      <p className="release-demo__summary">
-        {outline.shipped
-          ? `Shipped ${formatPlanDateInFull(release.shippedAt!)}.`
-          : `Planned for ${formatPlanDateInFull(release.scheduledAt)}. Not shipped yet.`}{' '}
-        {outline.shippedCount} {outline.shipped ? 'shipped' : 'done'}
-        {outline.slippedCount > 0 &&
-          `, ${outline.slippedCount} ${outline.shipped ? 'slipped' : 'still open'}`}
-        . Generated from the plan; only the notes are yours.
-      </p>
-      {outline.sections.length === 0 ? (
-        <p className="release-demo__summary">No work ships in this release yet.</p>
-      ) : (
-        outline.sections.map(section)
-      )}
+      <div className="release-demo__layout">
+        <nav className="release-demo__stops" aria-label="What the demo shows">
+          <ol>
+            <li>{stopButton(stops[0], 'Overview', plan.detail)}</li>
+            {plan.epics.map((one) => {
+              const plays = demos?.demos.find((demo) => demo.id === one.demoId);
+              return (
+                <li key={one.key}>
+                  {stopButton(
+                    { key: `epic:${one.key}`, focus: { type: 'epic', id: one.key } },
+                    one.title,
+                    [one.id, one.count].filter(Boolean).join(' · '),
+                  )}
+                  <span className="release-demo__stop-marks">
+                    {one.note && <MessageSquare size={11} aria-label="Has a note" />}
+                    {plays && <Play size={11} aria-label={`Then plays ${plays.title}`} />}
+                  </span>
+                </li>
+              );
+            })}
+            {nextStop && (
+              <li>
+                {stopButton(
+                  nextStop,
+                  nextStop.title,
+                  `${plan.next.length + plan.hiddenNext} still to come`,
+                )}
+              </li>
+            )}
+          </ol>
+          <label className="release-demo__next">
+            <input
+              type="checkbox"
+              checked={withNext}
+              onChange={(e) => setWithNext(e.target.checked)}
+            />
+            <span>Include what’s next</span>
+          </label>
+        </nav>
+        <div className="release-demo__shown">
+          <Suspense fallback={<div className="release-demo__stage" />}>
+            <ReleasePreview plan={plan} stops={stops} index={index} onGoTo={goTo} />
+          </Suspense>
+          {epic ? (
+            <div className="release-demo__said">
+              {onUpdateMilestone ? (
+                <AutoResizeTextarea
+                  key={epic.key}
+                  className="release-demo__note"
+                  // As it was typed: what is shown has its ends trimmed.
+                  value={release.demoNotes?.[epic.key]?.note ?? ''}
+                  placeholder="A note, shown under this slide while you present it"
+                  onChange={(note) => setNote({ note: note.slice(0, MAX_DEMO_NOTE) })}
+                />
+              ) : (
+                epic.note && <p className="release-demo__note-text">{epic.note}</p>
+              )}
+              {demos && (others.length > 0 || linked) && (onUpdateMilestone || linked) && (
+                <div className="release-demo__link">
+                  <span>Then play</span>
+                  <MenuPicker
+                    label="Demo to play after this"
+                    value={linked?.id ?? ''}
+                    placeholder="No demo"
+                    icon={<Play size={11} />}
+                    width={240}
+                    readOnly={!onUpdateMilestone}
+                    options={[
+                      ...(linked ? [{ id: NO_DEMO, label: 'No demo' }] : []),
+                      ...others.map((demo) => ({ id: demo.id, label: demo.title || 'Untitled' })),
+                    ]}
+                    onChange={(id) => setNote({ demoId: id === NO_DEMO ? '' : id })}
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="release-demo__hint">
+              Made from the plan, so it’s up to date whenever you present it.
+            </p>
+          )}
+        </div>
+      </div>
     </BaseModal>
   );
 }

@@ -48,8 +48,9 @@ export default function LiveFollower({
 
   const demo = shown ? demos.demos.find((d) => d.id === shown.position.demoId) : undefined;
   const beats = useMemo(
-    () => (demo ? planDemoBeats(demo, { scenarios, media: demos.media, plan }) : []),
-    [demo, scenarios, demos.media, plan],
+    () =>
+      demo ? planDemoBeats(demo, { scenarios, media: demos.media, demos: demos.demos, plan }) : [],
+    [demo, scenarios, demos.media, demos.demos, plan],
   );
 
   if (!shown || !demo) {

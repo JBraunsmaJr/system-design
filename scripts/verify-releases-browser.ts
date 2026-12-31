@@ -46,6 +46,7 @@ const OUT = process.env.RELEASES_OUT;
 const BETA = 'Order events beta';
 const GA = 'Checkout v2 GA';
 const SEARCH = 'Search v3';
+const BIG = 'Everything at once';
 
 const chip = (p: Page, name: string) => p.locator(`.milestones-section__chip:has-text("${name}")`);
 const inRelease = (p: Page) =>
@@ -90,7 +91,7 @@ async function run() {
 
     await p.goto(servers.appUrl);
     await p.waitForSelector('.collab-panel__trigger');
-    // The showcase, with two demos for a release's outline to link to.
+    // The showcase, with two demos for a release to play and to be put in.
     const file = JSON.parse(readFileSync(resolve('northwind-showcase.json'), 'utf8'));
     file.demos = [
       { id: 'demo-a', title: 'Catalog tour', createdAt: '2026-09-01T09:00:00.000Z', segments: [] },
@@ -98,9 +99,54 @@ async function run() {
         id: 'demo-b',
         title: 'Order pipeline walkthrough',
         createdAt: '2026-09-02T09:00:00.000Z',
-        segments: [],
+        segments: [
+          {
+            id: 'seg-b',
+            kind: 'slide',
+            title: 'An order, end to end',
+            layout: 'title',
+            body: '',
+          },
+        ],
       },
     ];
+    // A release with more in it than a slide has room for, all of it long.
+    file.milestones.push({
+      id: 'ms-big',
+      type: 'release',
+      name: BIG,
+      scheduledAt: '2026-10-30',
+      shippedAt: '2026-10-30',
+    });
+    const long =
+      'with a title so long that it has to take a second line on the slide it is shown on';
+    for (let e = 0; e < 8; e++) {
+      const epic = `EPIC-9${e}`;
+      file.requirements.items.push({
+        id: epic,
+        typeId: 'epic',
+        title: `Epic ${e} ${long}`,
+        body: '',
+      });
+      for (let t = 0; t < 20; t++) {
+        const id = `TICKET-9${e}${String(t).padStart(2, '0')}`;
+        file.requirements.items.push({
+          id,
+          typeId: 'ticket',
+          title: `Work ${t} ${long}`,
+          body: '',
+          points: 3,
+          status: t < 10 ? 'done' : 'todo',
+          releaseId: 'ms-big',
+        });
+        file.requirements.relationships.push({
+          id: `big-${id}`,
+          typeId: 'parent-of',
+          fromItemId: epic,
+          toItemId: id,
+        });
+      }
+    }
     await p.setInputFiles('input[type="file"][accept^="application/json"]', {
       name: 'showcase.json',
       mimeType: 'application/json',
@@ -291,52 +337,141 @@ async function run() {
     console.log('\n=== The release demo ===');
     await openRelease(p, BETA);
     await p.click('.release-section__demo');
-    await p.waitForSelector('.release-demo');
-    const part = p.locator('.release-demo [data-release-demo-epic="EPIC-2"]');
+    const stops = () =>
+      p.$$eval('[data-release-stop]', (all) =>
+        all.map((one) => one.getAttribute('data-release-stop')),
+      );
+    const stage = () => p.textContent('.release-demo .demo-stage');
+    await p.waitForSelector('.release-demo .demo-plan__release-epics');
     check(
-      (await part.count()) === 1 &&
-        (await part.locator('[data-release-demo-list="shipped"] li').count()) > 0,
-      'the outline of a release goes epic by epic, with what shipped',
+      (await stops()).join() === 'overview,epic:EPIC-2,epic:__other,next',
+      `the demo of a release goes epic by epic, then what is next (${(await stops()).join()})`,
     );
+    check(/Delivered/.test((await stage()) ?? ''), 'its first slide says what was delivered');
+    const fits = () =>
+      p.$eval('.release-demo .demo-plan', (el) => el.scrollHeight <= el.clientHeight + 1);
+    check(await fits(), 'and fits the stage');
+    await shot('05-demo-overview');
+    await p.click('[data-release-stop="next"]');
+    check(/Carried over/.test((await stage()) ?? ''), 'what slipped is in what is next');
+    await shot('06-demo-next');
+    await p.uncheck('.release-demo__next input');
+    check(!(await stops()).includes('next'), 'which can be left out');
+    await p.check('.release-demo__next input');
+    await p.click('[data-release-stop="epic:EPIC-2"]');
     check(
-      (await p.locator('.release-demo [data-release-demo-list="slipped"] li').count()) > 0,
-      'and what slipped',
+      /TICKET-2/.test((await stage()) ?? '') && !/TICKET-21/.test((await stage()) ?? ''),
+      'an epic shows the work delivered, and not what slipped',
     );
-    await part.locator('.release-demo__note').fill('Show an order going through the outbox.');
+    const note = p.locator('.release-demo__note');
+    await note.fill('Show an order going through the outbox.');
     await choose(
       p,
-      '.release-demo [data-release-demo-epic="EPIC-2"] [aria-label^="Demo to show for this"]',
+      '.release-demo [aria-label^="Demo to play after this"]',
       'Order pipeline walkthrough',
     );
     check(
       await eventually(
         async () =>
-          (await part.locator('button:has-text("Open Order pipeline walkthrough")').count()) === 1,
+          (await p.locator('[aria-label="Then plays Order pipeline walkthrough"]').count()) === 1,
       ),
-      'an epic is given a note and one of the document’s demos',
+      'an epic is given a note and one of the document’s demos to play',
     );
-    await shot('05-demo-outline');
+    await shot('07-demo-epic');
     await p.keyboard.press('Escape');
     await p.waitForSelector('.release-demo', { state: 'detached' });
     check(
       (await p.locator('.release-section').count()) === 1,
-      'Escape closes the outline and leaves the release open',
+      'Escape closes it and leaves the release open',
     );
     await p.click('.release-section__demo');
-    await p.waitForSelector('.release-demo');
+    await p.click('[data-release-stop="epic:EPIC-2"]');
     check(
-      (await part.locator('.release-demo__note').inputValue()) ===
-        'Show an order going through the outbox.',
+      (await note.inputValue()) === 'Show an order going through the outbox.',
       'the note is kept with the release',
     );
-    await part.locator('button:has-text("Open Order pipeline walkthrough")').click();
-    await p.waitForSelector('.demos-outline__picker');
+    await p.click('.release-demo button:has-text("Create demo")');
+    await p.waitForSelector('.demos-view .demo-plan__release-epics');
     check(
-      (await p.inputValue('.demos-outline__picker')) === 'demo-b',
-      'opening the demo goes to the Demos tab with that demo chosen',
+      (await p.inputValue('.demos-outline__title')) === 'Order events beta 1.4.0 demo',
+      'creating a demo of it goes to the Demos tab, with that demo open on the release',
+    );
+    await shot('08-demos-tab');
+    const next = () => p.click('.demos-preview [aria-label="Next beat"]');
+    await next();
+    check(
+      (await p.textContent('.demos-preview__caption-narration')) ===
+        'Show an order going through the outbox.',
+      'its note is said while the epic is shown',
+    );
+    await next();
+    check(
+      /An order, end to end/.test((await p.textContent('.demos-preview .demo-stage')) ?? ''),
+      'and the demo it names plays next',
+    );
+    await p.click('.demos-outline__actions button:has-text("Present")');
+    await p.waitForSelector('.demo-player');
+    await shot('09-present');
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('.demo-player', { state: 'detached' });
+    await p.click('button:has-text("Plan")');
+    await p.waitForSelector('.milestones-section__chip');
+    await openRelease(p, BETA);
+    await p.click('.release-section__demo');
+    await p.waitForSelector('.release-demo button:has-text("Open Order events beta 1.4.0 demo")');
+    check(
+      (await p.locator('.release-demo button:has-text("Create demo")').count()) === 0,
+      'a release that is in a demo offers to open it',
+    );
+    await choose(p, '.release-demo [aria-label^="Add this release to a demo"]', 'Catalog tour');
+    await p.waitForSelector('.demos-view .demo-plan__release-epics');
+    check(
+      (await p.inputValue('.demos-outline__picker')) === 'demo-a',
+      'and can be put in another one as well',
     );
     await p.click('button:has-text("Plan")');
     await p.waitForSelector('.milestones-section__chip');
+
+    console.log('\n=== A release with a lot in it ===');
+    await openRelease(p, BIG);
+    await p.click('.release-section__demo');
+    await p.waitForSelector('.release-demo .demo-plan__release-epics');
+    check(
+      /and 2 more epics/.test((await stage()) ?? ''),
+      'the overview lists as many epics as there is room for, and counts the rest',
+    );
+    const cut: string[] = [];
+    const seen = new Set<string>();
+    for (let at = 1; ; at++) {
+      // Everything drawn is inside the slide, not only what can scroll.
+      const { inside, ids } = await p.$eval('.release-demo .demo-stage', (stage) => {
+        const bottom = stage.getBoundingClientRect().bottom;
+        const parts = [...stage.querySelectorAll('li, p, .demo-plan__tile')];
+        return {
+          inside: parts.every((part) => part.getBoundingClientRect().bottom <= bottom),
+          ids: [...stage.querySelectorAll('.demo-plan__line .demo-plan__id')].map(
+            (id) => id.textContent ?? '',
+          ),
+        };
+      });
+      if (!inside) cut.push(String(at));
+      ids.forEach((id) => seen.add(id));
+      if (at === 2) await shot('10-big-epic');
+      const on = p.locator('.release-demo [aria-label="Next beat"]');
+      if (await on.isDisabled()) break;
+      await on.click();
+    }
+    await shot('11-big-next');
+    check(cut.length === 0, `every slide fits (${cut.join() || 'all'})`);
+    check(
+      Array.from({ length: 80 }, (_, i) => `TICKET-9${Math.floor(i / 10)}0${i % 10}`).every((id) =>
+        seen.has(id),
+      ),
+      'and all 80 tickets delivered are on one of them',
+    );
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('.release-demo', { state: 'detached' });
+    await closeDialog(p);
 
     console.log('\n=== Kept ===');
     await sleep(1500);

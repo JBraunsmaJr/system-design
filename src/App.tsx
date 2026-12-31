@@ -105,6 +105,7 @@ import { useFileActions } from './app/hooks/useFileActions';
 import { usePerfHarnessBridge } from './app/hooks/usePerfHarnessBridge';
 import { listLinkableDocuments, listWorkspaceDocuments } from './collab/sync/linkableDocuments';
 import { createTrustedStoreClient } from './collab/trusted/trustedStoreClient';
+import { useDocumentDemosOf } from './components/demos/useDocumentDemosOf';
 import './App.css';
 
 // Loaded on first visit: the SRD view carries the PDF exporter, which no
@@ -1098,19 +1099,13 @@ ${liveOther.position.demoId}`
     };
   }, [workspaceTickets, requirementsSnapshot]);
 
-  // A release's demo outline links to the document's demos, and opens one.
-  // Counted, so that opening the same one again shows it again.
-  const [demoToOpen, setDemoToOpen] = useState<{ id: string; times: number } | null>(null);
-  const documentDemos = useMemo(
-    () => ({
-      demos: demosSnapshot.demos.map((demo) => ({ id: demo.id, title: demo.title })),
-      open(demoId: string) {
-        setDemoToOpen((last) => ({ id: demoId, times: (last?.times ?? 0) + 1 }));
-        setViewMode('demos');
-      },
-    }),
-    [demosSnapshot.demos, setViewMode],
-  );
+  // A release goes into one of the document's demos, and Jump to opens one.
+  const { documentDemos, demoToOpen } = useDocumentDemosOf({
+    store: demosStore,
+    demos: demosSnapshot,
+    canEdit: viewOnlyIn === null,
+    showTab: useCallback(() => setViewMode('demos'), [setViewMode]),
+  });
 
   return (
     <TeamProviders
@@ -1474,7 +1469,8 @@ ${liveOther.position.demoId}`
                 key={demoToOpen?.times ?? 0}
                 demosStore={demosStore}
                 demos={demosSnapshot}
-                initialDemoId={demoToOpen?.id}
+                initialDemoId={demoToOpen?.demoId}
+                initialSegmentId={demoToOpen?.segmentId}
                 scenarios={scenarios}
                 plan={demoPlan}
                 diagramSnapshot={diagramSnapshot}

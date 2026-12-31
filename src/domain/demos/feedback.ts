@@ -175,9 +175,9 @@ export function placeOfBeat(
       nodeIds: beat.step.focusNodeIds.slice(0, MAX_NODES),
     };
   } else if (beat.kind === 'code') {
-    subject = { kind: 'code', segmentId: beat.segmentId, stateId: beat.state.id };
+    subject = { kind: 'code', segmentId: beat.segment.id, stateId: beat.state.id };
   } else if (beat.kind === 'slide' || beat.kind === 'image') {
-    subject = { kind: beat.kind, segmentId: beat.segmentId };
+    subject = { kind: beat.kind, segmentId: beat.segment.id };
   }
   return {
     demoId: demo.id,

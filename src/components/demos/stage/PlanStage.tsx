@@ -3,17 +3,22 @@ import type { CSSProperties } from 'react';
 import type { PlanFocus } from '../../../domain/demos/demoBeats';
 import {
   MAX_FLAGGED_ITEMS,
+  MAX_RELEASE_EPICS,
   MAX_RETRO_LINES,
+  type PlanDetailLine,
   type PlanFeatureRow,
   type PlanFlaggedItem,
   type PlanFeatures,
   type PlanGantt,
   type PlanLoad,
   type PlanPiSummary,
+  type PlanRelease,
   type PlanRetro,
   type PlanSprintSummary,
   type PlanSummaryLine,
+  type PlanTile,
   type PlanView,
+  releaseEpicPages,
   retroListPages,
 } from '../../../domain/demos/planViews';
 
@@ -573,6 +578,113 @@ function FeaturesStage({
   );
 }
 
+function Tiles({ tiles }: { tiles: readonly PlanTile[] }) {
+  return (
+    <div className="demo-plan__tiles">
+      {tiles.map((tile) => (
+        <div
+          key={tile.id}
+          className={`demo-plan__tile${tile.tone ? ` demo-plan__tile--${tile.tone}` : ''}`}
+        >
+          <strong>{tile.count}</strong>
+          <span className="demo-plan__tile-label">{tile.label}</span>
+          {tile.points !== undefined && (
+            <span className="demo-plan__tile-points">{plural(tile.points, 'pt')}</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A list with the stage to itself, so each line says all there is to say. */
+function DetailLines({ lines }: { lines: readonly PlanDetailLine[] }) {
+  return (
+    <ul className="demo-plan__lines">
+      {lines.map((line) => (
+        <li key={line.id} className="demo-plan__line">
+          <span className="demo-plan__dot" style={{ background: line.color }} />
+          <span className="demo-plan__id">{line.id}</span>
+          <span className="demo-plan__name">{line.title}</span>
+          <span className="demo-plan__line-note">{line.detail}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * What a release delivered: the figures and its epics, then an epic at a
+ * time with the work itself, and what comes next.
+ */
+function ReleaseStage({
+  plan,
+  title,
+  focus,
+}: {
+  plan: PlanRelease;
+  title: string;
+  focus: PlanFocus | null;
+}) {
+  const epic = focus?.type === 'epic' ? plan.epics.find((e) => e.key === focus.id) : undefined;
+  if (epic) {
+    const pages = releaseEpicPages(epic);
+    const part = Math.min(focus?.part ?? 0, pages.length - 1);
+    return (
+      <div className="demo-plan demo-plan--summary demo-plan--release">
+        <Header title={epic.title} detail={title} />
+        <section className="demo-plan__section demo-plan__section--alone">
+          <h2 className="demo-plan__section-title">
+            {[epic.id, epic.count, epic.progress?.text].filter(Boolean).join(' · ')}
+            {pages.length > 1 && ` · Page ${part + 1} of ${pages.length}`}
+          </h2>
+          <DetailLines lines={pages[part]} />
+        </section>
+      </div>
+    );
+  }
+  if (focus?.type === 'next') {
+    return (
+      <div className="demo-plan demo-plan--summary demo-plan--release">
+        <Header title="What’s next" detail={title} />
+        <section className="demo-plan__section demo-plan__section--alone">
+          <DetailLines lines={plan.next} />
+          {plan.hiddenNext > 0 && <p className="demo-plan__more">and {plan.hiddenNext} more</p>}
+        </section>
+      </div>
+    );
+  }
+  const hidden = plan.epics.length - MAX_RELEASE_EPICS;
+  return (
+    <div className="demo-plan demo-plan--summary demo-plan--release">
+      <Header title={title} detail={plan.detail} />
+      <Tiles tiles={plan.tiles} />
+      {plan.empty ? (
+        <p className="demo-plan__empty">{plan.empty}</p>
+      ) : (
+        <ul className="demo-plan__release-epics">
+          {plan.epics.slice(0, MAX_RELEASE_EPICS).map((one) => (
+            <li key={one.key}>
+              {one.id && <span className="demo-plan__id">{one.id}</span>}
+              <span className="demo-plan__name">{one.title}</span>
+              <strong>{one.count}</strong>
+              {one.progress && (
+                <>
+                  <span className="demo-plan__feature-bar">
+                    <span style={{ width: percent(one.progress.share) }} />
+                  </span>
+                  <span className="demo-plan__line-note">{one.progress.text}</span>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {hidden > 0 && <p className="demo-plan__more">and {plural(hidden, 'more epic')}</p>}
+    </div>
+  );
+}
+
 /**
  * A sprint or a PI looked back over: the figures, what they add up to, and
  * the tickets whose story is worth telling - added after the start, and
@@ -598,34 +710,14 @@ function RetroStage({
         <p className="demo-plan__empty">{plan.empty}</p>
       ) : (
         <>
-          <div className="demo-plan__tiles">
-            {plan.tiles.map((tile) => (
-              <div
-                key={tile.id}
-                className={`demo-plan__tile${tile.tone ? ` demo-plan__tile--${tile.tone}` : ''}`}
-              >
-                <strong>{tile.count}</strong>
-                <span className="demo-plan__tile-label">{tile.label}</span>
-                <span className="demo-plan__tile-points">{plural(tile.points, 'pt')}</span>
-              </div>
-            ))}
-          </div>
+          <Tiles tiles={plan.tiles} />
           {alone ? (
             <section className="demo-plan__section demo-plan__section--alone">
               <h2 className="demo-plan__section-title">
                 {alone.title} · {alone.lines.length}
                 {pages.length > 1 && ` · Page ${part + 1} of ${pages.length}`}
               </h2>
-              <ul className="demo-plan__lines">
-                {(pages[part] ?? []).map((line) => (
-                  <li key={line.id} className="demo-plan__line">
-                    <span className="demo-plan__dot" style={{ background: line.color }} />
-                    <span className="demo-plan__id">{line.id}</span>
-                    <span className="demo-plan__name">{line.title}</span>
-                    <span className="demo-plan__line-note">{line.detail}</span>
-                  </li>
-                ))}
-              </ul>
+              <DetailLines lines={pages[part] ?? []} />
             </section>
           ) : (
             <>
@@ -683,6 +775,7 @@ export function PlanStage({ plan, title, focus, before = null, progress = 1 }: P
     );
   }
   if (plan.view === 'retro') return <RetroStage plan={plan} title={title} focus={focus} />;
+  if (plan.view === 'release') return <ReleaseStage plan={plan} title={title} focus={focus} />;
   if (plan.view === 'pi') return <PiStage plan={plan} title={title} />;
   if (plan.view === 'sprint') return <SprintStage plan={plan} title={title} />;
   return <GanttStage plan={plan} title={title} focus={focus} />;

@@ -13,7 +13,7 @@ import type { Milestone } from '../timeline/milestones';
 import type { ProgramIncrement } from '../timeline/programIncrements';
 import { EMPTY_TEAM_DOCUMENT } from '../timeline/teamTypes';
 import { type DemoBeat, planBeatBefore, planDemoBeats } from './demoBeats';
-import { newSegment } from './demoEditing';
+import { newReleaseSegment, newSegment } from './demoEditing';
 import { type Demo, parseDemo, type PlanSegment } from './demoTypes';
 import {
   featurePages,
@@ -21,15 +21,18 @@ import {
   MAX_FLAGGED_ITEMS,
   MAX_GANTT_ITEM_ROWS,
   MAX_GANTT_ROWS,
+  MAX_RELEASE_PAGE,
   MAX_RETRO_LINES,
   MAX_RETRO_PAGE,
   type PlanFeatures,
   type PlanGantt,
   type PlanPiSummary,
+  type PlanRelease,
   type PlanRetro,
   type PlanSources,
   type PlanSprintSummary,
   planSegmentTitle,
+  releaseEpicPages,
   resolvePlanView,
   retroListPages,
 } from './planViews';
@@ -1142,6 +1145,139 @@ console.log('\n=== A retrospective ===');
       read({ view: 'sprint', sprintId: 's1', time: true, stepping: 'changes' }).stepping ===
         undefined,
     'or its program increment; and no other view steps through changes or shows time',
+  );
+}
+
+// --- A release -------------------------------------------------------------------
+{
+  const under = (parent: string, child: string) => ({
+    id: `${parent}>${child}`,
+    typeId: 'parent-of',
+    fromItemId: parent,
+    toItemId: child,
+  });
+  const many = Array.from({ length: MAX_RELEASE_PAGE + 2 }, (_, i) =>
+    item(`T-${i}`, 'ticket', { status: 'done', points: 2, releaseId: 'r1' }),
+  );
+  const work = [
+    item('E-1', 'epic'),
+    item('E-2', 'epic'),
+    item('E-3', 'epic'),
+    ...many,
+    item('SLIPPED', 'ticket', { status: 'in-progress', releaseId: 'r1' }),
+    item('BACKLOG', 'ticket', { status: 'todo' }),
+    item('LATER', 'ticket', { status: 'todo', releaseId: 'r2' }),
+    item('BUG-9', 'bug', { status: 'done', releaseId: 'r1' }),
+    item('OPEN-3', 'ticket', { status: 'todo', releaseId: 'r1' }),
+  ];
+  const markers: Milestone[] = [
+    {
+      id: 'r1',
+      type: 'release',
+      name: 'Beta',
+      version: '1.4',
+      scheduledAt: '2026-02-01',
+      shippedAt: '2026-02-03',
+      demoNotes: { 'E-1': { note: 'Say why', demoId: 'other' }, __other: { demoId: 'host' } },
+    },
+    { id: 'r2', type: 'release', name: 'GA', scheduledAt: '2026-03-01' },
+    { id: 'm1', type: 'code-freeze', name: 'Freeze', scheduledAt: '2026-03-01' },
+  ];
+  const plan: PlanSources = {
+    requirements: {
+      itemTypes: BUILT_IN_ITEM_TYPES,
+      relationshipTypes: BUILT_IN_RELATIONSHIP_TYPES,
+      items: work,
+      relationships: [
+        ...many.map((t) => under('E-1', t.id)),
+        under('E-2', 'SLIPPED'),
+        under('E-1', 'BACKLOG'),
+        under('E-1', 'LATER'),
+        under('E-3', 'OPEN-3'),
+      ],
+    } as RequirementsDocument,
+    programIncrements: [],
+    milestones: markers,
+    team: EMPTY_TEAM_DOCUMENT,
+  };
+  const segment = newReleaseSegment('seg', 'r1', true);
+  const view = resolvePlanView(segment, plan) as PlanRelease;
+  assert(
+    view.heading === 'Beta 1.4' &&
+      view.detail.startsWith('Shipped') &&
+      view.tiles[0].count === many.length + 1 &&
+      view.tiles[0].points === many.length * 2,
+    'a release says what it is, that it shipped and what was delivered',
+  );
+  assert(
+    view.epics.map((e) => e.key).join() === 'E-1,__other' && view.epics[1].title === 'Other work',
+    'it lists the epics with something delivered, then the work under none',
+  );
+  assert(
+    view.next.map((line) => line.id).join() === 'SLIPPED,OPEN-3,LATER,BACKLOG' &&
+      view.next[0].detail === 'E-2 · Carried over' &&
+      view.next[2].detail === 'E-1 · GA',
+    'next is what slipped, then what has a release, then the rest of its epics',
+  );
+  const demo = (id: string, segments: Demo['segments']): Demo => ({
+    id,
+    title: id,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    segments,
+  });
+  const slide = newSegment('slide', { id: 'slide', stateId: 'x' });
+  const host = demo('host', [segment]);
+  const beatsWith = (demos: Demo[], shown: PlanSegment = segment) =>
+    planDemoBeats(demo('host', [shown]), { scenarios: [], media: {}, plan, demos });
+  const plain = beatsWith([]);
+  assert(
+    plain.map((beat) => beat.key).join() ===
+      'seg,seg:epic:E-1,seg:epic:E-1:1,seg:epic:__other,seg:next',
+    'a release is an overview, every epic a page at a time, and what is next',
+  );
+  const pages = releaseEpicPages(view.epics[0]);
+  assert(
+    pages.length === 2 && pages.flat().length === many.length,
+    'everything delivered of an epic is shown, over as many pages as it takes',
+  );
+  assert(
+    plain[1].narration === 'Say why' && plain[2].narration === '',
+    'the note on an epic is said once, when it comes on',
+  );
+  const nested = beatsWith([host, demo('other', [slide, newReleaseSegment('inner', 'r1', false)])]);
+  assert(
+    nested[3].kind === 'slide' &&
+      nested[3].segmentId === 'seg' &&
+      nested[2].key === 'seg:epic:E-1:1' &&
+      nested.at(-1)!.key === 'seg:next',
+    'the demo an epic names plays after its last page, as part of the release',
+  );
+  assert(
+    new Set(nested.map((beat) => beat.key)).size === nested.length &&
+      nested.filter((beat) => beat.kind === 'slide').length === 1,
+    'a demo never plays itself, and one played for an epic plays no others',
+  );
+  assert(
+    beatsWith([], newReleaseSegment('seg', 'r1', false)).every((beat) => beat.key !== 'seg:next'),
+    'without what is next, it ends on the last epic',
+  );
+  const missing = (releaseId: string) =>
+    resolvePlanView(newReleaseSegment('s', releaseId, true), plan);
+  assert(
+    missing('gone').view === null &&
+      missing('m1').view === null &&
+      (missing('r2') as PlanRelease).empty !== '' &&
+      (missing('r2') as PlanRelease).tiles[0].label === 'Done so far',
+    'a deleted release, or a marker that is none, is missing; one with nothing done says so',
+  );
+  const kept = parseDemo(JSON.parse(JSON.stringify(demo('d', [segment]))))!.segments[0];
+  assert(
+    kept.kind === 'plan' &&
+      kept.view === 'release' &&
+      kept.releaseId === 'r1' &&
+      kept.next === true &&
+      planSegmentTitle(segment, plan) === 'Beta 1.4',
+    'a release segment is read back as it was, and is named for its release',
   );
 }
 

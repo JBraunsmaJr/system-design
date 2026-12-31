@@ -67,6 +67,7 @@ import {
   SEGMENT_KIND_LABELS,
   type SlideLayout,
 } from '../../domain/demos/demoTypes';
+import { newDemoId as newId } from './demoIds';
 import { DemoPlayer } from './DemoPlayer';
 import { FeedbackPanel } from './feedback/FeedbackPanel';
 import { QUOTABLE, useQuoteSelection } from './feedback/useQuoteSelection';
@@ -87,6 +88,8 @@ export interface DemosViewProps {
   demos: DemosDocument;
   /** The demo to show first, when the view was opened for one. */
   initialDemoId?: string | null;
+  /** The segment of it to show first. */
+  initialSegmentId?: string | null;
   scenarios: Scenario[];
   /** The document's plan, which plan segments show as it stands. */
   plan: PlanSources;
@@ -105,8 +108,6 @@ export interface DemosViewProps {
   showToast: (message: string, type?: ToastType, description?: string) => void;
 }
 
-const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
-
 /**
  * The Demos tab: the document's demos, the segments of the one that is open,
  * a preview of the beat being worked on, and that segment's fields.
@@ -115,6 +116,7 @@ export default function DemosView({
   demosStore,
   demos,
   initialDemoId,
+  initialSegmentId,
   scenarios,
   plan,
   diagramSnapshot,
@@ -171,8 +173,9 @@ export default function DemosView({
   const demo = demos.demos.find((d) => d.id === activeDemoId) ?? demos.demos[0] ?? null;
 
   const beats = useMemo(
-    () => (demo ? planDemoBeats(demo, { scenarios, media: demos.media, plan }) : []),
-    [demo, scenarios, demos.media, plan],
+    () =>
+      demo ? planDemoBeats(demo, { scenarios, media: demos.media, demos: demos.demos, plan }) : [],
+    [demo, scenarios, demos.media, demos.demos, plan],
   );
   const { index, beat, codeBefore, planBefore, progress, goTo, next, prev } =
     useDemoPlayback(beats);
@@ -230,6 +233,15 @@ export default function DemosView({
   if (pendingBeat !== null && pendingBeat < beats.length) {
     setPendingBeat(null);
     goTo(pendingBeat);
+  }
+  // The segment the view was opened for, once the demo has it.
+  const [pendingSegment, setPendingSegment] = useState(initialSegmentId ?? null);
+  if (pendingSegment !== null) {
+    const at = firstBeatOfSegment(beats, pendingSegment);
+    if (at !== -1) {
+      setPendingSegment(null);
+      goTo(at);
+    }
   }
 
   const onChangeSegment = (segmentId: string) => (update: (s: DemoSegment) => DemoSegment) =>

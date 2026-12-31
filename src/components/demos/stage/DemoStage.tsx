@@ -82,7 +82,8 @@ export function DemoStage({
   const elsewhere = useWorkspaceScenarios();
   let content;
   // Beats of one segment share a content element, so moving between a
-  // scenario's steps or a snippet's states does not replay the entrance.
+  // scenario's steps or a snippet's states does not replay the entrance. A
+  // release plays other demos' segments as part of its own: each is its own.
   let contentKey = 'empty';
   if (!beat) {
     content = (
@@ -91,7 +92,12 @@ export function DemoStage({
       </div>
     );
   } else {
-    contentKey = beat.segmentId;
+    contentKey =
+      'segment' in beat
+        ? beat.segment.id
+        : beat.kind === 'scenario'
+          ? `${beat.segmentId}:${beat.scenario.id}`
+          : beat.segmentId;
     switch (beat.kind) {
       case 'slide':
         content = <SlideStage segment={beat.segment} title={beat.title} />;

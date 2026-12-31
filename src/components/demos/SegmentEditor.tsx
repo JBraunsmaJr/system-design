@@ -38,6 +38,7 @@ import type {
   SlideSegment,
 } from '../../domain/demos/demoTypes';
 import { type PlanSources, resolvePlanView } from '../../domain/demos/planViews';
+import { isShipped, releaseLabel, releasesOf } from '../../domain/timeline/releases';
 import { CodeField, type CodeFieldHandle } from './editor/CodeField';
 
 export interface SegmentEditorProps {
@@ -611,6 +612,8 @@ function PlanEditor({
   const pi = pis.find((p) => p.id === segment.piId);
   const epic = epics.find((e) => e.id === segment.epicId);
   const sprintExists = pis.some((p) => p.sprints.some((s) => s.id === segment.sprintId));
+  const releases = releasesOf(plan.milestones);
+  const release = releases.find((r) => r.id === segment.releaseId);
   const view = resolvePlanView(segment, plan);
 
   /** Another view of the plan: what the last one pointed at that this one
@@ -625,8 +628,22 @@ function PlanEditor({
         championId: _champion,
         champions: _champions,
         time: _time,
+        releaseId: _release,
+        next: _next,
         ...rest
       } = s;
+      if (next === 'release') {
+        // The one most recently shipped, else the first planned: that is
+        // the one there is something to show of.
+        const { piId: _pi, ...bare } = rest;
+        const first = releases.filter(isShipped).at(-1) ?? releases[0];
+        return {
+          ...bare,
+          view: next,
+          next: true,
+          ...(first ? { releaseId: first.id } : {}),
+        };
+      }
       if (next === 'gantt') return { ...rest, view: next };
       // A retrospective starts on the latest sprint, which needs nothing chosen.
       if (next === 'features' || next === 'retro') {
@@ -666,8 +683,47 @@ function PlanEditor({
           <option value="retro">
             Retrospective - what was committed, what changed and what carried over
           </option>
+          <option value="release">Release - what was delivered, epic by epic</option>
         </select>
       </Field>
+
+      {segment.view === 'release' && (
+        <>
+          <Field
+            label="Release"
+            hint="An overview, then a beat for each epic. An epic’s note, and the demo to play after it, are set on the release: open its marker on the Plan tab and choose Demo."
+          >
+            <select
+              value={release ? release.id : ''}
+              disabled={readOnly}
+              onChange={(e) => onChange((s) => ({ ...s, releaseId: e.target.value }))}
+            >
+              {!release && (
+                <option value="">{segment.releaseId ? 'Deleted release' : 'None'}</option>
+              )}
+              {releases.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {releaseLabel(r)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <label className="demo-check">
+            <input
+              type="checkbox"
+              checked={segment.next === true}
+              disabled={readOnly}
+              onChange={(e) =>
+                onChange((s) => {
+                  const { next: _next, ...rest } = s;
+                  return e.target.checked ? { ...rest, next: true } : rest;
+                })
+              }
+            />
+            <span>Include what’s next</span>
+          </label>
+        </>
+      )}
 
       {segment.view === 'features' && (
         <>

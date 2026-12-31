@@ -22,8 +22,10 @@ import {
   flaggedParts,
   ganttInSprint,
   type PlanSources,
+  type PlanRelease,
   type PlanView,
   planSegmentTitle,
+  releaseEpicPages,
   resolveFeatureGroups,
   resolvePlanView,
   retroListPages,
@@ -71,13 +73,14 @@ export interface ImageBeat extends BeatBase {
 /**
  * What a plan beat draws attention to: one sprint or one row of a chart, a
  * feature alone ('row'), a feature opened where it is listed to show the
- * work flagged beneath it ('flagged'), or one of a retrospective's lists
- * with the stage to itself ('list').
+ * work flagged beneath it ('flagged'), one of a retrospective's lists with
+ * the stage to itself ('list'), or one epic of a release ('epic') and what
+ * comes after the release ('next').
  */
 export interface PlanFocus {
-  type: 'sprint' | 'row' | 'flagged' | 'list';
+  type: 'sprint' | 'row' | 'flagged' | 'list' | 'epic' | 'next';
   id: string;
-  /** 'flagged' and 'list' only: which run of the work, from 0, when there
+  /** 'flagged', 'list' and 'epic' only: which run of the work, from 0, when there
    * is more than fits at once. */
   part?: number;
 }
@@ -107,6 +110,48 @@ export interface DemoSources {
   /** The document's plan, for plan segments. Without it they have nothing
    * to show. */
   plan?: PlanSources;
+  /** The document's demos, for the ones a release's epics play. */
+  demos?: readonly Demo[];
+}
+
+/** One stop on the way through a release. */
+export interface ReleaseStop {
+  /** Unique within the release; empty for the first. */
+  key: string;
+  focus: PlanFocus | null;
+  /** Empty for the first, which goes by the segment's own title. */
+  title: string;
+  narration: string;
+  /** The demo to play after this stop. */
+  demoId?: string;
+}
+
+/** A release as the stops it makes: its figures, each epic with all that
+ * was delivered of it, and what comes next. */
+export function releaseStops(plan: PlanRelease): ReleaseStop[] {
+  return [
+    { key: '', focus: null, title: '', narration: '' },
+    ...plan.epics.flatMap((epic) => {
+      const pages = releaseEpicPages(epic);
+      return pages.map((_, part): ReleaseStop => ({
+        key: `epic:${epic.key}${part > 0 ? `:${part}` : ''}`,
+        focus: { type: 'epic', id: epic.key, part },
+        title: epic.title + (pages.length > 1 ? ` (${part + 1} of ${pages.length})` : ''),
+        narration: part === 0 ? epic.note : '',
+        ...(epic.demoId && part === pages.length - 1 ? { demoId: epic.demoId } : {}),
+      }));
+    }),
+    ...(plan.next.length > 0
+      ? [
+          {
+            key: 'next',
+            focus: { type: 'next' as const, id: 'next' },
+            title: 'What’s next',
+            narration: '',
+          },
+        ]
+      : []),
+  ];
 }
 
 /** What a segment is called in lists and headers. */
@@ -322,6 +367,33 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
           }),
         ];
       }
+      // A release is its figures, then every epic with what was delivered.
+      // An epic with a demo of its own has it played right after: the demo's
+      // own beats, as part of this segment. A demo played this way does not
+      // play others in turn, so two that name each other come to an end.
+      if (plan.view === 'release') {
+        return releaseStops(plan).flatMap((stop) => {
+          const shown: Unplaced<PlanBeat> = {
+            ...whole,
+            key: stop.key ? `${segment.id}:${stop.key}` : segment.id,
+            focus: stop.focus,
+            title: stop.title || title,
+            narration: stop.key ? stop.narration : narration,
+          };
+          const linked = sources.demos?.find((demo) => demo.id === stop.demoId);
+          if (!linked) return [shown];
+          return [
+            shown,
+            ...linked.segments.flatMap((inner, i) =>
+              segmentBeats(
+                inner,
+                { ...sources, demos: undefined },
+                segmentDisplayTitle(inner, sources.scenarios, i, sources.plan),
+              ).map((beat) => ({ ...beat, key: `${shown.key}:demo:${beat.key}` })),
+            ),
+          ];
+        });
+      }
       if (plan.view !== 'gantt' || !segment.stepping || segment.stepping === 'none') return [whole];
       // The whole chart first, then each sprint or row in turn. A sprint's
       // beat shows only what is in that sprint and says the sprint's goal -
@@ -359,6 +431,8 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
 /** Every beat of a demo, in order. */
 export function planDemoBeats(demo: Demo, sources: DemoSources): DemoBeat[] {
   const beats: DemoBeat[] = [];
+  // A demo is never played within itself.
+  const within = { ...sources, demos: sources.demos?.filter((other) => other.id !== demo.id) };
   demo.segments.forEach((segment, segmentIndex) => {
     const segmentTitle = segmentDisplayTitle(
       segment,
@@ -366,7 +440,7 @@ export function planDemoBeats(demo: Demo, sources: DemoSources): DemoBeat[] {
       segmentIndex,
       sources.plan,
     );
-    for (const beat of segmentBeats(segment, sources, segmentTitle)) {
+    for (const beat of segmentBeats(segment, within, segmentTitle)) {
       beats.push({
         ...beat,
         index: beats.length,
@@ -407,7 +481,7 @@ export function planBeatBefore(
   const to = beats[toIndex];
   const from = fromIndex === null ? undefined : beats[fromIndex];
   if (!to || to.kind !== 'plan' || !from || from.kind !== 'plan') return null;
-  if (from.segmentId !== to.segmentId) return null;
+  if (from.segment.id !== to.segment.id) return null;
   if (from.plan.view !== 'features' || to.plan.view !== 'features') return null;
   if (from.plan.group !== to.plan.group || from.plan.page !== to.plan.page) return null;
   if (from.focus?.type === 'row' || to.focus?.type === 'row') return null;
@@ -427,6 +501,6 @@ export function codeStateBefore(
   const to = beats[toIndex];
   const from = fromIndex === null ? undefined : beats[fromIndex];
   if (!to || to.kind !== 'code' || !from || from.kind !== 'code') return null;
-  if (from.segmentId !== to.segmentId) return null;
+  if (from.segment.id !== to.segment.id) return null;
   return Math.abs(from.stateIndex - to.stateIndex) === 1 ? from.state : null;
 }

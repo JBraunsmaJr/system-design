@@ -9,6 +9,7 @@ import type {
   Demo,
   DemoSegment,
   DemoSegmentKind,
+  PlanSegment,
   SlideLayout,
 } from './demoTypes.ts';
 
@@ -46,6 +47,16 @@ export function newSegment(kind: DemoSegmentKind, options: NewSegmentOptions): D
       return { id: options.id, kind, title: '', view: 'gantt' };
   }
 }
+
+/** A plan segment showing what a release delivered. */
+export const newReleaseSegment = (id: string, releaseId: string, next: boolean): PlanSegment => ({
+  id,
+  kind: 'plan',
+  title: '',
+  view: 'release',
+  releaseId,
+  ...(next ? { next: true } : {}),
+});
 
 /** Adds a segment after `afterSegmentId`, or at the end. */
 export function withSegmentAdded(

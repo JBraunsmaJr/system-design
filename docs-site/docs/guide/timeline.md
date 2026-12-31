@@ -114,12 +114,14 @@ it to see its **Release** section.
   the release its fix ships in. Each release lists what was found in it.
   Tickets are not asked; change a ticket's type to _Bug_ if it is one.
 
-- **Demo outline.** **Demo outline** on a release lays out its demo: for each
-  epic with work in the release, what shipped, what slipped and what is next,
-  then the work under no epic. It is generated from the plan each time it is
-  opened. You add a note per epic and, in a document that has
-  [demos](/guide/demos), a demo to show for it, which **Open** takes you to.
-  **Copy as Markdown** copies the outline for notes or an announcement.
+- **Demo.** **Demo** on a release shows it as a [demo](/guide/demos): an
+  overview, what was delivered for each epic, and what's next, on the slides
+  your audience will see. It is made from the plan, so it is never out of
+  date. **Create demo** makes a demo of it, **Add to a demo** puts it at the
+  end of one you have. Turn off **Include what's next** to leave that out.
+  Choose an epic to add a note, shown under its slide, or a demo to play
+  right after it. **Copy as Markdown** copies it all for notes or an
+  announcement.
 
 In a [workspace](/guide/workspaces), releases belong to the workspace with
 the rest of its schedule, so every document in it sees the same ones.

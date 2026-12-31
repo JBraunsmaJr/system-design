@@ -70,7 +70,7 @@ export interface ImageSegment extends DemoSegmentBase {
   narration?: string;
 }
 
-export type PlanSegmentView = 'gantt' | 'pi' | 'sprint' | 'features' | 'retro';
+export type PlanSegmentView = 'gantt' | 'pi' | 'sprint' | 'features' | 'retro' | 'release';
 /** What Next steps through: nothing, a Gantt chart's sprints, its rows (or
  * a feature at a time), the features that are at risk or off track, or what
  * changed in a retrospective. */
@@ -78,8 +78,8 @@ export type PlanStepping = 'none' | 'sprint' | 'row' | 'flagged' | 'changes';
 
 /**
  * Part of the plan (planViews.ts): a Gantt chart, a summary of one PI or
- * one sprint, where the features stand, or a retrospective of a sprint or
- * a PI. Like a scenario segment it says what to show and holds none
+ * one sprint, where the features stand, a retrospective of a sprint or a
+ * PI, or what a release delivered. Like a scenario segment it says what to show and holds none
  * of it, so the stage shows the plan as it is when the demo is given.
  */
 export interface PlanSegment extends DemoSegmentBase {
@@ -111,6 +111,10 @@ export interface PlanSegment extends DemoSegmentBase {
   stepping?: PlanStepping;
   /** Retrospective only: also show the working days spent in each status. */
   time?: true;
+  /** Release only: the release shown, epic by epic. */
+  releaseId?: string;
+  /** Release only: end on what comes next. */
+  next?: true;
   narration?: string;
 }
 
@@ -234,7 +238,8 @@ function parseSegment(raw: unknown): DemoSegment | null {
         raw.view === 'pi' ||
         raw.view === 'sprint' ||
         raw.view === 'features' ||
-        raw.view === 'retro'
+        raw.view === 'retro' ||
+        raw.view === 'release'
           ? raw.view
           : 'gantt';
       const id = (v: unknown) => optionalText(v);
@@ -243,7 +248,10 @@ function parseSegment(raw: unknown): DemoSegment | null {
         kind: 'plan',
         view,
         // A retrospective is of a sprint or of a PI, never both.
-        ...(view !== 'features' && id(raw.piId) && !(view === 'retro' && id(raw.sprintId))
+        ...(view !== 'features' &&
+        view !== 'release' &&
+        id(raw.piId) &&
+        !(view === 'retro' && id(raw.sprintId))
           ? { piId: raw.piId as string }
           : {}),
         ...(view === 'features' && id(raw.championId)
@@ -261,6 +269,8 @@ function parseSegment(raw: unknown): DemoSegment | null {
           : {}),
         ...(view === 'retro' && raw.stepping === 'changes' ? { stepping: 'changes' as const } : {}),
         ...(view === 'retro' && raw.time === true ? { time: true as const } : {}),
+        ...(view === 'release' && id(raw.releaseId) ? { releaseId: raw.releaseId as string } : {}),
+        ...(view === 'release' && raw.next === true ? { next: true as const } : {}),
         ...(view === 'gantt' && raw.rows === 'items' && !id(raw.epicId) ? { rows: 'items' } : {}),
         ...(view === 'gantt' && (raw.stepping === 'sprint' || raw.stepping === 'row')
           ? { stepping: raw.stepping }

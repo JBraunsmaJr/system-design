@@ -73,6 +73,15 @@ Upgrade the store together with the editor, the new notifications come from it.
 - [PATCH] A ticket that's in no sprint is in the **Backlog** everywhere, not "Unassigned" in the sprint menu.
 - [PATCH] A ticket's links are under **Merge requests and links**, it used to say pull requests.
 
+### Releases and demos
+
+- [MINOR] A release can go in a demo: when it shipped, then each epic with the work you delivered, and what's next if you
+  want it. In a demo, add a **Plan** segment and show a **Release**.
+- [MINOR] **Demo outline** on a release is now **Demo**. It shows you the slides instead of a long list, and **Create
+  demo** makes a demo out of them.
+- [MINOR] The demo you link to an epic plays right after it, and the note you wrote shows under the epic's slide. Before,
+  neither made it into a demo.
+
 ### Solution requirement document
 
 - [PATCH] Dates in the PDF and Markdown read like "Dec 12, 2026", same as the rest of the app.

@@ -220,11 +220,12 @@ Three things that pattern does not give, which the store must add:
    - Known limits: no filter or table column for release yet. The wait from done to shipped is in calendar days and
      needs the ticket's history to say when it was done. "Found in" is offered on all work, since there is no built-in
      bug type. A marker's older "associated items" list remains beside the release's own.
-9. **Release demo.** Done. `releaseOutline` in `releases.ts` generates it from the plan; `ReleaseDemoModal.tsx` shows
-   it, opened from the release's section of the marker dialog. The note and linked demo per epic are kept on the
-   release marker (`Milestone.demoNotes`). A linked demo is one of the open document's, or in the workspace's own
-   view one of the workspace's demos (`workspaceDemos.ts`, `WorkspaceDemosTab.tsx`), which can show scenarios from
-   any document in the workspace.
+9. **Release demo.** Done. `releaseOutline` in `releases.ts` generates it from the plan. A plan segment with
+   `view: 'release'` puts it on stage (`releaseViewOf`, see [demos.md](demos.md)); `ReleaseDemoModal.tsx`, opened from
+   the release's section of the marker dialog, previews those same slides and puts the release in a demo. The note and
+   linked demo per epic are kept on the release marker (`Milestone.demoNotes`) and shown when the release is. A linked
+   demo is one of the open document's, or in the workspace's own view one of the workspace's demos
+   (`workspaceDemos.ts`, `WorkspaceDemosTab.tsx`), which can show scenarios from any document in the workspace.
 10. **Pull request links.** Done. By hand, for any ticket (`itemLinks.ts`), in a document or in the workspace; and
     through the store's API by a service account (`store/src/v2/automationRoutes.ts`), which a workspace's owners
     create, limit to named actions (`links`, `status`) and revoke, under **Automation** in the workspace's settings

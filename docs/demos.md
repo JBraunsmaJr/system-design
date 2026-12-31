@@ -39,13 +39,13 @@ The inspiration is [Motion Canvas](https://motioncanvas.io/), with one differenc
 
 A demo is an ordered list of **segments**. A segment is one of:
 
-| Kind       | What it shows                                                                                |
-| ---------- | -------------------------------------------------------------------------------------------- |
-| `scenario` | An existing scenario, by id. Each of its steps is a beat.                                    |
-| `slide`    | A templated slide: a title and a markdown body.                                              |
-| `code`     | A code snippet as a sequence of states. Each state is a beat.                                |
-| `image`    | One image with a caption.                                                                    |
-| `plan`     | Part of the plan: a Gantt chart, a PI or sprint summary, feature status, or a retrospective. |
+| Kind       | What it shows                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| `scenario` | An existing scenario, by id. Each of its steps is a beat.                                              |
+| `slide`    | A templated slide: a title and a markdown body.                                                        |
+| `code`     | A code snippet as a sequence of states. Each state is a beat.                                          |
+| `image`    | One image with a caption.                                                                              |
+| `plan`     | Part of the plan: a Gantt chart, a PI or sprint summary, feature status, a retrospective or a release. |
 
 A **beat** is one stop of the presentation: what Next advances to. A slide or an image is one beat; a scenario
 segment has one beat per step; a code segment has one beat per state.
@@ -84,6 +84,11 @@ is given. There is deliberately no snapshot: a demo is of the current plan.
   two beats of the same page, `useDemoPlayback` runs the clock for it, and `FeaturesStage` sets each fold's height
   and each row's opacity from that number. There is no CSS transition, so an export or a capture at progress 1 is
   the finished beat.
+- **A release** (`view: 'release'`, `PlanRelease`) is `releaseOutline` (`releases.ts`) laid out for the stage.
+  `releaseStops` turns it into its beats, which the release's own dialog steps through too: the overview, a page
+  (`MAX_RELEASE_PAGE`) of what was delivered per epic (`PlanFocus.type === 'epic'`), and with `next` what comes after.
+  The notes stay on the release marker. An epic that names a demo has that demo's beats follow its last page, under the
+  release's segment; a demo is never played in itself, and one played this way plays no others, so it always ends.
 - **A retrospective** (`view: 'retro'`, `PlanRetro`) is `computeRetrospective` (`retrospective.ts`) laid out for
   the stage: the same figures as Plan > Retro, none of its controls. It is of `sprintId`, of `piId`, or with
   neither of `defaultRetroScope` - the sprint in progress, else the last one finished - worked out when the beats

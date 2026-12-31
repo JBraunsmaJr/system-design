@@ -133,6 +133,7 @@ console.log('Where it was raised...');
   const slide = {
     ...base,
     kind: 'slide',
+    segment: { id: 'seg-2' },
     key: 'seg-1',
     segmentTitle: 'Welcome',
     title: 'Welcome',
@@ -144,6 +145,7 @@ console.log('Where it was raised...');
   const code = {
     ...base,
     kind: 'code',
+    segment: { id: 'seg-2' },
     key: 'seg-3:s2',
     segmentTitle: 'Token check',
     title: 'Validate it',

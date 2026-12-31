@@ -1,6 +1,7 @@
 import { EMPTY_DEMOS_DOCUMENT } from '../../domain/demos/demoTypes';
 import { type PlanSources, planToday } from '../../domain/demos/planViews';
 import { BreakdownView } from '../plan/breakdown/BreakdownView';
+import { useDocumentDemosOf } from '../demos/useDocumentDemosOf';
 import { WorkspaceDemosTab } from './WorkspaceDemosTab';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -173,9 +174,6 @@ export function WorkspacePage({
     editable: !readOnly,
     showToast,
   });
-  // A release's demo outline links to the workspace's demos, and opens one.
-  // Counted, so that opening the same one again shows it again.
-  const [demoToOpen, setDemoToOpen] = useState<{ id: string; times: number } | null>(null);
   const workflow = useMemo(() => workflowOf(page.team.settings), [page.team.settings]);
   const programIncrements = useSyncExternalStore(
     page.programIncrements ? page.programIncrements.subscribe : neverChanges,
@@ -268,19 +266,13 @@ export function WorkspacePage({
     page.demosStore ? page.demosStore.subscribe : neverChanges,
     page.demosStore ? page.demosStore.getSnapshot : noDemos,
   );
-  const workspaceDemos = useMemo(
-    () =>
-      page.demosStore
-        ? {
-            demos: demos.demos.map((demo) => ({ id: demo.id, title: demo.title })),
-            open: (demoId: string) => {
-              setDemoToOpen((last) => ({ id: demoId, times: (last?.times ?? 0) + 1 }));
-              openTab('demos');
-            },
-          }
-        : null,
-    [page.demosStore, demos.demos, openTab],
-  );
+  // A release goes into one of the workspace's demos, and Jump to opens one.
+  const { documentDemos: workspaceDemos, demoToOpen } = useDocumentDemosOf({
+    store: page.demosStore,
+    demos,
+    canEdit: !readOnly,
+    showTab: useCallback(() => openTab('demos'), [openTab]),
+  });
   // What a demo's plan segments show: the workspace's plan as it stands.
   const demoPlan = useMemo<PlanSources>(
     () => ({
@@ -454,7 +446,8 @@ export function WorkspacePage({
                   demosStore={page.demosStore}
                   plan={demoPlan}
                   readOnly={readOnly}
-                  initialDemoId={demoToOpen?.id ?? null}
+                  initialDemoId={demoToOpen?.demoId ?? null}
+                  initialSegmentId={demoToOpen?.segmentId ?? null}
                   showToast={showToast}
                 />
               ) : (

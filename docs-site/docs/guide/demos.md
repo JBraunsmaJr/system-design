@@ -67,6 +67,14 @@ nothing to refresh before a review, and nothing on the stage can change the plan
     sprint, so nobody has to look an id up to follow along. Four cards show at once, and more continue on the next
     beat; so that there is room to open, a page then holds fewer features. **Each feature** instead gives every
     feature a beat of its own, alone on the stage with its first four cards.
+- **Release**: what a [release](./timeline) delivered. It opens on when it shipped, how much was delivered and the
+  epics, then gives every epic a beat with the work itself; a long list continues on the next beat, so nothing is left
+  out. Work under no epic comes last, as **Other work**. A release that hasn't shipped shows what is done so far.
+  - **Include what's next** ends on what comes after: what slipped first, then work that has a later release, then the
+    rest of those epics' open work. Seven are listed and the others counted.
+  - A note on an epic is shown under its beat, and an epic can name another demo to play right after it: the work, then
+    the work in action. Set both on the release itself, see [Demo](./timeline). A demo played this way doesn't play
+    others in turn.
 - **Retrospective**: how a sprint, or a whole program increment, went, drawn from the same record as
   [Plan > Retro](./timeline#_8-retro). It shows how many tickets and points were committed, added after the start,
   removed, done and carried over (**Still open** while the sprint is running), the points at the start against the
