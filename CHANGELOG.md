@@ -25,20 +25,20 @@ a column by itself, there's nothing to run.
 
 ### Notifications
 
-- [MINOR] The bell tells you when a ticket of yours needs you in GitLab: its pipeline failed, someone asked for changes,
-  or it's ready to merge. It goes away once it isn't true anymore. You'll need a webhook to hear about it right away.
+- [MINOR] With webhook integration, the notification bell now informs you when your ticket(s) need something from you:
+  its pipeline failed, or someone asked for changes. It'll go away on its own once resolved.
 
 ### GitLab
 
 - [PATCH] A ticket shows what its merge requests are waiting for wherever you open it. Before, you only got that on the
   board, in the scrum and in the ticket's dialog, not under **Tickets** or a document's **Requirements** tab.
 - [PATCH] It's right under each link now, so a merge request isn't listed twice. One that's ready to merge is green.
-- [PATCH] An open ticket says how long ago GitLab was asked, and has its own **Refresh**.
+- [PATCH] An open ticket says how long ago GitLab was synced, and has its own **Refresh**.
 
 ### Tickets
 
 - [MINOR] The workspace's **Tickets** table shows the sprint, the assignee, the points and what the merge requests are
-  waiting for. **On the diagram** and **Verification** are gone from it, tickets never had either. A document's
+  waiting for. **On the diagram** and **Verification** columns have been removed. A document's
   **Requirements** table keeps its columns.
 - [MINOR] Click a column's name to sort by it, click again to turn it around. Works in a document's **Requirements**
   table too.
@@ -49,12 +49,13 @@ a column by itself, there's nothing to run.
 - [MINOR] Filter by what the merge requests need: blocked, in review, ready to merge, merged or none. Only shows up if
   the workspace is connected to GitLab.
 - [MINOR] **My work** is on the workspace's **Tickets** tab too.
-- [MINOR] The **Cards** view is gone from **Tickets** and **Requirements**, **Table** and **Split** do the job better. If
-  you had it on, you'll get the table.
-- [PATCH] The table is quicker when there are hundreds of tickets.
+- [MINOR] The **Cards** view is gone from **Tickets** and **Requirements**, **Table** and **Split** do the job better. 
+- [PATCH] Performance enhancements have been made to make hundreds to thousands of tickets more scalable.
+  - Scroll-based pagination to reduce DOM clutter
+  - Memoization enhancements
 - [PATCH] In the table, what belongs to the workspace is marked with an icon next to its ID, so the marks line up. Open the
   ticket or point at the icon for the details.
-- [PATCH] **No description** only counts work that isn't finished, nobody goes back to describe the rest.
+- [PATCH] **No description** only counts work that isn't finished.
 - [PATCH] **Promote this document** works with more than 100 tickets. It used to say the store couldn't be reached.
 - [PATCH] Long lists of relationships and children scroll on their own now, so an epic with 80 tickets doesn't push its
   comments way down the page. Same for the finished work in a release.
@@ -94,13 +95,12 @@ a column by itself, there's nothing to run.
 ### Solution requirement document
 
 - [PATCH] Dates in the PDF and Markdown read like "Dec 12, 2026", same as the rest of the app.
-- [MINOR] If you leave the classification banner empty, the PDF uses the workspace's, in the file's name too.
-- [PATCH] The date it's generated on is today where you are. In the evening it could say tomorrow.
+- [MINOR] If you leave the classification banner empty, the PDF uses the workspace's.
+- [PATCH] The date that's generated on is local time, no longer a different timezone.
 
 ### View only
 
-- [PATCH] If you can only view a workspace or a document, you no longer get buttons and boxes that refuse you when you
-  use them. You still see everything that's set, and you can still comment.
+- [PATCH] View-only users no longer see things they don't have permissions to touch. You're still able to leave comments, though.
 
 ## [1.9.0] - 2026-12-30
 
