@@ -15,6 +15,8 @@ import type { RequirementItem } from '../../../domain/requirements/requirementsT
 /** What GitLab says about the merge requests on a workspace's tickets. */
 export interface MergeRequests {
   answers: MergeRequestAnswers;
+  /** The store has said what it knows. */
+  isLoaded: boolean;
   /** The workspace has a GitLab token, so there is something to ask. */
   connected: boolean;
   checking: boolean;
@@ -180,13 +182,23 @@ export function useMergeRequests(
   );
 
   const { answers, problem, webhook, linked } = known;
+  const isLoaded = known.version !== null;
   const isLinkedByTitle = useCallback(
     (itemId: string, url: string) => linked.has(pairOf(itemId, url)),
     [linked],
   );
   return useMemo(
-    () => ({ answers, connected, checking: pending > 0, problem, webhook, isLinkedByTitle, check }),
-    [answers, connected, pending, problem, webhook, isLinkedByTitle, check],
+    () => ({
+      answers,
+      isLoaded,
+      connected,
+      checking: pending > 0,
+      problem,
+      webhook,
+      isLinkedByTitle,
+      check,
+    }),
+    [answers, isLoaded, connected, pending, problem, webhook, isLinkedByTitle, check],
   );
 }
 

@@ -63,7 +63,8 @@ import { PlanningPokerModal } from './poker/PlanningPokerModal';
 import { type PlanningPokerSource, usePlanningPoker } from './poker/usePlanningPoker';
 import { ScrumView, type ScrumSource } from './scrum/ScrumView';
 import { GitlabStatus } from './scrum/GitlabStatus';
-import { type MergeRequests, useAskAbout } from './scrum/useMergeRequests';
+import { useAskAbout } from './scrum/useMergeRequests';
+import { useWorkspaceMergeRequests } from '../requirements/mergeRequestsContext';
 import { boardMergeRequestItems } from '../../domain/timeline/boardMergeRequests';
 import { sortByWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
 import { isObjectiveType } from '../../domain/requirements/objectives';
@@ -112,8 +113,6 @@ interface TimelineViewProps {
   pokerSource?: PlanningPokerSource | null;
   /** The workspace's scrums. Null for a document's board, which has none. */
   scrumSource?: ScrumSource | null;
-  /** What GitLab says about the tickets' merge requests, in a workspace. */
-  mergeRequests?: MergeRequests;
 }
 
 const NO_EPIC: readonly string[] = [];
@@ -134,9 +133,9 @@ export function TimelineView({
   comments,
   pokerSource = null,
   scrumSource = null,
-  mergeRequests,
 }: TimelineViewProps) {
   const workflow = useWorkflow();
+  const mergeRequests = useWorkspaceMergeRequests() ?? undefined;
   // Estimating together (see poker/). Followed while the Plan tab is open,
   // so the toolbar can say when the team has started without this person.
   const poker = usePlanningPoker(pokerSource);
@@ -967,7 +966,6 @@ export function TimelineView({
           onClose={() => setSelectedItemId(null)}
           onUpdateItem={onUpdateItem}
           comments={comments}
-          mergeRequests={mergeRequests}
           onNavigateToRequirement={onNavigateToRequirement}
           onSelectMilestone={(id) => setSelectedMilestoneId(id)}
           {...dialogActions}

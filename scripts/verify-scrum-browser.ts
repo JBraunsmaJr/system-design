@@ -382,6 +382,46 @@ async function run() {
       page
         .locator(`.pi-board-item:has(.pi-board-item__id:text-is("${id}"))`)
         .locator('.pi-board-item__merge-request');
+    // Before the board, which has GitLab asked about some of them.
+    const lines = (within: string) =>
+      eventually(async () => {
+        const said = await ada.locator(`${within} .item-merge-requests`).first().textContent();
+        return /Pipeline failed/.test(said!) && /3 unresolved threads/.test(said!);
+      });
+    const layout = (name: string) => ada.click(`button:has(span:text-is("${name}"))`);
+    await showWorkspace(ada, 'Platform Team');
+    await ada.click('.location-menu__workspace-page');
+    await ada.waitForSelector('.workspace-page .requirements-view__search-input');
+    await layout('Cards');
+    check(
+      await lines('.workspace-page [data-requirement-id="WORK-1"]'),
+      "in the workspace's Tickets, a card says what its merge requests are waiting for",
+    );
+    check(
+      await eventually(async () =>
+        /Merged/.test(
+          (await ada
+            .locator('.workspace-page [data-requirement-id="WORK-4"] .item-merge-requests')
+            .first()
+            .textContent()) ?? '',
+        ),
+      ),
+      'also a ticket that is done, which the board does not ask about',
+    );
+    await ada.locator('.item-merge-requests').first().scrollIntoViewIfNeeded();
+    await shot(ada, '00-tickets-cards');
+    await layout('Split');
+    await ada.fill('.requirements-view__search-input', 'WORK-1');
+    check(await lines('.requirement-page'), 'and so does the ticket opened as a page');
+    await ada.locator('.item-merge-requests').first().scrollIntoViewIfNeeded();
+    await shot(ada, '00-tickets-page');
+    await layout('Table');
+    await ada.locator('.workspace-page .requirements-table__row [aria-expanded]').first().click();
+    check(await lines('.requirement-detail'), 'and one opened in the table');
+    await shot(ada, '00-tickets-table');
+    await ada.fill('.requirements-view__search-input', '');
+    await ada.click('.workspace-page__close');
+
     await openBoard(ada);
     check(
       await eventually(
@@ -778,6 +818,11 @@ async function run() {
     await ada.click('[aria-label="Add tickets from the workspace"]');
     await ada.locator('.workspace-items__row:has-text("WORK-1") input').check();
     await ada.click('.workspace-items button:has-text("Add 1 to this document")');
+    await layout('Cards');
+    check(
+      await lines('.app [data-requirement-id="WORK-1"]'),
+      "a document's Requirements tab says what a workspace ticket's merge requests wait for",
+    );
     await ada.click('button:has-text("Plan")');
     check(
       await eventually(async () =>

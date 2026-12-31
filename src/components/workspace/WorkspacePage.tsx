@@ -441,6 +441,7 @@ export function WorkspacePage({
             itemPlace={itemPlace}
             itemTemplates={page.team.settings.itemTemplates}
             images={imageLibrary}
+            mergeRequests={mergeRequests}
           >
             {tab === 'demos' ? (
               page.demosStore ? (
@@ -489,7 +490,6 @@ export function WorkspacePage({
               <BreakdownView
                 requirementsStore={requirementsStore}
                 comments={comments}
-                mergeRequests={mergeRequests}
                 programIncrements={programIncrements}
                 milestones={milestones}
                 team={page.team}
@@ -508,7 +508,6 @@ export function WorkspacePage({
                 documentId={key}
                 pokerSource={pokerSource}
                 scrumSource={scrumSource}
-                mergeRequests={mergeRequests}
               />
             )}
           </TeamProviders>

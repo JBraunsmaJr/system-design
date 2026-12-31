@@ -390,6 +390,16 @@
   font-size: var(--text-sm);
 }
 
+.item-merge-requests {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.item-merge-requests > p {
+  margin: 0;
+}
+
 /* How up to date the merge requests are, on the board and in scrum mode. */
 .gitlab-status {
   display: inline-flex;

@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
 
 /**
  * Where the items on screen live, for making links to them (CopyItemLink).
@@ -15,3 +16,12 @@ export interface ItemPlace {
 export const ItemPlaceContext = createContext<ItemPlace | null>(null);
 
 export const useItemPlace = (): ItemPlace | null => useContext(ItemPlaceContext);
+
+/** Whether an item shown there belongs to the workspace, and not only to the
+ * document: one the workspace no longer has is only in the document. */
+export const isTheWorkspaces = (
+  item: Pick<RequirementItem, 'workspace'>,
+  place: ItemPlace | null,
+): boolean =>
+  !!place?.workspaceId &&
+  (place.docId === null || (item.workspace !== undefined && item.workspace.removed !== true));

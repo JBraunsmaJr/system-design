@@ -31,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import { RequirementCard } from './RequirementCard';
+import { AskAboutCards } from './ItemMergeRequests';
 import { ManageTypesModal } from './ManageTypesModal';
 import { ManageRelationshipTypesModal } from './ManageRelationshipTypesModal';
 import { AddItemDropdown } from './AddItemDropdown';
@@ -1556,6 +1557,7 @@ export function RequirementsView({
         />
       )}
 
+      {layout === 'list' && <AskAboutCards items={visibleItems} />}
       {layout === 'split' ? (
         <div className="requirements-split">
           <aside className="requirements-split__outline">

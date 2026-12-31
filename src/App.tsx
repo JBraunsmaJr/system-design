@@ -1122,6 +1122,7 @@ ${liveOther.position.demoId}`
       itemPlace={itemPlace}
       itemTemplates={teamSnapshot.settings.itemTemplates}
       images={imageLibrary}
+      mergeRequests={mergeRequests}
     >
       <div className="app">
         {appVersion && <div className="app-version">{appVersion}</div>}
@@ -1428,7 +1429,6 @@ ${liveOther.position.demoId}`
                   chartMode={planChartMode}
                   documentId={activeDocId}
                   pokerSource={pokerSource}
-                  mergeRequests={mergeRequests}
                 />
               )}
               {viewMode === 'team' && (
@@ -1453,7 +1453,6 @@ ${liveOther.position.demoId}`
                 <BreakdownView
                   requirementsStore={plan.requirements}
                   comments={itemComments}
-                  mergeRequests={mergeRequests}
                   documentId={activeDocId}
                   canEdit={viewOnlyIn === null}
                   showToast={showToast}

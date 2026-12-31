@@ -129,7 +129,7 @@ dialog on the Plan tab. Paste the address of a pull request, a merge request or 
 Enter. The cross on a link removes it. An item holds up to 20.
 
 In a workspace connected to GitLab, merge requests can be [linked by their title](./workspaces#link-by-title), and
-tickets can [move with them](./workspaces#move-tickets). Otherwise a link never changes a ticket's status. The board, the ticket's dialog and the scrum also show
+tickets can [move with them](./workspaces#move-tickets). Otherwise a link never changes a ticket's status. The ticket, the board and the scrum also show
 [what its merge requests are waiting for](./workspaces#merge-requests). A pipeline can add the links for you: see
 [Automation & CI](./automation).
 

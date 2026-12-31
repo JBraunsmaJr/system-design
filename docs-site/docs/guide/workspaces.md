@@ -348,14 +348,15 @@ If the workspace is connected to GitLab, each ticket that [links to a merge requ
 waiting for: a failed pipeline, merge conflicts, requested changes, unresolved threads or approvals. It also points out a
 ticket that is still open when its merge request was merged. With several merge requests, each has its own list.
 
-You see this in three places:
+You see this wherever a ticket is:
 
 - **the scrum**;
 - **a ticket's dialog**, opened from the Board, Gantt or Breakdown;
+- **the open ticket** under Tickets, whether as a card, in the table or on its own;
 - **the Board**, where a card says the most serious thing and how many more there are. Point at it for all of them. Only
   open tickets in sprints that have started say anything.
 
-It works the same in a document's Plan tab, for tickets that belong to the workspace. Tickets kept in the document only
+It works the same in a document's Requirements and Plan tabs, for tickets that belong to the workspace. Tickets kept in the document only
 have the link.
 
 What GitLab said is saved in the workspace, so everyone sees the same thing. An open page picks up changes within 30
@@ -496,7 +497,7 @@ Testing for merged, or **Don't move**.
 - **A finished or dropped ticket is never reopened.** If a new merge request really does belong to it, move the ticket
   yourself.
 - **Move a ticket by hand** and it stays there until its merge requests reach another line of the table.
-- The ticket's dialog says when GitLab moved it, and which merge request did.
+- The ticket says when GitLab moved it, and which merge request did.
 
 Don't combine this with a [pipeline that sets statuses](./automation). They would undo each other.
 

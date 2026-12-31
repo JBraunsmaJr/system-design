@@ -30,6 +30,7 @@ import { DecisionSections } from './DecisionSections';
 import { VerificationPicker } from './VerificationPicker';
 import { RelationshipManager } from './RelationshipManager';
 import { ItemLinksSection } from './ItemLinksSection';
+import { ItemMergeRequests } from './ItemMergeRequests';
 import { MemberPicker } from '../team/MemberPicker';
 import { ChampionPicker, InheritedChampions } from '../team/ChampionPicker';
 import { canHaveChampions, resolveChampions } from '../../domain/requirements/champions';
@@ -512,11 +513,14 @@ export function RequirementItemView({
     part(
       'Pull requests and links',
       item.links?.length || null,
-      <ItemLinksSection
-        itemId={item.id}
-        links={item.links}
-        onChange={(links) => onUpdateItem(item.id, { links })}
-      />,
+      <>
+        <ItemLinksSection
+          itemId={item.id}
+          links={item.links}
+          onChange={(links) => onUpdateItem(item.id, { links })}
+        />
+        <ItemMergeRequests item={item} />
+      </>,
     );
 
   const itemComments = context.comments;

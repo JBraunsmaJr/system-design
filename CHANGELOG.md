@@ -20,6 +20,11 @@ American English.
 
 ## [Unreleased]
 
+### GitLab
+
+- [PATCH] A ticket shows what its merge requests are waiting for wherever you open it. Before, you only got that on the
+  board, in the scrum and in the ticket's dialog, not under **Tickets** or a document's **Requirements** tab.
+
 ## [1.9.0] - 2026-12-30
 
 Upgrade the store together with the editor. It adds a table by itself, there's nothing to run.

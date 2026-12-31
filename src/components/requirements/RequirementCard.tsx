@@ -13,6 +13,7 @@ import { imagePlaceOf } from '../images/imagesContext';
 import { RequirementBody } from './RequirementBody';
 import { peerBadgesAreEqual } from '../../domain/network/presenceComparison';
 import { ItemLinksSection } from './ItemLinksSection';
+import { ItemMergeRequests } from './ItemMergeRequests';
 import { LinkedDiagramsSection } from './LinkedDiagramsSection';
 import { RequirementEditor } from './RequirementEditor';
 import { CategoryPicker } from './CategoryPicker';
@@ -565,6 +566,7 @@ function RequirementCardImpl({
             links={item.links}
             onChange={(links) => onUpdateItem(item.id, { links })}
           />
+          <ItemMergeRequests item={item} asks={false} />
         </div>
       )}
       {!collapsed && comments && (

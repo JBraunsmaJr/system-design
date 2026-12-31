@@ -4,7 +4,7 @@ import { copyText } from '../../common/utils/clipboard';
 import { getBaseAppUrl } from '../../domain/network/sessionLink';
 import { documentItemHref, workspaceItemHref } from '../../domain/requirements/itemAddress';
 import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
-import { type ItemPlace, useItemPlace } from './itemPlaceContext';
+import { isTheWorkspaces, type ItemPlace, useItemPlace } from './itemPlaceContext';
 
 const SHOWN_MS = 2000;
 
@@ -14,9 +14,7 @@ const SHOWN_MS = 2000;
  * from; one the workspace no longer has is only in the document.
  */
 function hrefOf(item: Pick<RequirementItem, 'id' | 'workspace'>, place: ItemPlace): string | null {
-  const isTheWorkspaces =
-    place.docId === null || (item.workspace !== undefined && item.workspace.removed !== true);
-  if (isTheWorkspaces && place.workspaceId) {
+  if (place.workspaceId && isTheWorkspaces(item, place)) {
     return workspaceItemHref(getBaseAppUrl(), place.workspaceId, item.id);
   }
   return place.docId

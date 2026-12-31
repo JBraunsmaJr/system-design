@@ -12,6 +12,8 @@ import type { WorkspaceTickets } from '../../collab/trusted/useWorkspaceWork';
 import type { ImageLibrary } from '../../collab/trusted/imageLibrary';
 import { ImagesContext } from '../images/imagesContext';
 import { MyTeamMemberContext } from './myTeamMember';
+import { MergeRequestsContext } from '../requirements/mergeRequestsContext';
+import type { MergeRequests } from '../timeline/scrum/useMergeRequests';
 
 const NO_MARKERS: readonly Milestone[] = [];
 
@@ -29,6 +31,7 @@ export function TeamProviders({
   itemPlace = null,
   itemTemplates = NO_TEMPLATES,
   images = null,
+  mergeRequests = null,
   children,
 }: {
   myMemberId: string | null;
@@ -45,6 +48,8 @@ export function TeamProviders({
   itemTemplates?: readonly ItemTemplate[];
   /** Where the images its text shows are found. Must be stable. */
   images?: ImageLibrary | null;
+  /** What GitLab says about the tickets' merge requests, in a workspace. */
+  mergeRequests?: MergeRequests | null;
   children: ReactNode;
 }) {
   return (
@@ -55,7 +60,11 @@ export function TeamProviders({
             <DocumentDemosContext.Provider value={demos}>
               <ItemPlaceContext.Provider value={itemPlace}>
                 <ItemTemplatesContext.Provider value={itemTemplates}>
-                  <ImagesContext.Provider value={images}>{children}</ImagesContext.Provider>
+                  <ImagesContext.Provider value={images}>
+                    <MergeRequestsContext.Provider value={mergeRequests}>
+                      {children}
+                    </MergeRequestsContext.Provider>
+                  </ImagesContext.Provider>
                 </ItemTemplatesContext.Provider>
               </ItemPlaceContext.Provider>
             </DocumentDemosContext.Provider>
