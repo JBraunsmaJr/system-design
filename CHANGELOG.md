@@ -18,94 +18,94 @@ were never released do not belong here; the commit history has those. One
 entry describes a feature as it ships, not each step that led to it. Use
 American English.
 
-## [Unreleased]
+## [1.10.0] - 2026-12-31
 
 Upgrade the store together with the editor, the new notifications and the workspace's classification come from it. It adds
 a column by itself, there's nothing to run.
 
 ### Notifications
 
-- [MINOR] With webhook integration, the notification bell now informs you when your ticket(s) need something from you:
+- With webhook integration, the notification bell now informs you when your ticket(s) need something from you:
   its pipeline failed, or someone asked for changes. It'll go away on its own once resolved.
 
 ### GitLab
 
-- [PATCH] A ticket shows what its merge requests are waiting for wherever you open it. Before, you only got that on the
+- A ticket shows what its merge requests are waiting for wherever you open it. Before, you only got that on the
   board, in the scrum and in the ticket's dialog, not under **Tickets** or a document's **Requirements** tab.
-- [PATCH] It's right under each link now, so a merge request isn't listed twice. One that's ready to merge is green.
-- [PATCH] An open ticket says how long ago GitLab was synced, and has its own **Refresh**.
+- It's right under each link now, so a merge request isn't listed twice. One that's ready to merge is green.
+- An open ticket says how long ago GitLab was synced, and has its own **Refresh**.
 
 ### Tickets
 
-- [MINOR] The workspace's **Tickets** table shows the sprint, the assignee, the points and what the merge requests are
+- The workspace's **Tickets** table shows the sprint, the assignee, the points and what the merge requests are
   waiting for. **On the diagram** and **Verification** columns have been removed. A document's
   **Requirements** table keeps its columns.
-- [MINOR] Click a column's name to sort by it, click again to turn it around. Works in a document's **Requirements**
+- Click a column's name to sort by it, click again to turn it around. Works in a document's **Requirements**
   table too.
-- [MINOR] Change the priority, status, sprint, assignee and points right in the table, no need to open the ticket.
-- [MINOR] Group by status, sprint or assignee. By sprint, the current one is at the top.
-- [MINOR] Finished tickets are left out of the workspace's **Tickets** until you turn on **Show done**. It says how many
+- Change the priority, status, sprint, assignee and points right in the table, no need to open the ticket.
+- Group by status, sprint or assignee. By sprint, the current one is at the top.
+- Finished tickets are left out of the workspace's **Tickets** until you turn on **Show done**. It says how many
   there are, and searching still finds them.
-- [MINOR] Filter by what the merge requests need: blocked, in review, ready to merge, merged or none. Only shows up if
+- Filter by what the merge requests need: blocked, in review, ready to merge, merged or none. Only shows up if
   the workspace is connected to GitLab.
-- [MINOR] **My work** is on the workspace's **Tickets** tab too.
-- [MINOR] The **Cards** view is gone from **Tickets** and **Requirements**, **Table** and **Split** do the job better.
-- [PATCH] Performance enhancements have been made to make hundreds to thousands of tickets more scalable.
+- **My work** is on the workspace's **Tickets** tab too.
+- The **Cards** view is gone from **Tickets** and **Requirements**, **Table** and **Split** do the job better.
+- Performance enhancements have been made to make hundreds to thousands of tickets more scalable.
   - Scroll-based pagination to reduce DOM clutter
   - Memoization enhancements
-- [PATCH] In the table, what belongs to the workspace is marked with an icon next to its ID, so the marks line up. Open the
+- In the table, what belongs to the workspace is marked with an icon next to its ID, so the marks line up. Open the
   ticket or point at the icon for the details.
-- [PATCH] **No description** only counts work that isn't finished.
-- [PATCH] **Promote this document** works with more than 100 tickets. It used to say the store couldn't be reached.
-- [PATCH] Long lists of relationships and children scroll on their own now, so an epic with 80 tickets doesn't push its
+- **No description** only counts work that isn't finished.
+- **Promote this document** works with more than 100 tickets. It used to say the store couldn't be reached.
+- Long lists of relationships and children scroll on their own now, so an epic with 80 tickets doesn't push its
   comments way down the page. Same for the finished work in a release.
-- [PATCH] In **Split**, the list marks the tickets whose merge requests need something.
-- [PATCH] The workspace says "tickets" where it used to say "requirements", and a description is called **Description**
+- In **Split**, the list marks the tickets whose merge requests need something.
+- The workspace says "tickets" where it used to say "requirements", and a description is called **Description**
   everywhere, not **Statement** in some places.
 
 ### Board
 
-- [MINOR] **What's next**, **Planning poker** and **Scrum** are in one **Meetings** menu. When a planning poker session is
+- **What's next**, **Planning poker** and **Scrum** are in one **Meetings** menu. When a planning poker session is
   on, it still gets its own button so you can join.
-- [MINOR] Once a sprint is over, its finished tickets fold into one line, like "42 done". Click it to see them.
-- [MINOR] Gantt has a **Collapse all**, and it remembers how you grouped it and what you folded.
-- [PATCH] Dragging a ticket is smooth with 1,000+ tickets in the backlog. The backlog loads more as you scroll, and searching
+- Once a sprint is over, its finished tickets fold into one line, like "42 done". Click it to see them.
+- Gantt has a **Collapse all**, and it remembers how you grouped it and what you folded.
+- Dragging a ticket is smooth with 1,000+ tickets in the backlog. The backlog loads more as you scroll, and searching
   it still finds everything.
-- [PATCH] Sprint dates read like "Dec 12 – Dec 25, 2026". In the list of sprints, the start matches the date box next to it.
-- [PATCH] A ticket that's in no sprint is in the **Backlog** everywhere, not "Unassigned" in the sprint menu.
-- [PATCH] A ticket's links are under **Merge requests and links**, it used to say pull requests.
+- Sprint dates read like "Dec 12 – Dec 25, 2026". In the list of sprints, the start matches the date box next to it.
+- A ticket that's in no sprint is in the **Backlog** everywhere, not "Unassigned" in the sprint menu.
+- A ticket's links are under **Merge requests and links**, it used to say pull requests.
 
 ### Releases and demos
 
-- [MINOR] A release can go in a demo: when it shipped, then each epic with the work you delivered, and what's in
+- A release can go in a demo: when it shipped, then each epic with the work you delivered, and what's in
   the next release. That's the next version up, or pick one yourself. In a demo, add a **Plan** segment and show a **Release**.
-- [MINOR] **Demo outline** on a release is now **Demo**. It shows you the slides instead of a long list, and **Create
+- **Demo outline** on a release is now **Demo**. It shows you the slides instead of a long list, and **Create
   demo** makes a demo out of them.
-- [MINOR] The demo you link to an epic plays right after it, and the note you wrote shows under the epic's slide. Before,
+- The demo you link to an epic plays right after it, and the note you wrote shows under the epic's slide. Before,
   neither made it into a demo.
-- [MINOR] Show what a sprint delivered in a demo: add a **Plan** segment and pick **What we delivered**. You get the goal,
+- Show what a sprint delivered in a demo: add a **Plan** segment and pick **What we delivered**. You get the goal,
   each epic with the work you finished, and what's in the next sprint. Add a note to an epic, or a demo to play right after it.
   It follows the latest sprint, so you can use the same demo every review. Works for a program increment too.
-- [MINOR] See how your last sprints went side by side, what you committed to and what you finished. It's on **Plan > Retro**,
+- See how your last sprints went side by side, what you committed to and what you finished. It's on **Plan > Retro**,
   and there's a **Trend** for demos. Use program increments to look further back.
-- [MINOR] Mark your demos with a classification, like CUI. It's a thin banner at the top and bottom of every slide, when you
+- Mark your demos with a classification, like CUI. It's a thin banner at the top and bottom of every slide, when you
   present and in every export, and the exported file's name starts with it. Set it once in the workspace's settings under
   **General**, or per demo. You get a warning when a demo has less than its workspace. It's only a label, it doesn't
   limit who can see what.
-- [MINOR] New **Timeline** segment. Paste your dates one per line, like "2024 OCT: Published prototype MVP", and they're
+- New **Timeline** segment. Paste your dates one per line, like "2024 OCT: Published prototype MVP", and they're
   put in order by year with a line for today. A long list goes on to the next slide, or show them one at a time.
-- [MINOR] Slides have a subtitle, and a layout with an image next to the text. Images can have a caption.
-- [MINOR] Text that's too long for a slide gets a bit smaller, and you're told if it still doesn't fit.
+- Slides have a subtitle, and a layout with an image next to the text. Images can have a caption.
+- Text that's too long for a slide gets a bit smaller, and you're told if it still doesn't fit.
 
 ### Solution requirement document
 
-- [PATCH] Dates in the PDF and Markdown read like "Dec 12, 2026", same as the rest of the app.
-- [MINOR] If you leave the classification banner empty, the PDF uses the workspace's.
-- [PATCH] The date that's generated on is local time, no longer a different timezone.
+- Dates in the PDF and Markdown read like "Dec 12, 2026", same as the rest of the app.
+- If you leave the classification banner empty, the PDF uses the workspace's.
+- The date that's generated on is local time, no longer a different timezone.
 
 ### View only
 
-- [PATCH] View-only users no longer see things they don't have permissions to touch. You're still able to leave comments, though.
+- View-only users no longer see things they don't have permissions to touch. You're still able to leave comments, though.
 
 ## [1.9.0] - 2026-12-30
 
