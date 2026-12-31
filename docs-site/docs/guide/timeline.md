@@ -134,7 +134,7 @@ The board has a backlog column on the left for scheduling unassigned actionable 
 
 ### Scheduling Items
 
-- **Backlog column**: Lists every unassigned workable item, with a search box for long backlogs. Click the arrow in its header to fold it down to a narrow rail when you want the width for sprints; the rail still shows how many items are waiting.
+- **Backlog column**: Lists every unassigned workable item, with a search box for long backlogs. Click the arrow in its header to fold it down to a narrow rail when you want the width for sprints; the rail still shows how many items are waiting. A long backlog loads more cards as you scroll. The count and the search box always cover all of it.
 - **Drag-and-Drop**: Drag tickets directly from the backlog into any sprint column, or drag items between sprints to re-sequence work. Drop a card on the backlog, folded or not, to take it out of its sprint.
 - **Inline Editing**: Set story point estimates, update status (`Backlog`, `To Do`, `In Progress`, `In Review`, `Done`), and assign team members directly on the sprint card.
 - **Sort by Priority**: **Sort by priority** above the board puts the cards in the backlog and in each sprint in

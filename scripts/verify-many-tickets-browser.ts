@@ -5,6 +5,8 @@
  *    touches it, and looks the same before and after;
  *  - the board counts what was finished in sprints that are over, and shows
  *    it when asked;
+ *  - the backlog is drawn a batch at a time, with all of it counted and
+ *    searched, and dragging a card renders that card and not the rest;
  *  - Gantt folds every group at once, and remembers how it was left.
  *
  * The document is the one gen-sample-tickets.ts makes. That a workspace's rows
@@ -18,8 +20,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Browser, chromium, type Page } from 'playwright';
+import { type Browser, chromium, type Locator, type Page } from 'playwright';
 import { type DevServers, startDevServers } from './lib/devServers';
+import { installRenderHook } from './lib/renderCensus';
 import { cellTexts, itemRow } from './lib/requirementsTable';
 
 let failures = 0;
@@ -41,7 +44,7 @@ async function run() {
     const file = join(work, 'sample.json');
     execFileSync(
       process.execPath,
-      ['--import', 'tsx', 'scripts/gen-sample-tickets.ts', '200', file],
+      ['--import', 'tsx', 'scripts/gen-sample-tickets.ts', '400', file],
       { stdio: 'inherit' },
     );
     servers = await startDevServers();
@@ -60,6 +63,9 @@ async function run() {
     const shot = async (name: string) => {
       if (OUT) await p.screenshot({ path: join(OUT, `many-${name}.png`) });
     };
+    await p.addInitScript({
+      content: `globalThis.__name ??= (f) => f;(${installRenderHook.toString()})();`,
+    });
     await p.goto(appUrl);
     await p.waitForSelector('.collab-panel__trigger');
     await p.setInputFiles('input[type="file"][accept^="application/json"]', file);
@@ -137,6 +143,101 @@ async function run() {
           Number(await column('Sprint 5').locator('.pi-board-column__count').textContent()),
       'the one that is running shows everything',
     );
+
+    console.log('=== The backlog ===');
+    const backlog = p.locator('.backlog-panel');
+    const backlogCards = backlog.locator('.backlog-panel__item');
+    const waiting = Number(await backlog.locator('.backlog-panel__count').textContent());
+    check(
+      waiting > 60 && (await backlogCards.count()) === 50,
+      `it draws a batch of the ${waiting} it counts (${await backlogCards.count()})`,
+    );
+    const quickAdd = p.locator('.sprint-quick-add__option');
+    await column('Sprint 6').locator('.sprint-quick-add__trigger').click();
+    await quickAdd.first().waitFor();
+    check((await quickAdd.count()) === 50, 'so does the menu that adds to a sprint');
+    await p.keyboard.press('Escape');
+
+    /** How many cards rendered while `act` ran, and settled. */
+    const cardRenders = async (act: () => Promise<void>) => {
+      await p.evaluate('window.__RENDER_CENSUS__.reset()');
+      await act();
+      await p.waitForTimeout(500);
+      return (await p.evaluate(
+        'window.__RENDER_CENSUS__.read().byComponent.BoardCard ?? 0',
+      )) as number;
+    };
+    const idOf = (card: Locator) => card.locator('.pi-board-item__id').textContent();
+    const dragToSprint = async (card: Locator) => {
+      const target = column('Sprint 6').locator('.pi-board-column__header');
+      await target.scrollIntoViewIfNeeded();
+      await card.scrollIntoViewIfNeeded();
+      const from = (await card.boundingBox())!;
+      const to = (await target.boundingBox())!;
+      const start = await cardRenders(async () => {
+        await p.mouse.move(from.x + 40, from.y + 40);
+        await p.mouse.down();
+        await p.mouse.move(from.x + 60, from.y + 50, { steps: 4 });
+        await p.mouse.move(to.x + 40, to.y + 20, { steps: 8 });
+      });
+      const drop = await cardRenders(() => p.mouse.up());
+      return { start, drop };
+    };
+    const inSprint = (id: string) =>
+      column('Sprint 6').locator(`.pi-board-item__id:text-is("${id}")`).count();
+    const first = (await idOf(backlogCards.first()))!;
+    const drag = await dragToSprint(backlogCards.first());
+    check(
+      drag.start > 0 && drag.start <= 5,
+      `dragging one card renders it and what blocks it, not the rest (${drag.start})`,
+    );
+    check((await inSprint(first)) === 1, `dropping it puts ${first} in the sprint`);
+    check(
+      drag.drop > 0 && drag.drop <= 6,
+      `and renders what is different after, not every card (${drag.drop})`,
+    );
+
+    // The end of the backlog, by scrolling there.
+    const list = backlog.locator('.backlog-panel__items');
+    for (let i = 0; i < 40 && (await backlogCards.count()) < waiting - 1; i++) {
+      await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await p.waitForTimeout(100);
+    }
+    check(
+      (await backlogCards.count()) === waiting - 1 &&
+        (await backlog.locator('.show-more').count()) === 0,
+      `scrolling draws the rest of it (${await backlogCards.count()})`,
+    );
+    await shot('backlog-end');
+    const last = (await idOf(backlogCards.last()))!;
+    const fromEnd = await dragToSprint(backlogCards.last());
+    check(
+      (await inSprint(last)) === 1 && fromEnd.start <= 5 && fromEnd.drop <= 6,
+      `the last one can be dragged as cheaply (${fromEnd.start}, ${fromEnd.drop})`,
+    );
+
+    await p.click('.plan-nav__item:has-text("Gantt")');
+    await p.click('.plan-nav__item:has-text("Board")');
+    await backlogCards.first().waitFor();
+    check((await backlogCards.count()) === 50, 'opened again it begins with a batch');
+    await backlog.locator('.backlog-panel__search').fill('(39');
+    await p.waitForTimeout(200);
+    const found = await backlog.locator('.pi-board-item__title').allTextContents();
+    check(
+      found.length > 0 && found.length < 50 && found.every((title) => title.includes('(39')),
+      `searching finds what was not drawn (${found.length})`,
+    );
+    await backlog.locator('.backlog-panel__search').fill('');
+    await backlog.locator('.backlog-panel__plan-start').click();
+    await backlog.locator('.backlog-panel__group').first().waitFor();
+    const groupTotals = await backlog.locator('.backlog-panel__group-title span').allTextContents();
+    check(
+      (await backlogCards.count()) === 50 && Number(groupTotals[0]) > 0,
+      `Next up is drawn in batches too (${groupTotals.join(', ')})`,
+    );
+    const planned = await dragToSprint(backlogCards.first());
+    check(planned.start <= 5, `and its cards are as cheap to drag (${planned.start})`);
+    await shot('next-up');
 
     console.log('=== Gantt ===');
     const toGantt = () => p.click('.plan-nav__item:has-text("Gantt")');

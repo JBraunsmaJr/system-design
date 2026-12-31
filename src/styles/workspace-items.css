@@ -13,6 +13,11 @@
   white-space: nowrap;
 }
 
+.workspace-badge--compact {
+  flex-shrink: 0;
+  padding: 3px;
+}
+
 .workspace-badge--stale {
   border-color: var(--chrome-border);
   border-style: dashed;

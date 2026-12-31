@@ -1,32 +1,27 @@
 import { formatPlanDateRange } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
-import { ArrowRight, Bug, ChevronLeft, ChevronRight, Inbox, ListOrdered } from 'lucide-react';
-import {
-  getItemType,
-  isBugType,
-  isItemWorkable,
-} from '../../domain/requirements/requirementsRegistry';
+import { ChevronLeft, ChevronRight, Inbox, ListOrdered } from 'lucide-react';
 import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
 import type { TeamDocument } from '../../domain/timeline/teamTypes';
-import { MemberPicker } from '../team/MemberPicker';
-import { resolveWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
-import { PointsPicker } from '../team/PointsPicker';
 import { type ProgramIncrement, todayISO } from '../../domain/timeline/programIncrements';
 import {
-  type CandidateReason,
   computeSprintCandidates,
   defaultPlanningSprint,
   planningSprints,
 } from '../../domain/timeline/sprintCandidates';
-import { deprioritizedIn, describeDeprioritized } from '../../domain/requirements/scope';
+import { deprioritizedIn } from '../../domain/requirements/scope';
 import { EMPTY_TEAM_DOCUMENT } from '../../domain/timeline/teamTypes';
 import { MenuPicker } from '../requirements/MenuPicker';
 import { useWorkflow } from '../requirements/workflowContext';
+import { ShowMore } from '../../common/components/ShowMore';
+import { useBatches } from '../../common/hooks/useBatches';
+import type { BoardCardActions } from './BoardCard';
+import { useBoardCards } from './useBoardCards';
 
 interface BacklogPanelProps {
   items: RequirementItem[];
@@ -40,11 +35,8 @@ interface BacklogPanelProps {
   blockingItemIds?: Set<string>;
   parentEpicByItemId?: Map<string, RequirementItem>;
   filteredChildItemIds?: Set<string> | null;
-  onSelectItem: (itemId: string) => void;
-  onDragStartItem: (itemId: string) => void;
-  onDragEndItem: () => void;
+  cardActions: BoardCardActions;
   onDropItem: (itemId: string) => void;
-  onUpdateItem: (id: string, patch: Partial<RequirementItem>) => void;
   isCollapsed: boolean;
   onToggleCollapsed: () => void;
 }
@@ -69,10 +61,13 @@ interface BacklogPanelProps {
  * deprioritized. In its own order it only marks the deprioritized.
  *
  * Search and internal scrolling are there for large backlogs (100+ items
- * is not unusual). The drag bookkeeping (counter-based enter/leave,
+ * is not unusual, and there can be a thousand). Only the first of them are
+ * on the page, and more as it is scrolled; the count, the search and what is
+ * next up are always of the whole backlog. The drag bookkeeping (counter-based enter/leave,
  * dataTransfer with a state fallback) mirrors SprintBoardColumn's.
  *
- * Not memoized: it re-renders with TimelineView, as it always has.
+ * Not memoized, but its cards are (BoardCard): it renders with TimelineView,
+ * and again as a card is dragged on and off it.
  */
 export function BacklogPanel({
   items,
@@ -84,22 +79,26 @@ export function BacklogPanel({
   blockingItemIds,
   parentEpicByItemId,
   filteredChildItemIds,
-  onSelectItem,
-  onDragStartItem,
-  onDragEndItem,
+  cardActions,
   onDropItem,
-  onUpdateItem,
   isCollapsed,
   onToggleCollapsed,
 }: BacklogPanelProps) {
   const dragOver = useDragOverState(draggedItemId);
   const isDragOver = dragOver.isDragOver;
   const [query, setQuery] = useState('');
-  const priorityLevels = workPrioritiesOf(team?.settings);
   const workflow = useWorkflow();
   const canEdit = useCanEdit();
   const deprioritized = deprioritizedIn(requirements, workflow);
-  const titleOf = (id: string) => requirements.items.find((other) => other.id === id)?.title;
+  const card = useBoardCards({
+    place: 'backlog',
+    requirements,
+    team,
+    draggedItemId,
+    blockingItemIds,
+    parentEpicByItemId,
+    actions: cardActions,
+  });
 
   // Planning: which sprint the backlog is being read for, if any.
   const [today] = useState(todayISO);
@@ -141,7 +140,7 @@ export function BacklogPanel({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     dragOver.reset();
-    onDragEndItem();
+    cardActions.onDragEnd();
     const itemId = e.dataTransfer.getData('text/plain') || draggedItemId;
     if (itemId) {
       onDropItem(itemId);
@@ -164,154 +163,27 @@ export function BacklogPanel({
     onDrop: handleDrop,
   };
 
-  const card = (
-    item: RequirementItem,
-    extra?: { body?: React.ReactNode; action?: React.ReactNode; hidePriority?: boolean },
-  ) => {
-    const type = getItemType(requirements, item.typeId);
-    const category = item.categoryId
-      ? requirements.categories.find((c) => c.id === item.categoryId)
-      : undefined;
-    const isDragging = draggedItemId === item.id;
-    const priority = resolveWorkPriority(item, priorityLevels);
-    const isBlocker = blockingItemIds?.has(item.id);
-    const parentEpic = parentEpicByItemId?.get(item.id);
-    const aside = deprioritized.get(item.id);
-    return (
-      <div
-        key={item.id}
-        className={`pi-board-item backlog-panel__item${isDragging ? ' is-dragging' : ''}${isBlocker ? ' is-blocker-highlight' : ''}${aside ? ' is-deprioritized' : ''}`}
-        draggable={canEdit}
-        onDragStart={(e) => {
-          e.dataTransfer.setData('text/plain', item.id);
-          e.dataTransfer.effectAllowed = 'move';
-          requestAnimationFrame(() => onDragStartItem(item.id));
-        }}
-        onDragEnd={() => onDragEndItem()}
-        onClick={() => onSelectItem(item.id)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onSelectItem(item.id);
-          }
-        }}
-        title={`Click to view description${canEdit ? ' • Drag into a sprint to schedule it' : ''}`}
-      >
-        <div className="pi-board-item__header">
-          <span
-            className="pi-board-item__id"
-            style={{
-              color: type?.color ?? 'var(--chrome-text-dim)',
-              borderColor: `${type?.color ?? 'var(--chrome-border)'}66`,
-            }}
-          >
-            {isBugType(type) && <Bug size={10} aria-label="Bug" />}
-            {item.id}
-          </span>
-          {parentEpic && (
-            <span
-              className="pi-board-item__epic-badge"
-              title={`Epic: ${parentEpic.id} ${parentEpic.title || ''}`}
-            >
-              {parentEpic.id}
-            </span>
-          )}
-          {isBlocker && (
-            <span
-              className="pi-board-item__blocker-badge"
-              title="Blocks the item currently being dragged"
-            >
-              Blocker
-            </span>
-          )}
-          {aside && (
-            <span
-              className="pi-board-item__set-aside-badge"
-              title={describeDeprioritized(aside, titleOf)}
-            >
-              Deprioritized
-            </span>
-          )}
-          {priority && !extra?.hidePriority && (
-            <span
-              className="pi-board-item__category"
-              style={{
-                color: priority.color,
-                borderColor: `${priority.color}44`,
-                background: `${priority.color}18`,
-              }}
-              title={`Priority: ${priority.label}`}
-            >
-              {priority.label}
-            </span>
-          )}
-          {category && (
-            <span
-              className="pi-board-item__category"
-              style={{
-                color: category.color,
-                borderColor: `${category.color}44`,
-                background: `${category.color}18`,
-              }}
-            >
-              {category.label}
-            </span>
-          )}
-        </div>
-        <div className="pi-board-item__title">{item.title || 'Untitled'}</div>
-        {extra?.body}
-        <div className="pi-board-item__footer">
-          {team && isItemWorkable(requirements, item) && (
-            <MemberPicker
-              team={team}
-              assigneeId={item.assigneeId}
-              compact={true}
-              onAssign={(assigneeId) => onUpdateItem(item.id, { assigneeId })}
-              onClear={() => onUpdateItem(item.id, { assigneeId: undefined })}
-            />
-          )}
-          {isItemWorkable(requirements, item) && (
-            <PointsPicker
-              points={item.points}
-              compact={true}
-              onChange={(points) => onUpdateItem(item.id, { points })}
-            />
-          )}
-          {extra?.action}
-        </div>
-      </div>
-    );
-  };
-
-  const reasonChip = (reason: CandidateReason) => (
-    <span
-      key={reason.kind}
-      className={`backlog-panel__reason backlog-panel__reason--${reason.kind}`}
-      style={
-        reason.color
-          ? {
-              color: reason.color,
-              borderColor: `${reason.color}44`,
-              background: `${reason.color}18`,
-            }
-          : undefined
-      }
-      title={reason.detail}
-    >
-      {reason.label}
-    </span>
+  const planSprintId = planSprint?.id;
+  const assign = useCallback(
+    (itemId: string) => {
+      if (planSprintId && onAssignItem) setAssignError(onAssignItem(itemId, planSprintId));
+    },
+    [planSprintId, onAssignItem],
   );
-  const assign = (itemId: string) => {
-    if (!planSprint || !onAssignItem) return;
-    setAssignError(onAssignItem(itemId, planSprint.id));
-  };
-  const group = (id: string, title: string, hint: string, cards: React.ReactNode[]) =>
+
+  const { limit, showMore } = useBatches(`${planFor} ${q}`);
+  /** A part of the backlog as read for a sprint, of `total` cards. */
+  const group = (
+    id: string,
+    title: string,
+    hint: string,
+    total: number,
+    cards: React.ReactNode[],
+  ) =>
     cards.length > 0 && (
       <section className="backlog-panel__group" data-group={id}>
         <h4 className="backlog-panel__group-title" title={hint}>
-          {title} <span>{cards.length}</span>
+          {title} <span>{total}</span>
         </h4>
         {cards}
       </section>
@@ -319,6 +191,11 @@ export function BacklogPanel({
   const shownReady = candidates?.ready.filter((c) => matches(c.item)) ?? [];
   const shownWaiting = candidates?.waiting.filter((c) => matches(c.item)) ?? [];
   const shownAside = candidates ? filteredItems.filter((item) => deprioritized.has(item.id)) : [];
+  // The groups are one list, one after the other, as far as it is drawn.
+  const waitingFrom = shownReady.length;
+  const asideFrom = waitingFrom + shownWaiting.length;
+  const total = candidates ? asideFrom + shownAside.length : filteredItems.length;
+  const upTo = (from: number) => Math.max(0, limit - from);
 
   if (isCollapsed) {
     return (
@@ -435,7 +312,7 @@ export function BacklogPanel({
       )}
       <div className="backlog-panel__items">
         {candidates ? (
-          shownReady.length + shownWaiting.length + shownAside.length === 0 ? (
+          total === 0 ? (
             <p className="backlog-panel__empty">
               {items.length === 0 ? 'Everything is scheduled.' : 'No backlog items match.'}
             </p>
@@ -445,36 +322,12 @@ export function BacklogPanel({
                 'ready',
                 'Next up',
                 `Could start in ${candidates.sprint.name}, best first`,
-                shownReady.map((candidate) =>
+                shownReady.length,
+                shownReady.slice(0, limit).map((candidate) =>
                   card(candidate.item, {
-                    hidePriority: true,
-                    body: (candidate.reasons.length > 0 || candidate.overRoom) && (
-                      <div className="backlog-panel__reasons">
-                        {candidate.reasons.map(reasonChip)}
-                        {candidate.overRoom && (
-                          <span
-                            className="backlog-panel__reason backlog-panel__reason--over"
-                            title={`Its points are more than ${candidates.sprint.name} has room left for`}
-                          >
-                            Over room
-                          </span>
-                        )}
-                      </div>
-                    ),
-                    action: canEdit && onAssignItem && (
-                      <button
-                        type="button"
-                        className="backlog-panel__add"
-                        title={`Add to ${candidates.sprint.name}`}
-                        aria-label={`Add ${candidate.item.id} to ${candidates.sprint.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          assign(candidate.item.id);
-                        }}
-                      >
-                        Add <ArrowRight size={11} aria-hidden="true" />
-                      </button>
-                    ),
+                    candidate,
+                    sprintName: candidates.sprint.name,
+                    onAdd: onAssignItem && assign,
                   }),
                 ),
               )}
@@ -482,30 +335,19 @@ export function BacklogPanel({
                 'waiting',
                 'Waiting on other work',
                 `Something has to be finished first that is not planned to be before ${candidates.sprint.name} begins`,
-                shownWaiting.map((candidate) =>
-                  card(candidate.item, {
-                    hidePriority: true,
-                    body: (
-                      <div className="backlog-panel__reasons">
-                        <span
-                          className="backlog-panel__reason backlog-panel__reason--waiting"
-                          title={`Not finished, and not planned to be before ${candidates.sprint.name} begins: ${candidate.waitingOn
-                            .map((blocker) => `${blocker.id} ${blocker.title || 'Untitled'}`)
-                            .join(', ')}`}
-                        >
-                          Waits on {candidate.waitingOn.map((blocker) => blocker.id).join(', ')}
-                        </span>
-                        {candidate.reasons.map(reasonChip)}
-                      </div>
-                    ),
-                  }),
-                ),
+                shownWaiting.length,
+                shownWaiting
+                  .slice(0, upTo(waitingFrom))
+                  .map((candidate) =>
+                    card(candidate.item, { candidate, sprintName: candidates.sprint.name }),
+                  ),
               )}
               {group(
                 'deprioritized',
                 'Deprioritized',
                 'Set aside, so not offered. Open one to keep it in scope.',
-                shownAside.map((item) => card(item)),
+                shownAside.length,
+                shownAside.slice(0, upTo(asideFrom)).map((item) => card(item)),
               )}
             </>
           )
@@ -514,8 +356,9 @@ export function BacklogPanel({
             {items.length === 0 ? 'Everything is scheduled.' : 'No backlog items match.'}
           </p>
         ) : (
-          filteredItems.map((item) => card(item))
+          filteredItems.slice(0, limit).map((item) => card(item))
         )}
+        <ShowMore left={total - limit} onMore={showMore} />
       </div>
     </aside>
   );

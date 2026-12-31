@@ -8,18 +8,14 @@ import { useWorkflow } from '../requirements/workflowContext';
 import { isClosed } from '../../domain/requirements/workflow';
 import { useMemo, useRef, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
-import { AlertTriangle, Bug, ChevronDown, ChevronRight, CircleSlash, Target } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, CircleSlash, Target } from 'lucide-react';
 import {
   type CapacityReservation,
   getSprintActiveReservations,
   todayISO,
   type Sprint,
 } from '../../domain/timeline/programIncrements';
-import {
-  getItemType,
-  isBugType,
-  isItemWorkable,
-} from '../../domain/requirements/requirementsRegistry';
+import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
 import {
   checkScheduleConflict,
   type ScheduleConflictSeverity,
@@ -34,12 +30,10 @@ import { computeSprintMilestoneSummary } from '../../domain/timeline/sprintSumma
 import type { TeamDocument } from '../../domain/timeline/teamTypes';
 import { computeSprintCapacity } from '../../domain/timeline/teamCapacity';
 import { SprintCapacityBar } from '../team/SprintCapacityBar';
-import { MemberPicker } from '../team/MemberPicker';
-import { resolveWorkPriority, workPrioritiesOf } from '../../domain/requirements/workPriority';
-import { PointsPicker } from '../team/PointsPicker';
 import { SprintQuickAdd } from './SprintQuickAdd';
-import { MergeRequestBadge } from '../requirements/MergeRequestBadge';
-import { deprioritizedIn, describeDeprioritized } from '../../domain/requirements/scope';
+import { deprioritizedIn } from '../../domain/requirements/scope';
+import type { BoardCardActions } from './BoardCard';
+import { useBoardCards } from './useBoardCards';
 
 interface SprintBoardColumnProps {
   sprint: Sprint;
@@ -59,19 +53,16 @@ interface SprintBoardColumnProps {
   reservations?: CapacityReservation[];
   parentEpicByItemId?: Map<string, RequirementItem>;
   filteredChildItemIds?: Set<string> | null;
-  onSelectItem: (id: string) => void;
+  cardActions: BoardCardActions;
   onSelectMilestone?: (id: string) => void;
-  onDragStartItem: (id: string) => void;
-  onDragEndItem: () => void;
   onDropItem: (itemId: string, sprintId: string) => string | null;
-  onUpdateItem: (id: string, patch: Partial<RequirementItem>) => void;
 }
 
 /**
  * One sprint on the board: its items, capacity, and drop handling.
  *
- * Moved unchanged from TimelineView.tsx. Not memoized, as before: it
- * re-renders with its parent exactly as it did when it lived there.
+ * Not memoized, but its cards are (BoardCard): it renders with its parent,
+ * and again as a card is dragged on and off it.
  */
 export function SprintBoardColumn({
   sprint,
@@ -88,12 +79,9 @@ export function SprintBoardColumn({
   reservations,
   parentEpicByItemId,
   filteredChildItemIds,
-  onSelectItem,
+  cardActions,
   onSelectMilestone,
-  onDragStartItem,
-  onDragEndItem,
   onDropItem,
-  onUpdateItem,
 }: SprintBoardColumnProps) {
   const workflow = useWorkflow();
   const canEdit = useCanEdit();
@@ -106,18 +94,19 @@ export function SprintBoardColumn({
     return computeSprintMilestoneSummary(sprint, range, milestones, requirements, workflow);
   }, [sprint, range, milestones, requirements, workflow]);
 
-  const activeSprintReservations = getSprintActiveReservations(reservations, sprint.id);
-  const priorityLevels = workPrioritiesOf(team?.settings);
-
-  const capacitySummary = team
-    ? computeSprintCapacity(
-        sprint,
-        range,
-        team,
-        requirements.items.filter((i) => isItemWorkable(requirements, i)),
-        activeSprintReservations,
-      )
-    : null;
+  const capacitySummary = useMemo(
+    () =>
+      team
+        ? computeSprintCapacity(
+            sprint,
+            range,
+            team,
+            requirements.items.filter((i) => isItemWorkable(requirements, i)),
+            getSprintActiveReservations(reservations, sprint.id),
+          )
+        : null,
+    [team, sprint, range, requirements, reservations],
+  );
 
   const dropConflict = useMemo(() => {
     if (!draggedItemId || !range) return null;
@@ -163,7 +152,16 @@ export function SprintBoardColumn({
   const setAside = items.filter(
     (item) => deprioritized.has(item.id) && isItemWorkable(requirements, item),
   );
-  const titleOf = (id: string) => requirements.items.find((other) => other.id === id)?.title;
+  const card = useBoardCards({
+    place: 'sprint',
+    requirements,
+    team,
+    draggedItemId,
+    blockingItemIds,
+    parentEpicByItemId,
+    conflictSeverityByItemId,
+    actions: cardActions,
+  });
 
   // A filter is hiding some of this sprint's cards: the count says so.
   const isFiltered = visibleItems.length !== items.length;
@@ -193,7 +191,7 @@ export function SprintBoardColumn({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     dragOver.reset();
-    onDragEndItem();
+    cardActions.onDragEnd();
     const itemId = e.dataTransfer.getData('text/plain') || draggedItemId;
     if (itemId) {
       const error = onDropItem(itemId, sprint.id);
@@ -314,7 +312,7 @@ export function SprintBoardColumn({
                   key={dep.id}
                   type="button"
                   className="pi-board-column__dep-pill"
-                  onClick={() => onSelectItem(dep.id)}
+                  onClick={() => cardActions.onSelect(dep.id)}
                   title={`External Dependency: ${dep.id} ${dep.title || ''}`}
                 >
                   <span className="pi-board-column__dep-icon">⚡</span>
@@ -355,7 +353,7 @@ export function SprintBoardColumn({
               type="button"
               title={`Takes the deprioritized work out of ${sprint.name} and puts it back in the backlog: ${setAside.map((item) => item.id).join(', ')}`}
               onClick={() => {
-                for (const item of setAside) onUpdateItem(item.id, { sprintId: undefined });
+                for (const item of setAside) cardActions.onUpdate(item.id, { sprintId: undefined });
               }}
             >
               Move to backlog
@@ -388,143 +386,7 @@ export function SprintBoardColumn({
                   : 'No requirements assigned'}
           </div>
         ) : (
-          shownItems.map((item) => {
-            const type = getItemType(requirements, item.typeId);
-            const category = item.categoryId
-              ? requirements.categories.find((c) => c.id === item.categoryId)
-              : undefined;
-            const isDragging = draggedItemId === item.id;
-            const priority = resolveWorkPriority(item, priorityLevels);
-            const conflictInfo = conflictSeverityByItemId.get(item.id);
-            const isConflicted = conflictInfo?.severity === 'blocked';
-            const isAtRisk = conflictInfo?.severity === 'risk';
-            const isBlocker = blockingItemIds.has(item.id);
-            const parentEpic = parentEpicByItemId?.get(item.id);
-            const aside = deprioritized.get(item.id);
-            return (
-              <div
-                key={item.id}
-                className={`pi-board-item${isDragging ? ' is-dragging' : ''}${isConflicted ? ' is-conflicted' : ''}${isAtRisk ? ' is-at-risk' : ''}${isBlocker ? ' is-blocker-highlight' : ''}${aside ? ' is-deprioritized' : ''}`}
-                draggable={canEdit}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData('text/plain', item.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                  requestAnimationFrame(() => {
-                    onDragStartItem(item.id);
-                  });
-                }}
-                onDragEnd={() => {
-                  onDragEndItem();
-                }}
-                onClick={() => onSelectItem(item.id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectItem(item.id);
-                  }
-                }}
-                title={`Click to view description${canEdit ? ' • Drag to move to another sprint' : ''}`}
-              >
-                <div className="pi-board-item__header">
-                  <span
-                    className="pi-board-item__id"
-                    style={{
-                      color: type?.color ?? 'var(--chrome-text-dim)',
-                      borderColor: `${type?.color ?? 'var(--chrome-border)'}66`,
-                    }}
-                  >
-                    {isBugType(type) && <Bug size={10} aria-label="Bug" />}
-                    {item.id}
-                  </span>
-                  {parentEpic && (
-                    <span
-                      className="pi-board-item__epic-badge"
-                      title={`Epic: ${parentEpic.id} ${parentEpic.title || ''}`}
-                    >
-                      {parentEpic.id}
-                    </span>
-                  )}
-                  {isBlocker && (
-                    <span
-                      className="pi-board-item__blocker-badge"
-                      title="Blocks the item currently being dragged"
-                    >
-                      Blocker
-                    </span>
-                  )}
-                  {isConflicted && (
-                    <AlertTriangle
-                      size={12}
-                      className="pi-board-item__conflict-warning"
-                      aria-label={`Blocked by ${conflictInfo?.blocker.id}${conflictInfo?.blocker.title ? ` (${conflictInfo.blocker.title})` : ''} - move this or its blocker to a different sprint to resolve`}
-                    />
-                  )}
-                  {isAtRisk && (
-                    <AlertTriangle
-                      size={12}
-                      className="pi-board-item__risk-warning"
-                      aria-label={`Same sprint as its blocker ${conflictInfo?.blocker.id}${conflictInfo?.blocker.title ? ` (${conflictInfo.blocker.title})` : ''} - make sure that's done first`}
-                    />
-                  )}
-                  {aside && (
-                    <span
-                      className="pi-board-item__set-aside-badge"
-                      title={describeDeprioritized(aside, titleOf)}
-                    >
-                      Deprioritized
-                    </span>
-                  )}
-                  {priority && (
-                    <span
-                      className="pi-board-item__category"
-                      style={{
-                        color: priority.color,
-                        borderColor: `${priority.color}44`,
-                        background: `${priority.color}18`,
-                      }}
-                      title={`Priority: ${priority.label}`}
-                    >
-                      {priority.label}
-                    </span>
-                  )}
-                  {category && (
-                    <span
-                      className="pi-board-item__category"
-                      style={{
-                        color: category.color,
-                        borderColor: `${category.color}44`,
-                        background: `${category.color}18`,
-                      }}
-                    >
-                      {category.label}
-                    </span>
-                  )}
-                </div>
-                <div className="pi-board-item__title">{item.title || 'Untitled'}</div>
-                <MergeRequestBadge item={item} />
-                <div className="pi-board-item__footer">
-                  {team && isItemWorkable(requirements, item) && (
-                    <MemberPicker
-                      team={team}
-                      assigneeId={item.assigneeId}
-                      compact={true}
-                      onAssign={(assigneeId) => onUpdateItem(item.id, { assigneeId })}
-                      onClear={() => onUpdateItem(item.id, { assigneeId: undefined })}
-                    />
-                  )}
-                  {isItemWorkable(requirements, item) && (
-                    <PointsPicker
-                      points={item.points}
-                      compact={true}
-                      onChange={(points) => onUpdateItem(item.id, { points })}
-                    />
-                  )}
-                </div>
-              </div>
-            );
-          })
+          shownItems.map((item) => card(item))
         )}
       </div>
     </div>

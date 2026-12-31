@@ -6,6 +6,8 @@ import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
+import { ShowMore } from '../../common/components/ShowMore';
+import { useBatches } from '../../common/hooks/useBatches';
 import { HighlightedText } from '../../common/components/highlight/HighlightText';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
@@ -62,6 +64,8 @@ export function SprintQuickAdd({ backlogItems, requirements, onAssign }: SprintQ
           (item) => item.id.toLowerCase().includes(q) || item.title.toLowerCase().includes(q),
         );
 
+  const { limit, showMore } = useBatches(`${isOpen} ${q}`);
+
   return (
     <>
       <button
@@ -102,7 +106,7 @@ export function SprintQuickAdd({ backlogItems, requirements, onAssign }: SprintQ
             />
             {errorMessage && <p className="sprint-quick-add__error">{errorMessage}</p>}
             <div className="sprint-quick-add__list">
-              {candidates.map((item) => {
+              {candidates.slice(0, limit).map((item) => {
                 const type = getItemType(requirements, item.typeId);
                 return (
                   <button
@@ -134,6 +138,7 @@ export function SprintQuickAdd({ backlogItems, requirements, onAssign }: SprintQ
                   </button>
                 );
               })}
+              <ShowMore left={candidates.length - limit} onMore={showMore} />
               {candidates.length === 0 && (
                 <p className="sprint-quick-add__empty">
                   {backlogItems.length === 0 ? 'Backlog is empty.' : 'No matching items.'}

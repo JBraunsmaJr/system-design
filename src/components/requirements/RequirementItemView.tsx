@@ -211,7 +211,7 @@ export function RequirementItemView({
           {item.id}
         </span>
       )}
-      {isPage && <WorkspaceBadge item={item} doc={doc} />}
+      <WorkspaceBadge item={item} doc={doc} />
       <TypePicker
         doc={doc}
         typeId={item.typeId}

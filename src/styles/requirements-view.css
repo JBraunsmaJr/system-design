@@ -2255,8 +2255,8 @@ mark.search-highlight--ellipsis {
 }
 
 .requirements-table {
-  --requirements-table-columns: 28px 84px minmax(240px, 1fr) 110px 84px 120px 240px 170px;
-  min-width: 1120px;
+  --requirements-table-columns: 28px 104px minmax(240px, 1fr) 110px 84px 120px 240px 170px;
+  min-width: 1140px;
   font-size: var(--text-sm);
 }
 
@@ -2465,11 +2465,23 @@ mark.search-highlight--ellipsis {
   color: var(--chrome-text-dim);
 }
 
+/* What marks an item is at the end of the column, so that it lines up from
+   row to row whatever the id's length. */
 .requirements-table__id {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
   font-family: var(--mono);
   font-size: var(--text-2xs-plus);
   font-weight: 600;
   white-space: nowrap;
+}
+
+.requirements-table__id-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .requirements-table__title-cell {

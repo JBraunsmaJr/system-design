@@ -51,6 +51,8 @@ Upgrade the store together with the editor, the new notifications come from it.
 - [MINOR] The **Cards** view is gone from **Tickets** and **Requirements**, **Table** and **Split** do the job better. If
   you had it on, you'll get the table.
 - [PATCH] The table is quicker when there are hundreds of tickets.
+- [PATCH] In the table, what belongs to the workspace is marked with an icon next to its ID, so the marks line up. Open the
+  ticket or point at the icon for the details.
 - [PATCH] **No description** only counts work that isn't finished, nobody goes back to describe the rest.
 - [PATCH] **Promote this document** works with more than 100 tickets. It used to say the store couldn't be reached.
 - [PATCH] Long lists of relationships and children scroll on their own now, so an epic with 80 tickets doesn't push its
@@ -65,6 +67,8 @@ Upgrade the store together with the editor, the new notifications come from it.
   on, it still gets its own button so you can join.
 - [MINOR] Once a sprint is over, its finished tickets fold into one line, like "42 done". Click it to see them.
 - [MINOR] Gantt has a **Collapse all**, and it remembers how you grouped it and what you folded.
+- [PATCH] Dragging a ticket is smooth with 1,000+ tickets in the backlog. The backlog loads more as you scroll, and searching
+  it still finds everything.
 - [PATCH] Sprint dates read like "Dec 12 – Dec 25, 2026". In the list of sprints, the start matches the date box next to it.
 - [PATCH] A ticket that's in no sprint is in the **Backlog** everywhere, not "Unassigned" in the sprint menu.
 - [PATCH] A ticket's links are under **Merge requests and links**, it used to say pull requests.

@@ -2,7 +2,7 @@ import { MeetingsMenu } from './MeetingsMenu';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import type { ItemComments } from '../requirements/comments/useItemComments';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Diamond, FilterX, Flag, Maximize2, Minimize2, Plus, User } from 'lucide-react';
 import { useMyTeamMemberId } from '../team/myTeamMember';
 import { computeSprintDateRanges, todayISO } from '../../domain/timeline/programIncrements';
@@ -70,6 +70,7 @@ import { Button } from '../../common/components/button/Button';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { MilestonesSection } from './MilestonesSection';
 import { BacklogPanel } from './BacklogPanel';
+import type { BoardCardActions } from './BoardCard';
 import { WhatsNextDialog } from './WhatsNextDialog';
 import { BoardFilterBar } from './BoardFilterBar';
 import { ProgramIncrementCard } from './ProgramIncrementCard';
@@ -444,29 +445,31 @@ export function TimelineView({
     return null;
   };
 
-  // Grouped once per render for both count badges and the visual board
+  // Grouped once for both count badges and the visual board
   // columns - a single pass over requirements.items builds a lookup all
   // sprint rows and board columns share.
-  const itemsBySprintId = new Map<string, RequirementItem[]>();
-  for (const item of requirements.items) {
-    if (!item.sprintId) continue;
-    if (!isItemWorkable(requirements, item)) continue;
-    const list = itemsBySprintId.get(item.sprintId);
-    if (list) {
-      list.push(item);
-    } else {
-      itemsBySprintId.set(item.sprintId, [item]);
-    }
-  }
-
-  // Most urgent first within each sprint, when asked for. Stable, so cards
-  // at the same priority keep the document's order.
   const priorityLevels = workPrioritiesOf(team?.settings);
-  if (sortByPriority) {
-    for (const [sprintId, list] of itemsBySprintId) {
-      itemsBySprintId.set(sprintId, sortByWorkPriority(list, priorityLevels));
+  const itemsBySprintId = useMemo(() => {
+    const bySprint = new Map<string, RequirementItem[]>();
+    for (const item of requirements.items) {
+      if (!item.sprintId) continue;
+      if (!isItemWorkable(requirements, item)) continue;
+      const list = bySprint.get(item.sprintId);
+      if (list) {
+        list.push(item);
+      } else {
+        bySprint.set(item.sprintId, [item]);
+      }
     }
-  }
+    // Most urgent first within each sprint, when asked for. Stable, so cards
+    // at the same priority keep the document's order.
+    if (sortByPriority) {
+      for (const [sprintId, list] of bySprint) {
+        bySprint.set(sprintId, sortByWorkPriority(list, priorityLevels));
+      }
+    }
+    return bySprint;
+  }, [requirements, sortByPriority, priorityLevels]);
 
   // GitLab is asked about the work under way when the board opens.
   const isBoard = chartMode === 'board';
@@ -495,14 +498,13 @@ export function TimelineView({
   // as a dedicated, always-a-valid-drop-target section closes that gap.
   // So is an item whose sprint is no longer in the schedule: in a workspace
   // the sprints are shared, and one can be deleted from another document.
-  const knownSprintIds = new Set(programIncrements.flatMap((pi) => pi.sprints.map((s) => s.id)));
-  const unscheduledItems = requirements.items.filter(
-    (item) =>
-      (!item.sprintId || !knownSprintIds.has(item.sprintId)) && isItemWorkable(requirements, item),
-  );
-  const backlogItems = sortByPriority
-    ? sortByWorkPriority(unscheduledItems, priorityLevels)
-    : unscheduledItems;
+  const backlogItems = useMemo(() => {
+    const known = new Set(programIncrements.flatMap((pi) => pi.sprints.map((s) => s.id)));
+    const unscheduled = requirements.items.filter(
+      (item) => (!item.sprintId || !known.has(item.sprintId)) && isItemWorkable(requirements, item),
+    );
+    return sortByPriority ? sortByWorkPriority(unscheduled, priorityLevels) : unscheduled;
+  }, [requirements, programIncrements, sortByPriority, priorityLevels]);
 
   // Every sprint's date range, across ALL program increments - needed
   // here (unlike within a single PICard, which only knows its own PI's
@@ -560,6 +562,29 @@ export function TimelineView({
       conflictSeverityByItemId: severityById,
     };
   }, [programIncrements, requirements]);
+  // What the cards call. They are memoized, so it stays the same while what
+  // it does is renewed with every render.
+  const latest = useRef({ onUpdateItem, onMoveItemToSprint });
+  useEffect(() => {
+    latest.current = { onUpdateItem, onMoveItemToSprint };
+  });
+  const moveToSprintFromCard = useCallback(
+    (itemId: string, sprintId: string) => latest.current.onMoveItemToSprint(itemId, sprintId),
+    [],
+  );
+  const updateFromCard = useCallback(
+    (itemId: string, patch: Partial<RequirementItem>) => latest.current.onUpdateItem(itemId, patch),
+    [],
+  );
+  const cardActions = useMemo<BoardCardActions>(
+    () => ({
+      onSelect: setSelectedItemId,
+      onDragStart: setDraggedItemId,
+      onDragEnd: () => setDraggedItemId(null),
+      onUpdate: updateFromCard,
+    }),
+    [updateFromCard],
+  );
   const onUnassignItem = (itemId: string) => onUpdateItem(itemId, { sprintId: undefined });
 
   const blockingItemIds = useMemo(() => {
@@ -798,16 +823,13 @@ export function TimelineView({
             requirements={requirements}
             team={team}
             programIncrements={programIncrements}
-            onAssignItem={onMoveItemToSprint}
+            onAssignItem={moveToSprintFromCard}
             draggedItemId={draggedItemId}
             blockingItemIds={blockingItemIds}
             parentEpicByItemId={parentEpicByItemId}
             filteredChildItemIds={filteredChildItemIds}
-            onSelectItem={(id) => setSelectedItemId(id)}
-            onDragStartItem={(id) => setDraggedItemId(id)}
-            onDragEndItem={() => setDraggedItemId(null)}
+            cardActions={cardActions}
             onDropItem={onUnassignItem}
-            onUpdateItem={onUpdateItem}
             isCollapsed={isBacklogCollapsed}
             onToggleCollapsed={toggleBacklogCollapsed}
           />
@@ -850,12 +872,9 @@ export function TimelineView({
                   sprintRangesByItemId={sprintRangesByItemId}
                   parentEpicByItemId={parentEpicByItemId}
                   filteredChildItemIds={filteredChildItemIds}
-                  onSelectItem={(id) => setSelectedItemId(id)}
+                  cardActions={cardActions}
                   onSelectMilestone={(id) => setSelectedMilestoneId(id)}
-                  onDragStartItem={(id) => setDraggedItemId(id)}
-                  onDragEndItem={() => setDraggedItemId(null)}
                   onDropItem={onMoveItemToSprint}
-                  onUpdateItem={onUpdateItem}
                   onUpdateName={(name) => onUpdatePIName(pi.id, name)}
                   onUpdateStart={(startDate) => onUpdatePIStart(pi.id, startDate)}
                   onUpdateDetails={(patch) => programIncrementsStore.updatePIDetails(pi.id, patch)}

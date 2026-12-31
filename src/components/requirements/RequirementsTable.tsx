@@ -244,7 +244,10 @@ const Row = memo(function Row({
         )}
       </span>
       <span role="cell" className="requirements-table__id" style={{ color: typeColor }}>
-        <HighlightedText text={item.id} search={searchQuery} />
+        <span className="requirements-table__id-text" title={item.id}>
+          <HighlightedText text={item.id} search={searchQuery} />
+        </span>
+        <WorkspaceBadge item={item} isCompact />
       </span>
       <span
         role="cell"
@@ -264,7 +267,6 @@ const Row = memo(function Row({
             <span className="requirements-table__none">Untitled</span>
           )}
         </button>
-        <WorkspaceBadge item={item} />
         {editorNames && (
           <span
             className="requirements-table__editing"

@@ -432,6 +432,34 @@ export function createYjsRequirementsStore(
     };
   }
 
+  /**
+   * Each item as last read, until something in it changes. So that an item
+   * nobody touched stays the same object: every list of items is memoized on
+   * that, and one edit would otherwise render all of them.
+   */
+  const plainItems = new WeakMap<object, RequirementItem>();
+
+  function plainItem(m: Y.Map<unknown>): RequirementItem {
+    let plain = plainItems.get(m);
+    if (!plain) {
+      plain = itemMapToPlain(m);
+      plainItems.set(m, plain);
+    }
+    return plain;
+  }
+
+  /** Before any observer runs, since the first of them already builds a
+   * snapshot. What changed can be inside an item: its history is a list. */
+  const forgetChangedItems = (transaction: Y.Transaction) => {
+    for (const changed of transaction.changed.keys()) {
+      let type: Y.AbstractType<unknown> | null = changed as Y.AbstractType<unknown>;
+      while (type) {
+        plainItems.delete(type);
+        type = type.parent as Y.AbstractType<unknown> | null;
+      }
+    }
+  };
+
   function itemMapToPlain(m: Y.Map<unknown>): RequirementItem {
     const item: RequirementItem = {
       id: m.get('id') as string,
@@ -779,7 +807,7 @@ export function createYjsRequirementsStore(
       .map((storageKey) => {
         const m = items.get(storageKey);
         if (!m) return null;
-        const item = itemMapToPlain(m);
+        const item = plainItem(m);
         idIndex.set(item.id, storageKey);
         return item;
       })
@@ -855,6 +883,7 @@ export function createYjsRequirementsStore(
     nextSequence,
     comments,
   ];
+  doc.on('beforeObserverCalls', forgetChangedItems);
   for (const target of observed) target.observeDeep(recomputeAndNotify);
   let destroyed = false;
 
@@ -866,6 +895,7 @@ export function createYjsRequirementsStore(
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
+      doc.off('beforeObserverCalls', forgetChangedItems);
       for (const target of observed) target.unobserveDeep(recomputeAndNotify);
     },
     subscribe: (listener) => {

@@ -1,5 +1,6 @@
 import { useCanEdit } from '../requirements/canEditContext';
 import { useMemo, useState } from 'react';
+import type { BoardCardActions } from './BoardCard';
 import { CalendarRange, ChevronDown, ChevronRight, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   computeSprintDateRanges,
@@ -38,12 +39,9 @@ interface ProgramIncrementCardProps {
   sprintRangesByItemId: Map<string, { startDate: string; endDate: string }>;
   parentEpicByItemId?: Map<string, RequirementItem>;
   filteredChildItemIds?: Set<string> | null;
-  onSelectItem: (itemId: string) => void;
+  cardActions: BoardCardActions;
   onSelectMilestone?: (id: string) => void;
-  onDragStartItem: (itemId: string) => void;
-  onDragEndItem: () => void;
   onDropItem: (itemId: string, sprintId: string) => string | null;
-  onUpdateItem: (id: string, patch: Partial<RequirementItem>) => void;
   onUpdateName: (name: string) => void;
   onUpdateStart: (startDate: string) => void;
   onUpdateDetails: (patch: PlanningDetailsPatch) => void;
@@ -85,12 +83,9 @@ export function ProgramIncrementCard({
   sprintRangesByItemId,
   parentEpicByItemId,
   filteredChildItemIds,
-  onSelectItem,
+  cardActions,
   onSelectMilestone,
-  onDragStartItem,
-  onDragEndItem,
   onDropItem,
-  onUpdateItem,
   onUpdateName,
   onUpdateStart,
   onUpdateDetails,
@@ -112,7 +107,7 @@ export function ProgramIncrementCard({
   // open they push the board itself most of a screen down the page.
   const [isSprintListCollapsed, setIsSprintListCollapsed] = useState(true);
   const [isManagingReservations, setIsManagingReservations] = useState(false);
-  const ranges = computeSprintDateRanges(pi);
+  const ranges = useMemo(() => computeSprintDateRanges(pi), [pi]);
   const rangeBySprintId = new Map(ranges.map((r) => [r.sprintId, r]));
   const boardSprints = visibleSprintIds
     ? pi.sprints.filter((s) => visibleSprintIds.has(s.id))
@@ -284,7 +279,7 @@ export function ProgramIncrementCard({
           <PiObjectives
             piId={pi.id}
             requirements={requirements}
-            onSelectItem={onSelectItem}
+            onSelectItem={cardActions.onSelect}
             onAddObjective={onAddObjective}
           />
 
@@ -369,12 +364,9 @@ export function ProgramIncrementCard({
                 reservations={pi.reservations}
                 parentEpicByItemId={parentEpicByItemId}
                 filteredChildItemIds={filteredChildItemIds}
-                onSelectItem={onSelectItem}
+                cardActions={cardActions}
                 onSelectMilestone={onSelectMilestone}
-                onDragStartItem={onDragStartItem}
-                onDragEndItem={onDragEndItem}
                 onDropItem={onDropItem}
-                onUpdateItem={onUpdateItem}
               />
             ))}
           </div>

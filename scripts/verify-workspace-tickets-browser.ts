@@ -38,7 +38,7 @@ import { createProvider } from '../store/src/auth/providers';
 import { createMemoryWorkspaceStore } from '../store/src/workspaces';
 import { createMemoryDocumentCatalog } from '../store/src/documentCatalog';
 import { createV2Api } from '../store/src/v2/api';
-import { itemDetail, openItem } from './lib/requirementsTable';
+import { itemRow, itemDetail, openItem } from './lib/requirementsTable';
 import { showFinished } from './lib/planBoard';
 
 let failures = 0;
@@ -461,6 +461,22 @@ async function run() {
       (await card(ada, 'PLAT-3').locator('.workspace-badge__left').count()) === 0,
       'so none of them is left behind in the document',
     );
+    const marks = await ada.$$eval('.requirements-table__id .workspace-badge', (badges) =>
+      badges.map((badge) => Math.round(badge.getBoundingClientRect().left)),
+    );
+    check(
+      marks.length > 1 && new Set(marks).size === 1,
+      `what marks them is beside their ids, one under the other (${marks.join()})`,
+    );
+    await shot(ada, '03-marks');
+    check(
+      /Workspace/.test(
+        (await (await openItem(ada, 'PLAT-3')).locator('.workspace-badge').textContent()) ?? '',
+      ),
+      'and an open one says it in words',
+    );
+    await shot(ada, '03-marks-open');
+    await itemRow(ada, 'PLAT-3').locator('.requirements-table__title').click();
     await search(second, 'WORK-1');
     await openItem(second, 'WORK-1');
     check(

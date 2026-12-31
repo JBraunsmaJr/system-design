@@ -1051,4 +1051,44 @@ function forkPeer(sourceDoc: Y.Doc): { doc: Y.Doc; store: RequirementsStore } {
   );
 }
 
+console.log('\n=== An item nobody touched stays the same object ===');
+{
+  const { doc: ydoc, store } = seedYjsStore();
+  const one = store.addItem('ticket');
+  const two = store.addItem('ticket');
+  const read = (from: RequirementsStore, id: string) =>
+    from.getSnapshot().items.find((item) => item.id === id)!;
+  const before = { one: read(store, one), two: read(store, two) };
+  store.updateItem(one, { title: 'Changed' });
+  assert(
+    read(store, one) !== before.one && read(store, one).title === 'Changed',
+    'the one that was changed is a new object, with the change',
+  );
+  assert(read(store, two) === before.two, 'the other is the one it was');
+
+  // Somebody else's change, and one inside the item: its history is a list.
+  const peerDoc = new Y.Doc();
+  Y.applyUpdate(peerDoc, Y.encodeStateAsUpdate(ydoc));
+  const peer = createYjsRequirementsStore(peerDoc);
+  peer.updateItem(two, { status: 'done' });
+  const mine = read(store, one);
+  Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(peerDoc));
+  assert(
+    canonicalJSON(read(store, two)) === canonicalJSON(read(peer, two)) &&
+      (read(store, two).history?.length ?? 0) > (before.two.history?.length ?? 0),
+    'a change from someone else arrives whole, its history too',
+  );
+  assert(read(store, one) === mine, 'and leaves the rest alone');
+
+  // What a listener is told is never older than the change it is told about.
+  let heard = '';
+  const off = store.subscribe(() => (heard = read(store, one)?.title ?? ''));
+  store.updateItem(one, { title: 'Again' });
+  off();
+  assert(heard === 'Again', 'a listener reads the change');
+
+  store.deleteItem(two);
+  assert(!store.getSnapshot().items.some((item) => item.id === two), 'a deleted one is gone');
+}
+
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILURE(S)`);

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Building2 } from 'lucide-react';
+import { Building2, Unlink } from 'lucide-react';
 import type {
   RequirementItem,
   RequirementsDocument,
@@ -22,10 +22,13 @@ const day = (iso: string): string =>
 export function WorkspaceBadge({
   item,
   doc,
+  isCompact = false,
 }: {
   item: Pick<RequirementItem, 'id' | 'workspace' | 'formerIds'>;
   /** Given, an epic also says how many of its work items were not moved. */
   doc?: RequirementsDocument;
+  /** Only its icon, for a list: the words are in its tooltip. */
+  isCompact?: boolean;
 }) {
   const tickets = useWorkspaceTickets();
   const isWorkspace = item.workspace !== undefined;
@@ -48,14 +51,18 @@ export function WorkspaceBadge({
     notMoved > 0
       ? ` ${notMoved} work ${notMoved === 1 ? 'item' : 'items'} under it ${notMoved === 1 ? 'is' : 'are'} still this document's own, and ${notMoved === 1 ? 'counts' : 'count'} toward it all the same.`
       : '';
+  const label = removed ? 'Removed from workspace' : stale ? 'Workspace, not current' : 'Workspace';
+  const Icon = removed ? Unlink : Building2;
   return (
     <span
-      className={`workspace-badge${stale ? ' workspace-badge--stale' : ''}`}
+      className={`workspace-badge${stale ? ' workspace-badge--stale' : ''}${isCompact ? ' workspace-badge--compact' : ''}`}
+      role={isCompact ? 'img' : undefined}
+      aria-label={isCompact ? label : undefined}
       title={title + left}
       data-workspace-item={removed ? 'removed' : stale ? 'copy' : 'live'}
     >
-      <Building2 size={10} aria-hidden />
-      {removed ? 'Removed from workspace' : stale ? 'Workspace, not current' : 'Workspace'}
+      <Icon size={10} aria-hidden />
+      {!isCompact && label}
       {notMoved > 0 && <span className="workspace-badge__left">{notMoved} not moved</span>}
     </span>
   );
