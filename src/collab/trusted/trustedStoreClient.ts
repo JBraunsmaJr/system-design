@@ -25,6 +25,9 @@ export interface TrustedWorkspace {
   name: string;
   createdAt: string;
   archivedAt: string | null;
+  /** What its demos are marked with unless one says otherwise; null for
+   * none. Absent from a store that does not keep one. */
+  classification?: string | null;
   /** The signed-in person's own role here, and how they came by it. */
   role: WorkspaceRole;
   via: RoleSource;
@@ -474,6 +477,22 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
       const { body } = await request(`/workspaces/${id(workspaceId)}`, {
         method: 'PATCH',
         body: { name },
+      });
+      return body.workspace as TrustedWorkspace;
+    },
+
+    async getWorkspace(workspaceId: string): Promise<TrustedWorkspace> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}`);
+      return body.workspace as TrustedWorkspace;
+    },
+
+    async setWorkspaceClassification(
+      workspaceId: string,
+      classification: string | null,
+    ): Promise<TrustedWorkspace> {
+      const { body } = await request(`/workspaces/${id(workspaceId)}`, {
+        method: 'PATCH',
+        body: { classification },
       });
       return body.workspace as TrustedWorkspace;
     },

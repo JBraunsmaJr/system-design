@@ -8,8 +8,9 @@ import type { SrdViewState } from './useSrdView';
  */
 export function SrdHeadersTab({
   templateConfig,
+  inheritedBanner,
   handleHeadersChange,
-}: Pick<SrdViewState, 'templateConfig' | 'handleHeadersChange'>) {
+}: Pick<SrdViewState, 'templateConfig' | 'inheritedBanner' | 'handleHeadersChange'>) {
   return (
     <div className="srd-sidebar__field-group">
       <div className="srd-sidebar__field">
@@ -17,10 +18,17 @@ export function SrdHeadersTab({
         <input
           type="text"
           className="srd-sidebar__input"
-          placeholder="e.g. CONFIDENTIAL — INTERNAL USE ONLY"
-          value={templateConfig.headersAndFooters.classificationBanner || ''}
+          placeholder={inheritedBanner || 'e.g. CONFIDENTIAL — INTERNAL USE ONLY'}
+          // What the workspace gives it is shown as a placeholder: typing
+          // over it is what makes it the document's own.
+          value={inheritedBanner ? '' : templateConfig.headersAndFooters.classificationBanner || ''}
           onChange={(e) => handleHeadersChange('classificationBanner', e.target.value)}
         />
+        {inheritedBanner && (
+          <span className="srd-sidebar__hint">
+            {inheritedBanner} is the workspace’s classification. Type here to use something else.
+          </span>
+        )}
       </div>
       <div className="srd-sidebar__field">
         <label className="srd-sidebar__label">Header Left</label>

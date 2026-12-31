@@ -35,6 +35,9 @@ export interface EncodeContext {
   options: ScenarioExportOptions;
   scenarioTitle: string;
   documentTitle: string;
+  /** The classification at the top and bottom of every frame and at the
+   * start of the file's name. The layout has to have been made for it. */
+  marking?: string;
   signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
 }
@@ -80,7 +83,7 @@ async function composeFrames(ctx: EncodeContext): Promise<ImageBitmap[]> {
       g,
       ctx.layout,
       step,
-      { scenarioTitle: ctx.scenarioTitle, total: ctx.steps.length },
+      { scenarioTitle: ctx.scenarioTitle, total: ctx.steps.length, marking: ctx.marking },
       ctx.theme,
     );
     frames.push(await createImageBitmap(c));
@@ -98,18 +101,20 @@ async function exportPngZip(ctx: EncodeContext): Promise<ExportResult> {
       g,
       ctx.layout,
       step,
-      { scenarioTitle: ctx.scenarioTitle, total: ctx.steps.length },
+      { scenarioTitle: ctx.scenarioTitle, total: ctx.steps.length, marking: ctx.marking },
       ctx.theme,
     );
     const png = await toBlob(c, 'image/png');
-    files[stepFileName(step.plan, ctx.steps.length)] = new Uint8Array(await png.arrayBuffer());
+    files[stepFileName(step.plan, ctx.steps.length, ctx.marking)] = new Uint8Array(
+      await png.arrayBuffer(),
+    );
     ctx.onProgress?.(i + 1, ctx.steps.length);
   }
   // Stored, not deflated: PNGs are already compressed.
   const zip = zipSync(files, { level: 0 });
   return {
     blob: new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }),
-    fileName: exportFileName(ctx.scenarioTitle, 'png'),
+    fileName: exportFileName(ctx.scenarioTitle, 'png', ctx.marking),
   };
 }
 
@@ -141,11 +146,12 @@ async function exportPdf(ctx: EncodeContext): Promise<ExportResult> {
     documentTitle: ctx.documentTitle,
     slides,
     layout: ctx.layout,
+    marking: ctx.marking,
     titleSlide: ctx.options.titleSlide,
     theme: ctx.theme,
   });
   ctx.onProgress?.(1, 1);
-  return { blob, fileName: exportFileName(ctx.scenarioTitle, 'pdf') };
+  return { blob, fileName: exportFileName(ctx.scenarioTitle, 'pdf', ctx.marking) };
 }
 
 const CODEC_NAMES: Record<string, string> = { avc: 'H.264', vp9: 'VP9', av1: 'AV1' };
@@ -209,7 +215,7 @@ async function exportVideo(ctx: EncodeContext, kind: 'gif' | 'mp4'): Promise<Exp
     const codec = response.codec;
     return {
       blob: new Blob([response.bytes], { type }),
-      fileName: exportFileName(ctx.scenarioTitle, kind),
+      fileName: exportFileName(ctx.scenarioTitle, kind, ctx.marking),
       note:
         [
           kind === 'mp4' && codec && codec !== 'avc'

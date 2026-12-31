@@ -4,7 +4,7 @@
  *   GET    /v2/workspaces                          the caller's workspaces
  *   POST   /v2/workspaces                          create one, with what its ticket ids start with
  *   GET    /v2/workspaces/:id                      one workspace
- *   PATCH  /v2/workspaces/:id                      rename it
+ *   PATCH  /v2/workspaces/:id                      rename it, or change its classification marking
  *   POST   /v2/workspaces/:id/archive              (administrators)
  *   POST   /v2/workspaces/:id/restore              (administrators)
  *   GET    /v2/workspaces/:id/members              members and group mappings
@@ -102,6 +102,20 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
       context.describeForAudit('workspace.rename');
       const access = await workspaceFor(context, workspaceId, 'workspace.manage');
       const body = await context.readJson();
+      if (body.classification !== undefined && body.name !== undefined) {
+        fail(400, 'bad-request', 'Change the name or the classification, one at a time.');
+      }
+      if (body.classification !== undefined) {
+        context.describeForAudit('workspace.classification');
+        const marked = await translating(() =>
+          deps.workspaces.setClassification(workspaceId, body.classification as string | null),
+        );
+        await audit('workspace.classification', {
+          workspaceId,
+          classification: marked.classification,
+        });
+        return context.send(200, { workspace: workspaceJson({ ...access, workspace: marked }) });
+      }
       const workspace = await translating(() =>
         deps.workspaces.renameWorkspace(workspaceId, body.name as string),
       );

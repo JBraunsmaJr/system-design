@@ -35,6 +35,9 @@ export interface Workspace {
   createdAt: string;
   /** Hidden from members and read-only while set. */
   archivedAt: string | null;
+  /** What its demos are marked with unless one says otherwise ("CUI"). A
+   * label the editor shows: it decides nothing about access. */
+  classification: string | null;
 }
 
 export interface WorkspaceMember {
@@ -99,6 +102,25 @@ export function normalizeWorkspaceName(name: unknown): string {
   return normalized;
 }
 
+export const MAX_CLASSIFICATION_LENGTH = 80;
+
+/** A classification marking as stored: upper case, on one line. Null, or
+ * nothing but spaces, is none. */
+export function normalizeClassification(marking: unknown): string | null {
+  if (marking === null) return null;
+  if (typeof marking !== 'string') {
+    throw new WorkspaceError('A classification is text, or null for none.', 'invalid');
+  }
+  const normalized = marking.trim().replace(/\s+/g, ' ').toUpperCase();
+  if (normalized.length > MAX_CLASSIFICATION_LENGTH) {
+    throw new WorkspaceError(
+      `A classification can be at most ${MAX_CLASSIFICATION_LENGTH} characters.`,
+      'invalid',
+    );
+  }
+  return normalized || null;
+}
+
 /**
  * A group name as stored. Only surrounding whitespace is removed: the name
  * is matched exactly against the sign-in's groups, so its case and inner
@@ -136,6 +158,8 @@ export interface WorkspaceStore {
   /** In name order. Archived workspaces only when asked for. */
   listWorkspaces(options?: { includeArchived?: boolean }): Promise<Workspace[]>;
   renameWorkspace(workspaceId: string, name: string): Promise<Workspace>;
+  /** Null, or blank, takes the marking away. */
+  setClassification(workspaceId: string, marking: string | null): Promise<Workspace>;
   /** Archiving twice, or restoring one that is not archived, changes
    * nothing and is not an error. */
   setArchived(workspaceId: string, archived: boolean): Promise<Workspace>;
@@ -293,6 +317,7 @@ export function createMemoryWorkspaceStore(
         createdBy,
         createdAt: at,
         archivedAt: null,
+        classification: null,
       };
       workspaces.set(workspace.workspaceId, workspace);
       members.set(
@@ -331,6 +356,12 @@ export function createMemoryWorkspaceStore(
       const normalized = normalizeWorkspaceName(name);
       assertNameFree(normalized, workspaceId);
       workspace.name = normalized;
+      return { ...workspace };
+    },
+
+    async setClassification(workspaceId, marking) {
+      const workspace = existing(workspaceId);
+      workspace.classification = normalizeClassification(marking);
       return { ...workspace };
     },
 

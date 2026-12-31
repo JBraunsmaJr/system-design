@@ -3,11 +3,13 @@
  */
 import {
   BUILTIN_SRD_TEMPLATES,
+  DEFAULT_SRD_TEMPLATE,
   ENTERPRISE_FORMAL_TEMPLATE,
   cloneTemplateConfig,
   serializeTemplateConfig,
   parseTemplateConfig,
 } from './srdTemplatePresets';
+import { hasOwnBanner, srdPdfFileName } from './srdFileNames';
 
 let failures = 0;
 function assert(condition: boolean, message: string) {
@@ -66,6 +68,27 @@ console.log('Testing SRD Template Presets & Serialization...');
   assert(errorThrown, 'Invalid schema threw an error');
 
   console.log('✓ Test 3: Invalid JSON rejection passed');
+}
+
+// --- Test 4: Classification ---
+{
+  const withBanner = (classificationBanner: string) => ({
+    ...DEFAULT_SRD_TEMPLATE,
+    headersAndFooters: { ...DEFAULT_SRD_TEMPLATE.headersAndFooters, classificationBanner },
+  });
+  assert(
+    !hasOwnBanner(DEFAULT_SRD_TEMPLATE) && !hasOwnBanner(withBanner(' ')),
+    "a template's own filler is not a banner somebody chose, and neither is a blank one",
+  );
+  assert(hasOwnBanner(withBanner('SECRET')), 'one that was typed is');
+  const data = { metadata: { title: 'Sign in', version: '1.0' } } as never;
+  assert(
+    srdPdfFileName(data, 'CUI') === 'CUI_srd-sign-in-v1-0.pdf' &&
+      srdPdfFileName(data) === 'srd-sign-in-v1-0.pdf',
+    "the workspace's classification is in the file's name",
+  );
+
+  console.log('✓ Test 4: Classification passed');
 }
 
 if (failures > 0) {

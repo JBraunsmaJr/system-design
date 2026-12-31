@@ -23,10 +23,11 @@ import {
   downloadSrdMarkdown,
   type SrdMarkdownDiagramFormat,
 } from '../../domain/srd/srdMarkdownExport';
-import { srdPdfFileName } from '../../domain/srd/srdFileNames';
+import { hasOwnBanner, srdPdfFileName } from '../../domain/srd/srdFileNames';
 import { downloadFile } from '../../common/utils/download';
 import { askMarkdownImages } from '../export/exportImagesQuestion';
 import { fillMarkdownImages, goOnWithoutImages } from '../images/gatherImages';
+import { useWorkspaceMarkingSource } from '../classification/workspaceMarkingContext';
 import { useImages } from '../images/imagesContext';
 import type { SrdTextImages, useTextImages } from './useTextImages';
 import type { SrdStore } from '../../collab/stores/yjsSrdStore';
@@ -36,6 +37,10 @@ import type { SrdSnapshots } from './capture/useSrdSnapshots';
 const FRAMING_FRAME = { width: 1200, height: 600 };
 /** Batches keyboard-driven slider changes into one document write. */
 const FRAMING_COMMIT_DELAY_MS = 200;
+
+/** Said before an SRD leaves without the classification it may need. */
+const UNCHECKED =
+  "The workspace's classification couldn't be checked, and this document has no banner of its own.\n\nOK continues without the workspace's. Cancel to try again later, or to set a banner under Headers.";
 
 export interface UseSrdViewOptions {
   srdStore: SrdStore;
@@ -74,6 +79,28 @@ export function useSrdView({
     () => toRenderConfig({ presetId: activePresetId, templateId, settings }),
     [activePresetId, templateId, settings],
   );
+
+  // What it is drawn and exported with: in a marked workspace, a document
+  // without a banner of its own has the workspace's classification.
+  const { marking: workspaceMarking } = useWorkspaceMarkingSource();
+  const isBannerOwn = hasOwnBanner(templateConfig);
+  const inheritedBanner =
+    !isBannerOwn && workspaceMarking.status === 'known' ? workspaceMarking.marking : '';
+  const renderConfig = useMemo(
+    () =>
+      inheritedBanner
+        ? {
+            ...templateConfig,
+            headersAndFooters: {
+              ...templateConfig.headersAndFooters,
+              classificationBanner: inheritedBanner,
+            },
+          }
+        : templateConfig,
+    [templateConfig, inheritedBanner],
+  );
+  const goOnUnchecked = () =>
+    isBannerOwn || workspaceMarking.status !== 'unknown' || window.confirm(UNCHECKED);
 
   const [activeTab, setActiveTab] = useState<
     'doc' | 'theme' | 'sections' | 'snapshots' | 'headers'
@@ -348,22 +375,22 @@ export function useSrdView({
     if (shown && complete) return shown;
     // In the worker, like the preview; an export is never superseded.
     const { renderSrdPdf } = await import('./pdf/srdPdfClient');
-    return renderSrdPdf({ ...currentSrdData, textImages: images }, templateConfig);
+    return renderSrdPdf({ ...currentSrdData, textImages: images }, renderConfig);
   };
 
   // Whatever the preview showed is stale once the document changes.
   useEffect(() => {
     shownPdfRef.current = null;
-  }, [currentSrdData, templateConfig]);
+  }, [currentSrdData, renderConfig]);
 
   const handleExportPdf = async () => {
-    if (isExportingPdf) return;
+    if (isExportingPdf || !goOnUnchecked()) return;
     setIsExportingPdf(true);
     setPdfStatus('Generating PDF...');
     try {
       const { images, missing } = await textImages.gather();
       if (!goOnWithoutImages(textImages.namesOf(missing))) return;
-      downloadFile(await currentPdf(images), srdPdfFileName(currentSrdData));
+      downloadFile(await currentPdf(images), srdPdfFileName(currentSrdData, inheritedBanner));
     } catch (err) {
       console.error('PDF export error:', err);
       alert('Failed to generate PDF: ' + (err instanceof Error ? err.message : String(err)));
@@ -374,6 +401,7 @@ export function useSrdView({
   };
 
   const handlePrint = async () => {
+    if (!goOnUnchecked()) return;
     // The preview is canvases, not printable markup: print the PDF itself
     // from the browser's PDF viewer. The window is opened before awaiting,
     // so popup blockers see it as part of the click (or keypress).
@@ -408,6 +436,7 @@ export function useSrdView({
     srdStore.updateSettings({ markdownDiagramFormat: format });
   };
   const handleDownloadMarkdown = () => {
+    if (!goOnUnchecked()) return;
     // A picture still being drawn would be left out without a word.
     if (
       markdownDiagramFormat === 'image' &&
@@ -420,9 +449,10 @@ export function useSrdView({
     }
     downloadSrdMarkdown(
       currentSrdData,
-      templateConfig,
+      renderConfig,
       askMarkdownImages,
       fillMarkdownImages(imageLibrary),
+      inheritedBanner,
     ).catch((err) => window.alert('The Markdown could not be exported: ' + (err as Error).message));
   };
 
@@ -463,6 +493,8 @@ export function useSrdView({
   return {
     activePresetId,
     templateConfig,
+    renderConfig,
+    inheritedBanner,
     templateId,
     unsupportedTemplateId,
     handleSelectTemplate,

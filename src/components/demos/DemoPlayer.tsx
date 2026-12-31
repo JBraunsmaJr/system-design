@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Maximize2, MessageSquarePlus, Radio, X } from 'lucide-react';
-import type { DemoBeat } from '../../domain/demos/demoBeats';
+import { type DemoBeat, showsOwnTitle } from '../../domain/demos/demoBeats';
 import { DemoStage } from './stage/DemoStage';
 import type { StageDiagram } from './stage/ScenarioStage';
 import type { FeedbackItem } from '../../domain/demos/feedback';
@@ -11,6 +11,8 @@ import { useDemoPlayback } from './useDemoPlayback';
 export interface DemoPlayerProps {
   demoTitle: string;
   beats: readonly DemoBeat[];
+  /** The classification every slide is marked with; empty for none. */
+  marking: string;
   startIndex: number;
   diagram: StageDiagram;
   onExit: (lastIndex: number) => void;
@@ -64,6 +66,7 @@ const AUDIENCE = {
 export function DemoPlayer({
   demoTitle,
   beats,
+  marking,
   startIndex,
   diagram,
   onExit,
@@ -182,7 +185,7 @@ export function DemoPlayer({
     >
       <header className="demo-player__top">
         <span className="demo-player__demo">{demoTitle}</span>
-        {beat && beat.kind !== 'slide' && (
+        {beat && !showsOwnTitle(beat) && (
           <span className="demo-player__segment">{beat.segmentTitle}</span>
         )}
         <span className="demo-player__progress">
@@ -312,6 +315,7 @@ export function DemoPlayer({
           planBefore={planBefore}
           progress={progress}
           diagram={diagram}
+          marking={marking}
           playVideos
           emptyMessage="This demo has no segments yet"
         />
@@ -330,8 +334,7 @@ export function DemoPlayer({
         <div className="demo-player__caption" aria-live="polite" {...QUOTABLE}>
           {beat && (
             <>
-              {/* A slide shows its own title: the caption does not repeat it. */}
-              {beat.kind !== 'slide' && (
+              {!showsOwnTitle(beat) && (
                 <div className="demo-player__caption-title">{beat.title}</div>
               )}
               {beat.narration && (

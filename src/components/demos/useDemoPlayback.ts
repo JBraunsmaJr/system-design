@@ -6,8 +6,10 @@ interface Position {
   /** The beat on screen, by key, so it stays put while the demo is edited
    * around it. */
   key: string | null;
-  /** Where that beat was, for when it is deleted: its neighbor is shown. */
+  /** Where that beat was, for when it is deleted: its neighbor is shown,
+   * one of the same segment while that has any. */
   index: number;
+  segmentId: string | null;
   /** The beat before this move, for transitions that depend on it. */
   fromKey: string | null;
 }
@@ -16,9 +18,9 @@ interface Position {
 function movedTo(current: Position, beats: readonly DemoBeat[], target: number): Position {
   if (beats.length === 0) return current;
   const next = Math.min(Math.max(target, 0), beats.length - 1);
-  const key = beats[next].key;
+  const { key, segmentId } = beats[next];
   if (current.key === key) return current;
-  return { key, index: next, fromKey: current.key };
+  return { key, index: next, segmentId, fromKey: current.key };
 }
 
 /**
@@ -37,6 +39,7 @@ export function useDemoPlayback(
   const [position, setPosition] = useState<Position>(() => ({
     key: beats[startIndex]?.key ?? null,
     index: startIndex,
+    segmentId: beats[startIndex]?.segmentId ?? null,
     fromKey: null,
   }));
   const [followed, setFollowed] = useState<number | null>(null);
@@ -48,7 +51,12 @@ export function useDemoPlayback(
   const index = useMemo(() => {
     if (beats.length === 0) return -1;
     const found = position.key === null ? -1 : beats.findIndex((b) => b.key === position.key);
-    return found !== -1 ? found : Math.min(Math.max(position.index, 0), beats.length - 1);
+    if (found !== -1) return found;
+    // A timeline with fewer pages, or a snippet with fewer states: still in
+    // the segment that is being worked on.
+    const first = beats.findIndex((b) => b.segmentId === position.segmentId);
+    const last = beats.findLastIndex((b) => b.segmentId === position.segmentId);
+    return Math.min(Math.max(position.index, first, 0), last === -1 ? beats.length - 1 : last);
   }, [beats, position]);
   const beat = index === -1 ? null : beats[index];
 

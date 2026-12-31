@@ -13,7 +13,8 @@ import {
   planScenarioFrames,
   type ScenarioFramePlan,
 } from '../scenarioExport/scenarioExportPlan.ts';
-import type { DemoBeat } from './demoBeats.ts';
+import { timelineEntryLabel } from './timelineEntries.ts';
+import { type DemoBeat, isMissingReference, showsOwnTitle } from './demoBeats.ts';
 
 export interface DemoFramePlan {
   beat: DemoBeat;
@@ -69,17 +70,17 @@ export function planDemoFrames(
         title: beat.title,
         narration: beat.narration,
         path: [],
-        // The header names the segment - except a slide, whose name is the
-        // title the slide itself shows.
-        levelLabel: beat.kind === 'slide' ? '' : beat.segmentTitle,
+        // The header names the segment, unless the picture does.
+        levelLabel: showsOwnTitle(beat) ? '' : beat.segmentTitle,
         levelExists: true,
         focusNodeIds: [],
         focusEdgeIds: [],
         frameNodeIds: [],
         missingCount: 0,
-        // A slide draws its own title: a caption repeating it under the
-        // slide would say it twice.
-        ...(beat.kind === 'slide' ? { titleInPicture: true } : {}),
+        ...(showsOwnTitle(beat) ? { titleInPicture: true } : {}),
+        ...(beat.kind === 'timeline' && beat.active === null
+          ? { charactersInPicture: beat.shown.entries.map(timelineEntryLabel).join('').length }
+          : {}),
       },
     };
   });
@@ -98,7 +99,7 @@ export function summarizeDemoFrames(plans: readonly DemoFramePlan[]): {
   let deletedLevels = 0;
   let missingElements = 0;
   for (const { beat, frame, source } of plans) {
-    if (beat.kind === 'placeholder' && beat.missing) missingReferences++;
+    if (isMissingReference(beat)) missingReferences++;
     if (source !== 'diagram') continue;
     if (!frame.levelExists) deletedLevels++;
     else missingElements += frame.missingCount;

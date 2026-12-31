@@ -20,6 +20,12 @@ export function newDemo(id: string, title: string, createdAt: string): Demo {
   return { id, title, createdAt, segments: [] };
 }
 
+/** Marks a demo; undefined has it follow its workspace again. */
+export function withClassification(demo: Demo, classification: string | undefined): Demo {
+  const { classification: _was, ...rest } = demo;
+  return classification === undefined ? rest : { ...rest, classification };
+}
+
 export interface NewSegmentOptions {
   id: string;
   /** For a code segment's first state. */
@@ -45,6 +51,8 @@ export function newSegment(kind: DemoSegmentKind, options: NewSegmentOptions): D
       };
     case 'image':
       return { id: options.id, kind, title: '', mediaId: null };
+    case 'timeline':
+      return { id: options.id, kind, title: '', entries: '' };
     case 'plan':
       // The whole plan as a Gantt chart: the one that needs nothing chosen.
       return { id: options.id, kind, title: '', view: 'gantt' };

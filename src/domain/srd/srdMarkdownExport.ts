@@ -1,6 +1,7 @@
 import { formatIfPlanDate } from '../timeline/planDates';
 import type { SrdDataContext, SrdMarkdownDiagramFormat, SrdTemplateConfig } from './srdTypes';
 import { mermaidFlowchart } from './srdMermaid';
+import { markingFilePrefix } from '../classification/marking';
 import { sanitizeFileName } from '../../common/utils/string';
 import {
   type ChooseMarkdownImages,
@@ -378,10 +379,13 @@ export function downloadSrdMarkdown(
   config: SrdTemplateConfig,
   chooseImages: ChooseMarkdownImages,
   fillImages?: FillMarkdownImages,
+  /** The classification it has from its workspace, for the file's name. */
+  marking = '',
 ): Promise<void> {
   return downloadMarkdown(
     generateSrdMarkdown(data, config),
-    sanitizeFileName(data.metadata.title || 'srd-specification', 'srd'),
+    markingFilePrefix(marking) +
+      sanitizeFileName(data.metadata.title || 'srd-specification', 'srd'),
     chooseImages,
     fillImages,
   );

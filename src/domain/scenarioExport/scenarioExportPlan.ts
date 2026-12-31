@@ -1,5 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { Scenario } from '../canvas/types';
+import { markingFilePrefix } from '../classification/marking.ts';
 
 /**
  * Pure planning for exporting a scenario as slides, images or a video:
@@ -96,11 +97,13 @@ export interface ScenarioFramePlan {
   /** The picture already shows the title (a demo's slide does), so the
    * caption leaves it out rather than say it twice. */
   titleInPicture?: boolean;
+  /** Text in the picture that takes time to read: a timeline's. */
+  charactersInPicture?: number;
 }
 
 /** A step as the timeline needs it. `clipSeconds` is the length of a video it
  * plays, which it stays on screen for. */
-export type TimedStep = Pick<ScenarioFramePlan, 'title' | 'narration'> & {
+export type TimedStep = Pick<ScenarioFramePlan, 'title' | 'narration' | 'charactersInPicture'> & {
   clipSeconds?: number;
 };
 
@@ -186,6 +189,9 @@ export const FRAME_HEIGHT = 1080;
 export const GIF_WIDTH = 960;
 export const GIF_HEIGHT = 540;
 
+/** A classification banner, at the top and again at the bottom. */
+export const BANNER_HEIGHT = 40;
+export const BANNER_TEXT_SIZE = 24;
 export const HEADER_HEIGHT = 72;
 export const CAPTION_PADDING_X = 64;
 export const CAPTION_PADDING_Y = 32;
@@ -200,7 +206,10 @@ export const MAX_NARRATION_LINES = 4;
 export interface FrameLayout {
   width: number;
   height: number;
-  /** 0 when captions are off. */
+  /** Of the band above everything else and the one below; 0 when the frame
+   * has no classification marking. */
+  bannerHeight: number;
+  /** 0 when captions are off. Under the banner. */
   headerHeight: number;
   /** The diagram's rectangle. */
   diagram: { x: number; y: number; width: number; height: number };
@@ -213,16 +222,24 @@ export interface FrameLayout {
 /**
  * One layout for every frame of an export, sized for the step with the
  * longest narration, so the diagram does not jump between steps in a video.
- * `narrationLinesNeeded` is the most lines any step's narration wraps to.
+ * `narrationLinesNeeded` is the most lines any step's narration wraps to;
+ * `isMarked` leaves room for a classification banner at the top and bottom.
  */
-export function frameLayout(captions: boolean, narrationLinesNeeded: number): FrameLayout {
+export function frameLayout(
+  captions: boolean,
+  narrationLinesNeeded: number,
+  isMarked = false,
+): FrameLayout {
+  const bannerHeight = isMarked ? BANNER_HEIGHT : 0;
+  const bottom = FRAME_HEIGHT - bannerHeight;
   if (!captions) {
     return {
       width: FRAME_WIDTH,
       height: FRAME_HEIGHT,
+      bannerHeight,
       headerHeight: 0,
-      diagram: { x: 0, y: 0, width: FRAME_WIDTH, height: FRAME_HEIGHT },
-      caption: { x: 0, y: FRAME_HEIGHT, width: FRAME_WIDTH, height: 0 },
+      diagram: { x: 0, y: bannerHeight, width: FRAME_WIDTH, height: bottom - bannerHeight },
+      caption: { x: 0, y: bottom, width: FRAME_WIDTH, height: 0 },
       narrationLines: 0,
     };
   }
@@ -231,15 +248,17 @@ export function frameLayout(captions: boolean, narrationLinesNeeded: number): Fr
     CAPTION_PADDING_Y * 2 +
     CAPTION_TITLE_LINE +
     (narrationLines > 0 ? CAPTION_GAP + narrationLines * CAPTION_TEXT_LINE : 0);
-  const diagramHeight = FRAME_HEIGHT - HEADER_HEIGHT - captionHeight;
+  const top = bannerHeight + HEADER_HEIGHT;
+  const diagramHeight = bottom - top - captionHeight;
   return {
     width: FRAME_WIDTH,
     height: FRAME_HEIGHT,
+    bannerHeight,
     headerHeight: HEADER_HEIGHT,
-    diagram: { x: 0, y: HEADER_HEIGHT, width: FRAME_WIDTH, height: diagramHeight },
+    diagram: { x: 0, y: top, width: FRAME_WIDTH, height: diagramHeight },
     caption: {
       x: 0,
-      y: HEADER_HEIGHT + diagramHeight,
+      y: top + diagramHeight,
       width: FRAME_WIDTH,
       height: captionHeight,
     },
@@ -331,11 +350,11 @@ export const MP4_FPS = 30;
 
 /** How long a step stays on screen, in seconds. */
 export function stepHoldSeconds(
-  step: Pick<ScenarioFramePlan, 'title' | 'narration'>,
+  step: TimedStep,
   secondsPerStep: ScenarioExportOptions['secondsPerStep'],
 ): number {
   if (secondsPerStep !== 'auto') return Math.max(0.5, secondsPerStep);
-  const characters = step.title.length + step.narration.length;
+  const characters = step.title.length + step.narration.length + (step.charactersInPicture ?? 0);
   const seconds = AUTO_MIN_SECONDS + characters * SECONDS_PER_CHARACTER;
   return Math.round(Math.min(AUTO_MAX_SECONDS, Math.max(AUTO_MIN_SECONDS, seconds)) * 10) / 10;
 }
@@ -418,13 +437,22 @@ export function safeFileName(title: string, fallback = 'scenario'): string {
 }
 
 /** "03-check-credentials.png", zero-padded so the files sort in order. */
-export function stepFileName(step: Pick<ScenarioFramePlan, 'index' | 'title'>, total: number) {
+export function stepFileName(
+  step: Pick<ScenarioFramePlan, 'index' | 'title'>,
+  total: number,
+  marking = '',
+) {
   const digits = Math.max(2, String(total).length);
   const number = String(step.index + 1).padStart(digits, '0');
-  return `${number}-${safeFileName(step.title, 'step')}.png`;
+  return `${markingFilePrefix(marking)}${number}-${safeFileName(step.title, 'step')}.png`;
 }
 
-export function exportFileName(scenarioTitle: string, format: ScenarioExportFormat): string {
-  const base = safeFileName(scenarioTitle);
+/** "sign-in.pdf", or "CUI_sign-in.pdf" when it is marked. */
+export function exportFileName(
+  scenarioTitle: string,
+  format: ScenarioExportFormat,
+  marking = '',
+): string {
+  const base = markingFilePrefix(marking) + safeFileName(scenarioTitle);
   return format === 'png' ? `${base}-steps.zip` : `${base}.${format}`;
 }

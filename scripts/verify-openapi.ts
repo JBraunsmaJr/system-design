@@ -342,6 +342,7 @@ console.log('\n=== A running store answers as described ===');
     await run('listWorkspaces', { query: '?archived=true' });
     await run('getWorkspace');
     await run('renameWorkspace', { body: { name: 'OpenAPI check, renamed' } });
+    await run('renameWorkspace', { body: { classification: 'CUI' } });
     await run('putMember', { body: { role: 'editor' } });
     await run('putGroup', { body: { group: '/platform-eng', role: 'viewer' } });
     await run('listMembers');

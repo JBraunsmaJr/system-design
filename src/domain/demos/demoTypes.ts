@@ -6,6 +6,7 @@
  * (a scenario, an image) by id rather than copying it, so the demo follows
  * the document as it changes.
  */
+import { normalizeMarking } from '../classification/marking.ts';
 import { type FeedbackItem, parseFeedbackItems } from './feedback.ts';
 
 /** One state of a code segment: what the snippet looks like at one beat. */
@@ -38,14 +39,21 @@ export interface ScenarioSegment extends DemoSegmentBase {
   scenarioId: string;
 }
 
-export type SlideLayout = 'title' | 'content';
+/** 'split' is the content with an image beside it. */
+export type SlideLayout = 'title' | 'content' | 'split';
 
 /** A templated slide. */
 export interface SlideSegment extends DemoSegmentBase {
   kind: 'slide';
   layout: SlideLayout;
-  /** Markdown. The subtitle of a title slide, the content of a content slide. */
+  /** A line under the title. A title slide's is its body. */
+  subtitle?: string;
+  /** Markdown. The subtitle of a title slide, the content of the others. */
   body: string;
+  /** The image beside the text: a key of DemosDocument.media. 'split' only. */
+  mediaId?: string;
+  /** Shown under that image. */
+  caption?: string;
   narration?: string;
 }
 
@@ -67,6 +75,18 @@ export interface ImageSegment extends DemoSegmentBase {
   kind: 'image';
   /** A key of DemosDocument.media; null until an image is chosen. */
   mediaId: string | null;
+  /** Shown with it on the slide; the narration is what is said about it. */
+  caption?: string;
+  narration?: string;
+}
+
+/** Dates and what happened on them, an entry a line. */
+export interface TimelineSegment extends DemoSegmentBase {
+  kind: 'timeline';
+  /** As typed: "2024 OCT: Published the MVP" (timelineEntries.ts). */
+  entries: string;
+  /** Next goes through the entries of a page rather than on to the next. */
+  oneAtATime?: true;
   narration?: string;
 }
 
@@ -121,7 +141,8 @@ export interface PlanSegment extends DemoSegmentBase {
   narration?: string;
 }
 
-export type DemoSegment = ScenarioSegment | SlideSegment | CodeSegment | ImageSegment | PlanSegment;
+export type DemoSegment =
+  ScenarioSegment | SlideSegment | CodeSegment | ImageSegment | PlanSegment | TimelineSegment;
 export type DemoSegmentKind = DemoSegment['kind'];
 
 export interface Demo {
@@ -129,6 +150,9 @@ export interface Demo {
   title: string;
   /** ISO time; demos are listed oldest first. */
   createdAt: string;
+  /** The classification its slides are marked with. Absent follows the
+   * workspace; empty is no marking, which is not the same (marking.ts). */
+  classification?: string;
   segments: DemoSegment[];
 }
 
@@ -171,6 +195,7 @@ export const SEGMENT_KIND_LABELS: Record<DemoSegmentKind, string> = {
   code: 'Code',
   image: 'Image or video',
   plan: 'Plan',
+  timeline: 'Timeline',
 };
 
 // ---------------------------------------------------------------------------
@@ -208,8 +233,11 @@ function parseSegment(raw: unknown): DemoSegment | null {
       return {
         ...base,
         kind: 'slide',
-        layout: raw.layout === 'title' ? 'title' : 'content',
+        layout: raw.layout === 'title' || raw.layout === 'split' ? raw.layout : 'content',
         body: text(raw.body),
+        ...(optionalText(raw.subtitle) ? { subtitle: raw.subtitle as string } : {}),
+        ...(optionalText(raw.mediaId) ? { mediaId: raw.mediaId as string } : {}),
+        ...(optionalText(raw.caption) ? { caption: raw.caption as string } : {}),
         ...(narration ? { narration } : {}),
       };
     case 'code': {
@@ -234,6 +262,15 @@ function parseSegment(raw: unknown): DemoSegment | null {
         ...base,
         kind: 'image',
         mediaId: typeof raw.mediaId === 'string' ? raw.mediaId : null,
+        ...(optionalText(raw.caption) ? { caption: raw.caption as string } : {}),
+        ...(narration ? { narration } : {}),
+      };
+    case 'timeline':
+      return {
+        ...base,
+        kind: 'timeline',
+        entries: text(raw.entries),
+        ...(raw.oneAtATime === true ? { oneAtATime: true as const } : {}),
         ...(narration ? { narration } : {}),
       };
     case 'plan': {
@@ -298,6 +335,9 @@ export function parseDemo(raw: unknown): Demo | null {
     id: raw.id,
     title: text(raw.title, 'Untitled demo'),
     createdAt: text(raw.createdAt, new Date(0).toISOString()),
+    ...(typeof raw.classification === 'string'
+      ? { classification: normalizeMarking(raw.classification) }
+      : {}),
     segments: Array.isArray(raw.segments)
       ? raw.segments.map(parseSegment).filter((s): s is DemoSegment => s !== null)
       : [],
@@ -359,7 +399,11 @@ export function referencedMediaIds(demos: readonly Demo[]): Set<string> {
   const ids = new Set<string>();
   for (const demo of demos) {
     for (const segment of demo.segments) {
-      if (segment.kind === 'image' && segment.mediaId) ids.add(segment.mediaId);
+      // Kept for a slide that shows it in another layout: changing back
+      // brings it back.
+      if ((segment.kind === 'image' || segment.kind === 'slide') && segment.mediaId) {
+        ids.add(segment.mediaId);
+      }
     }
   }
   return ids;

@@ -16,7 +16,15 @@ import type {
   ImageSegment,
   PlanSegment,
   SlideSegment,
+  TimelineSegment,
 } from './demoTypes.ts';
+import {
+  parseTimeline,
+  timelineEntryLabel,
+  type TimelinePage,
+  timelinePages,
+  todayBefore,
+} from './timelineEntries.ts';
 import {
   featurePages,
   flaggedParts,
@@ -45,6 +53,8 @@ interface BeatBase {
   /** The caption. */
   title: string;
   narration: string;
+  /** The other demo this is from, when a release plays one. */
+  demoId?: string;
 }
 
 export interface ScenarioBeat extends BeatBase {
@@ -57,6 +67,8 @@ export interface ScenarioBeat extends BeatBase {
 export interface SlideBeat extends BeatBase {
   kind: 'slide';
   segment: SlideSegment;
+  /** The image beside its text; null when it has none, or none here. */
+  media: DemoMedia | null;
 }
 
 export interface CodeBeat extends BeatBase {
@@ -95,6 +107,18 @@ export interface PlanBeat extends BeatBase {
   focus: PlanFocus | null;
 }
 
+export interface TimelineBeat extends BeatBase {
+  kind: 'timeline';
+  segment: TimelineSegment;
+  shown: TimelinePage;
+  /** The entry of the page being talked about; null for all of them. */
+  active: number | null;
+  /** The entry of the page that today comes before, if it is on it. */
+  todayAt: number | null;
+  /** ISO date, for which entries have begun. */
+  today: string;
+}
+
 /** Stands in for a segment that has nothing to show, and says why. */
 export interface PlaceholderBeat extends BeatBase {
   kind: 'placeholder';
@@ -104,7 +128,8 @@ export interface PlaceholderBeat extends BeatBase {
   message: string;
 }
 
-export type DemoBeat = ScenarioBeat | SlideBeat | CodeBeat | ImageBeat | PlanBeat | PlaceholderBeat;
+export type DemoBeat =
+  ScenarioBeat | SlideBeat | CodeBeat | ImageBeat | PlanBeat | TimelineBeat | PlaceholderBeat;
 
 export interface DemoSources {
   scenarios: readonly Scenario[];
@@ -180,7 +205,7 @@ export function segmentDisplayTitle(
   }
   // Named for what it shows: "PI 2026.1 plan", "Sprint 3 summary".
   if (segment.kind === 'plan') return planSegmentTitle(segment, plan);
-  const noun = { slide: 'Slide', code: 'Code', image: 'Image' }[segment.kind];
+  const noun = { slide: 'Slide', code: 'Code', image: 'Image', timeline: 'Timeline' }[segment.kind];
   return `${noun} ${index + 1}`;
 }
 
@@ -232,6 +257,9 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
           kind: 'slide',
           key: segment.id,
           segment,
+          media:
+            (segment.layout === 'split' && segment.mediaId && sources.media[segment.mediaId]) ||
+            null,
           title,
           narration: segment.narration?.trim() ?? '',
         },
@@ -276,6 +304,48 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
         ];
       }
       return [{ kind: 'image', key: segment.id, segment, media, title, narration }];
+    }
+    case 'timeline': {
+      const narration = segment.narration?.trim() ?? '';
+      const entries = parseTimeline(segment.entries);
+      if (entries.length === 0) {
+        return [
+          {
+            kind: 'placeholder',
+            key: segment.id,
+            missing: false,
+            title,
+            narration,
+            message: 'This timeline has no entries yet',
+          },
+        ];
+      }
+      const today = sources.plan?.today ?? '';
+      const next = today ? todayBefore(entries, today) : -1;
+      return timelinePages(entries).flatMap((shown): Unplaced<TimelineBeat>[] => {
+        const isFirst = shown.page === 1;
+        const from = entries.indexOf(shown.entries[0]);
+        const isTodayHere = next >= from && next < from + shown.entries.length;
+        const whole: Unplaced<TimelineBeat> = {
+          kind: 'timeline',
+          key: isFirst ? segment.id : `${segment.id}:page:${shown.page}`,
+          segment,
+          shown,
+          active: null,
+          todayAt: isTodayHere ? next - from : null,
+          today,
+          title: shown.pages > 1 ? `${title} (${shown.page} of ${shown.pages})` : title,
+          narration: isFirst ? narration : '',
+        };
+        if (!segment.oneAtATime) return [whole];
+        return shown.entries.map((entry, i) => ({
+          ...whole,
+          key: from + i === 0 ? segment.id : `${segment.id}:entry:${from + i}`,
+          active: i,
+          title: timelineEntryLabel(entry),
+          narration: from + i === 0 ? narration : '',
+        }));
+      });
     }
     case 'plan': {
       const narration = segment.narration?.trim() ?? '';
@@ -400,7 +470,11 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
                 inner,
                 { ...sources, demos: undefined },
                 segmentDisplayTitle(inner, sources.scenarios, i, sources.plan),
-              ).map((beat) => ({ ...beat, key: `${shown.key}:demo:${beat.key}` })),
+              ).map((beat) => ({
+                ...beat,
+                key: `${shown.key}:demo:${beat.key}`,
+                demoId: linked.id,
+              })),
             ),
           ];
         });
@@ -464,6 +538,12 @@ export function planDemoBeats(demo: Demo, sources: DemoSources): DemoBeat[] {
   return beats;
 }
 
+/** The other demos played as part of one: those its releases link to. */
+export function demosPlayedIn(beats: readonly DemoBeat[], demos: readonly Demo[]): Demo[] {
+  const played = new Set(beats.map((beat) => beat.demoId));
+  return demos.filter((demo) => played.has(demo.id));
+}
+
 /** The first beat of a segment, or -1 when the segment is not in the demo. */
 export function firstBeatOfSegment(beats: readonly DemoBeat[], segmentId: string): number {
   return beats.findIndex((b) => b.segmentId === segmentId);
@@ -474,9 +554,23 @@ export function beatOfCodeState(beats: readonly DemoBeat[], stateId: string): nu
   return beats.findIndex((b) => b.kind === 'code' && b.state.id === stateId);
 }
 
+/** Whether what is on the stage says its title itself: a caption under it
+ * would say it twice. */
+export const showsOwnTitle = (beat: DemoBeat): boolean =>
+  beat.kind === 'slide' || beat.kind === 'timeline';
+
+/** Whether a beat shows something that no longer exists, or not here. */
+export const isMissingReference = (beat: DemoBeat): boolean =>
+  beat.kind === 'placeholder'
+    ? beat.missing
+    : beat.kind === 'slide' &&
+      beat.segment.layout === 'split' &&
+      !!beat.segment.mediaId &&
+      beat.media === null;
+
 /** How many segments point at something that no longer exists. */
 export function countMissingReferences(beats: readonly DemoBeat[]): number {
-  return beats.filter((b) => b.kind === 'placeholder' && b.missing).length;
+  return beats.filter(isMissingReference).length;
 }
 
 /**

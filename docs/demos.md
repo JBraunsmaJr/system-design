@@ -25,6 +25,7 @@ The inspiration is [Motion Canvas](https://motioncanvas.io/), with one differenc
 | Media       | Through the store's API to an S3-compatible backend. Optional. Small inline images without a store. |
 | Live        | The audience follows the presenter's position, viewers included, through the store.                 |
 | Feedback    | Anyone watching can leave feedback, pinned to the beat on screen and to what that beat shows.       |
+| Marking     | The workspace's classification unless the demo has its own. A label, never access control.          |
 | Saved files | Keep media references. Saving is never refused. Images can be inlined on request.                   |
 
 ### Not planned
@@ -42,9 +43,10 @@ A demo is an ordered list of **segments**. A segment is one of:
 | Kind       | What it shows                                                                                          |
 | ---------- | ------------------------------------------------------------------------------------------------------ |
 | `scenario` | An existing scenario, by id. Each of its steps is a beat.                                              |
-| `slide`    | A templated slide: a title and a markdown body.                                                        |
+| `slide`    | A templated slide: a title, a subtitle, a markdown body and, in one layout, an image beside it.        |
 | `code`     | A code snippet as a sequence of states. Each state is a beat.                                          |
 | `image`    | One image with a caption.                                                                              |
+| `timeline` | Dated entries, typed one per line. Six to a beat, or one beat each.                                    |
 | `plan`     | Part of the plan: a Gantt chart, a PI or sprint summary, feature status, a retrospective or a release. |
 
 A **beat** is one stop of the presentation: what Next advances to. A slide or an image is one beat; a scenario
@@ -133,6 +135,29 @@ A segment holds an id, never a copy. When what it points at no longer exists the
 placeholder that names what is missing, and the export dialog counts it - the same treatment scenario export gives a
 step whose nodes were deleted.
 
+### Classification
+
+`Demo.classification` is absent when the demo follows the workspace, `''` when it has no marking on purpose, and
+otherwise the marking. The workspace's is a field of the workspace in the store (owners change it, the audit trail
+records it), never copied into a document, so changing it changes every demo.
+
+`WorkspaceMarking` (`src/domain/classification/marking.ts`) keeps "none" and "not known" apart. An older store, or none
+in reach, is not known: the last value seen in this browser is used and said to be old, and without one the banners
+read CLASSIFICATION NOT CHECKED. A marked workspace is never shown as unmarked because a request failed.
+The export asks again before it starts, and stops if the answer changed.
+
+The banners have their own bands (`BANNER_HEIGHT`, `.demo-stage__area`), so they cover nothing.
+
+### Timelines
+
+The segment keeps the text as typed; `timelineEntries.ts` reads it each time. A date is a start and an end day, so "2024" and
+"2024 OCT" can be put in order. A line without a recognized date stays after the line it was typed under.
+
+### Text that does not fit
+
+`useFitToStage` scales a slide's text down to 0.7 of its size and marks what is still cut off (`data-cut-off`), which
+the editor and the export report.
+
 ## Media
 
 Built for images, as [store-images.md](store-images.md) describes. Where the two differ, that note is right: a saved
@@ -190,8 +215,11 @@ Later: segments that reference requirements and the timeline, builds, animated v
 | Stage (what a beat looks like)         | `src/components/demos/stage/`                                       |
 | Demos tab, segment editor, presenter   | `src/components/demos/`                                             |
 | Code field (highlighting, Tab, marks)  | `src/components/demos/editor/CodeField.tsx`                         |
+| Classification (model, banner, select) | `src/domain/classification/`, `src/components/classification/`      |
+| Classification: the workspace's        | `src/collab/trusted/useWorkspaceMarking.ts`                         |
 | Export (frames, capture, dialog)       | `src/components/demos/export/`, `demoExportPlan`                    |
-| Browser checks                         | `scripts/verify-demos-browser.ts`                                   |
+| Browser checks                         | `scripts/verify-demos-browser.ts`, `verify-demo-slides-browser.ts`  |
+| Classification: browser checks         | `scripts/verify-classification-browser.ts`                          |
 | Live position (model, checks)          | `src/domain/demos/livePresentation.ts`                              |
 | Live: the store's routes               | `store/src/v2/presentationRoutes.ts`                                |
 | Live: following and presenting         | `liveChannel.ts`, `presentationChannel.ts` in `src/collab/trusted/` |

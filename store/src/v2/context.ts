@@ -268,6 +268,7 @@ export function workspaceJson(access: {
     name: access.workspace.name,
     createdAt: access.workspace.createdAt,
     archivedAt: access.workspace.archivedAt,
+    classification: access.workspace.classification,
     /** The caller's own role, and how they came by it. */
     role: access.role,
     via: access.source,

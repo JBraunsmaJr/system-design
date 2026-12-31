@@ -54,13 +54,14 @@ const slides: PdfSlide[] = [
   },
 ];
 
-async function render(titleSlide: boolean) {
+async function render(titleSlide: boolean, marking = '') {
   const blob = await pdf(
     <ScenarioPdfDocument
       scenarioTitle="Login flow"
       documentTitle="Payments platform"
       slides={slides}
-      layout={frameLayout(true, 2)}
+      layout={frameLayout(true, 2, marking !== '')}
+      marking={marking}
       titleSlide={titleSlide}
       theme={theme}
       fontsRegistered={false}
@@ -106,6 +107,14 @@ async function run() {
   const withoutCover = await render(false);
   assert(withoutCover.pages.length === 2, 'no title slide when turned off');
   assert(withoutCover.pages[0].includes('Request arrives'), 'the deck then starts at step 1');
+
+  const marked = await render(true, 'CUI//SP-PRVCY');
+  assert(
+    marked.pages.length === 3 &&
+      marked.pages.every((page) => page.split('CUI//SP-PRVCY').length === 3),
+    'a classification is at the top and bottom of every page, the title slide too',
+  );
+  assert(!withCover.pages.join(' ').includes('CUI'), 'and on none without one');
 
   if (failures > 0) console.error(`\n${failures} check(s) failed`);
   else console.log('All scenario PDF tests passed.\n');

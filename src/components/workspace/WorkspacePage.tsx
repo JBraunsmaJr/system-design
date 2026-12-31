@@ -16,6 +16,7 @@ import { Button } from '../../common/components/button/Button';
 import type { ToastType } from '../../common/components/toast/Toast';
 import type { TrustedDocument, TrustedWorkspace } from '../../collab/trusted/trustedStoreClient';
 import { findAddressedItem } from '../../domain/requirements/itemAddress';
+import { useWorkspaceMarking } from '../../collab/trusted/useWorkspaceMarking';
 import { useWorkspacePage } from '../../collab/trusted/useWorkspacePage';
 import { createLocalRequirementsStore } from '../../collab/stores/requirementsStore';
 import type { UndoButtons } from '../../collab/stores/undoManager';
@@ -246,6 +247,7 @@ export function WorkspacePage({
 
   const [documents, setDocuments] = useState<TrustedDocument[] | null>(null);
   const { client } = page;
+  const workspaceMarking = useWorkspaceMarking(client, workspaceId);
   useEffect(() => {
     if (tab !== 'documents') return;
     let canceled = false;
@@ -434,6 +436,7 @@ export function WorkspacePage({
             itemTemplates={page.team.settings.itemTemplates}
             images={imageLibrary}
             mergeRequests={mergeRequests}
+            marking={workspaceMarking}
             canEdit={!readOnly}
           >
             {tab === 'demos' ? (

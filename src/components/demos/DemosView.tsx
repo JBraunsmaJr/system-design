@@ -14,6 +14,7 @@ import { useResizableSidebar } from './useResizableSidebar';
 import {
   ArrowDown,
   ArrowUp,
+  CalendarClock,
   CalendarRange,
   ChevronLeft,
   ChevronRight,
@@ -31,10 +32,12 @@ import {
 import { Button } from '../../common/components/button/Button';
 import type { ToastType } from '../../common/components/toast/Toast';
 import type { DemosStore } from '../../collab/stores/yjsDemosStore';
+import { bannerOf, markingWarnings } from '../../domain/classification/marking';
 import type { Scenario } from '../../domain/canvas/types';
 import {
   beatOfCodeState,
   countMissingReferences,
+  demosPlayedIn,
   firstBeatOfSegment,
   planDemoBeats,
   segmentDisplayTitle,
@@ -43,6 +46,7 @@ import type { PlanSources } from '../../domain/demos/planViews';
 import {
   newDemo,
   newSegment,
+  withClassification,
   withCodeStateAdded,
   withCodeStateMoved,
   withCodeStateRemoved,
@@ -54,6 +58,8 @@ import {
   withSegmentRemoved,
   withSegmentUpdated,
 } from '../../domain/demos/demoEditing';
+import { MarkingSelect } from '../classification/MarkingSelect';
+import { useWorkspaceMarkingSource } from '../classification/workspaceMarkingContext';
 import { useImages } from '../images/imagesContext';
 import { lookAtVideo } from '../images/videoFrames';
 import { INLINE_IMAGE_TYPES } from '../../domain/demos/demoMedia';
@@ -183,6 +189,17 @@ export default function DemosView({
   const segment = demo?.segments.find((s) => s.id === beat?.segmentId) ?? null;
   const missing = countMissingReferences(beats);
 
+  const { marking: workspaceMarking } = useWorkspaceMarkingSource();
+  const marking = demo ? bannerOf(demo, workspaceMarking) : '';
+  const markingProblems = useMemo(
+    () => (demo ? markingWarnings(demo, demosPlayedIn(beats, demos.demos), workspaceMarking) : []),
+    [demo, beats, demos.demos, workspaceMarking],
+  );
+  // The beat whose text is cut off, as the preview last found.
+  const [cutOffBeat, setCutOffBeat] = useState<string | null>(null);
+  const beatKey = beat?.key ?? null;
+  const onFit = useCallback((fits: boolean) => setCutOffBeat(fits ? null : beatKey), [beatKey]);
+
   // --- Writing ---------------------------------------------------------------
 
   /** Applies an edit to the open demo as the document holds it now, not as
@@ -249,6 +266,14 @@ export default function DemosView({
 
   const onChooseImage = async (segmentId: string, file: File) => {
     const video = !(INLINE_IMAGE_TYPES as readonly string[]).includes(file.type);
+    if (video && demo?.segments.find((s) => s.id === segmentId)?.kind === 'slide') {
+      showToast(
+        'Only an image can go beside the text',
+        'error',
+        'For a video, add an “Image or video” segment.',
+      );
+      return;
+    }
     if (video && !(await lookAtVideo(file))) {
       showToast(
         'That video cannot be added',
@@ -267,7 +292,7 @@ export default function DemosView({
     edit(
       (d) =>
         withSegmentUpdated(d, segmentId, (s) =>
-          s.kind === 'image' ? { ...s, mediaId: result.media.id } : s,
+          s.kind === 'image' || s.kind === 'slide' ? { ...s, mediaId: result.media.id } : s,
         ),
       [result.media],
     );
@@ -294,8 +319,8 @@ export default function DemosView({
           <Presentation size={28} aria-hidden="true" />
           <h2>No demos yet</h2>
           <p>
-            A demo presents this document to an audience: scenario walkthroughs, slides, code and
-            images and videos, played in order and exported as a video.
+            A demo presents this document to an audience: scenario walkthroughs, slides, timelines,
+            code, images and videos, played in order and exported as a video.
           </p>
           <Button
             variant="primary"
@@ -366,6 +391,39 @@ export default function DemosView({
           aria-label="Demo title"
           onChange={(e) => edit((d) => ({ ...d, title: e.target.value }))}
         />
+        <label className="demo-field">
+          <span className="demo-field__label">Classification</span>
+          <MarkingSelect
+            key={demo.id}
+            // Outside a workspace there is nothing to follow, and saying
+            // nothing is no marking.
+            value={demo.classification ?? (workspaceMarking.status === 'none' ? '' : undefined)}
+            inherited={
+              workspaceMarking.status === 'none'
+                ? undefined
+                : `Workspace default (${
+                    workspaceMarking.status === 'unknown'
+                      ? 'not checked'
+                      : workspaceMarking.marking || 'none'
+                  })`
+            }
+            disabled={readOnly}
+            onChange={(chosen) =>
+              edit((d) =>
+                withClassification(
+                  d,
+                  chosen === '' && workspaceMarking.status === 'none' ? undefined : chosen,
+                ),
+              )
+            }
+          />
+        </label>
+        {markingProblems.map((problem) => (
+          <p key={problem} className="demos-outline__warning">
+            <TriangleAlert size={13} aria-hidden="true" />
+            {problem}
+          </p>
+        ))}
         <div className="demos-outline__actions">
           <Button
             variant="primary"
@@ -438,6 +496,14 @@ export default function DemosView({
           </button>
           <button
             type="button"
+            onClick={() => onAddSegment('timeline')}
+            disabled={readOnly}
+            title="Dates and what happened on them"
+          >
+            <CalendarClock size={13} /> Timeline
+          </button>
+          <button
+            type="button"
             onClick={() => onAddSegment('plan')}
             disabled={readOnly}
             title="A Gantt chart, or a summary of a PI or a sprint, from the Plan tab"
@@ -480,6 +546,8 @@ export default function DemosView({
             planBefore={planBefore}
             progress={progress}
             diagram={diagramSnapshot}
+            marking={marking}
+            onFit={onFit}
             emptyMessage="This demo has no segments yet"
           />
         </div>
@@ -595,6 +663,12 @@ export default function DemosView({
                 </button>
               </span>
             </div>
+            {beat !== null && cutOffBeat === beat.key && (
+              <p className="demos-outline__warning" role="status">
+                <TriangleAlert size={13} aria-hidden="true" />
+                Not all of the text fits on this slide. Shorten it, or move some to another slide.
+              </p>
+            )}
             <SegmentEditor
               // A fresh editor per segment: nothing typed into one carries
               // into the next.
@@ -636,6 +710,7 @@ export default function DemosView({
         <DemoPlayer
           demoTitle={demo.title || 'Untitled demo'}
           beats={beats}
+          marking={marking}
           startIndex={Math.max(index, 0)}
           diagram={diagramSnapshot}
           onExit={(last) => {
@@ -674,6 +749,7 @@ export default function DemosView({
             beats={beats}
             diagramSnapshot={diagramSnapshot}
             documentTitle={documentTitle}
+            markingWarnings={markingProblems}
             onClose={() => setIsExporting(false)}
           />
         </Suspense>

@@ -104,6 +104,8 @@ export default function SrdView({
   const {
     activePresetId,
     templateConfig,
+    renderConfig,
+    inheritedBanner,
     templateId,
     unsupportedTemplateId,
     handleSelectTemplate,
@@ -357,6 +359,7 @@ export default function SrdView({
             {activeTab === 'headers' && (
               <SrdHeadersTab
                 templateConfig={templateConfig}
+                inheritedBanner={inheritedBanner}
                 handleHeadersChange={handleHeadersChange}
               />
             )}
@@ -367,7 +370,7 @@ export default function SrdView({
         <Suspense fallback={<div className="srd-pdf-preview">Loading PDF renderer…</div>}>
           <SrdPdfPreview
             data={currentSrdData}
-            config={templateConfig}
+            config={renderConfig}
             onRendered={handlePdfRendered}
           />
         </Suspense>

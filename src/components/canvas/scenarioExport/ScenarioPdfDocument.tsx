@@ -1,5 +1,7 @@
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { markingColors } from '../../../domain/classification/marking';
 import {
+  BANNER_TEXT_SIZE,
   CAPTION_PADDING_X,
   CAPTION_PADDING_Y,
   FRAME_HEIGHT,
@@ -29,6 +31,8 @@ export interface ScenarioPdfProps {
   documentTitle: string;
   slides: PdfSlide[];
   layout: FrameLayout;
+  /** The classification at the top and bottom of every page. */
+  marking?: string;
   titleSlide: boolean;
   theme: ExportTheme;
   /** False in tests that render without the bundled fonts. */
@@ -45,6 +49,7 @@ export function ScenarioPdfDocument({
   documentTitle,
   slides,
   layout,
+  marking,
   titleSlide,
   theme,
   fontsRegistered,
@@ -52,9 +57,25 @@ export function ScenarioPdfDocument({
   const font = fontsRegistered ? PDF_FONT_SANS : 'Helvetica';
   const s = StyleSheet.create({
     page: { width: PAGE.width, height: PAGE.height, backgroundColor: theme.background },
+    banner: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      height: layout.bannerHeight * SCALE,
+      paddingHorizontal: CAPTION_PADDING_X * SCALE,
+      justifyContent: 'center',
+      ...(marking ? { backgroundColor: markingColors(marking).background } : {}),
+    },
+    bannerText: {
+      fontFamily: font,
+      fontWeight: 700,
+      fontSize: BANNER_TEXT_SIZE * SCALE,
+      textAlign: 'center',
+      ...(marking ? { color: markingColors(marking).color } : {}),
+    },
     header: {
       position: 'absolute',
-      top: 0,
+      top: layout.bannerHeight * SCALE,
       left: 0,
       right: 0,
       height: layout.headerHeight * SCALE,
@@ -127,10 +148,26 @@ export function ScenarioPdfDocument({
     coverLevel: { fontFamily: font, fontSize: 10, color: theme.textDim, marginLeft: 8 },
   });
 
+  // Fixed: a contents list long enough for a second page has them there too.
+  const banners = marking && layout.bannerHeight > 0 && (
+    <>
+      <View style={[s.banner, { top: 0 }]} fixed>
+        <Text style={[s.bannerText, { maxLines: 1, textOverflow: 'ellipsis' }]}>{marking}</Text>
+      </View>
+      <View style={[s.banner, { bottom: 0 }]} fixed>
+        <Text style={[s.bannerText, { maxLines: 1, textOverflow: 'ellipsis' }]}>{marking}</Text>
+      </View>
+    </>
+  );
+
   return (
     <Document title={scenarioTitle} subject={documentTitle} creator="Engineers Notebook">
       {titleSlide && (
-        <Page size={[PAGE.width, PAGE.height]} style={s.page}>
+        <Page
+          size={[PAGE.width, PAGE.height]}
+          style={[s.page, { paddingVertical: layout.bannerHeight * SCALE }]}
+        >
+          {banners}
           <View style={s.cover}>
             <Text style={s.coverEyebrow}>SCENARIO</Text>
             <Text style={s.coverTitle}>{scenarioTitle || 'Scenario'}</Text>
@@ -152,6 +189,7 @@ export function ScenarioPdfDocument({
       )}
       {slides.map((slide) => (
         <Page key={slide.index} size={[PAGE.width, PAGE.height]} style={s.page}>
+          {banners}
           <Image src={slide.image} style={s.diagram} />
           <View style={s.header}>
             <Text style={s.headerTitle}>{scenarioTitle || 'Scenario'}</Text>

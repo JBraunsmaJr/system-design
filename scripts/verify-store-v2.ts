@@ -642,6 +642,25 @@ async function run(label: string, backend: Backend) {
       'an owner renames their workspace',
     );
     await call(olive, 'PATCH', `/workspaces/${A}`, { name: 'V2T Platform' });
+    check(
+      (await call(vic, 'PATCH', `/workspaces/${A}`, { classification: 'SECRET' })).status === 403,
+      'someone who does not own the workspace cannot change its marking',
+    );
+    const marking = await call(olive, 'PATCH', `/workspaces/${A}`, { classification: 'cui' });
+    const seen = await call(vic, 'GET', `/workspaces/${A}`);
+    check(
+      marking.status === 200 &&
+        (seen.body.workspace as { classification: string }).classification === 'CUI' &&
+        (seen.body.workspace as { name: string }).name === 'V2T Platform',
+      'an owner marks the workspace, and everyone in it is told the marking',
+    );
+    check(
+      (await call(olive, 'PATCH', `/workspaces/${A}`, { classification: 7 })).status === 400 &&
+        (await call(olive, 'PATCH', `/workspaces/${A}`, { classification: 'CUI', name: 'X' }))
+          .status === 400,
+      'a marking that is not text, or one sent with a name, is refused',
+    );
+    await call(olive, 'PATCH', `/workspaces/${A}`, { classification: null });
 
     // --- Members and groups --------------------------------------------------------
     const promoted = await call(olive, 'PUT', `/workspaces/${A}/members/${vic.userId}`, {

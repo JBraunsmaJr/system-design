@@ -1,4 +1,5 @@
 import {
+  CalendarClock,
   CalendarRange,
   Code2,
   GripVertical,
@@ -8,7 +9,11 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import type { Scenario } from '../../domain/canvas/types';
-import { type DemoBeat, segmentDisplayTitle } from '../../domain/demos/demoBeats';
+import {
+  type DemoBeat,
+  isMissingReference,
+  segmentDisplayTitle,
+} from '../../domain/demos/demoBeats';
 import {
   type DemoSegment,
   type DemoSegmentKind,
@@ -23,6 +28,7 @@ const KIND_ICONS: Record<DemoSegmentKind, typeof Code2> = {
   code: Code2,
   image: ImageIcon,
   plan: CalendarRange,
+  timeline: CalendarClock,
 };
 
 export interface SegmentListProps {
@@ -65,9 +71,7 @@ export function SegmentList({
       {segments.map((s, i) => {
         const Icon = KIND_ICONS[s.kind];
         const count = beats.filter((b) => b.segmentId === s.id).length;
-        const broken = beats.some(
-          (b) => b.segmentId === s.id && b.kind === 'placeholder' && b.missing,
-        );
+        const broken = beats.some((b) => b.segmentId === s.id && isMissingReference(b));
         return (
           <li key={s.id} className={`demos-segments__row${rowState(i)}`}>
             <button

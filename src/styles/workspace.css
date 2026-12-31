@@ -566,6 +566,19 @@
   flex: 0 1 120px;
 }
 
+/* The marking as a banner will show it. Its colors are set inline. */
+.classification-sample {
+  align-self: stretch;
+  margin: 0;
+  padding: 3px 8px;
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  border-radius: var(--radius-xs);
+}
+
 .workspace-settings__warning {
   margin: 0;
   color: color-mix(in srgb, var(--warning) 80%, var(--chrome-text));

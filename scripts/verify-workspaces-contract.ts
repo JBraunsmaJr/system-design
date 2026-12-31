@@ -347,6 +347,30 @@ async function run(label: string, store: WorkspaceStore, users: Users) {
     'renaming to a blank name is refused',
   );
 
+  // --- Classification ----------------------------------------------------------
+  check(payments.classification === null, 'a new workspace has no classification marking');
+  const marked = await store.setClassification(payments.workspaceId, ' cui//sp-prvcy ');
+  check(
+    marked.classification === 'CUI//SP-PRVCY' &&
+      (await store.getWorkspace(payments.workspaceId))?.classification === 'CUI//SP-PRVCY',
+    'a marking is kept trimmed and in capitals',
+  );
+  check(
+    (await store.renameWorkspace(payments.workspaceId, 'Payments')).classification ===
+      'CUI//SP-PRVCY',
+    'renaming the workspace leaves its marking',
+  );
+  check(
+    (await reasonOf(() => store.setClassification(payments.workspaceId, 'X'.repeat(81)))) ===
+      'invalid' &&
+      (await reasonOf(() => store.setClassification('ws_missing', 'CUI'))) === 'not-found',
+    'one that is too long, or for an unknown workspace, is refused',
+  );
+  check(
+    (await store.setClassification(payments.workspaceId, '  ')).classification === null,
+    'a blank marking is none',
+  );
+
   // --- Members ---------------------------------------------------------------
   const added = await store.putMember({
     workspaceId: platform.workspaceId,

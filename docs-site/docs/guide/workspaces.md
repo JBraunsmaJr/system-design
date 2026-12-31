@@ -454,6 +454,15 @@ leave the workspace with no owner.
 
 The workspace's name is under **General**. Changing it changes it for everyone.
 
+### Classification
+
+Under **General**, an owner can choose a **Classification** for the workspace, such as **CUI**, or type one. Every
+[demo](./demos#classification) in the workspace then has it at the top and bottom of its slides unless it sets its own,
+and an [SRD](./srd#headers-and-footers) without a banner uses it. The names of the files they are exported to start
+with it.
+
+It is a label: it does not change who can see the workspace or what is in it.
+
 ### Connecting GitLab
 
 If your server is set up for it, an owner sees **GitLab** in the workspace's settings. Paste an access token there and

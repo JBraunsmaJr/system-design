@@ -68,6 +68,7 @@ import {
   requirementTypeForFeedback,
 } from './domain/demos/feedback';
 import { type PlanSources, planToday } from './domain/demos/planViews';
+import { useWorkspaceMarking } from './collab/trusted/useWorkspaceMarking';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { documentPlanSource } from './collab/stores/planSource';
 import { withWorkspaceItems } from './collab/stores/workspaceItemsStore';
@@ -450,6 +451,10 @@ ${liveOther.position.demoId}`
       documentSynced: workspaceSync.status === 'saved',
       showToast,
     });
+
+  // What the workspace marks its demos with. The workspace the document is
+  // taken to be in, so that a demo is still marked while offline.
+  const workspaceMarking = useWorkspaceMarking(imageClient, teamWorkspace?.workspaceId ?? null);
 
   // The schedule: likewise the workspace's - its program increments,
   // sprints and markers, which every document in it plans against - or the
@@ -1118,6 +1123,7 @@ ${liveOther.position.demoId}`
       itemTemplates={teamSnapshot.settings.itemTemplates}
       images={imageLibrary}
       mergeRequests={mergeRequests}
+      marking={workspaceMarking}
       canEdit={viewOnlyIn === null}
     >
       <div className="app">

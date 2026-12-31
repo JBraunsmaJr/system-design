@@ -20,7 +20,8 @@ American English.
 
 ## [Unreleased]
 
-Upgrade the store together with the editor, the new notifications come from it.
+Upgrade the store together with the editor, the new notifications and the workspace's classification come from it. It adds
+a column by itself, there's nothing to run.
 
 ### Notifications
 
@@ -81,10 +82,19 @@ Upgrade the store together with the editor, the new notifications come from it.
   demo** makes a demo out of them.
 - [MINOR] The demo you link to an epic plays right after it, and the note you wrote shows under the epic's slide. Before,
   neither made it into a demo.
+- [MINOR] Mark your demos with a classification, like CUI. It's a thin banner at the top and bottom of every slide, when you
+  present and in every export, and the exported file's name starts with it. Set it once in the workspace's settings under
+  **General**, or per demo. You get a warning when a demo has less than its workspace. It's only a label, it doesn't
+  limit who can see what.
+- [MINOR] New **Timeline** segment. Paste your dates one per line, like "2024 OCT: Published prototype MVP", and they're
+  put in order by year with a line for today. A long list goes on to the next slide, or show them one at a time.
+- [MINOR] Slides have a subtitle, and a layout with an image next to the text. Images can have a caption.
+- [MINOR] Text that's too long for a slide gets a bit smaller, and you're told if it still doesn't fit.
 
 ### Solution requirement document
 
 - [PATCH] Dates in the PDF and Markdown read like "Dec 12, 2026", same as the rest of the app.
+- [MINOR] If you leave the classification banner empty, the PDF uses the workspace's, in the file's name too.
 - [PATCH] The date it's generated on is today where you are. In the evening it could say tomorrow.
 
 ### View only

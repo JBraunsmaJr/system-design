@@ -7,6 +7,11 @@ import type { ReactNode } from 'react';
 import type { Workflow } from '../../domain/requirements/workflow';
 import { WorkflowContext } from '../requirements/workflowContext';
 import { WorkspaceTicketsContext } from '../requirements/workspaceTicketsContext';
+import type { WorkspaceMarkingSource } from '../../collab/trusted/useWorkspaceMarking';
+import {
+  NO_MARKING_SOURCE,
+  WorkspaceMarkingContext,
+} from '../classification/workspaceMarkingContext';
 import type { ItemTemplate } from '../../domain/requirements/itemTemplates';
 import { ItemTemplatesContext, NO_TEMPLATES } from '../requirements/itemTemplatesContext';
 import type { WorkspaceTickets } from '../../collab/trusted/useWorkspaceWork';
@@ -34,6 +39,7 @@ export function TeamProviders({
   images = null,
   mergeRequests = null,
   canEdit = true,
+  marking = NO_MARKING_SOURCE,
   children,
 }: {
   myMemberId: string | null;
@@ -54,6 +60,8 @@ export function TeamProviders({
   mergeRequests?: MergeRequests | null;
   /** Whether the person may change what is shown. */
   canEdit?: boolean;
+  /** What the workspace marks its demos with; left out outside one. */
+  marking?: WorkspaceMarkingSource;
   children: ReactNode;
 }) {
   return (
@@ -66,7 +74,11 @@ export function TeamProviders({
                 <ItemTemplatesContext.Provider value={itemTemplates}>
                   <ImagesContext.Provider value={images}>
                     <MergeRequestsContext.Provider value={mergeRequests}>
-                      <CanEditContext.Provider value={canEdit}>{children}</CanEditContext.Provider>
+                      <WorkspaceMarkingContext.Provider value={marking}>
+                        <CanEditContext.Provider value={canEdit}>
+                          {children}
+                        </CanEditContext.Provider>
+                      </WorkspaceMarkingContext.Provider>
                     </MergeRequestsContext.Provider>
                   </ImagesContext.Provider>
                 </ItemTemplatesContext.Provider>

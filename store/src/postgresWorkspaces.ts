@@ -15,6 +15,7 @@ import {
   WorkspaceError,
   accessibleFrom,
   byName,
+  normalizeClassification,
   normalizeGroupName,
   normalizeWorkspaceName,
   requireRole,
@@ -31,6 +32,7 @@ interface WorkspaceRow {
   created_by: string | null;
   created_at: Date;
   archived_at: Date | null;
+  classification: string | null;
 }
 
 interface MemberRow {
@@ -55,6 +57,7 @@ const toWorkspace = (row: WorkspaceRow): Workspace => ({
   createdBy: row.created_by,
   createdAt: row.created_at.toISOString(),
   archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+  classification: row.classification,
 });
 
 const toMember = (row: MemberRow): WorkspaceMember => ({
@@ -73,7 +76,7 @@ const toMapping = (row: MappingRow): GroupMapping => ({
   addedAt: row.added_at.toISOString(),
 });
 
-const WORKSPACE_COLUMNS = 'workspace_id, name, created_by, created_at, archived_at';
+const WORKSPACE_COLUMNS = 'workspace_id, name, created_by, created_at, archived_at, classification';
 const UNIQUE_VIOLATION = '23505';
 const FOREIGN_KEY_VIOLATION = '23503';
 
@@ -202,6 +205,18 @@ export function createPostgresWorkspaceStore(
         if (error instanceof WorkspaceError) throw error;
         return translate(error, { name: normalized });
       }
+    },
+
+    async setClassification(workspaceId, marking) {
+      const result = await pool.query<WorkspaceRow>(
+        `UPDATE workspaces SET classification = $2 WHERE workspace_id = $1
+         RETURNING ${WORKSPACE_COLUMNS}`,
+        [workspaceId, normalizeClassification(marking)],
+      );
+      if (result.rowCount === 0) {
+        throw new WorkspaceError(`No workspace ${workspaceId}.`, 'not-found');
+      }
+      return toWorkspace(result.rows[0]);
     },
 
     async setArchived(workspaceId, archived) {

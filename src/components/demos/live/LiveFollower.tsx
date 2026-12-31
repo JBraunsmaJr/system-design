@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Scenario } from '../../../domain/canvas/types';
+import { bannerOf } from '../../../domain/classification/marking';
 import { planDemoBeats } from '../../../domain/demos/demoBeats';
 import { beatIndexOf, type LiveState } from '../../../domain/demos/livePresentation';
 import type { DemosDocument } from '../../../domain/demos/demoTypes';
 import type { PlanSources } from '../../../domain/demos/planViews';
 import { placeOfBeat } from '../../../domain/demos/feedback';
+import { useWorkspaceMarkingSource } from '../../classification/workspaceMarkingContext';
 import { DemoPlayer } from '../DemoPlayer';
 import type { DemoFeedback } from '../feedback/useDemoFeedback';
 import type { StageDiagram } from '../stage/ScenarioStage';
@@ -40,6 +42,7 @@ export default function LiveFollower({
   // a note that it is over rather than vanishing.
   // Feedback is read as it is left, so everyone following sees what has
   // already been said.
+  const { marking: workspaceMarking } = useWorkspaceMarkingSource();
   const { watch } = feedback;
   useEffect(() => watch(), [watch]);
   const [last, setLast] = useState(state);
@@ -78,6 +81,7 @@ export default function LiveFollower({
       key={demo.id}
       demoTitle={demo.title || 'Untitled demo'}
       beats={beats}
+      marking={bannerOf(demo, workspaceMarking)}
       startIndex={index}
       diagram={diagram}
       onExit={onClose}

@@ -41,8 +41,11 @@ import type {
   PlanSegment,
   PlanSegmentView,
   ScenarioSegment,
+  SlideLayout,
   SlideSegment,
+  TimelineSegment,
 } from '../../domain/demos/demoTypes';
+import { MAX_TIMELINE_ENTRIES, parseTimeline } from '../../domain/demos/timelineEntries';
 import { type PlanSources, resolvePlanView } from '../../domain/demos/planViews';
 import { isShipped, releaseLabel, releasesOf } from '../../domain/timeline/releases';
 import { CodeField, type CodeFieldHandle } from './editor/CodeField';
@@ -108,14 +111,111 @@ function Narration({
   );
 }
 
-function SlideEditor({
-  segment,
+/** Shown on the slide with the image, unlike the narration. */
+function Caption({
+  value,
   readOnly,
   onChange,
 }: {
+  value: string | undefined;
+  readOnly: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field label="Caption" hint="Shown under it, on the slide.">
+      <textarea
+        className="demo-field__textarea"
+        rows={2}
+        value={value ?? ''}
+        readOnly={readOnly}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </Field>
+  );
+}
+
+/** Chooses the file a segment shows, and says which it is. */
+function MediaPicker({
+  mediaId,
+  media,
+  imagesOnly = false,
+  readOnly,
+  onChooseImage,
+}: {
+  mediaId: string | null | undefined;
+  media: Readonly<Record<string, DemoMedia>>;
+  imagesOnly?: boolean;
+  readOnly: boolean;
+  onChooseImage: (file: File) => Promise<void>;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(false);
+  const image = mediaId ? media[mediaId] : undefined;
+  const what = imagesOnly ? 'image' : 'image or video';
+  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Cleared so choosing the same file again still fires.
+    event.target.value = '';
+    if (!file) return;
+    setAdding(true);
+    void onChooseImage(file).finally(() => setAdding(false));
+  };
+  return (
+    <div className="demo-field">
+      <span className="demo-field__label">{imagesOnly ? 'Image' : 'Image or video'}</span>
+      {image ? (
+        <span className="demo-editor__file">
+          {image.name} · {formatBytes(image.size)}
+        </span>
+      ) : mediaId ? (
+        <span className="demo-editor__warning">
+          What was chosen is not available here. Choose it again to restore it.
+        </span>
+      ) : null}
+      <input
+        ref={inputRef}
+        type="file"
+        accept={[...INLINE_IMAGE_TYPES, ...(imagesOnly ? [] : VIDEO_TYPES)].join(',')}
+        className="demo-editor__file-input"
+        onChange={onFile}
+        aria-label={imagesOnly ? 'Choose an image' : 'Choose an image or a video'}
+        tabIndex={-1}
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        icon={<ImagePlus size={14} />}
+        disabled={readOnly || adding}
+        onClick={() => inputRef.current?.click()}
+      >
+        {adding ? 'Adding…' : image ? 'Replace' : `Choose ${what}`}
+      </Button>
+      <span className="demo-field__hint">
+        PNG, JPEG, WebP or GIF{imagesOnly ? '' : ', or an MP4 or WebM video'}. A large image is
+        scaled down.
+      </span>
+    </div>
+  );
+}
+
+const SLIDE_LAYOUTS: { id: SlideLayout; label: string }[] = [
+  { id: 'title', label: 'Title - centered' },
+  { id: 'content', label: 'Content - heading and body' },
+  { id: 'split', label: 'Content with an image beside it' },
+];
+
+function SlideEditor({
+  segment,
+  media,
+  readOnly,
+  onChange,
+  onChooseImage,
+}: {
   segment: SlideSegment;
+  media: Readonly<Record<string, DemoMedia>>;
   readOnly: boolean;
   onChange: (update: (s: SlideSegment) => SlideSegment) => void;
+  onChooseImage: (file: File) => Promise<void>;
 }) {
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const images = useAddImages({
@@ -130,14 +230,25 @@ function SlideEditor({
         <select
           value={segment.layout}
           disabled={readOnly}
-          onChange={(e) =>
-            onChange((s) => ({ ...s, layout: e.target.value === 'title' ? 'title' : 'content' }))
-          }
+          onChange={(e) => onChange((s) => ({ ...s, layout: e.target.value as SlideLayout }))}
         >
-          <option value="title">Title - centered</option>
-          <option value="content">Content - heading and body</option>
+          {SLIDE_LAYOUTS.map(({ id, label }) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
         </select>
       </Field>
+      {segment.layout !== 'title' && (
+        <Field label="Subtitle">
+          <input
+            type="text"
+            value={segment.subtitle ?? ''}
+            readOnly={readOnly}
+            onChange={(e) => onChange((s) => ({ ...s, subtitle: e.target.value }))}
+          />
+        </Field>
+      )}
       <Field
         label={segment.layout === 'title' ? 'Subtitle' : 'Body'}
         hint="Markdown: lists, **bold**, `code`, tables."
@@ -165,6 +276,22 @@ function SlideEditor({
             {images.adding ? 'Adding image…' : 'Add image to the text'}
           </Button>
         </div>
+      )}
+      {segment.layout === 'split' && (
+        <>
+          <MediaPicker
+            mediaId={segment.mediaId}
+            media={media}
+            imagesOnly
+            readOnly={readOnly}
+            onChooseImage={onChooseImage}
+          />
+          <Caption
+            value={segment.caption}
+            readOnly={readOnly}
+            onChange={(caption) => onChange((s) => ({ ...s, caption }))}
+          />
+        </>
       )}
       <Narration
         value={segment.narration}
@@ -232,52 +359,78 @@ function ImageEditor({
   onChange: (update: (s: ImageSegment) => ImageSegment) => void;
   onChooseImage: (file: File) => Promise<void>;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [adding, setAdding] = useState(false);
-  const image = segment.mediaId ? media[segment.mediaId] : undefined;
-  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // Cleared so choosing the same file again still fires.
-    event.target.value = '';
-    if (!file) return;
-    setAdding(true);
-    void onChooseImage(file).finally(() => setAdding(false));
-  };
   return (
     <>
-      <div className="demo-field">
-        <span className="demo-field__label">Image or video</span>
-        {image ? (
-          <span className="demo-editor__file">
-            {image.name} · {formatBytes(image.size)}
-          </span>
-        ) : segment.mediaId ? (
-          <span className="demo-editor__warning">
-            What was chosen is not available here. Choose it again to restore it.
-          </span>
-        ) : null}
-        <input
-          ref={inputRef}
-          type="file"
-          accept={[...INLINE_IMAGE_TYPES, ...VIDEO_TYPES].join(',')}
-          className="demo-editor__file-input"
-          onChange={onFile}
-          aria-label="Choose an image or a video"
-          tabIndex={-1}
+      <MediaPicker
+        mediaId={segment.mediaId}
+        media={media}
+        readOnly={readOnly}
+        onChooseImage={onChooseImage}
+      />
+      <Caption
+        value={segment.caption}
+        readOnly={readOnly}
+        onChange={(caption) => onChange((s) => ({ ...s, caption }))}
+      />
+      <Narration
+        value={segment.narration}
+        readOnly={readOnly}
+        onChange={(narration) => onChange((s) => ({ ...s, narration }))}
+      />
+    </>
+  );
+}
+
+function TimelineEditor({
+  segment,
+  readOnly,
+  onChange,
+}: {
+  segment: TimelineSegment;
+  readOnly: boolean;
+  onChange: (update: (s: TimelineSegment) => TimelineSegment) => void;
+}) {
+  const entries = useMemo(() => parseTimeline(segment.entries), [segment.entries]);
+  const undated = entries.filter((entry) => entry.year === null);
+  return (
+    <>
+      <Field
+        label="Entries"
+        hint={`One a line, the date first. Dates can be a day, a month, a quarter or a year. They are put in order, ${MAX_TIMELINE_ENTRIES} to a slide.`}
+      >
+        <textarea
+          className="demo-field__textarea"
+          rows={12}
+          value={segment.entries}
+          readOnly={readOnly}
+          placeholder={
+            '2024 OCT: Published prototype MVP\nQ1 2025: First customers\n2026: General release'
+          }
+          onChange={(e) => onChange((s) => ({ ...s, entries: e.target.value }))}
         />
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<ImagePlus size={14} />}
-          disabled={readOnly || adding}
-          onClick={() => inputRef.current?.click()}
-        >
-          {adding ? 'Adding…' : image ? 'Replace' : 'Choose image or video'}
-        </Button>
-        <span className="demo-field__hint">
-          PNG, JPEG, WebP or GIF, or an MP4 or WebM video. A large image is scaled down.
-        </span>
-      </div>
+      </Field>
+      {undated.length > 0 && (
+        <p className="demo-editor__note">
+          {undated.length === 1
+            ? `“${undated[0].text}” has no date that is recognized. It stays`
+            : `${undated.length} lines have no date that is recognized. They stay`}{' '}
+          where typed.
+        </p>
+      )}
+      <label className="demo-check">
+        <input
+          type="checkbox"
+          checked={segment.oneAtATime === true}
+          disabled={readOnly}
+          onChange={(e) =>
+            onChange((s) => {
+              const { oneAtATime: _was, ...rest } = s;
+              return e.target.checked ? { ...rest, oneAtATime: true } : rest;
+            })
+          }
+        />
+        <span>Go through the entries one at a time</span>
+      </label>
       <Narration
         value={segment.narration}
         readOnly={readOnly}
@@ -1024,7 +1177,16 @@ export function SegmentEditor(props: SegmentEditorProps) {
         />
       </Field>
       {segment.kind === 'slide' && (
-        <SlideEditor segment={segment} readOnly={readOnly} onChange={changeAs('slide')} />
+        <SlideEditor
+          segment={segment}
+          media={props.media}
+          readOnly={readOnly}
+          onChange={changeAs('slide')}
+          onChooseImage={props.onChooseImage}
+        />
+      )}
+      {segment.kind === 'timeline' && (
+        <TimelineEditor segment={segment} readOnly={readOnly} onChange={changeAs('timeline')} />
       )}
       {segment.kind === 'scenario' && (
         <ScenarioEditor

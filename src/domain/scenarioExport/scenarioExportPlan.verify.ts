@@ -156,6 +156,16 @@ console.log('Testing frame layout...');
       many.caption.y + many.caption.height === FRAME_HEIGHT,
     'header, diagram and caption tile the frame exactly',
   );
+  const marked = frameLayout(true, 1, true);
+  const bare = frameLayout(false, 0, true);
+  assert(
+    marked.bannerHeight > 0 &&
+      marked.diagram.y === marked.bannerHeight + marked.headerHeight &&
+      marked.caption.y + marked.caption.height === FRAME_HEIGHT - marked.bannerHeight &&
+      bare.diagram.y === bare.bannerHeight &&
+      bare.diagram.height === FRAME_HEIGHT - 2 * bare.bannerHeight,
+    'a classification has a band of its own at the top and bottom, over nothing',
+  );
 }
 
 console.log('Testing text wrapping...');
@@ -281,6 +291,11 @@ console.log('Testing file names...');
     'padding grows with the step count',
   );
   assert(exportFileName('Login', 'png') === 'login-steps.zip', 'PNGs come zipped');
+  assert(
+    exportFileName('Login', 'pdf', 'CUI//SP-PRVCY') === 'CUI-SP-PRVCY_login.pdf' &&
+      stepFileName({ index: 2, title: 'x' }, 12, 'CUI') === 'CUI_03-x.png',
+    'a marked export says so at the start of its name, and so does each image in it',
+  );
   assert(exportFileName('Login', 'mp4') === 'login.mp4', 'other formats keep their extension');
 }
 

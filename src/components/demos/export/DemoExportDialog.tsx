@@ -2,6 +2,7 @@ import { useWorkspaceScenarios } from '../stage/workspaceScenariosContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BaseModal } from '../../../common/components/modal/BaseModal';
 import { Button } from '../../../common/components/button/Button';
+import { bannerOf } from '../../../domain/classification/marking';
 import { getBreadcrumbLabelsFlat } from '../../../collab/stores/diagramStore';
 import type { DemoBeat } from '../../../domain/demos/demoBeats';
 import { planDemoFrames, summarizeDemoFrames } from '../../../domain/demos/demoExportPlan';
@@ -24,6 +25,7 @@ import {
   formatDuration,
 } from '../../canvas/scenarioExport/exportFormShared';
 import { ExportCancelledError } from '../../canvas/scenarioExport/useScenarioStepCapture';
+import { useWorkspaceMarkingSource } from '../../classification/workspaceMarkingContext';
 import type { StageDiagram } from '../stage/ScenarioStage';
 import { useDemoCapture } from './useDemoCapture';
 
@@ -32,6 +34,8 @@ export interface DemoExportDialogProps {
   beats: readonly DemoBeat[];
   diagramSnapshot: StageDiagram;
   documentTitle: string;
+  /** What to say about the demo's classification (marking.ts). */
+  markingWarnings: readonly string[];
   onClose: () => void;
 }
 
@@ -48,6 +52,7 @@ export default function DemoExportDialog({
   beats,
   diagramSnapshot,
   documentTitle,
+  markingWarnings,
   onClose,
 }: DemoExportDialogProps) {
   const [options, setOptions] = useState<ScenarioExportOptions>(DEFAULT_EXPORT_OPTIONS);
@@ -59,6 +64,12 @@ export default function DemoExportDialog({
   // progress is not disturbed by edits arriving from collaborators.
   const [frozen] = useState({ beats, diagram: diagramSnapshot, title: demo.title });
   const elsewhere = useWorkspaceScenarios();
+  // Its marking is the demo's as it is now, never as it was: that is the one
+  // thing an export must not be behind on. The store is asked as this opens,
+  // and again before anything is made.
+  const { marking: workspaceMarking, refresh: checkMarking } = useWorkspaceMarkingSource();
+  const marking = bannerOf(demo, workspaceMarking);
+  useEffect(() => void checkMarking(), [checkMarking]);
   const { surface, captureBeats } = useDemoCapture(frozen.diagram);
 
   const plans = useMemo(
@@ -96,12 +107,20 @@ export default function DemoExportDialog({
     const { signal } = controller;
     setStatus({ kind: 'working', phase: 'Preparing', done: 0, total: plans.length });
     try {
+      if (bannerOf(demo, await checkMarking()) !== marking) {
+        setStatus({
+          kind: 'error',
+          message: 'The classification has just changed. Check it here, then export again.',
+        });
+        return;
+      }
+      if (signal.aborted) throw new ExportCancelledError();
       const theme = readExportTheme();
       await loadCaptionFonts(theme);
       const measuring = document.createElement('canvas').getContext('2d')!;
       // PDF slides always carry their captions, as text.
       const captions = options.format === 'pdf' || options.captions;
-      const layout = layoutFor(measuring, frames, captions, theme);
+      const layout = layoutFor(measuring, frames, captions, theme, marking !== '');
       const steps = await captureBeats(plans, layout, {
         background: theme.background,
         signal,
@@ -125,12 +144,21 @@ export default function DemoExportDialog({
           options,
           scenarioTitle: frozen.title || 'Demo',
           documentTitle,
+          marking,
           signal,
           onProgress: (done, total) => setStatus({ kind: 'working', phase, done, total }),
         });
         if (signal.aborted) throw new ExportCancelledError();
         downloadBlob(result.blob, result.fileName);
-        setStatus({ kind: 'done', fileName: result.fileName, note: result.note });
+        const cutOff = steps.filter((s) => s.isCutOff).map((s) => s.plan.index + 1);
+        const note = [
+          result.note,
+          cutOff.length > 0 &&
+            `Not all of the text fits on ${cutOff.length === 1 ? 'slide' : 'slides'} ${cutOff.join(', ')}. Shorten it, or export without captions to leave it more room.`,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        setStatus({ kind: 'done', fileName: result.fileName, note: note || undefined });
       } finally {
         for (const s of steps) s.diagram?.close();
       }
@@ -147,7 +175,17 @@ export default function DemoExportDialog({
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [captureBeats, documentTitle, frames, frozen.title, options, plans]);
+  }, [
+    captureBeats,
+    checkMarking,
+    demo,
+    documentTitle,
+    frames,
+    frozen.title,
+    marking,
+    options,
+    plans,
+  ]);
 
   const working = status.kind === 'working';
   const cancel = () => abortRef.current?.abort();
@@ -157,6 +195,7 @@ export default function DemoExportDialog({
   };
 
   const warnings = [
+    ...markingWarnings,
     summary.missingReferences > 0 &&
       `${count(summary.missingReferences, 'segment points', 'segments point')} at something that no longer exists and will show a placeholder.`,
     summary.deletedLevels > 0 &&
@@ -212,6 +251,7 @@ export default function DemoExportDialog({
             `, and longer for ${videos === 1 ? 'the video' : 'the videos'} in it`}
           {options.format === 'gif' && ' · 960×540'}
           {(options.format === 'mp4' || options.format === 'png') && ' · 1920×1080'}
+          {marking && ` · marked ${marking}`}
         </p>
         {isVideo && (
           <p className="scenario-export__summary">

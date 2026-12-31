@@ -3,10 +3,11 @@ import { Archive, ArchiveRestore } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
 import type { TrustedStoreClient, TrustedWorkspace } from '../../collab/trusted/trustedStoreClient';
 import { SettingsCard } from './SettingsCard';
+import { WorkspaceClassification } from './WorkspaceClassification';
 import { WorkspaceTicketIds } from './WorkspaceTicketIds';
 
-/** What a workspace is called, what its tickets are numbered with, where it
- * is kept, and for the store's administrators, archiving it. */
+/** What a workspace is called, what its tickets are numbered with, what its
+ * demos are marked with, where it is kept, and for the store's administrators, archiving it. */
 export function WorkspaceGeneral({
   client,
   workspace,
@@ -14,6 +15,7 @@ export function WorkspaceGeneral({
   busy,
   onRename,
   onArchive,
+  onChanged,
 }: {
   client: TrustedStoreClient;
   workspace: TrustedWorkspace;
@@ -22,6 +24,8 @@ export function WorkspaceGeneral({
   /** Whether it was. */
   onRename: (name: string) => Promise<boolean>;
   onArchive: (archived: boolean) => void;
+  /** Loads the workspace again. */
+  onChanged: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -66,6 +70,13 @@ export function WorkspaceGeneral({
         client={client}
         workspaceId={workspace.workspaceId}
         canChange={canChange}
+      />
+
+      <WorkspaceClassification
+        client={client}
+        workspace={workspace}
+        canChange={canChange}
+        onChanged={onChanged}
       />
 
       {/* Not dismissible, and stated plainly: this is what "trusted" means. */}

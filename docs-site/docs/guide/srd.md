@@ -59,6 +59,11 @@ Choose the primary and accent colors, the font, the page orientation, and whethe
 
 Set a classification banner (printed at the top of every page) and text for the left and right of the header and footer. These can include tokens, filled in on each page:
 
+In a workspace with a [classification](./workspaces#classification), an SRD whose banner is empty, or still the template's own, uses that one, and the
+exported file's name starts with it. Type a banner to use something else.
+
+The tokens are:
+
 | Token                              | Becomes                                  |
 | ---------------------------------- | ---------------------------------------- |
 | `{{title}}`                        | The document title                       |

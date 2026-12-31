@@ -1,9 +1,11 @@
+import { useRef } from 'react';
 import { ImageOff } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
-import type { DemoBeat, PlanBeat } from '../../../domain/demos/demoBeats';
-import { type CodeState, isVideo, type SlideSegment } from '../../../domain/demos/demoTypes';
+import type { DemoBeat, PlanBeat, SlideBeat } from '../../../domain/demos/demoBeats';
+import { type CodeState, type DemoMedia, isVideo } from '../../../domain/demos/demoTypes';
+import { MarkingBanner } from '../../classification/MarkingBanner';
 import { DocumentImage } from '../../images/DocumentImage';
 import { OwnMarkdownImage } from '../../images/MarkdownImage';
 import { imageUrlTransform } from '../../images/markdownImages';
@@ -11,6 +13,8 @@ import { CodeStage } from './CodeStage';
 import { DemoVideo } from './DemoVideo';
 import { PlanStage } from './PlanStage';
 import { ScenarioStage, type StageDiagram } from './ScenarioStage';
+import { TimelineStage } from './TimelineStage';
+import { useFitToStage } from './useFitToStage';
 import { useWorkspaceScenarios } from './workspaceScenariosContext';
 
 export interface DemoStageProps {
@@ -29,31 +33,75 @@ export interface DemoStageProps {
   className?: string;
   /** Videos start by themselves: when presenting. */
   playVideos?: boolean;
+  /** The classification at the top and bottom of the slide; empty for none. */
+  marking?: string;
+  /** Told whether the text of a slide or a timeline fits on it. */
+  onFit?: (fits: boolean) => void;
 }
 
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
 
-function SlideStage({ segment, title }: { segment: SlideSegment; title: string }) {
+/** An image a demo keeps: in the document, or fetched from the store. */
+function StageImage({ media, title }: { media: DemoMedia; title: string }) {
+  return media.dataUrl ? (
+    <img src={media.dataUrl} alt={title} draggable={false} />
+  ) : (
+    <DocumentImage hash={media.id} name={title} />
+  );
+}
+
+function SlideStage({ beat, onFit }: { beat: SlideBeat; onFit?: (fits: boolean) => void }) {
+  const { segment, media } = beat;
+  const ref = useRef<HTMLDivElement>(null);
+  useFitToStage(ref, beat.segment, onFit);
   const body = segment.body.trim();
+  const isTitle = segment.layout === 'title';
+  // The segment's own title: an untitled slide has no heading, rather than
+  // a made-up one.
+  const title = segment.title.trim();
+  // A title slide's subtitle is its body.
+  const subtitle = isTitle ? '' : (segment.subtitle?.trim() ?? '');
+  const caption = segment.caption?.trim();
+  const text = body && (
+    <div className="demo-slide__body" data-fit>
+      <ReactMarkdown
+        remarkPlugins={REMARK_PLUGINS}
+        urlTransform={imageUrlTransform}
+        components={{
+          img: OwnMarkdownImage,
+          // A presentation is not a place to navigate away from.
+          a: ({ children }) => <span className="demo-slide__link">{children}</span>,
+        }}
+      >
+        {body}
+      </ReactMarkdown>
+    </div>
+  );
   return (
-    <div className={`demo-slide demo-slide--${segment.layout}`}>
-      {/* The segment's own title: an untitled slide has no heading, rather
-          than a made-up one. */}
-      {segment.title.trim() && <h1 className="demo-slide__title">{title}</h1>}
-      {body && (
-        <div className="demo-slide__body">
-          <ReactMarkdown
-            remarkPlugins={REMARK_PLUGINS}
-            urlTransform={imageUrlTransform}
-            components={{
-              img: OwnMarkdownImage,
-              // A presentation is not a place to navigate away from.
-              a: ({ children }) => <span className="demo-slide__link">{children}</span>,
-            }}
-          >
-            {body}
-          </ReactMarkdown>
+    <div ref={ref} className={`demo-slide demo-slide--${segment.layout}`}>
+      {(title || subtitle) && (
+        <header className="demo-slide__heading" data-fit>
+          {title && <h1 className="demo-slide__title">{title}</h1>}
+          {subtitle && <p className="demo-slide__subtitle">{subtitle}</p>}
+        </header>
+      )}
+      {segment.layout === 'split' ? (
+        <div className="demo-slide__columns">
+          <div className="demo-slide__text">{text}</div>
+          <figure className="demo-slide__figure">
+            {media ? (
+              <StageImage media={media} title={caption || title || 'Image'} />
+            ) : (
+              <div className="demo-slide__no-image">
+                <ImageOff aria-hidden="true" />
+                {segment.mediaId ? 'This image is not available here' : 'No image chosen yet'}
+              </div>
+            )}
+            {caption && <figcaption data-fit>{caption}</figcaption>}
+          </figure>
         </div>
+      ) : (
+        text
       )}
     </div>
   );
@@ -77,6 +125,8 @@ export function DemoStage({
   still = false,
   className = '',
   playVideos = false,
+  marking = '',
+  onFit,
 }: DemoStageProps) {
   // A workspace's demo draws each scenario on its own document's diagram.
   const elsewhere = useWorkspaceScenarios();
@@ -100,7 +150,7 @@ export function DemoStage({
           : beat.segmentId;
     switch (beat.kind) {
       case 'slide':
-        content = <SlideStage segment={beat.segment} title={beat.title} />;
+        content = <SlideStage beat={beat} onFit={onFit} />;
         break;
       case 'code':
         content = (
@@ -114,16 +164,18 @@ export function DemoStage({
         break;
       case 'image':
         content = (
-          <div className="demo-image">
+          <figure className="demo-image">
             {isVideo(beat.media) ? (
               <DemoVideo media={beat.media} title={beat.title} autoPlay={playVideos} />
-            ) : beat.media.dataUrl ? (
-              <img src={beat.media.dataUrl} alt={beat.title} draggable={false} />
             ) : (
-              <DocumentImage hash={beat.media.id} name={beat.title} />
+              <StageImage media={beat.media} title={beat.title} />
             )}
-          </div>
+            {beat.segment.caption?.trim() && <figcaption>{beat.segment.caption.trim()}</figcaption>}
+          </figure>
         );
+        break;
+      case 'timeline':
+        content = <TimelineStage beat={beat} onFit={onFit} />;
         break;
       case 'plan':
         content = (
@@ -160,9 +212,15 @@ export function DemoStage({
 
   return (
     <div className={`demo-stage${still ? ' is-still' : ''} ${className}`.trimEnd()}>
-      <div key={contentKey} className="demo-stage__content">
-        {content}
+      {marking && <MarkingBanner marking={marking} />}
+      {/* What is shown is sized by this rather than by the whole stage, so a
+          marked slide is laid out in the room its banners leave. */}
+      <div className="demo-stage__area">
+        <div key={contentKey} className="demo-stage__content">
+          {content}
+        </div>
       </div>
+      {marking && <MarkingBanner marking={marking} isRepeat />}
     </div>
   );
 }

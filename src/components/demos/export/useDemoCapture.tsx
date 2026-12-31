@@ -16,6 +16,7 @@ import { SrdCaptureSurface } from '../../srd/capture/SrdCaptureSurface';
 import { imageHashesIn } from '../../../domain/images/imageText';
 import { useImages } from '../../images/imagesContext';
 import { DemoStage } from '../stage/DemoStage';
+import { CUT_OFF_ATTRIBUTE } from '../stage/useFitToStage';
 import type { StageDiagram } from '../stage/ScenarioStage';
 import { useWorkspaceScenarios } from '../stage/workspaceScenariosContext';
 
@@ -40,7 +41,10 @@ async function bitmapFromDataUrl(dataUrl: string): Promise<ImageBitmap> {
 
 /** The images a beat shows that are not in the beat itself. */
 function beatImages(beat: DemoBeat): string[] {
-  if (beat.kind === 'slide') return imageHashesIn(beat.segment.body);
+  if (beat.kind === 'slide') {
+    const beside = beat.media && !beat.media.dataUrl ? [beat.media.id] : [];
+    return [...imageHashesIn(beat.segment.body), ...beside];
+  }
   return beat.kind === 'image' && !beat.media.dataUrl && !isVideo(beat.media)
     ? [beat.media.id]
     : [];
@@ -68,6 +72,12 @@ async function videoOf(
   const still = { ...media, mimeType: 'image/jpeg', dataUrl: look.poster };
   return { beat: { ...beat, media: still }, clip: { blob: load.blob, seconds: look.seconds } };
 }
+
+/** Lets a layout settle: what is measured after it is what will be drawn. */
+const twoFrames = () =>
+  new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
 
 /** Where the stage shows its picture, as fractions of the stage. */
 function pictureOn(stage: HTMLElement) {
@@ -216,11 +226,15 @@ export function useDemoCapture(diagram: StageDiagram) {
           const stage = stageRef.current;
           let image: ImageBitmap | null = null;
           let at: ReturnType<typeof pictureOn> = null;
+          let isCutOff = false;
           if (stage) {
             // An image beat is not rendered until its picture has decoded.
             await Promise.all(
               Array.from(stage.querySelectorAll('img'), (img) => img.decode().catch(() => {})),
             );
+            // Text is made to fit once its images have their size.
+            if (stage.querySelector('img')) await twoFrames();
+            isCutOff = stage.querySelector(`[${CUT_OFF_ATTRIBUTE}]`) !== null;
             if (clip) at = pictureOn(stage);
             const dataUrl = await toPng(stage, {
               width,
@@ -235,6 +249,7 @@ export function useDemoCapture(diagram: StageDiagram) {
             plan: plan.frame,
             diagram: image,
             ...(clip && at ? { clip: { ...clip, at } } : {}),
+            ...(isCutOff ? { isCutOff } : {}),
           });
           i++;
         }

@@ -1,4 +1,6 @@
+import { markingColors } from '../../../domain/classification/marking';
 import {
+  BANNER_TEXT_SIZE,
   CAPTION_GAP,
   CAPTION_PADDING_X,
   CAPTION_PADDING_Y,
@@ -49,6 +51,7 @@ export async function loadCaptionFonts(theme: ExportTheme): Promise<void> {
     document.fonts?.load(`600 ${CAPTION_TITLE_SIZE}px ${theme.font}`),
     document.fonts?.load(`400 ${CAPTION_TEXT_SIZE}px ${theme.font}`),
     document.fonts?.load(`500 24px ${theme.font}`),
+    document.fonts?.load(`700 ${BANNER_TEXT_SIZE}px ${theme.font}`),
   ]);
 }
 
@@ -71,15 +74,16 @@ export function layoutFor(
   plans: readonly ScenarioFramePlan[],
   captions: boolean,
   theme: ExportTheme,
+  isMarked = false,
 ): FrameLayout {
-  if (!captions) return frameLayout(false, 0);
+  if (!captions) return frameLayout(false, 0, isMarked);
   const width = FRAME_WIDTH - CAPTION_PADDING_X * 2;
   const measure = measurer(ctx, narrationFont(theme));
   const lines = Math.max(
     0,
     ...plans.map((p) => (p.narration ? wrapText(p.narration, width, measure).length : 0)),
   );
-  return frameLayout(true, lines);
+  return frameLayout(true, lines, isMarked);
 }
 
 /** Truncates one line of text to fit, with an ellipsis. */
@@ -119,6 +123,22 @@ export function drawDiagram(
   ctx.restore();
 }
 
+/** The classification, in the bands above and below everything else. */
+function drawBanners(ctx: Ctx, height: number, marking: string, theme: ExportTheme): void {
+  const { background, color } = markingColors(marking);
+  ctx.font = `700 ${BANNER_TEXT_SIZE}px ${theme.font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const text = fit(ctx, marking, FRAME_WIDTH - CAPTION_PADDING_X * 2);
+  for (const y of [0, FRAME_HEIGHT - height]) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, y, FRAME_WIDTH, height);
+    ctx.fillStyle = color;
+    ctx.fillText(text, FRAME_WIDTH / 2, y + height / 2 + 1);
+  }
+  ctx.textAlign = 'left';
+}
+
 /**
  * Draws one complete frame - header, diagram, caption - in 1920x1080
  * units (the caller scales the canvas for a higher quality). The diagram fills its rectangle edge to edge: it was captured at
@@ -128,7 +148,7 @@ export function drawFrame(
   ctx: Ctx,
   layout: FrameLayout,
   step: CapturedStep,
-  context: { scenarioTitle: string; total: number },
+  context: { scenarioTitle: string; total: number; marking?: string },
   theme: ExportTheme,
 ): void {
   const { plan } = step;
@@ -138,12 +158,18 @@ export function drawFrame(
 
   drawDiagram(ctx, layout.diagram, step, theme);
 
+  if (layout.bannerHeight > 0 && context.marking) {
+    drawBanners(ctx, layout.bannerHeight, context.marking, theme);
+  }
+
   if (layout.headerHeight > 0) {
     const h = layout.headerHeight;
+    const top = layout.bannerHeight;
+    const middle = top + h / 2;
     ctx.fillStyle = theme.chrome;
-    ctx.fillRect(0, 0, FRAME_WIDTH, h);
+    ctx.fillRect(0, top, FRAME_WIDTH, h);
     ctx.fillStyle = theme.border;
-    ctx.fillRect(0, h - 1, FRAME_WIDTH, 1);
+    ctx.fillRect(0, top + h - 1, FRAME_WIDTH, 1);
     ctx.textBaseline = 'middle';
 
     const progress = `Step ${plan.index + 1} of ${context.total}`;
@@ -151,7 +177,7 @@ export function drawFrame(
     const progressWidth = ctx.measureText(progress).width;
     ctx.fillStyle = theme.textDim;
     ctx.textAlign = 'right';
-    ctx.fillText(progress, FRAME_WIDTH - CAPTION_PADDING_X, h / 2);
+    ctx.fillText(progress, FRAME_WIDTH - CAPTION_PADDING_X, middle);
     ctx.textAlign = 'left';
 
     // Scenario title, then the level in the dimmer color, sharing what is
@@ -160,14 +186,14 @@ export function drawFrame(
     ctx.font = `600 26px ${theme.font}`;
     ctx.fillStyle = theme.text;
     const title = fit(ctx, context.scenarioTitle || 'Scenario', available * 0.6);
-    ctx.fillText(title, CAPTION_PADDING_X, h / 2);
+    ctx.fillText(title, CAPTION_PADDING_X, middle);
     const titleWidth = ctx.measureText(title).width;
     ctx.font = `500 22px ${theme.font}`;
     ctx.fillStyle = theme.textDim;
     ctx.fillText(
       fit(ctx, plan.levelLabel, available - titleWidth - 32),
       CAPTION_PADDING_X + titleWidth + 32,
-      h / 2,
+      middle,
     );
   }
 

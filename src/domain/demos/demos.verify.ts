@@ -23,6 +23,7 @@ import {
 import {
   newDemo,
   newSegment,
+  withClassification,
   withCodeStateAdded,
   withCodeStateMoved,
   withCodeStateRemoved,
@@ -733,6 +734,83 @@ console.log('=== Media ===');
   assert(
     without?.kind === 'code' && !('outputLanguage' in without) && !('outputChanges' in without),
     'and anything malformed is left out',
+  );
+}
+
+{
+  console.log('=== Classification, slides with an image, captions and timelines ===');
+  const read = parseDemo({
+    id: 'x',
+    title: 'X',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    classification: ' cui ',
+    segments: [
+      {
+        id: 's',
+        kind: 'slide',
+        title: 'Split',
+        layout: 'split',
+        subtitle: 'Sub',
+        body: 'Text',
+        mediaId: 'hash-1',
+        caption: 'Shown',
+      },
+      { id: 'i', kind: 'image', title: '', mediaId: 'hash-1', caption: 'Shown' },
+      { id: 't', kind: 'timeline', title: 'T', entries: '2024: a\n2025: b', oneAtATime: true },
+      { id: 'n', kind: 'slide', title: '', layout: 'split', body: '', mediaId: 'not-here' },
+      { id: 'e', kind: 'timeline', title: '', entries: ' ' },
+    ],
+  })!;
+  assert(same(parseDemo(read), read), 'all of it is read back as it was written');
+  assert(read.classification === 'CUI', 'a classification is kept in capitals');
+  const without = (raw?: unknown) =>
+    parseDemo({ id: 'x', title: 'X', createdAt: '', segments: [], classification: raw })!;
+  assert(
+    !('classification' in without()) && without('').classification === '',
+    '"no marking" and nothing chosen stay two different things',
+  );
+  assert(
+    !('classification' in withClassification(read, undefined)) &&
+      withClassification(read, '').classification === '',
+    'and can both be chosen',
+  );
+  const shown = planDemoBeats(read, { scenarios, media: { 'hash-1': image } });
+  assert(
+    same(
+      shown.map((b) => [b.kind, b.title]),
+      [
+        ['slide', 'Split'],
+        ['image', 'Image 2'],
+        ['timeline', '2024 · a'],
+        ['timeline', '2025 · b'],
+        ['slide', 'Slide 4'],
+        ['placeholder', 'Timeline 5'],
+      ],
+    ),
+    'a timeline taken one at a time is a beat an entry, and an empty one says so',
+  );
+  assert(new Set(shown.map((b) => b.key)).size === shown.length, 'each beat has its own key');
+  assert(
+    shown[0].kind === 'slide' &&
+      shown[0].media?.id === 'hash-1' &&
+      countMissingReferences(shown) === 1,
+    'a slide has the image beside its text, and one that is gone is counted',
+  );
+  assert(
+    referencedMediaIds([{ ...read, segments: [read.segments[0]] }]).has('hash-1'),
+    'an image only a slide shows is kept',
+  );
+  const long = Array.from({ length: 14 }, (_, i) => `${2001 + i}: x`).join('\n');
+  const paged = planDemoBeats(
+    { ...read, segments: [{ id: 't', kind: 'timeline', title: 'T', entries: long }] },
+    { scenarios: [], media: {} },
+  );
+  assert(
+    same(
+      paged.map((b) => b.title),
+      ['T (1 of 3)', 'T (2 of 3)', 'T (3 of 3)'],
+    ),
+    'a long one goes on to more slides',
   );
 }
 

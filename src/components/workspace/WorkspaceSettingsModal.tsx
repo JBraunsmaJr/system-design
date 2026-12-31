@@ -6,7 +6,7 @@
  * a workspace and creating one are the switcher's job; this is where a
  * workspace is looked after, a section at a time:
  *
- *   - General: its name, its ticket ids, archiving it (WorkspaceGeneral),
+ *   - General: its name, its ticket ids, its marking, archiving it (WorkspaceGeneral),
  *   - Members: who is in it (WorkspaceAccess),
  *   - Documents: what is in it, and what was deleted (WorkspaceDocuments),
  *   - GitLab and Automation: for owners, where the store has them.
@@ -236,6 +236,7 @@ export function WorkspaceSettingsModal(props: WorkspaceSettingsModalProps) {
                   busy={change.busy}
                   onRename={rename}
                   onArchive={setArchived}
+                  onChanged={load}
                 />
               </Section>
               <Section id="members" shown={shown}>

@@ -193,6 +193,10 @@ CREATE TABLE IF NOT EXISTS workspaces (
 -- Two workspaces must not look the same in a list.
 CREATE UNIQUE INDEX IF NOT EXISTS workspaces_name_idx ON workspaces (lower(name));
 
+-- What its demos are marked with ("CUI") unless one says otherwise. A label
+-- the editor shows; it decides nothing about access. NULL for none.
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS classification TEXT;
+
 -- People added individually. Someone who is in only through a group has no
 -- row here.
 CREATE TABLE IF NOT EXISTS workspace_members (

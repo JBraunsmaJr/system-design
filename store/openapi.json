@@ -735,7 +735,8 @@
         }
       },
       "patch": {
-        "summary": "Rename a workspace",
+        "summary": "Rename a workspace, or change its classification marking",
+        "description": "Send `name` or `classification`, one at a time.",
         "operationId": "renameWorkspace",
         "tags": ["Workspaces"],
         "x-required-role": "owner",
@@ -782,9 +783,13 @@
                   "name": {
                     "type": "string",
                     "maxLength": 120
+                  },
+                  "classification": {
+                    "description": "What the workspace's demos are marked with unless one says otherwise. Null for none.",
+                    "type": ["string", "null"],
+                    "maxLength": 80
                   }
-                },
-                "required": ["name"]
+                }
               }
             }
           }
@@ -7565,6 +7570,10 @@
             "type": ["string", "null"],
             "format": "date-time"
           },
+          "classification": {
+            "description": "What its demos are marked with unless one says otherwise. A label, not access control.",
+            "type": ["string", "null"]
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -7604,7 +7613,15 @@
             ]
           }
         },
-        "required": ["workspaceId", "name", "createdAt", "archivedAt", "role", "via"]
+        "required": [
+          "workspaceId",
+          "name",
+          "createdAt",
+          "archivedAt",
+          "classification",
+          "role",
+          "via"
+        ]
       },
       "Member": {
         "type": "object",

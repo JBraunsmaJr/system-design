@@ -44,6 +44,8 @@ export interface CapturedStep {
   diagram: ImageBitmap | null;
   /** A video to play over the picture, which shows its first frame. */
   clip?: StepClip;
+  /** Some of the text did not fit in the picture. */
+  isCutOff?: boolean;
 }
 
 export interface StepClip {

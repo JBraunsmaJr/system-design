@@ -11,13 +11,14 @@ change.
 Open the **Demos** tab and choose **New demo**. A demo is a list of **segments**, shown on the left. Add one with the
 buttons under **Add**; it is placed after the segment that is open.
 
-| Segment        | What it shows                                                                                                   |
-| -------------- | --------------------------------------------------------------------------------------------------------------- |
-| Slide          | A title and a body written in Markdown, [images](./requirement#images) included. A **Title** layout centers it. |
-| Scenario       | One of the document's [scenarios](./diagram#_3-scenarios-presentation-mode), by name.                           |
-| Code           | A code snippet that changes from one state to the next.                                                         |
-| Image or video | One PNG, JPEG, WebP or GIF image, scaled down if it is large, or one MP4 or WebM video.                         |
-| Plan           | Part of the [plan](./timeline): a Gantt chart, a summary of a PI or a sprint, or where the features stand.      |
+| Segment        | What it shows                                                                                              |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| Slide          | A title, a subtitle and text written in Markdown. See [Slides](#slides).                                   |
+| Scenario       | One of the document's [scenarios](./diagram#_3-scenarios-presentation-mode), by name.                      |
+| Code           | A code snippet that changes from one state to the next.                                                    |
+| Image or video | One PNG, JPEG, WebP or GIF image, scaled down if it is large, or one MP4 or WebM video.                    |
+| Timeline       | Dates and what happened on each. See [Timelines](#timelines).                                              |
+| Plan           | Part of the [plan](./timeline): a Gantt chart, a summary of a PI or a sprint, or where the features stand. |
 
 To change the order, drag a segment up or down the list; a line shows where it will land. With the keyboard, focus a
 segment and press Alt+Up or Alt+Down. Press Escape while dragging to leave it where it was.
@@ -29,10 +30,74 @@ Drag the edge of either side panel to make it wider or narrower - useful when yo
 edge to put it back. The widths are remembered in your browser.
 
 Each stop of the presentation is a **beat**. A slide, an image or a plan summary is one beat. A scenario has a beat for each of its
-steps, and a code segment has a beat for each of its states.
+steps, a code segment has a beat for each of its states, and a long timeline has a beat for every six entries.
 
 If a scenario or an image a segment refers to is deleted, the segment stays in the demo and shows a placeholder that
 names what is missing.
+
+## Slides
+
+A slide has a **Layout**:
+
+- **Title** centers the title and subtitle, for an opening or a new part.
+- **Content** has a title, a subtitle and text.
+- **Content with an image beside it** has the image on the right, with a caption under it if you want one.
+
+The text is Markdown: lines that start with `- ` become a list, `**bold**` is bold, and tables and
+[images](./requirement#images) work too. The look is the same on every slide; there are no fonts to pick or boxes to
+place.
+
+Text that is too long for the slide is made a little smaller. If it still doesn't fit, the editor says so: shorten it
+or carry on with another slide. An export tells you which slides have text that doesn't fit.
+
+An **Image or video** segment can have a **Caption** as well, when it shows an image. The caption is on the slide,
+under the image. **Narration** is what you say about it, and is shown below the slide.
+
+## Timelines
+
+A **Timeline** segment lists dates from top to bottom. Type or paste one entry per line, the date first:
+
+```
+2024 OCT: Published prototype MVP
+2025 Q2: Pilot with two teams
+2025-09-15: Security review
+2026: General availability
+```
+
+A year, a quarter (`Q2`), a half (`H1`), a month, a day, or a range such as `2024 OCT - DEC` are all understood, with a
+colon or a dash before the text. Two columns copied from a spreadsheet work too.
+
+The entries are put in order, and each year is written once. Entries still to come have an open dot, and a line marks
+today if it falls between two entries. They are spaced evenly, not by how far apart the dates are. A line whose date
+isn't recognized is shown as you typed it, where you typed it, and the editor counts those lines.
+
+Six entries fit on a slide, and a longer list continues on the next one. Turn on the option to go through them **one at
+a time** to give each entry a beat of its own, with the others dimmed.
+
+## Classification
+
+A demo can carry a classification marking, such as **CUI**: a thin banner at the top and bottom of every slide. It is
+there in the preview, when presenting, for everyone following live, and in every export. The name of an exported file
+starts with it too, for example `CUI_sign-in-review.pdf`.
+
+In a workspace, an owner sets the marking once in the
+[workspace's settings](./workspaces#classification) and every demo has it. To use another for one demo, choose it under
+**Classification**, below the demo's title: a common marking, **Something else…** for your own text, or **No marking**.
+Outside a workspace a demo has no marking until you choose one.
+
+You are warned, while editing and again when you export, if:
+
+- the demo has no marking, or a lower one, and the workspace has one. When either isn't one of the common markings the
+  editor can't tell which is lower, so it warns whenever they differ;
+- it plays another demo that has a different marking;
+- the workspace's marking couldn't be checked, for example because you are offline. The last one known is used. If none is
+  known, the banners read **CLASSIFICATION NOT CHECKED** until it can be checked or you choose one for the demo.
+
+The marking is a label. It does not limit who can open or export anything. The banners are also the only marking added:
+if your security office wants a designation block ("Controlled by…") or portion marks, type them on your slides.
+
+Exporting a scenario by itself or the diagram as an image does not add a marking. To get a marked scenario, put it in a
+demo and export that.
 
 ## Showing the plan
 
@@ -252,7 +317,7 @@ MP4 with H.264 video plays almost everywhere. A video your browser cannot play i
 Choose **Export** to save the demo as an MP4 video, an animated GIF, PDF slides or a PNG image for each beat. The
 choices are the same as for exporting a scenario.
 
-A slide shows its own title, so its caption carries only the narration, and a slide without narration has no
+A slide or a timeline shows its own title, so its caption carries only the narration, and a slide without narration has no
 caption at all.
 
 **Quality** sets how many pixels the pictures are rendered with. The layout is the same at every quality; a higher
