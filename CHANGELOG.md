@@ -48,12 +48,14 @@ Upgrade the store together with the editor, the new notifications come from it.
 - [MINOR] Filter by what the merge requests need: blocked, in review, ready to merge, merged or none. Only shows up if
   the workspace is connected to GitLab.
 - [MINOR] **My work** is on the workspace's **Tickets** tab too.
+- [MINOR] The **Cards** view is gone from **Tickets** and **Requirements**, **Table** and **Split** do the job better. If
+  you had it on, you'll get the table.
+- [PATCH] The table is quicker when there are hundreds of tickets.
 - [PATCH] **No description** only counts work that isn't finished, nobody goes back to describe the rest.
 - [PATCH] **Promote this document** works with more than 100 tickets. It used to say the store couldn't be reached.
 - [PATCH] Long lists of relationships and children scroll on their own now, so an epic with 80 tickets doesn't push its
   comments way down the page. Same for the finished work in a release.
 - [PATCH] In **Split**, the list marks the tickets whose merge requests need something.
-- [PATCH] The buttons at the top of a card wrap to a second line instead of being cut off.
 - [PATCH] The workspace says "tickets" where it used to say "requirements", and a description is called **Description**
   everywhere, not **Statement** in some places.
 
@@ -61,6 +63,8 @@ Upgrade the store together with the editor, the new notifications come from it.
 
 - [MINOR] **What's next**, **Planning poker** and **Scrum** are in one **Meetings** menu. When a planning poker session is
   on, it still gets its own button so you can join.
+- [MINOR] Once a sprint is over, its finished tickets fold into one line, like "42 done". Click it to see them.
+- [MINOR] Gantt has a **Collapse all**, and it remembers how you grouped it and what you folded.
 - [PATCH] Sprint dates read like "Dec 12 – Dec 25, 2026". In the list of sprints, the start matches the date box next to it.
 - [PATCH] A ticket that's in no sprint is in the **Backlog** everywhere, not "Unassigned" in the sprint menu.
 - [PATCH] A ticket's links are under **Merge requests and links**, it used to say pull requests.

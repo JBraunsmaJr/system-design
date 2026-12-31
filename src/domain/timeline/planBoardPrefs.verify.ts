@@ -100,6 +100,24 @@ globals.localStorage = {
   );
 }
 
+// === Gantt ===
+{
+  savePlanBoardPrefs('gantt', { ganttGrouping: 'epic', ganttFoldedGroups: ['epic-EPIC-1'] });
+  const kept = loadPlanBoardPrefs('gantt');
+  assert(
+    kept.ganttGrouping === 'epic' && kept.ganttFoldedGroups?.join() === 'epic-EPIC-1',
+    'how Gantt is grouped is kept, with the groups that are folded',
+  );
+  entries.set(
+    'system-design-editor:plan-board:bad-gantt',
+    JSON.stringify({ ganttGrouping: 'color', ganttFoldedGroups: 'all' }),
+  );
+  assert(
+    JSON.stringify(loadPlanBoardPrefs('bad-gantt')) === '{}',
+    'and malformed values are dropped',
+  );
+}
+
 // === normalizeBoardFilter ===
 {
   assert(normalizeBoardFilter(null) === SHOW_EVERYTHING, 'null is show-everything');

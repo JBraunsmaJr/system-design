@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { type DevServers, startDevServers } from './lib/devServers';
 import { ADMIN_GROUP, startImageStore } from './lib/imageStoreServer';
 import { createWorkspace, openLocationMenu, showWorkspace } from './lib/locationMenu';
+import { editDescription, itemDetail, itemRow, openItem } from './lib/requirementsTable';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -98,16 +99,14 @@ async function run() {
     const toRequirements = async (page: Page) => {
       await page.click('button[title^="Requirements"]');
       await page.waitForSelector('.requirements-view__search-input');
-      await page.click('button:has(span:text-is("Cards"))');
       await page.waitForSelector('[data-requirement-id]');
+      for (const id of ['REQ-1', 'TICKET-1']) {
+        if ((await itemRow(page, id).count()) > 0) await openItem(page, id);
+      }
     };
-    const card = (page: Page, id: string) => page.locator(`[data-requirement-id="${id}"]`).first();
+    const card = itemDetail;
     const edit = async (page: Page, id: string) => {
-      await card(page, id)
-        .locator('.requirement-card__body-wrap')
-        .dblclick({ position: { x: 5, y: 5 } });
-      const area = card(page, id).locator('.requirement-editor__textarea');
-      await area.waitFor();
+      const area = await editDescription(page, id);
       await area.press('Control+End');
       return area;
     };
@@ -431,6 +430,7 @@ async function run() {
     await vic.goto(ada.url());
     await ready(vic);
     await toRequirements(vic);
+    await openItem(vic, 'TICKET-1');
     await chip(vic, 'TICKET-1', 'artifacts').waitFor();
     const got = await downloaded(vic, () => chip(vic, 'TICKET-1', 'artifacts').click());
     check(
@@ -455,6 +455,7 @@ async function run() {
     await shot(vic, '06-viewer');
     await vic.context().route(`${theStore.origin}/v2/**/files/*`, (route) => route.abort());
     await vic.click('button[title^="Requirements"]');
+    await openItem(vic, 'TICKET-1');
     await chip(vic, 'TICKET-1', 'artifacts').click();
     check(
       await eventually(async () =>

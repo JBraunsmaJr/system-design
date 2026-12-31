@@ -566,7 +566,7 @@ export type ItemMarkdownField = (typeof ITEM_MARKDOWN_FIELDS)[number];
 
 /** Updates all references to `oldId` in every markdown field of every item
  * (see ITEM_MARKDOWN_FIELDS). An item with nothing to rewrite keeps its
- * exact object, which RequirementCard's memoization depends on. */
+ * exact object, which the table's memoized rows depend on. */
 export function updateItemReferencesInItems(
   items: RequirementItem[],
   oldId: string,

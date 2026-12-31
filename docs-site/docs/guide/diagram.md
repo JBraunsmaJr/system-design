@@ -306,7 +306,7 @@ Architectural components do not exist in isolation; they implement specific func
 - **Color-Coded Badges**: Linked requirements appear as colored pills in the Inspector, reflecting their configured requirement type (e.g., Functional, Security, Reliability).
 - **Jump to Requirement**: Click any requirement pill label to immediately switch to the **Requirements View** and focus on that requirement's full description, acceptance criteria, and metadata.
 - **Unlinking**: Click the `×` button on any pill to remove the link from the component without modifying the requirement itself.
-- **Bi-Directional Traceability**: Inside the **Requirements View**, each requirement card displays its connected diagram components under **Linked Diagrams & Components**, enabling team members to jump back and forth between design models and specifications.
+- **Bi-Directional Traceability**: Inside the **Requirements View**, each open item displays its connected diagram components under **Linked Diagrams & Components**, enabling team members to jump back and forth between design models and specifications.
 
 ---
 

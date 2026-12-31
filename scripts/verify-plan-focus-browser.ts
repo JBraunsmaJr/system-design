@@ -15,6 +15,7 @@
 import { type Browser, chromium, type Page } from 'playwright';
 import { resolve } from 'path';
 import { type DevServers, startDevServers } from './lib/devServers';
+import { showFinished } from './lib/planBoard';
 
 let failures = 0;
 
@@ -171,6 +172,7 @@ async function run() {
     await p.setViewportSize({ width: 1600, height: 1000 });
 
     console.log('=== Leaving ===');
+    await showFinished(p);
     await p.click('.pi-board-column .pi-board-item >> nth=0');
     await p.waitForSelector('.modal-overlay');
     await p.keyboard.press('Escape');

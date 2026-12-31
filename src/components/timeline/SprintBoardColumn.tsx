@@ -5,12 +5,14 @@ import {
 } from '../../domain/timeline/planDates';
 import { useCanEdit } from '../requirements/canEditContext';
 import { useWorkflow } from '../requirements/workflowContext';
+import { isClosed } from '../../domain/requirements/workflow';
 import { useMemo, useRef, useState } from 'react';
 import { useDragOverState } from './useDragOverState';
-import { AlertTriangle, Bug, CircleSlash, Target } from 'lucide-react';
+import { AlertTriangle, Bug, ChevronDown, ChevronRight, CircleSlash, Target } from 'lucide-react';
 import {
   type CapacityReservation,
   getSprintActiveReservations,
+  todayISO,
   type Sprint,
 } from '../../domain/timeline/programIncrements';
 import {
@@ -144,6 +146,16 @@ export function SprintBoardColumn({
     if (!filteredChildItemIds) return items;
     return items.filter((item) => filteredChildItemIds.has(item.id));
   }, [items, filteredChildItemIds]);
+
+  // What was finished in a sprint that is over is history, and there is more
+  // of it every sprint: it is counted, and a click away.
+  const [showsDone, setShowsDone] = useState(false);
+  const isOver = Boolean(range && range.endDate < todayISO());
+  const doneCount = isOver ? visibleItems.filter((item) => isClosed(workflow, item)).length : 0;
+  const shownItems =
+    doneCount > 0 && !showsDone
+      ? visibleItems.filter((item) => !isClosed(workflow, item))
+      : visibleItems;
 
   // Work set aside that is still in this sprint: said at the top, with a
   // way to move all of it off at once.
@@ -353,6 +365,18 @@ export function SprintBoardColumn({
       )}
       {dropError && <p className="pi-board-column__drop-error">{dropError}</p>}
       <div className="pi-board-column__items">
+        {doneCount > 0 && (
+          <button
+            type="button"
+            className="pi-board-column__done"
+            aria-expanded={showsDone}
+            title={`${showsDone ? 'Hide' : 'Show'} what was finished in ${sprint.name}`}
+            onClick={() => setShowsDone(!showsDone)}
+          >
+            {showsDone ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            {doneCount} done
+          </button>
+        )}
         {visibleItems.length === 0 ? (
           <div className="pi-board-column__empty">
             {isBlocked
@@ -364,7 +388,7 @@ export function SprintBoardColumn({
                   : 'No requirements assigned'}
           </div>
         ) : (
-          visibleItems.map((item) => {
+          shownItems.map((item) => {
             const type = getItemType(requirements, item.typeId);
             const category = item.categoryId
               ? requirements.categories.find((c) => c.id === item.categoryId)

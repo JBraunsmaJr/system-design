@@ -1,5 +1,5 @@
 /**
- * Collapsible cards, remembered relationship types, the split view, stored
+ * Remembered relationship types, the split view, stored
  * view preferences and peek excerpts. Run with:
  *
  *   npx tsx --tsconfig tsconfig.app.json src/components/requirements/RequirementsViewLayout.verify.tsx
@@ -7,7 +7,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import React from 'react';
 import { RequirementsView } from './RequirementsView';
-import { RequirementCard } from './RequirementCard';
 import { RelationshipManager } from './RelationshipManager';
 import { RequirementsOutline } from './RequirementsOutline';
 import { buildEpicTree } from '../../domain/requirements/requirementsHierarchy';
@@ -50,71 +49,6 @@ const doc: RequirementsDocument = {
   ],
   nextSequence: {},
 };
-
-const cardProps = {
-  doc,
-  programIncrements: [],
-  onUpdateItem: () => {},
-  onDeleteItem: () => {},
-  onNavigateToItem: () => {},
-  onCreateAndAssignCategory: () => {},
-  onDeleteCategory: () => {},
-  onAddRelationship: () => null,
-  onDeleteRelationship: () => {},
-};
-
-console.log('=== Collapsible cards ===');
-{
-  const expanded = renderToStaticMarkup(
-    React.createElement(RequirementCard, {
-      ...cardProps,
-      item: doc.items[0],
-      onToggleCollapsed: () => {},
-    }),
-  );
-  assert(
-    expanded.includes('aria-label="Collapse EPIC-1"') && expanded.includes('aria-expanded="true"'),
-    'a collapsible card has a collapse toggle in its header',
-  );
-  assert(expanded.includes('relationship-manager'), 'an expanded card shows its relationships');
-
-  const collapsed = renderToStaticMarkup(
-    React.createElement(RequirementCard, {
-      ...cardProps,
-      item: doc.items[0],
-      isCollapsed: true,
-      onToggleCollapsed: () => {},
-    }),
-  );
-  assert(
-    collapsed.includes('requirement-card is-collapsed') &&
-      collapsed.includes('aria-label="Expand EPIC-1"'),
-    'a collapsed card is marked collapsed and offers Expand',
-  );
-  assert(
-    collapsed.includes('Checkout') &&
-      !collapsed.includes('requirement-body') &&
-      !collapsed.includes('relationship-manager'),
-    'a collapsed card keeps its title but hides the body and relationships',
-  );
-
-  const notCollapsible = renderToStaticMarkup(
-    React.createElement(RequirementCard, { ...cardProps, item: doc.items[0], isCollapsed: true }),
-  );
-  assert(
-    notCollapsible.includes('requirement-body') && !notCollapsible.includes('Collapse EPIC-1'),
-    'without onToggleCollapsed (the split view’s open item) a card is always expanded',
-  );
-
-  const openable = renderToStaticMarkup(
-    React.createElement(RequirementCard, {
-      ...cardProps,
-      item: doc.items[2],
-      onOpenItem: () => {},
-    }),
-  );
-  assert(openable.includes('aria-label="Open TICKET-1"'), 'child cards can offer an Open button');
-}
 
 console.log('=== Remembered relationship type ===');
 {
@@ -183,9 +117,8 @@ console.log('=== Split view ===');
   assert(
     html.includes('Children <span class="requirements-split__children-count">2</span>') &&
       html.includes('title="Open EPIC-2"') &&
-      html.includes('title="Open TICKET-1"') &&
-      !html.includes('class="requirement-card'),
-    "the open item's children are listed beneath it as rows that open, not as cards",
+      html.includes('title="Open TICKET-1"'),
+    "the open item's children are listed beneath it as rows that open",
   );
   assert(
     html.includes('class="child-quick-add"'),
@@ -193,13 +126,9 @@ console.log('=== Split view ===');
   );
   assert(
     html.includes('>Table</span>') &&
-      html.includes('>Cards</span>') &&
-      html.includes('>Split</span>'),
-    'the toolbar offers Table, Cards and Split',
-  );
-  assert(
-    !html.includes('aria-label="Collapse all cards"'),
-    'folding every card is not offered where there are no cards',
+      html.includes('>Split</span>') &&
+      !html.includes('>Cards</span>'),
+    'the toolbar offers Table and Split',
   );
   assert(
     /aria-label="Group by: (Type|Category|Epic)"/.test(html) && !html.includes('<select'),
@@ -309,7 +238,7 @@ console.log('=== Stored view preferences ===');
     key: () => null,
     length: 0,
   };
-  saveRequirementsViewPrefs('doc-a', { groupBy: 'epic', collapsedIds: ['EPIC-1'] });
+  saveRequirementsViewPrefs('doc-a', { groupBy: 'epic', foldedIds: ['EPIC-1'] });
   saveRequirementsViewPrefs('doc-a', {
     layout: 'split',
     lastVerbByTypeId: { epic: 'blocks::forward' },
@@ -318,7 +247,7 @@ console.log('=== Stored view preferences ===');
   assert(
     a.groupBy === 'epic' &&
       a.layout === 'split' &&
-      a.collapsedIds?.[0] === 'EPIC-1' &&
+      a.foldedIds?.[0] === 'EPIC-1' &&
       a.lastVerbByTypeId?.epic === 'blocks::forward',
     'preferences merge across saves and round-trip',
   );
@@ -328,12 +257,21 @@ console.log('=== Stored view preferences ===');
   );
   store.set(
     'system-design-editor:requirements-view:doc-c',
-    JSON.stringify({ groupBy: 'nonsense', layout: 'split', collapsedIds: 'not-a-list' }),
+    JSON.stringify({ groupBy: 'nonsense', layout: 'split', foldedIds: 'not-a-list' }),
   );
   const c = loadRequirementsViewPrefs('doc-c');
   assert(
-    c.groupBy === undefined && c.layout === 'split' && c.collapsedIds === undefined,
+    c.groupBy === undefined && c.layout === 'split' && c.foldedIds === undefined,
     'a malformed field is dropped without discarding the valid ones',
+  );
+  store.set(
+    'system-design-editor:requirements-view:doc-cards',
+    JSON.stringify({ groupBy: 'epic', layout: 'list' }),
+  );
+  const cards = loadRequirementsViewPrefs('doc-cards');
+  assert(
+    cards.layout === undefined && cards.groupBy === 'epic',
+    'someone who had chosen Cards, which is gone, gets the table and keeps the rest',
   );
   store.set('system-design-editor:requirements-view:doc-d', '{not json');
   assert(

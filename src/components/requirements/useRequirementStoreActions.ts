@@ -15,11 +15,11 @@ export interface UseRequirementStoreActionsOptions {
  * Moved unchanged from RequirementsView.tsx.
  *
  * PERFORMANCE: the useCallback'd handlers here are passed to EVERY
- * RequirementCard, whose memo comparator checks them by identity. They
+ * row, which is memoized and so checks them by identity. They
  * read the store through requirementsStoreRef rather than listing
  * requirementsStore as a dependency, because App recreates the store object
  * on every requirements change: listing it would give each handler a new
- * identity on every edit and re-render every card. Keep new handlers here
+ * identity on every edit and re-render every row. Keep new handlers here
  * following the same pattern.
  *
  * The type-management handlers (onAddCustomType and friends) are plain
@@ -99,10 +99,8 @@ export function useRequirementStoreActions({
     requirementsStoreRef.current.deleteCategory(categoryId);
   }, []);
 
-  // One instance shared by every card, rather than a fresh arrow per
-  // card per render. RequirementCard compares this by identity in its
-  // memo comparator, so a per-card closure would make that comparison
-  // always fail and defeat memoization for the whole list.
+  // One instance shared by every open item, rather than a fresh arrow per
+  // item per render.
   // onFocusedItemChange is a useState setter from App, so it's stable
   // and this callback is too.
   const onEditingChange = useCallback(

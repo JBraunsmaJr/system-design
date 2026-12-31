@@ -164,24 +164,8 @@ console.log('\n=== Grouped by epic ===');
   assert(html.includes('No epic'), 'items under no epic get a heading');
 }
 
-console.log('\n=== The other layouts are still there ===');
+console.log('\n=== The other layout is still there ===');
 {
-  const cards = render({ initialLayout: 'list', initialGroupBy: 'type' });
-  assert(
-    cards.includes('title="Verification: Test - Verified') &&
-      cards.includes('title="Verification: Not verified'),
-    'cards: a requirement has a verification control',
-  );
-  assert(
-    (cards.match(/title="Verification:/g) ?? []).length === 2,
-    'cards: and only requirements do',
-  );
-  assert(cards.includes('No criteria'), 'cards: a requirement with no criteria is flagged');
-  assert(!cards.includes('role="table"'), 'cards: no table');
-  assert(
-    (cards.match(/class="requirement-card[ "]/g) ?? []).length === 4,
-    'cards: a card per item',
-  );
   const split = render({ initialLayout: 'split', initialGroupBy: 'type' });
   assert(split.includes('requirements-split'), 'split: the outline and detail');
 
@@ -482,14 +466,14 @@ console.log("\n=== A workspace's columns are a ticket's ===");
     'and nothing about a diagram or verification, which it has none of',
   );
   assert(
-    ticket.includes('aria-label="Assigned to Ana Ruiz"') &&
-      ticket.includes('status-picker__trigger'),
-    'and both can be changed where they are',
+    !ticket.includes('picker__chevron') && !ticket.includes('aria-label="Assigned to'),
+    'without the menus to change them, which are made when someone points at the row',
   );
   assert(
     !rowOf(html, 'EPIC-1').includes('sprint-picker__trigger'),
     'on work only: an epic is in no sprint',
   );
+  // A DOM is needed to point at one: verify-workspace-tickets-browser.ts does.
   assert(html.includes('Search tickets...'), 'they are called tickets');
   const inDocument = view('d');
   assert(
@@ -501,7 +485,7 @@ console.log("\n=== A workspace's columns are a ticket's ===");
 
 console.log('\n=== Someone who cannot change it ===');
 {
-  const view = (canEdit: boolean, layout: 'table' | 'list' | 'split') =>
+  const view = (canEdit: boolean, layout: 'table' | 'split') =>
     renderPlain(
       <CanEditContext.Provider value={canEdit}>
         <RequirementsView
@@ -517,13 +501,12 @@ console.log('\n=== Someone who cannot change it ===');
     );
   const offered =
     /aria-label="(Delete|Remove|Add|Edit|Manage|Convert)|Add relationship|Write a description|Double-click|>Select</;
-  for (const layout of ['table', 'list', 'split'] as const) {
+  for (const layout of ['table', 'split'] as const) {
     assert(offered.test(view(true, layout)), `${layout}: an editor is offered changes`);
     const found = offered.exec(view(false, layout));
     assert(found === null, `${layout}: a viewer is not (${found?.[0] ?? ''})`);
   }
-  const cards = view(false, 'list');
-  assert(cards.includes('Ana Ruiz') && cards.includes('In Progress'), 'and sees what is set');
+  assert(view(false, 'table').includes('In Progress'), 'and sees what is set');
 }
 
 console.log('\n=== Grouped and sorted by what work has ===');

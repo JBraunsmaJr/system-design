@@ -110,6 +110,8 @@ async function run() {
     await p.waitForSelector('.pi-board-column');
     const column = p.locator('.pi-board-column').first();
     const before = ((await column.locator('.pi-board-column__header').textContent()) ?? '').trim();
+    // Finished work of a sprint that is over is folded away.
+    await column.locator('.pi-board-column__done').click();
     await column.locator('.pi-board-item').first().click();
     await p.waitForSelector('.requirement-detail-modal .status-picker__trigger');
     await p.click('.requirement-detail-modal .status-picker__trigger');
@@ -154,7 +156,7 @@ async function run() {
     await p.click('.filter-menu__option:has-text("Cancelled")');
     await p.waitForTimeout(300);
     check(
-      (await p.locator('.requirement-card, .requirements-table__row').count()) === 1,
+      (await p.locator('.requirements-table__row').count()) === 1,
       'and finds the one cancelled ticket',
     );
   } finally {

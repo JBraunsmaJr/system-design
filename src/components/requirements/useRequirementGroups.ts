@@ -91,9 +91,8 @@ const NO_INCREMENTS: readonly ProgramIncrement[] = [];
  * lookups navigation needs. Moved unchanged from RequirementsView.tsx.
  *
  * PERFORMANCE: every value here is a useMemo, and several reach every
- * RequirementCard (linkedNodesByItemId, hierarchyIndex). Their identity must
- * only change when their inputs do - RequirementCard's memo comparison
- * depends on it.
+ * row (linkedNodesByItemId). Their identity must only change when their
+ * inputs do: the rows are memoized.
  *
  * Performance contract: this hook runs inside RequirementsView's render,
  * so it adds no component and no render. Everything it returns is state, a
@@ -121,9 +120,9 @@ export function useRequirementGroups({
   const workflow = useWorkflow();
   const filterActive = isFilterActive(filter);
   /**
-   * Computed once for every item here, rather than each RequirementCard
+   * Computed once for every item here, rather than each row
    * independently walking the whole diagram tree for just its own item -
-   * see findAllLinkedNodes's own doc comment for why that per-card
+   * see findAllLinkedNodes's own doc comment for why that per-item
    * approach doesn't scale with the number of items in this list.
    */
   const linkedNodesByItemId = useMemo(

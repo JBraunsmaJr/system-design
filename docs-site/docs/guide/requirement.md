@@ -49,7 +49,7 @@ Click **Types** in the toolbar to open the item type manager.
 
 - **Built-in Types**: Default types include _Requirement (`REQ`)_, _Goal (`GOAL`)_, _Constraint (`CON`)_, _Assumption (`ASM`)_, _Risk (`RISK`)_, _Epic (`EPIC`)_, _Dependency (`DEP`)_, and _Ticket (`TICKET`)_.
 - **Custom Types**: Define your own item types with custom labels, ID prefixes (e.g., `SEC` for Security), badge colors, and workable status toggles.
-- **Color Coding**: Each type has a distinct color used across requirement cards, diagram badges, and filter views.
+- **Color Coding**: Each type has a distinct color used across item lists, diagram badges, and filter views.
 
 ### Managing Relationship Types
 
@@ -63,14 +63,14 @@ Click **Relationships** in the toolbar to view and customize relationship types.
 
 ### Linking Items Together
 
-Inside any requirement card, expand the relationship section to establish links between items.
+Open an item to establish links between it and others, under **Relationships**.
 
 ![Add Relationship](../images/requirement/add-relationship.png)
 
 1. Select the relationship type (e.g., _Blocks_, _Depends on_, _Parent of_).
 2. Search and select the target requirement item by ID or title.
 3. The relationship appears on both items automatically, displaying the proper forward or inverse label.
-4. Click any linked item ID to jump directly to that requirement card.
+4. Click any linked item to jump directly to it.
 
 ---
 
@@ -82,7 +82,7 @@ Organize large requirement catalogs into functional domains and toggle view layo
 
 ### Assigning Categories
 
-- Click the **Category** pill on any requirement card.
+- Click the **Category** pill on an open item.
 - Select an existing category or type a new name to create and assign it immediately.
 - Categories help group requirements by functional subsystem (e.g., _Authentication_, _Payments_, _Data Pipeline_, _Infrastructure_).
 
@@ -99,7 +99,7 @@ Choose how items are grouped with **Group by** in the toolbar:
 
 ### Layouts
 
-The **Table / Cards / Split** buttons in the toolbar choose how the items are laid out:
+The **Table / Split** buttons in the toolbar choose how the items are laid out:
 
 - **Table** (the default): one line per item with its type, priority, status, the components linked to it and how
   it is verified. Each group's heading shows how much of it is verified. Click a line to open the item beneath it;
@@ -107,11 +107,10 @@ The **Table / Cards / Split** buttons in the toolbar choose how the items are la
   an epic's title folds them away. A workspace's **Tickets** have
   [columns of their own](./workspaces#the-workspace-s-own-view).
   - **Sort** by clicking a column's name. Click it again to turn the order around, and a third time to put it back.
-    Items with nothing in that column come last either way. **Sort by** in the toolbar does the same for cards and the
+    Items with nothing in that column come last either way. **Sort by** in the toolbar does the same for the
     split view.
   - **Change** a priority or a work item's status by clicking it in its line. In a workspace's **Tickets**, that goes
     for the sprint, assignee and points too.
-- **Cards**: every item as a full card in one scrolling column.
 - **Split**: an outline on the left and the open item as a page on the right, with its children listed below; click
   a child to open it. Outline rows show whether a descriptive item is on the diagram, and the status of work items,
   decisions and verification.
@@ -272,7 +271,7 @@ item's verification and its note.
 ### Tags
 
 Tags are free-form labels (_security_, _tech-debt_, _q3_) for anything a category or type doesn't capture - an item
-can have any number of them, and every item type can be tagged. Click **+ Tag** under a card's title, type, and press
+can have any number of them, and every item type can be tagged. Click **+ Tag** on an open item, type, and press
 **Enter** (or a comma to add several). Tags already used in the document are suggested as you type, and they match
 ignoring case. Click a tag's **×** to remove it.
 
@@ -299,7 +298,7 @@ doesn't change what collaborators see.
 
 ### Changing Many Items at Once
 
-Click **Select** in the toolbar. Each card (and, in the split view, each outline row) gets a checkbox; **Shift**-click
+Click **Select** in the toolbar. Each row (and, in the split view, each outline row) gets a checkbox; **Shift**-click
 a second one to select everything in between, or use **Select all**. Then, in the bar that appears:
 
 - **Status…**, **Sprint…** (including _Backlog_) and **Assignee…** set work items; requirements and goals in the
@@ -360,7 +359,7 @@ Files are not checked for viruses. Treat one as you would an attachment in an em
 
 - Type `#` in the markdown editor to trigger auto-complete for any existing requirement ID.
 - The editor resolves references like `#REQ-1` or `#TICKET-4` into interactive navigation buttons.
-- Clicking a reference in rendered markdown instantly scrolls to and highlights the target requirement card.
+- Clicking a reference in rendered markdown instantly scrolls to and highlights the target item.
 
 ---
 
@@ -375,7 +374,7 @@ The toolbar search filter provides fast lookup across the entire requirements re
   - `Enter` / `F3` / `Cmd + G`: Jump to next match.
   - `Shift + Enter` / `Shift + F3`: Jump to previous match.
   - `Escape`: Clear search query.
-- **Visual Highlight**: Matched terms are highlighted across card headers and descriptions.
+- **Visual Highlight**: Matched terms are highlighted in IDs and titles.
 
 ---
 
@@ -387,7 +386,7 @@ The requirements view is tightly integrated with the diagram canvas, ensuring ev
 
 ### Viewing Connected Components
 
-Each requirement card includes a **Linked Diagrams & Components** section displaying all canvas nodes associated with that requirement.
+Each open item includes a **Linked Diagrams & Components** section displaying all canvas nodes associated with that requirement.
 
 - Click any linked component pill to switch directly to the diagram view, automatically navigating to and framing that node (even inside nested sub-diagrams).
 

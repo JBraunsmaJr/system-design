@@ -140,6 +140,8 @@ The board has a backlog column on the left for scheduling unassigned actionable 
 - **Sort by Priority**: **Sort by priority** above the board puts the cards in the backlog and in each sprint in
   priority order, most urgent first. Each card shows its priority, which you set by opening the card. The levels are
   the team's own (see [Team & Capacity Management](team.md)).
+- **Finished Sprints**: Once a sprint is over, the work finished in it is folded into one line, like _42 done_. Click it to
+  see those cards. Work that wasn't finished stays on the board.
 - **My Work**: In a workspace, where the editor knows which team member you are, **My work** above the board shows only the items assigned to you, on the board and the Gantt chart alike.
 
 ### Planning a sprint from the backlog
@@ -334,7 +336,7 @@ The Plan tab provides two views of the same schedule, tailored for sprint-level 
 Click **Board** or **Gantt** in the Plan tab's section links to switch between:
 
 - **Board View**: Columnar view organized by Program Increment and Sprint, optimized for backlog grooming and card dragging.
-- **Gantt Chart**: Horizontal timeline visualizing work streams, epics, and milestone deadlines across months and quarters.
+- **Gantt Chart**: Horizontal timeline visualizing work streams, epics, and milestone deadlines across months and quarters. Group the rows by epic, parent, sprint or type with **Group by**, and fold them all with **Collapse all**. Both are remembered for each document in this browser.
 
 ![Gantt Chart](../images/timeline/gantt-chart.png)
 

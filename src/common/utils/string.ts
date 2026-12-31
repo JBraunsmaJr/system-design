@@ -25,3 +25,7 @@ export function initials(name: string): string {
     .toUpperCase()
     .slice(0, 2);
 }
+
+/** An estimate the way a menu shows it: "3 pts", or "--" for none. */
+export const pointsText = (points: number | undefined): string =>
+  points === undefined || isNaN(points) ? '--' : `${points} pt${points === 1 ? '' : 's'}`;

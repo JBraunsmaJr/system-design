@@ -816,154 +816,7 @@
 
 /* ---------- Epic grouping (Group: Epic) ---------- */
 
-/* An epic's block: sticky header, the epic's own card, then its children.
-   The header is sticky within this block only, so it stays pinned exactly
-   while you're scrolling through the epic's subtree and leaves with it.
-   Nested headers stack below their ancestors' via --epic-depth. */
-.epic-tree__node {
-  --epic-header-height: 32px;
-  margin-bottom: 16px;
-}
-
-.epic-tree__header {
-  position: sticky;
-  top: calc(var(--epic-depth, 0) * var(--epic-header-height));
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  width: 100%;
-  height: var(--epic-header-height);
-  margin-bottom: 8px;
-  padding: 0 4px;
-  background: var(--canvas-bg);
-  border-left: 3px solid var(--epic-color);
-  border-bottom: 1px solid var(--chrome-border);
-  color: var(--chrome-text);
-  font-size: var(--text-xs-plus);
-}
-
-.epic-tree__header.is-context {
-  opacity: 0.6;
-}
-
-.epic-tree__fold,
-.requirement-card__collapse {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-  color: var(--chrome-text-dim);
-}
-
-.epic-tree__fold:hover,
-.requirement-card__collapse:hover {
-  color: var(--chrome-text);
-  background: var(--chrome-bg);
-}
-
-.epic-tree__fold-spacer {
-  width: 22px;
-  flex-shrink: 0;
-}
-
-.epic-tree__header-link {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 100%;
-  padding: 0 6px;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  color: inherit;
-  font-size: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.epic-tree__header-link:hover {
-  background: var(--chrome-bg);
-}
-
-.epic-tree__node.is-folded {
-  margin-bottom: 12px;
-}
-
-.epic-tree__header-id {
-  font-family: var(--mono);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.epic-tree__header-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-.epic-tree__header-count {
-  color: var(--chrome-text-dim);
-  font-size: var(--text-2xs-plus);
-  white-space: nowrap;
-}
-
-.epic-tree__children {
-  margin-left: 10px;
-  padding-left: 12px;
-  border-left: 2px solid color-mix(in srgb, var(--epic-color) 35%, transparent);
-}
-
 /* ---------- Requirement card ---------- */
-
-.requirement-card {
-  background: var(--node-bg);
-  border: 1px solid var(--node-border);
-  border-radius: var(--radius-md);
-  margin-bottom: 12px;
-  overflow: hidden;
-  transition:
-    box-shadow 0.3s ease,
-    border-color 0.3s ease;
-}
-
-.requirement-card.is-highlighted {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
-}
-
-.requirement-card__header {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--chrome-border);
-}
-
-.requirement-card__header-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-}
-
-.requirement-card__id {
-  font-family: var(--mono);
-  font-size: var(--text-xs-plus);
-  font-weight: 700;
-  white-space: nowrap;
-}
 
 .requirement-card__peers {
   display: flex;
@@ -982,37 +835,6 @@
   font-size: var(--text-4xs);
   font-weight: 700;
   flex-shrink: 0;
-}
-
-.requirement-card__title {
-  width: 100%;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--chrome-text);
-  font-family: var(--sans);
-  font-size: var(--text-md);
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-
-.requirement-card__title--display {
-  cursor: text;
-  display: block;
-  min-height: 20px;
-  line-height: 1.3;
-  padding: 1px 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.requirement-card__title--display.is-read-only {
-  cursor: default;
-}
-
-.requirement-card__title--display:empty::before {
-  content: 'Untitled';
-  color: var(--chrome-text-dim);
 }
 
 /* ---------- Search / filter match highlighting ---------- */
@@ -1035,8 +857,7 @@ mark.search-highlight--ellipsis {
 
 /* Copies a link to the item: beside its id on a card, beside the bin on an
  * open item. */
-.requirement-item__copy-link,
-.requirement-card__copy-link {
+.requirement-item__copy-link {
   display: inline-flex;
   align-items: center;
   background: transparent;
@@ -1047,96 +868,9 @@ mark.search-highlight--ellipsis {
   flex-shrink: 0;
 }
 
-.requirement-card__copy-link {
-  margin-left: -4px;
-}
-
-.requirement-item__copy-link:hover,
-.requirement-card__copy-link:hover {
+.requirement-item__copy-link:hover {
   color: var(--chrome-text);
   background: var(--chrome-bg);
-}
-
-.requirement-card__delete {
-  background: transparent;
-  border: none;
-  color: var(--chrome-text-dim);
-  padding: 4px;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.requirement-card__delete:hover {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
-}
-
-.requirement-card.is-selected {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--node-border));
-}
-
-/* Only shown because something beneath it matched the search. */
-.requirement-card.is-context {
-  opacity: 0.55;
-}
-
-.requirement-card__add-child {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: transparent;
-  border: none;
-  color: var(--chrome-text-dim);
-  padding: 3px 6px;
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.requirement-card__add-child:hover {
-  color: var(--chrome-text);
-  background: var(--chrome-bg);
-}
-
-.requirement-card__add-child + .requirement-card__delete {
-  margin-left: 0;
-}
-
-.requirement-card__open {
-  display: inline-flex;
-  align-items: center;
-  background: transparent;
-  border: none;
-  color: var(--chrome-text-dim);
-  padding: 4px;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.requirement-card__open:hover {
-  color: var(--chrome-text);
-  background: var(--chrome-bg);
-}
-
-.requirement-card__open + .requirement-card__add-child,
-.requirement-card__open + .requirement-card__delete {
-  margin-left: 0;
-}
-
-/* Collapsed: just the header, without the divider under it. */
-.requirement-card.is-collapsed .requirement-card__header {
-  border-bottom: none;
-}
-
-.requirement-card.is-collapsed .child-quick-add {
-  margin-top: 0;
-}
-
-.requirement-card__collapse {
-  margin-left: -6px;
 }
 
 /* ---------- Item peek (hover preview of a related item) ---------- */
@@ -1591,9 +1325,8 @@ mark.search-highlight--ellipsis {
      component's render) - it's portaled to document.body and
      fixed-positioned from the caret's actual on-screen coordinates, not
      CSS-relative to any ancestor here. Same fix as CategoryPicker's
-     dropdown, for the same reason: RequirementCard's overflow:hidden and
-     the scroll container's overflow:auto would otherwise silently clip
-     this the moment it extended past either boundary. */
+     dropdown, for the same reason: the scroll container's
+     overflow:auto would otherwise silently clip this. */
   z-index: var(--layer-popover);
   min-width: 220px;
   max-width: 320px;
@@ -2080,7 +1813,6 @@ mark.search-highlight--ellipsis {
 
 /* ==================== Bulk selection ==================== */
 
-.requirement-card__bulk-check,
 .requirements-outline__bulk-check {
   flex-shrink: 0;
   margin: 0;
@@ -2092,11 +1824,6 @@ mark.search-highlight--ellipsis {
 
 .requirements-outline__bulk-check {
   margin-right: 4px;
-}
-
-.requirement-card.is-bulk-selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 6%, var(--node-bg));
 }
 
 .requirements-view__filter-count {
@@ -2610,7 +2337,15 @@ mark.search-highlight--ellipsis {
 /* So that what a menu says lines up with its column's name. */
 .requirements-table__row
   > [role='cell']:has(
-    > :is(.status-picker, .sprint-picker__trigger, .member-picker, .points-picker)
+    > :is(
+      .status-picker,
+      .status-picker__trigger,
+      .sprint-picker__trigger,
+      .member-picker,
+      .member-picker__trigger,
+      .points-picker,
+      .points-picker__trigger
+    )
   ) {
   margin-left: -7px;
 }
@@ -2637,6 +2372,8 @@ mark.search-highlight--ellipsis {
   background: none;
   font-size: var(--text-xs);
   font-weight: 400;
+  /* As in a button, for a row that has none yet. */
+  line-height: normal;
 }
 
 .requirements-table
@@ -2864,32 +2601,6 @@ mark.search-highlight--ellipsis {
   padding: 4px 24px 14px 140px;
   background: color-mix(in srgb, var(--accent) 4%, transparent);
   border-bottom: 1px solid var(--chrome-border);
-}
-
-.requirements-table__detail > .requirement-card {
-  max-width: 880px;
-  margin-bottom: 0;
-}
-
-/* How many of an item's acceptance criteria are checked - card header. */
-.requirement-card__criteria {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--chrome-border);
-  border-radius: var(--radius-pill);
-  font-family: var(--mono);
-  font-size: var(--text-2xs);
-  color: var(--chrome-text-dim);
-  white-space: nowrap;
-}
-
-.requirement-card__criteria.is-missing {
-  font-family: var(--sans);
-  color: var(--warning);
-  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
 }
 
 .requirements-table__verification {

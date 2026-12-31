@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { type DevServers, startDevServers } from './lib/devServers';
+import { openItem } from './lib/requirementsTable';
 
 // The shared fixture, plus a few more tickets to filter and bulk-edit.
 const fixture = JSON.parse(readFileSync(resolve('fixtures/schema-0.8.json'), 'utf-8'));
@@ -97,9 +98,12 @@ async function rightClickNode(p: Page, id: string) {
   await p.waitForSelector('.canvas-context-menu');
 }
 
-/** Visible requirement cards, in order. */
-async function cardIds(p: Page): Promise<string[]> {
-  return p.$$eval('.requirements-view__content .requirement-card', (els) =>
+/** A row's status: its priority is the menu before it. */
+const STATUS = '.requirements-table__status:not(.requirements-table__priority)';
+
+/** Items shown, in order. */
+async function shownIds(p: Page): Promise<string[]> {
+  return p.$$eval('.requirements-table__row', (els) =>
     els.map((e) => (e as HTMLElement).dataset.requirementId ?? ''),
   );
 }
@@ -342,13 +346,12 @@ async function run() {
     console.log('=== Requirements table ===');
     await p.waitForSelector('.requirements-table__row');
     check((await p.$$('.requirements-table__row')).length === 5, 'the view opens as a table');
-    check((await p.$('.requirement-card')) === null, 'with no item open');
+    check((await p.$('.requirement-detail')) === null, 'with no item open');
     await p.click('.requirements-table__title');
     await p.waitForSelector('.requirements-table__detail .requirement-detail');
     check(
-      (await p.$('.requirement-card')) === null &&
-        (await p.$('.requirement-detail__action')) === null,
-      'clicking a line opens the item beneath it, with no card and no edit mode',
+      (await p.$('.requirement-detail__action')) === null,
+      'clicking a line opens the item beneath it, with no edit mode',
     );
     {
       // Everything is changed where it stands.
@@ -413,29 +416,26 @@ async function run() {
     }
 
     console.log('=== Filter requirements ===');
-    // These are checks of the cards.
-    await p.click('.requirements-view__group-toggle button:has-text("Cards")');
-    await p.waitForSelector('.requirements-view');
-    check((await cardIds(p)).length === 5, 'all five items are listed');
+    check((await shownIds(p)).length === 5, 'all five items are listed');
     await p.click('.requirements-view__group-toggle button:has-text("Filter")');
     await p.waitForSelector('.requirements-filter-bar');
     await p.click('.filter-menu__trigger[aria-label^="Filter by status"]');
     await p.click('.filter-menu__option:has-text("To Do")');
     await p.waitForTimeout(150);
     check(
-      (await cardIds(p)).join() === 'TICKET-2,TICKET-3',
-      `status To Do leaves the two to-do tickets (${(await cardIds(p)).join()})`,
+      (await shownIds(p)).join() === 'TICKET-2,TICKET-3',
+      `status To Do leaves the two to-do tickets (${(await shownIds(p)).join()})`,
     );
     await p.keyboard.press('Escape');
     await p.click('.requirements-filter-bar__clear');
     await p.waitForTimeout(150);
-    check((await cardIds(p)).length === 5, 'clearing the filter shows everything again');
+    check((await shownIds(p)).length === 5, 'clearing the filter shows everything again');
 
     console.log('=== Bulk edit ===');
     await p.click('.requirements-view__group-toggle button:has-text("Select")');
     await p.waitForSelector('.bulk-edit-bar');
-    await p.click('[data-requirement-id="TICKET-2"] .requirement-card__bulk-check');
-    await p.click('[data-requirement-id="TICKET-4"] .requirement-card__bulk-check', {
+    await p.click('[data-requirement-id="TICKET-2"] [aria-label="Select TICKET-2"]');
+    await p.click('[data-requirement-id="TICKET-4"] [aria-label="Select TICKET-4"]', {
       modifiers: ['Shift'],
     });
     await p.waitForTimeout(150);
@@ -450,16 +450,12 @@ async function run() {
     await p.waitForTimeout(150);
     for (const id of ['TICKET-2', 'TICKET-3', 'TICKET-4']) {
       check(
-        (await p.getAttribute(`[data-requirement-id="${id}"] .status-picker__trigger`, 'title')) ===
-          'Status: In Progress',
+        (await p.textContent(`[data-requirement-id="${id}"] ${STATUS}`)) === 'In Progress',
         `${id} is now in progress`,
       );
     }
     check(
-      (await p.getAttribute(
-        '[data-requirement-id="TICKET-1"] .status-picker__trigger',
-        'title',
-      )) === 'Status: Done',
+      (await p.textContent(`[data-requirement-id="TICKET-1"] ${STATUS}`)) === 'Done',
       'TICKET-1 kept its own status',
     );
     await p.click(
@@ -473,13 +469,15 @@ async function run() {
     await p.waitForTimeout(150);
     check(
       (
-        (await p.textContent('[data-requirement-id="TICKET-3"] .sprint-picker__trigger')) ?? ''
+        (await (await openItem(p, 'TICKET-3')).locator('.sprint-picker__trigger').textContent()) ??
+        ''
       ).includes('Sprint 2'),
       'the selection moved to Sprint 2',
     );
     await p.fill('.bulk-edit-bar__tag-input', 'billing');
     await p.press('.bulk-edit-bar__tag-input', 'Enter');
     await p.waitForTimeout(150);
+    for (const id of ['TICKET-2', 'TICKET-4']) await openItem(p, id);
     check(
       (await p.locator('.requirement-tags__chip', { hasText: 'billing' }).count()) === 3,
       'the tag was added to all three',
@@ -492,7 +490,7 @@ async function run() {
     await p.click('.filter-menu__option:has-text("billing")');
     await p.waitForTimeout(150);
     check(
-      (await cardIds(p)).join() === 'TICKET-2,TICKET-3,TICKET-4',
+      (await shownIds(p)).join() === 'TICKET-2,TICKET-3,TICKET-4',
       'filtering by the new tag finds exactly them',
     );
     await p.keyboard.press('Escape');
@@ -502,7 +500,7 @@ async function run() {
     );
     await p.click('button[aria-label="Stop selecting"]');
     check(
-      (await p.$('.requirement-card__bulk-check')) === null,
+      (await p.$('.requirements-table__row input[type="checkbox"]')) === null,
       'leaving select mode hides the checkboxes',
     );
   } catch (err) {

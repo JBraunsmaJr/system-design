@@ -4,15 +4,19 @@ import { mergeRequestCount } from '../../domain/timeline/boardMergeRequests';
 import { isWorkspaceView, useItemPlace } from './itemPlaceContext';
 import { MergeRequestBadge } from './MergeRequestBadge';
 import { WorkspaceBadge } from './WorkspaceBadge';
+import { StatusIcon } from './StatusIcon';
 import { StatusPicker } from './StatusPicker';
+import type { StatusCategory } from '../../domain/requirements/workflow';
+import { pointsText } from '../../common/utils/string';
 import { SprintPicker } from './SprintPicker';
 import { WorkPriorityPicker } from './WorkPriorityPicker';
-import { MemberPicker } from '../team/MemberPicker';
+import { MemberFace, MemberPicker } from '../team/MemberPicker';
 import { PointsPicker } from '../team/PointsPicker';
 import type { RequirementsSortBy, Sort } from '../../domain/requirements/itemSort';
 import { resolveStatus } from '../../domain/requirements/workflow';
 import { useWorkflow } from './workflowContext';
-import { Fragment, memo, type ReactNode } from 'react';
+import { Fragment, memo, type ReactNode, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ArrowDown,
   ArrowUp,
@@ -126,7 +130,7 @@ interface RowProps {
   row: RequirementsTableRow;
   typeLabel: string;
   typeColor: string;
-  status?: { label: string; color: string };
+  status?: { category?: StatusCategory; label: string; color: string };
   priority?: { label: string; color: string };
   /** Undefined for work and epics, which aren't expected on the diagram. */
   linkedNodes?: LinkedNodeRef[];
@@ -190,6 +194,20 @@ const Row = memo(function Row({
   const { item } = row;
   const dash = <span className="requirements-table__none">-</span>;
   const requestCount = mergeRequestCount(item);
+  // The menus are most of what a row is made of, so they are only made once
+  // someone points at the row or tabs into it. Until then the row says the
+  // same without them.
+  const [isAwake, setIsAwake] = useState(false);
+  const isResting = Boolean(onUpdateItem) && !isAwake;
+  const onFocus = (e: React.FocusEvent<HTMLElement>) => {
+    const row = e.currentTarget;
+    const from = e.relatedTarget;
+    const isFromBelow =
+      from && Boolean(row.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING);
+    flushSync(() => setIsAwake(true));
+    // Tabbing backward has to arrive at the last of them, not go past them.
+    if (isFromBelow) [...row.querySelectorAll<HTMLElement>('button, input, a')].at(-1)?.focus();
+  };
   return (
     <div
       role="row"
@@ -199,6 +217,9 @@ const Row = memo(function Row({
       className={`requirements-table__row${isExpanded ? ' is-expanded' : ''}${
         isHighlighted ? ' is-highlighted' : ''
       }${row.isContext ? ' is-context' : ''}${row.depth === 0 && row.descendantCount > 0 ? ' is-parent' : ''}`}
+      // At once: a click may be right behind it, and has to land on a menu.
+      onPointerEnter={isResting ? () => flushSync(() => setIsAwake(true)) : undefined}
+      onFocus={isResting ? onFocus : undefined}
       onClick={(e) => {
         // A click on a control inside the row is that control's business, and
         // so is one in the menu it opened, which React passes on from outside.
@@ -284,7 +305,14 @@ const Row = memo(function Row({
         {typeLabel}
       </span>
       <span role="cell" className="requirements-table__status requirements-table__priority">
-        {isPrioritized && onUpdateItem ? (
+        {isPrioritized && isResting ? (
+          <span
+            className={`status-picker__trigger${priority ? '' : ' is-unset'}`}
+            style={priority && { color: priority.color }}
+          >
+            {priority?.label ?? '-'}
+          </span>
+        ) : isPrioritized && onUpdateItem ? (
           <WorkPriorityPicker
             team={team}
             priorityId={priorityIdOf(item)}
@@ -305,7 +333,12 @@ const Row = memo(function Row({
         )}
       </span>
       <span role="cell" className="requirements-table__status">
-        {isWork && onUpdateItem ? (
+        {isWork && isResting && status ? (
+          <span className="status-picker__trigger" style={{ color: status.color }}>
+            {status.category && <StatusIcon category={status.category} size={11} />}
+            {status.label}
+          </span>
+        ) : isWork && onUpdateItem ? (
           <StatusPicker
             status={item.status}
             onChange={(next) => onUpdateItem(item.id, { status: next })}
@@ -326,7 +359,11 @@ const Row = memo(function Row({
       {showsWork ? (
         <>
           <span role="cell" className="requirements-table__text" title={sprintName}>
-            {isWork && onUpdateItem ? (
+            {isWork && isResting ? (
+              <span className={`sprint-picker__trigger${sprintName ? '' : ' is-empty'}`}>
+                {sprintName ?? 'Backlog'}
+              </span>
+            ) : isWork && onUpdateItem ? (
               <SprintPicker
                 programIncrements={programIncrements}
                 sprintId={item.sprintId}
@@ -339,7 +376,11 @@ const Row = memo(function Row({
             )}
           </span>
           <span role="cell" className="requirements-table__text" title={assigneeName}>
-            {isWork && team && onUpdateItem ? (
+            {isWork && team && isResting ? (
+              <span className={`member-picker__trigger${assigneeName ? ' is-assigned' : ''}`}>
+                <MemberFace member={team.members.find(({ id }) => id === item.assigneeId)} />
+              </span>
+            ) : isWork && team && onUpdateItem ? (
               <MemberPicker
                 team={team}
                 assigneeId={item.assigneeId}
@@ -351,7 +392,13 @@ const Row = memo(function Row({
             )}
           </span>
           <span role="cell" className="requirements-table__text">
-            {isWork && onUpdateItem ? (
+            {isWork && isResting ? (
+              <span
+                className={`points-picker__trigger${item.points === undefined ? '' : ' has-points'}`}
+              >
+                <span className="points-picker__value">{pointsText(item.points)}</span>
+              </span>
+            ) : isWork && onUpdateItem ? (
               <PointsPicker
                 points={item.points}
                 onChange={(points) => onUpdateItem(item.id, { points })}

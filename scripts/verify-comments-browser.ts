@@ -261,10 +261,9 @@ async function run() {
 
     // In every layout: the comments as wide as what holds them, and each
     // thread and the box to type in as wide as the comments.
-    for (const layout of ['Table', 'Cards', 'Split']) {
+    for (const layout of ['Table', 'Split']) {
       await ada.click(`.requirements-view button:has-text("${layout}")`);
-      // The table and the outline open an item when it is chosen; a card
-      // is open already.
+      // Both open an item when it is chosen.
       if ((await ada.locator('.item-comments').count()) === 0) {
         await ada
           .locator('.requirements-table__row, .requirements-outline__select')

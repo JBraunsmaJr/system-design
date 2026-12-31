@@ -21,6 +21,7 @@ import { type DevServers, startDevServers } from './lib/devServers';
 import { createWorkspace, openLocationMenu, showWorkspace } from './lib/locationMenu';
 import { ADMIN_GROUP, startImageStore } from './lib/imageStoreServer';
 import { workspaceWorkLogId } from '../store/src/documentCatalog';
+import { editDescription, itemDetail, itemRow, openItem } from './lib/requirementsTable';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -104,10 +105,12 @@ async function run() {
     const toRequirements = async (page: Page) => {
       await page.click('button[title^="Requirements"]');
       await page.waitForSelector('.requirements-view__search-input');
-      await page.click('button:has(span:text-is("Cards"))');
       await page.waitForSelector('[data-requirement-id]');
+      for (const id of ['REQ-1', 'TICKET-1']) {
+        if ((await itemRow(page, id).count()) > 0) await openItem(page, id);
+      }
     };
-    const card = (page: Page, id: string) => page.locator(`[data-requirement-id="${id}"]`).first();
+    const card = itemDetail;
     /** How many images of a card are drawn, as opposed to only there. */
     const drawn = (page: Page, id: string) =>
       card(page, id)
@@ -116,13 +119,7 @@ async function run() {
     const shows = (page: Page, id: string, count: number) =>
       eventually(async () => (await drawn(page, id)) === count);
     const edit = async (page: Page, id: string) => {
-      await card(page, id)
-        .locator('.requirement-card__body-wrap')
-        .dblclick({
-          position: { x: 5, y: 5 },
-        });
-      const area = card(page, id).locator('.requirement-editor__textarea');
-      await area.waitFor();
+      const area = await editDescription(page, id);
       await area.press('Control+End');
       return area;
     };
@@ -406,7 +403,8 @@ async function run() {
     const move = ada.locator('.bulk-edit-bar button:has-text("Move to workspace")');
     await eventually(async () => move.isEnabled());
     await move.click();
-    await card(ada, 'WORK-1').waitFor({ timeout: 20000 });
+    await itemRow(ada, 'WORK-1').waitFor({ timeout: 20000 });
+    await openItem(ada, 'WORK-1');
     check((await stored(workspaceWorkLogId(W))) === 1, 'its image goes to the workspace');
     check(await shows(ada, 'WORK-1', 1), 'and shows in the ticket');
     await ada.click('button[title^="Solution Requirement Document"]');

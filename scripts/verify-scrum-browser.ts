@@ -57,6 +57,9 @@ import type {
   RequirementsDocument,
 } from '../src/domain/requirements/requirementsTypes';
 import { isoDateOf } from '../src/domain/timeline/retrospective';
+import { cellTexts, itemRow, openItem } from './lib/requirementsTable';
+
+const MENU = 'button:is([class*="picker__trigger"])';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -396,26 +399,26 @@ async function run() {
     await showWorkspace(ada, 'Platform Team');
     await ada.click('.location-menu__workspace-page');
     await ada.waitForSelector('.workspace-page .requirements-view__search-input');
-    await layout('Cards');
+    await openItem(ada, 'WORK-1', '.workspace-page');
     check(
-      await lines('.workspace-page [data-requirement-id="WORK-1"]'),
-      "in the workspace's Tickets, a card says what its merge requests are waiting for",
+      await lines('.workspace-page .requirements-table__detail'),
+      "in the workspace's Tickets, an open row says what its merge requests are waiting for",
     );
     await ada.fill('.requirements-view__search-input', 'WORK-4');
+    const closed = await openItem(ada, 'WORK-4', '.workspace-page');
     check(
       await eventually(async () =>
-        /Merged/.test(
-          (await ada
-            .locator('.workspace-page [data-requirement-id="WORK-4"] .item-links')
-            .first()
-            .textContent()) ?? '',
-        ),
+        /Merged/.test((await closed.locator('.item-links').first().textContent()) ?? ''),
       ),
       'also a ticket that is done, which the board does not ask about',
     );
     await ada.fill('.requirements-view__search-input', '');
     await ada.locator('.item-links').first().scrollIntoViewIfNeeded();
-    await shot(ada, '00-tickets-cards');
+    await shot(ada, '00-tickets-open');
+    // Closed again: a finished ticket that is open is not left out below.
+    for (const id of ['WORK-1', 'WORK-4']) {
+      await itemRow(ada, id, '.workspace-page').locator('.requirements-table__title').click();
+    }
     await layout('Split');
     await ada.fill('.requirements-view__search-input', 'WORK-1');
     check(await lines('.requirement-page'), 'and so does the ticket opened as a page');
@@ -497,6 +500,17 @@ async function run() {
     );
     await ada.fill('.requirements-view__search-input', '');
     const row2 = ada.locator('.requirements-table__row[data-requirement-id="WORK-2"]');
+    // Which is what it says before anyone points at it, and after.
+    await ada.mouse.move(0, 0);
+    const resting = await cellTexts(ada, 'WORK-1', '.workspace-page');
+    const hadMenus = await itemRow(ada, 'WORK-1', '.workspace-page').locator(MENU).count();
+    await itemRow(ada, 'WORK-1', '.workspace-page').hover();
+    await itemRow(ada, 'WORK-1', '.workspace-page').locator(MENU).first().waitFor();
+    const awake = await cellTexts(ada, 'WORK-1', '.workspace-page');
+    check(
+      hadMenus === 0 && resting.join() === awake.join(),
+      `a row looks the same before and after it has its menus (${resting.filter((said, n) => said !== awake[n])} -> ${awake.filter((said, n) => said !== resting[n])})`,
+    );
     const setStatus = async (name: string) => {
       await row2.locator('[aria-label^="Status"], .status-picker__trigger').last().click();
       await ada.click(`.status-picker__option:has-text("${name}")`);
@@ -567,6 +581,7 @@ async function run() {
     await ada.click('button:has(span:text-is("Filter"))');
     const row8 = ada.locator('.requirements-table__row[data-requirement-id="WORK-8"]');
     const setPriority = async (name: string) => {
+      await row8.hover();
       await row8.locator('[aria-label^="Priority"]').click();
       await ada.click(`.status-picker__option:text-is("${name}")`);
     };
@@ -984,9 +999,9 @@ async function run() {
     await ada.click('[aria-label="Add tickets from the workspace"]');
     await ada.locator('.workspace-items__row:has-text("WORK-1") input').check();
     await ada.click('.workspace-items button:has-text("Add 1 to this document")');
-    await layout('Cards');
+    await openItem(ada, 'WORK-1', '.app');
     check(
-      await lines('.app [data-requirement-id="WORK-1"]'),
+      await lines('.app .requirements-table__detail'),
       "a document's Requirements tab says what a workspace ticket's merge requests wait for",
     );
     await ada.click('button:has-text("Plan")');
@@ -1116,7 +1131,7 @@ async function run() {
           '.workspace-page :is(button, input, textarea, [draggable="true"], .requirement-body__placeholder), .requirement-detail-modal :is(button, input, textarea, .requirement-body__placeholder)',
         );
         for (const each of all) {
-          if (each.closest('.item-comments, .requirement-card__comments')) continue;
+          if (each.closest('.item-comments')) continue;
           // Settings of this browser's own.
           if (
             each.closest(
@@ -1162,7 +1177,7 @@ async function run() {
     await shot(vic, '15-board-viewer');
     await vic.click('.workspace-page .store-admin__tab:has-text("Tickets")');
     await vic.waitForSelector('.requirements-view__search-input');
-    for (const name of ['Table', 'Cards', 'Split']) {
+    for (const name of ['Table', 'Split']) {
       await vic.click(`button:has(span:text-is("${name}"))`);
       if (name === 'Table') {
         await vic.locator('.requirements-table__row [aria-expanded]').first().click();

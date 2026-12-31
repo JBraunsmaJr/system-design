@@ -12,6 +12,8 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Package,
   Flag,
   ClipboardCheck,
@@ -39,8 +41,15 @@ import {
   getAllEpicsWithInferredSchedule,
   getChildItemsForParent,
 } from '../../domain/timeline/epicScheduling';
+import {
+  type GanttGroupingMode,
+  loadPlanBoardPrefs,
+  savePlanBoardPrefs,
+} from '../../domain/timeline/planBoardPrefs';
 
 interface GanttChartProps {
+  /** Whose grouping to remember (planBoardPrefs.ts). */
+  documentId?: string;
   programIncrements: ProgramIncrement[];
   requirements: RequirementsDocument;
   milestones?: Milestone[];
@@ -53,7 +62,13 @@ interface GanttChartProps {
   team?: TeamDocument;
 }
 
-export type GanttGroupingMode = 'none' | 'epic' | 'parent' | 'sprint' | 'type';
+const GROUPINGS: { mode: GanttGroupingMode; label: string }[] = [
+  { mode: 'none', label: 'None' },
+  { mode: 'epic', label: 'Epic' },
+  { mode: 'parent', label: 'Parent' },
+  { mode: 'sprint', label: 'Sprint' },
+  { mode: 'type', label: 'Type' },
+];
 
 interface GanttGroup {
   id: string;
@@ -289,14 +304,19 @@ export function GanttChart({
   onSelectMilestone,
   onNavigateToRequirement,
   team = EMPTY_TEAM_DOCUMENT,
+  documentId,
 }: GanttChartProps) {
   const [now] = useState(() => Date.now());
   // Folded by default: each conflict is also described on its own row, so
   // the full sentences are for reading through, not for finding the rows.
   const [isConflictsCollapsed, setIsConflictsCollapsed] = useState(true);
   const [isEpicsCollapsed, setIsEpicsCollapsed] = useState(false);
-  const [groupingMode, setGroupingMode] = useState<GanttGroupingMode>('none');
-  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(new Set());
+  const [groupingMode, setGroupingMode] = useState<GanttGroupingMode>(
+    () => loadPlanBoardPrefs(documentId).ganttGrouping ?? 'none',
+  );
+  const [collapsedGroupIds, setCollapsedGroupIds] = useState<ReadonlySet<string>>(
+    () => new Set(loadPlanBoardPrefs(documentId).ganttFoldedGroups),
+  );
   const [labelColumnWidth, setLabelColumnWidth] = useState(DEFAULT_LABEL_COLUMN_WIDTH);
   const [isDraggingResizer, setIsDraggingResizer] = useState(false);
 
@@ -329,13 +349,16 @@ export function GanttChart({
     window.addEventListener('mouseup', handleMouseUp);
   };
 
+  const foldGroups = (next: ReadonlySet<string>) => {
+    setCollapsedGroupIds(next);
+    savePlanBoardPrefs(documentId, { ganttFoldedGroups: [...next] });
+  };
+
   const toggleGroupCollapse = (groupId: string) => {
-    setCollapsedGroupIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(groupId)) next.delete(groupId);
-      else next.add(groupId);
-      return next;
-    });
+    const next = new Set(collapsedGroupIds);
+    if (next.has(groupId)) next.delete(groupId);
+    else next.add(groupId);
+    foldGroups(next);
   };
 
   const {
@@ -582,6 +605,16 @@ export function GanttChart({
     return [{ id: 'default', title: '', items: rows }];
   }, [groupingMode, rows, requirements, programIncrements, parentEpicByItemId, parentItemByItemId]);
 
+  const areAllFolded = groups.every(({ id }) => collapsedGroupIds.has(id));
+  const toggleAllGroups = () => {
+    const next = new Set(collapsedGroupIds);
+    for (const { id } of groups) {
+      if (areAllFolded) next.delete(id);
+      else next.add(id);
+    }
+    foldGroups(next);
+  };
+
   const renderMilestoneIcon = (t: string) => {
     switch (t) {
       case 'release':
@@ -622,42 +655,27 @@ export function GanttChart({
             <span>Group by:</span>
           </span>
           <div className="gantt-chart__group-btn-group">
-            <button
-              type="button"
-              className={`gantt-chart__group-btn${groupingMode === 'none' ? ' is-active' : ''}`}
-              onClick={() => setGroupingMode('none')}
-            >
-              None
-            </button>
-            <button
-              type="button"
-              className={`gantt-chart__group-btn${groupingMode === 'epic' ? ' is-active' : ''}`}
-              onClick={() => setGroupingMode('epic')}
-            >
-              Epic
-            </button>
-            <button
-              type="button"
-              className={`gantt-chart__group-btn${groupingMode === 'parent' ? ' is-active' : ''}`}
-              onClick={() => setGroupingMode('parent')}
-            >
-              Parent
-            </button>
-            <button
-              type="button"
-              className={`gantt-chart__group-btn${groupingMode === 'sprint' ? ' is-active' : ''}`}
-              onClick={() => setGroupingMode('sprint')}
-            >
-              Sprint
-            </button>
-            <button
-              type="button"
-              className={`gantt-chart__group-btn${groupingMode === 'type' ? ' is-active' : ''}`}
-              onClick={() => setGroupingMode('type')}
-            >
-              Type
-            </button>
+            {GROUPINGS.map(({ mode, label }) => (
+              <button
+                key={mode}
+                type="button"
+                className={`gantt-chart__group-btn${groupingMode === mode ? ' is-active' : ''}`}
+                aria-pressed={groupingMode === mode}
+                onClick={() => {
+                  setGroupingMode(mode);
+                  savePlanBoardPrefs(documentId, { ganttGrouping: mode });
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
+          {groupingMode !== 'none' && groups.length > 0 && (
+            <button type="button" className="gantt-chart__fold-all" onClick={toggleAllGroups}>
+              {areAllFolded ? <ChevronsUpDown size={12} /> : <ChevronsDownUp size={12} />}
+              {areAllFolded ? 'Expand all' : 'Collapse all'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -993,6 +1011,7 @@ export function GanttChart({
                           className="gantt-chart__group-toggle-label"
                           style={{ width: labelColumnWidth }}
                           onClick={() => toggleGroupCollapse(group.id)}
+                          aria-expanded={!isGroupCollapsed}
                           title={`Toggle group ${group.title}`}
                         >
                           {isGroupCollapsed ? (

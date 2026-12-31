@@ -8,9 +8,9 @@ import { SORT_KEYS, type RequirementsSortBy } from './itemSort';
 import { normalizeFilter, type RequirementsFilter } from './requirementsFilter';
 
 export type RequirementsGroupBy = 'type' | 'category' | 'epic' | 'status' | 'sprint' | 'assignee';
-/** `table` is one line per item with the rest a click away, `list` is every
- * item as a full card, `split` is an outline beside one open item. */
-export type RequirementsLayout = 'table' | 'list' | 'split';
+/** `table` is one line per item with the rest a click away, `split` is an
+ * outline beside one open item. */
+export type RequirementsLayout = 'table' | 'split';
 
 export interface RequirementsViewPrefs {
   groupBy?: RequirementsGroupBy;
@@ -20,9 +20,6 @@ export interface RequirementsViewPrefs {
   /** Whether a workspace's finished tickets are listed too. */
   showDone?: boolean;
   layout?: RequirementsLayout;
-  /** Items whose cards are collapsed to their header. By item id, so an
-   * item shown twice (under two epics) is collapsed in both places. */
-  collapsedIds?: string[];
   /** Epics (or other parents) whose children are folded away in the epic
    * grouping and the outline. */
   foldedIds?: string[];
@@ -31,7 +28,7 @@ export interface RequirementsViewPrefs {
    * own folds. */
   collapsedSectionKeys?: string[];
   /** The relationship verb ("<typeId>::forward|backward") last used from a
-   * card of each item type, so the Add relationship picker opens on it. */
+   * item of each type, so the Add relationship picker opens on it. */
   lastVerbByTypeId?: Record<string, string>;
   /** The status/assignee/sprint/tag filter - see requirementsFilter.ts.
    * Per person like everything else here: narrowing your own view must
@@ -48,7 +45,7 @@ const GROUP_BY_VALUES: readonly RequirementsGroupBy[] = [
   'sprint',
   'assignee',
 ];
-const LAYOUT_VALUES: readonly RequirementsLayout[] = ['table', 'list', 'split'];
+const LAYOUT_VALUES: readonly RequirementsLayout[] = ['table', 'split'];
 
 function keyFor(documentId: string | undefined): string {
   return `${KEY_PREFIX}${documentId ?? 'default'}`;
@@ -78,8 +75,6 @@ export function loadRequirementsViewPrefs(documentId?: string): RequirementsView
     if (LAYOUT_VALUES.includes(parsed.layout as RequirementsLayout)) {
       prefs.layout = parsed.layout as RequirementsLayout;
     }
-    const collapsedIds = stringArray(parsed.collapsedIds);
-    if (collapsedIds) prefs.collapsedIds = collapsedIds;
     const foldedIds = stringArray(parsed.foldedIds);
     if (foldedIds) prefs.foldedIds = foldedIds;
     const collapsedSectionKeys = stringArray(parsed.collapsedSectionKeys);

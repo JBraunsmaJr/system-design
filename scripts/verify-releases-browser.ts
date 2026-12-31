@@ -20,6 +20,7 @@ import { type Browser, chromium, type Page } from 'playwright';
 import { readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { type DevServers, startDevServers } from './lib/devServers';
+import { showFinished } from './lib/planBoard';
 
 let failures = 0;
 
@@ -201,6 +202,7 @@ async function run() {
     );
     await shot('03-ticket');
     await closeDialog(p);
+    await showFinished(p);
     // The showcase's own bug type, which is told by its BUG prefix.
     const bug = p.locator('.pi-board-column .pi-board-item', {
       has: p.locator('.pi-board-item__id:text-is("BUG-1")'),

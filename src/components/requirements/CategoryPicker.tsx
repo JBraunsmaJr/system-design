@@ -30,11 +30,9 @@ const DROPDOWN_WIDTH = 220;
 /**
  * Renders its dropdown through a portal into document.body rather than as
  * a normal in-place absolutely-positioned child. This isn't just a style
- * choice: RequirementCard (which hosts the trigger button) has
- * `overflow: hidden` for its own rounded-corner clipping, and its parent
- * scroll container has `overflow: auto` - a normally-positioned dropdown
- * would get silently clipped by either of those the moment it extended
- * past the card's or the scroll area's own bounds.
+ * choice: the list or dialog an open item is in has `overflow: auto`, and
+ * a normally-positioned dropdown would get silently clipped the moment it
+ * extended past that.
  */
 export function CategoryPicker({
   doc,

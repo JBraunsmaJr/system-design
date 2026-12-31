@@ -21,14 +21,11 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
   ChevronUp,
   Columns2,
   Filter,
   Globe,
   ListChecks,
-  Rows3,
   Search,
   Table2,
   Settings2,
@@ -36,8 +33,7 @@ import {
   Waypoints,
   X,
 } from 'lucide-react';
-import { RequirementCard } from './RequirementCard';
-import { AskAboutCards } from './AskAboutCards';
+import { AskAboutTickets } from './AskAboutTickets';
 import { isTheWorkspaces, isWorkspaceView, useItemPlace } from './itemPlaceContext';
 import { ManageTypesModal } from './ManageTypesModal';
 import { ManageRelationshipTypesModal } from './ManageRelationshipTypesModal';
@@ -129,7 +125,7 @@ interface RequirementsViewProps {
   /** Overrides the stored grouping preference - for tests and for callers
    * that want to open the view in a specific mode. */
   initialGroupBy?: RequirementsGroupBy;
-  /** Same, for the list/split layout. */
+  /** Same, for the table/split layout. */
   initialLayout?: RequirementsLayout;
   /** What people said about the items (useItemComments). Left out, items
    * have no comments. */
@@ -141,20 +137,9 @@ interface RequirementsViewProps {
 
 const HIGHLIGHT_DURATION_MS = 2000;
 
-/**
- * A single shared reference for "no linked nodes" - `linkedNodesByItemId.get(id) ?? []`
- * would otherwise allocate a brand new array on every single render for
- * every item with no links, which defeats RequirementCard's React.memo
- * comparison (a new array is never === the previous one, even though the
- * actual content - nothing - never changes).
- */
+/** One shared reference: a new [] every render would draw every item with no
+ * linked nodes again. */
 const EMPTY_LINKED_NODES: LinkedNodeRef[] = [];
-/**
- * Same reasoning as EMPTY_LINKED_NODES above: a fresh [] every render
- * for every item with no one else looking at it would defeat
- * RequirementCard's own React.memo comparison just as surely.
- */
-const EMPTY_PEERS: PresenceInfo[] = [];
 const NO_GAPS: readonly RequirementGap[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
 const ALL_DONE = 'Every ticket is done. Turn on Show done to see them.';
@@ -251,12 +236,12 @@ function toggled(set: ReadonlySet<string>, id: string): ReadonlySet<string> {
 type GroupBy = RequirementsGroupBy;
 
 /**
- * Finds the card for `itemId` on screen. An item can be shown more than
+ * Finds the row for `itemId` on screen. An item can be shown more than
  * once when grouping by epic (a ticket under two epics), so this prefers
  * the copy in `preferSectionKey` - the section the navigation came from -
  * and otherwise takes the first copy in document order.
  */
-function findCardElement(itemId: string, preferSectionKey?: string): HTMLElement | null {
+function findRowElement(itemId: string, preferSectionKey?: string): HTMLElement | null {
   const escaped =
     typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
       ? CSS.escape(itemId)
@@ -313,9 +298,6 @@ export function RequirementsView({
   const [layout, setLayoutState] = useState<RequirementsLayout>(
     () => initialLayout ?? initialPrefs.layout ?? 'table',
   );
-  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
-    () => new Set(initialPrefs.collapsedIds),
-  );
   const [foldedIds, setFoldedIds] = useState<ReadonlySet<string>>(
     () => new Set(initialPrefs.foldedIds),
   );
@@ -349,7 +331,7 @@ export function RequirementsView({
     setNavHistory([]);
   };
   /** Rows open in the table, by item id. Not kept between visits: the
-   * table is for scanning, and reopening it with a dozen cards unfolded
+   * table is for scanning, and reopening it with a dozen items unfolded
    * would defeat that. */
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set<string>());
   const onToggleExpanded = useCallback((itemId: string) => {
@@ -358,9 +340,6 @@ export function RequirementsView({
   /** The item open in the split view's detail pane. */
   const [splitSelectedId, setSplitSelectedId] = useState<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  /** Which card copy is selected (see RequirementCard's cardKey) - drives
-   * where the child quick-add row appears. Local UI state only. */
-  const [selectedCardKey, setSelectedCardKey] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [isManagingTypes, setIsManagingTypes] = useState(false);
   const workspaceTickets = useWorkspaceTickets();
@@ -473,7 +452,6 @@ export function RequirementsView({
       sortDescending: sort.isDescending,
       showDone,
       layout,
-      collapsedIds: [...collapsedIds],
       foldedIds: [...foldedIds],
       collapsedSectionKeys: [...collapsedSectionKeys],
       lastVerbByTypeId,
@@ -485,16 +463,12 @@ export function RequirementsView({
     sort,
     showDone,
     layout,
-    collapsedIds,
     foldedIds,
     collapsedSectionKeys,
     lastVerbByTypeId,
     chosenFilter,
   ]);
 
-  const onToggleCollapsed = useCallback((itemId: string) => {
-    setCollapsedIds((prev) => toggled(prev, itemId));
-  }, []);
   const onToggleFolded = useCallback((itemId: string) => {
     setFoldedIds((prev) => toggled(prev, itemId));
   }, []);
@@ -592,8 +566,7 @@ export function RequirementsView({
   });
 
   // Every tag in the document. Keyed by its contents so the array keeps its
-  // identity across edits that don't change the tag set - every card
-  // compares it in its memo check.
+  // identity across edits that don't change the tag set.
   const allTagsKey = useMemo(() => JSON.stringify(collectTags(doc.items)), [doc.items]);
   const allTags = useMemo(() => JSON.parse(allTagsKey) as string[], [allTagsKey]);
 
@@ -608,7 +581,7 @@ export function RequirementsView({
     [visibleUniqueItems, bulkSelectedIds],
   );
 
-  // Read by onToggleBulkSelected, which every card compares by identity
+  // Read by onToggleBulkSelected, which every row compares by identity
   // and so must not change when the list does.
   const bulkRangeRef = useRef({ anchorId: null as string | null, order: [] as string[] });
   useLayoutEffect(() => {
@@ -689,14 +662,14 @@ export function RequirementsView({
       return;
     }
     // In the table a new item opens straight away, ready to be written.
-    if (layout === 'table') setExpandedIds((prev) => new Set(prev).add(id));
+    setExpandedIds((prev) => new Set(prev).add(id));
     requestAnimationFrame(() => {
-      findCardElement(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      findRowElement(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   };
 
   /** Read by the stable callbacks below, which must not change identity
-   * (every card compares them in its memo check). Updated after render. */
+   * (every row compares them in its memo check). Updated after render. */
   const navStateRef = useRef({
     layout,
     groupBy,
@@ -719,12 +692,12 @@ export function RequirementsView({
 
   /**
    * Follows a link to another item. `fromItemId` is set when the jump came
-   * from a card (a relationship chip, a #reference, an Open button), which
+   * from an item (a relationship chip, a #reference, an Open button), which
    * is what makes it worth a "Back" entry; search-match stepping and
    * external focus requests leave it out.
    *
    * - Split view: opens the item in the detail pane.
-   * - List: scrolls to its card, preferring the copy in `fromSectionKey`.
+   * - Table: scrolls to its row, preferring the copy in `fromSectionKey`.
    *   If the target sits inside a folded epic, its ancestors are unfolded
    *   first, then the scroll happens once they've rendered.
    */
@@ -782,26 +755,24 @@ export function RequirementsView({
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         flash(itemId);
       };
-      if (nav.layout === 'table') {
-        // Following a link opens the row; stepping through search matches
-        // only moves to it, or every match would end up open.
-        if (fromItemId)
-          setExpandedIds((prev) => (prev.has(itemId) ? prev : new Set(prev).add(itemId)));
-        const section = nav.outlineSectionOf.get(itemId);
-        if (section && nav.collapsedSectionKeys.has(section)) {
-          setCollapsedSectionKeys((prev) => {
-            const next = new Set(prev);
-            next.delete(section);
-            return next;
-          });
-          requestAnimationFrame(() => {
-            const revealed = findCardElement(itemId, fromSectionKey);
-            if (revealed) scrollTo(revealed);
-          });
-          return;
-        }
+      // Following a link opens the row; stepping through search matches
+      // only moves to it, or every match would end up open.
+      if (fromItemId)
+        setExpandedIds((prev) => (prev.has(itemId) ? prev : new Set(prev).add(itemId)));
+      const section = nav.outlineSectionOf.get(itemId);
+      if (section && nav.collapsedSectionKeys.has(section)) {
+        setCollapsedSectionKeys((prev) => {
+          const next = new Set(prev);
+          next.delete(section);
+          return next;
+        });
+        requestAnimationFrame(() => {
+          const revealed = findRowElement(itemId, fromSectionKey);
+          if (revealed) scrollTo(revealed);
+        });
+        return;
       }
-      const el = findCardElement(itemId, fromSectionKey);
+      const el = findRowElement(itemId, fromSectionKey);
       if (el) {
         scrollTo(el);
         return;
@@ -809,7 +780,7 @@ export function RequirementsView({
       if (nav.hiddenIds.has(itemId)) {
         keepShown([itemId]);
         requestAnimationFrame(() => {
-          const shown = findCardElement(itemId, fromSectionKey);
+          const shown = findRowElement(itemId, fromSectionKey);
           if (shown) scrollTo(shown);
         });
         return;
@@ -819,7 +790,7 @@ export function RequirementsView({
       if (ancestors.size === 0) return;
       setFoldedIds((prev) => new Set([...prev].filter((id) => !ancestors.has(id))));
       requestAnimationFrame(() => {
-        const unfolded = findCardElement(itemId, fromSectionKey);
+        const unfolded = findRowElement(itemId, fromSectionKey);
         if (unfolded) scrollTo(unfolded);
       });
     },
@@ -839,7 +810,7 @@ export function RequirementsView({
     }
   };
 
-  /** "Open" on a child card in the split view's detail pane. */
+  /** A click on a child in the split view's detail pane. */
   const onOpenFromDetail = useCallback(
     (itemId: string) =>
       onNavigateToItem(itemId, undefined, navStateRef.current.selectedId ?? undefined),
@@ -963,8 +934,7 @@ export function RequirementsView({
    * App.tsx) and sets focusItemId at the same time. This view may be
    * mounting fresh at that exact moment, but a plain useEffect (not
    * useLayoutEffect) still runs after the initial render, by which point
-   * every RequirementCard's DOM element - including the one this needs to
-   * scroll to - already exists.
+   * every row - including the one this needs to scroll to - already exists.
    */
   const focusIsHidden =
     Boolean(focusItemId) &&
@@ -990,147 +960,6 @@ export function RequirementsView({
   }, [focusItemId, focusIsHidden, onNavigateToItem, keepShown]);
 
   const trimmedSearch = search.trim();
-
-  /**
-   * One card, however it's grouped. `cardKey` and `domId` only differ from
-   * the item id in the epic grouping, where an item can appear several
-   * times.
-   */
-  const renderCard = (
-    item: RequirementItem,
-    options: {
-      sectionKey: string;
-      cardKey?: string;
-      domId?: string;
-      isContext?: boolean;
-      /** False for the split view's open item, which is always expanded. */
-      collapsible?: boolean;
-      /** Show an Open button (children in the split view's detail pane). */
-      openable?: boolean;
-    },
-  ) => {
-    const cardKey = options.cardKey ?? item.id;
-    const collapsible = options.collapsible ?? true;
-    return (
-      <RequirementCard
-        key={cardKey}
-        item={item}
-        doc={doc}
-        programIncrements={programIncrements}
-        team={team}
-        diagramRoot={diagramRoot}
-        linkedNodes={linkedNodesByItemId.get(item.id) ?? EMPTY_LINKED_NODES}
-        onNavigateToNode={onNavigateToNode}
-        onCreateLinkedNode={onCreateLinkedNode}
-        onUpdateItem={onUpdateItem}
-        onConvertItemType={onConvertItemType}
-        onDeleteItem={onDeleteItem}
-        onNavigateToItem={onNavigateToItem}
-        onCreateAndAssignCategory={onCreateAndAssignCategory}
-        onDeleteCategory={onDeleteCategory}
-        onAddRelationship={onAddRelationship}
-        onDeleteRelationship={onDeleteRelationship}
-        highlighted={
-          highlightedId === item.id || (Boolean(trimmedSearch) && activeItem?.id === item.id)
-        }
-        peersHere={
-          peers.length === 0 ? EMPTY_PEERS : peers.filter((p) => p.focusedItemId === item.id)
-        }
-        onEditingChange={onEditingChange}
-        searchQuery={trimmedSearch}
-        domId={options.domId}
-        sectionKey={options.sectionKey}
-        cardKey={cardKey}
-        isSelected={selectedCardKey === cardKey}
-        onSelect={setSelectedCardKey}
-        isContext={options.isContext}
-        onAddChildItem={onAddChildItem}
-        defaultChildTypeId={defaultChildTypeId}
-        isCollapsed={collapsible && collapsedIds.has(item.id)}
-        onToggleCollapsed={collapsible ? onToggleCollapsed : undefined}
-        preferredVerbKey={
-          lastVerbByTypeId[item.typeId] ??
-          (isEpicItem(doc, item) ? EPIC_DEFAULT_VERB_KEY : undefined)
-        }
-        onVerbUsed={onVerbUsed}
-        onOpenItem={options.openable ? onOpenFromDetail : undefined}
-        tagSuggestions={allTags}
-        isBulkSelected={bulkSelectedIds.has(item.id)}
-        onToggleBulkSelected={isSelectMode && !options.isContext ? onToggleBulkSelected : undefined}
-        comments={comments}
-      />
-    );
-  };
-
-  /**
-   * An epic (or any item with children) renders as a block: a compact
-   * header that sticks to the top of the list while you're anywhere in
-   * its subtree, then its own card, then its children indented beneath.
-   * Nested headers stack below their parent's (--epic-depth), so deep in
-   * a nested epic you can still see the whole path above you. A plain
-   * leaf is just its card.
-   */
-  const renderEpicNode = (node: EpicTreeNode): React.ReactNode => {
-    const card = renderCard(node.item, {
-      sectionKey: node.rootId,
-      cardKey: node.key,
-      domId: domIdByNodeKey.get(node.key),
-      isContext: node.isContext,
-    });
-    const isEpic = isEpicItem(doc, node.item);
-    if (!isEpic && node.children.length === 0) {
-      return <div key={node.key}>{card}</div>;
-    }
-    const type = doc.itemTypes.find((t) => t.id === node.item.typeId);
-    const color = type?.color ?? 'var(--chrome-text-dim)';
-    const descendantCount = countDescendants(node);
-    const hasChildren = node.children.length > 0;
-    // A search or filter shows every match, folded or not.
-    const isFolded = hasChildren && foldedIds.has(node.item.id) && !isNarrowed;
-    return (
-      <div
-        key={node.key}
-        className={`epic-tree__node${isFolded ? ' is-folded' : ''}`}
-        style={{ '--epic-depth': node.depth, '--epic-color': color } as React.CSSProperties}
-      >
-        <div className={`epic-tree__header${node.isContext ? ' is-context' : ''}`}>
-          {hasChildren ? (
-            <button
-              type="button"
-              className="epic-tree__fold"
-              onClick={() => onToggleFolded(node.item.id)}
-              aria-expanded={!isFolded}
-              aria-label={`${isFolded ? 'Show' : 'Hide'} the items under ${node.item.id}`}
-              title={isFolded ? 'Show children' : 'Hide children'}
-            >
-              {isFolded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-            </button>
-          ) : (
-            <span className="epic-tree__fold-spacer" />
-          )}
-          <button
-            type="button"
-            className="epic-tree__header-link"
-            onClick={() => onNavigateToItem(node.item.id, node.rootId)}
-            title={`Go to ${node.item.id}`}
-          >
-            <span className="epic-tree__header-id" style={{ color }}>
-              {node.item.id}
-            </span>
-            <span className="epic-tree__header-title">{node.item.title || 'Untitled'}</span>
-            <span className="epic-tree__header-count">
-              {descendantCount} {descendantCount === 1 ? 'item' : 'items'}
-              {isFolded ? ' hidden' : ''}
-            </span>
-          </button>
-        </div>
-        {card}
-        {hasChildren && !isFolded && (
-          <div className="epic-tree__children">{node.children.map(renderEpicNode)}</div>
-        )}
-      </div>
-    );
-  };
 
   /** The split view's right-hand side: the open item in full, the path of
    * parents above it, and its children beneath - so an epic and its
@@ -1310,7 +1139,7 @@ export function RequirementsView({
     );
   };
 
-  /** The table's lines: the same groups and epic tree the cards use,
+  /** The table's lines: the groups, or the epic tree
    * flattened, with folded epics and collapsed sections left out. */
   const tableSections = useMemo<RequirementsTableSection[]>(() => {
     if (layout !== 'table') return [];
@@ -1573,16 +1402,6 @@ export function RequirementsView({
               </button>
               <button
                 type="button"
-                className={layout === 'list' ? 'active' : undefined}
-                aria-pressed={layout === 'list'}
-                onClick={() => setLayout('list')}
-                title="Every item as a full card, in one scrolling list"
-              >
-                <Rows3 size={12} />
-                <span>Cards</span>
-              </button>
-              <button
-                type="button"
                 className={layout === 'split' ? 'active' : undefined}
                 aria-pressed={layout === 'split'}
                 onClick={() => setLayout('split')}
@@ -1592,33 +1411,6 @@ export function RequirementsView({
                 <span>Split</span>
               </button>
             </div>
-            {/* Folding every card only means something where there are cards. */}
-            {layout === 'list' && (
-              <div className="requirements-view__group-toggle">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCollapsedIds(new Set(doc.items.map((i) => i.id)));
-                    setExpandedIds(new Set());
-                  }}
-                  title="Collapse all cards to their headers"
-                  aria-label="Collapse all cards"
-                >
-                  <ChevronsDownUp size={12} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCollapsedIds(new Set());
-                    setFoldedIds(new Set());
-                  }}
-                  title="Expand all cards and show every epic's children"
-                  aria-label="Expand all cards"
-                >
-                  <ChevronsUpDown size={12} />
-                </button>
-              </div>
-            )}
           </div>
 
           {canEdit && (
@@ -1754,7 +1546,7 @@ export function RequirementsView({
       {/* A document's table says nothing about merge requests. Choosing by
           them needs to know about the ones not shown too. */}
       {(layout !== 'table' || isTickets || answers) && (
-        <AskAboutCards items={answers ? doc.items : visibleItems} openOnly={layout !== 'list'} />
+        <AskAboutTickets items={answers ? doc.items : visibleItems} />
       )}
       {layout === 'split' ? (
         <div className="requirements-split">
@@ -1796,7 +1588,7 @@ export function RequirementsView({
           </div>
           {backButton}
         </div>
-      ) : layout === 'table' ? (
+      ) : (
         <div className="requirements-view__list-wrap">
           <div
             ref={contentRef}
@@ -1835,59 +1627,6 @@ export function RequirementsView({
                 bulkSelectedIds={bulkSelectedIds}
                 onToggleBulkSelected={canEdit && isSelectMode ? onToggleBulkSelected : undefined}
               />
-            )}
-          </div>
-          {backButton}
-        </div>
-      ) : (
-        <div className="requirements-view__list-wrap">
-          <div
-            ref={contentRef}
-            className={`requirements-view__content requirements-view__content--${groupBy}`}
-            // Clicking empty space (not a card) clears the selection, which
-            // also hides the child quick-add row.
-            onPointerDown={(e) => {
-              if (e.target === e.currentTarget) setSelectedCardKey(null);
-            }}
-          >
-            {doc.items.length === 0 ? (
-              <p className="requirements-view__empty">{emptyText}</p>
-            ) : visibleItems.length === 0 ? (
-              <p className="requirements-view__empty">
-                {isNarrowed
-                  ? `No ${noun} match your search${filterActive ? ' and filters' : ''}.`
-                  : ALL_DONE}
-              </p>
-            ) : groupBy === 'epic' ? (
-              <>
-                {epicTree.roots.length > 0 && (
-                  <section className="requirements-view__group epic-tree">
-                    {epicTree.roots.map(renderEpicNode)}
-                  </section>
-                )}
-                {epicTree.unparented.length > 0 && (
-                  <section className="requirements-view__group">
-                    <h3
-                      className="requirements-view__group-title"
-                      style={{ color: 'var(--chrome-text-dim)' }}
-                    >
-                      No epic
-                    </h3>
-                    {epicTree.unparented.map((item) =>
-                      renderCard(item, { sectionKey: NO_EPIC_KEY }),
-                    )}
-                  </section>
-                )}
-              </>
-            ) : (
-              groups.map((group) => (
-                <section key={group.key} className="requirements-view__group">
-                  <h3 className="requirements-view__group-title" style={{ color: group.color }}>
-                    {group.label}
-                  </h3>
-                  {group.items.map((item) => renderCard(item, { sectionKey: group.key }))}
-                </section>
-              ))
             )}
           </div>
           {backButton}

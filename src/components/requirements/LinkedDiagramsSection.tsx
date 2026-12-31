@@ -22,7 +22,7 @@ const COLLAPSE_THRESHOLD = 6;
  * requirements list and the timeline's detail modal.
  *
  * Previously this markup existed twice, character for character, once in
- * RequirementCard and once in RequirementDetailModal - so any change to
+ * RequirementItemView and once in RequirementDetailModal - so any change to
  * it (including this one) had to be made in both places to avoid the two
  * views drifting apart. It's one component now.
  */

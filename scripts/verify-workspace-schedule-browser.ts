@@ -33,6 +33,7 @@ import { createProvider } from '../store/src/auth/providers';
 import { createMemoryWorkspaceStore } from '../store/src/workspaces';
 import { createMemoryDocumentCatalog } from '../store/src/documentCatalog';
 import { createV2Api } from '../store/src/v2/api';
+import { showFinished } from './lib/planBoard';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -265,6 +266,7 @@ async function run() {
       await eventually(async () => (await piNames(second)).join() === shared.join()),
       `it now plans against the workspace's program increments (${(await piNames(second)).join(', ')})`,
     );
+    await showFinished(second);
     check(
       (await second.locator('.pi-board-column .pi-board-item').count()) === 2,
       'with its two tickets in the sprint chosen',

@@ -747,3 +747,22 @@
   background: color-mix(in srgb, var(--white) 1.5%, transparent);
   border-bottom: 1px dashed color-mix(in srgb, var(--white) 6%, transparent);
 }
+
+.gantt-chart__fold-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--chrome-text-dim);
+  font-size: var(--text-2xs-plus);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gantt-chart__fold-all:hover {
+  color: var(--chrome-text);
+  border-color: var(--chrome-border);
+}

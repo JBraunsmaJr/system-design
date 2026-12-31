@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Hash, X } from 'lucide-react';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
+import { pointsText } from '../../common/utils/string';
 
 interface PointsPickerProps {
   points?: number;
@@ -75,9 +76,7 @@ export function PointsPicker({ points, onChange, compact = false }: PointsPicker
         aria-label={hasPoints ? `${points} points` : 'Assign points'}
       >
         <Hash size={11} className="points-picker__icon" />
-        <span className="points-picker__value">
-          {hasPoints ? `${points} pt${points === 1 ? '' : 's'}` : '--'}
-        </span>
+        <span className="points-picker__value">{pointsText(points)}</span>
       </button>
 
       {isOpen &&

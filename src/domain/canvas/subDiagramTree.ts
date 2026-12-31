@@ -111,8 +111,8 @@ export function findLinkedNodes(root: SubDiagram, itemId: string): LinkedNodeRef
  * ONCE and returns every item's linked nodes in a single map, instead of
  * each caller independently re-walking the whole tree for its own item.
  *
- * This exists because RequirementsView renders one RequirementCard per
- * requirement item, and each card originally called findLinkedNodes
+ * This exists because RequirementsView renders one row per
+ * requirement item, and each originally called findLinkedNodes
  * itself - with N items and a diagram of M total nodes across every
  * nested sub-diagram, that's O(N*M) work just to render the list once,
  * repeated on every diagram change. RequirementDetailModal (the

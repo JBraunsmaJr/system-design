@@ -22,6 +22,7 @@ import { createProvider } from '../store/src/auth/providers';
 import { createMemoryWorkspaceStore } from '../store/src/workspaces';
 import { createMemoryDocumentCatalog } from '../store/src/documentCatalog';
 import { createV2Api } from '../store/src/v2/api';
+import { openItem } from './lib/requirementsTable';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -157,8 +158,6 @@ async function run() {
       await page.click('button:has-text("Requirements")');
       await page.waitForSelector('.requirements-view__search-input');
     };
-    /** One card per item, with its fields on it. */
-    const asCards = (page: Page) => page.click('button:has(span:text-is("Cards"))');
     const search = async (page: Page, text: string) => {
       await page.fill('.requirements-view__search-input', text);
       await sleep(400);
@@ -167,7 +166,6 @@ async function run() {
       page.$$eval('[data-requirement-id]', (cards) => [
         ...new Set(cards.map((card) => card.getAttribute('data-requirement-id') ?? '')),
       ]);
-    const card = (page: Page, id: string) => page.locator(`[data-requirement-id="${id}"]`).first();
     const shot = async (page: Page, name: string) => {
       if (OUT) await page.screenshot({ path: join(OUT, `links-${name}.png`) });
     };
@@ -187,7 +185,6 @@ async function run() {
       addedBy: null,
     });
     await toRequirements(ada);
-    await asCards(ada);
     await search(ada, 'TICKET-2');
     await ada.click('button[aria-pressed]:has-text("Select")');
     await ada.click('[aria-label="Select TICKET-2"]');
@@ -208,7 +205,8 @@ async function run() {
       return eventually(() => ada.locator(`a[href="${request}${number}"]`).first().isVisible());
     };
     await search(ada, 'WORK-1');
-    check(await addLink(45), 'a merge request is added on the card');
+    await openItem(ada, 'WORK-1');
+    check(await addLink(45), 'a merge request is added in the open row');
     await shot(ada, '00-card');
     await ada.click('button:has(span:text-is("Split"))');
     check(
@@ -217,7 +215,7 @@ async function run() {
     );
     check(await addLink(46), 'where another is added');
     await shot(ada, '00-page');
-    await asCards(ada);
+    await ada.click('button:has(span:text-is("Table"))');
 
     // --- Links to a ticket ----------------------------------------------------------
     console.log('\n=== A link to a ticket ===');
@@ -226,7 +224,7 @@ async function run() {
     await ada.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     const copiedFrom = async (id: string) => {
       await search(ada, id);
-      await card(ada, id).locator(`[aria-label="Copy a link to ${id}"]`).click();
+      await (await openItem(ada, id)).locator(`[aria-label="Copy a link to ${id}"]`).click();
       await ada.waitForSelector('[data-copied="copied"]');
       return new URL(await ada.evaluate(() => navigator.clipboard.readText()));
     };

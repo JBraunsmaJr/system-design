@@ -779,6 +779,8 @@ export function TimelineView({
         />
       ) : chartMode === 'gantt' ? (
         <GanttChart
+          key={documentId}
+          documentId={documentId}
           programIncrements={programIncrements}
           requirements={requirements}
           milestones={milestones}

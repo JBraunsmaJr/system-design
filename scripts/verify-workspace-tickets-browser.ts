@@ -38,6 +38,8 @@ import { createProvider } from '../store/src/auth/providers';
 import { createMemoryWorkspaceStore } from '../store/src/workspaces';
 import { createMemoryDocumentCatalog } from '../store/src/documentCatalog';
 import { createV2Api } from '../store/src/v2/api';
+import { itemDetail, openItem } from './lib/requirementsTable';
+import { showFinished } from './lib/planBoard';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -182,8 +184,6 @@ async function run() {
       await page.click('button:has-text("Requirements")');
       await page.waitForSelector('.requirements-view__search-input');
     };
-    /** One card per item, with its fields on it. */
-    const asCards = (page: Page) => page.click('button:has(span:text-is("Cards"))');
     const search = async (page: Page, text: string) => {
       await page.fill('.requirements-view__search-input', text);
       await sleep(400);
@@ -239,7 +239,6 @@ async function run() {
       kind: 'needs-resolution',
     });
     await toRequirements(ada);
-    await asCards(ada);
     await search(ada, 'TICKET-2');
     await ada.click('button[aria-pressed]:has-text("Select")');
     await ada.click('[aria-label="Select TICKET-2"]');
@@ -285,7 +284,6 @@ async function run() {
     await signInAs(second, 'ada', [ADMIN_GROUP]);
     await addToWorkspace(second, SHOWCASE);
     await toRequirements(second);
-    await asCards(second);
     await second.click('[aria-label="Add tickets from the workspace"]');
     await second.waitForSelector('.workspace-items');
     check(
@@ -310,7 +308,7 @@ async function run() {
     );
     // Its text says "Part of #EPIC-2.": the first document's, though this
     // one has an EPIC-2 of its own.
-    const reference = card(second, 'WORK-1').locator('.requirement-body a', {
+    const reference = (await openItem(second, 'WORK-1')).locator('.requirement-body a', {
       hasText: '#EPIC-2',
     });
     check(
@@ -339,23 +337,24 @@ async function run() {
     await second.goto(secondHref);
     await ready(second);
     await toRequirements(second);
-    await asCards(second);
     await search(second, 'WORK-1');
     await search(ada, 'WORK-1');
     check(
-      (await card(ada, 'WORK-1')
+      (await (
+        await openItem(ada, 'WORK-1')
+      )
         .locator('.requirement-body__ref-link', { hasText: '#EPIC-2' })
         .count()) === 1,
       'and in that document it is an ordinary reference still',
     );
-    await card(second, 'WORK-1').locator('.status-picker__trigger').first().click();
+    await card(second, 'WORK-1').locator('.status-picker__trigger').nth(1).click();
     await second.click('.status-picker__option:has-text("In Progress")');
     await search(ada, 'WORK-1');
     check(
       await eventually(
         async () =>
           /In Progress/.test(
-            (await card(ada, 'WORK-1').locator('.status-picker__trigger').first().textContent()) ??
+            (await card(ada, 'WORK-1').locator('.status-picker__trigger').nth(1).textContent()) ??
               '',
           ),
         30000,
@@ -414,7 +413,6 @@ async function run() {
     await Promise.all([vic.waitForNavigation(), vic.click('.trusted-workspace__open')]);
     await ready(vic);
     await toRequirements(vic);
-    await asCards(vic);
     await search(vic, 'WORK-');
     check(
       await eventually(
@@ -464,10 +462,11 @@ async function run() {
       'so none of them is left behind in the document',
     );
     await search(second, 'WORK-1');
+    await openItem(second, 'WORK-1');
     check(
       await eventually(async () =>
         /workspace=.*item=PLAT-3$/.test(
-          (await card(second, 'WORK-1')
+          (await itemDetail(second, 'WORK-1')
             .locator('.requirement-body a', { hasText: '#PLAT-3' })
             .getAttribute('href', { timeout: 1000 })
             .catch(() => null)) ?? '',
@@ -743,11 +742,10 @@ async function run() {
     const toTickets = async (page: Page) => {
       await page.click('.workspace-page .store-admin__tab:has-text("Tickets")');
       await page.waitForSelector('.workspace-page .requirements-view__search-input');
-      await page.click('.workspace-page button:has(span:text-is("Cards"))');
     };
-    /** A ticket's card in the view: its comments are on it. */
-    const ticket = (page: Page, id: string) =>
-      page.locator(`.workspace-page [data-requirement-id="${id}"]`).first();
+    /** A ticket opened in the view: its comments are there. */
+    const VIEW = '.workspace-page';
+    const ticket = (page: Page, id: string) => itemDetail(page, id, VIEW);
     const says = (page: Page, id: string, text: string) =>
       eventually(async () =>
         ((await ticket(page, id).locator('.item-comments').textContent()) ?? '').includes(text),
@@ -758,6 +756,7 @@ async function run() {
     await openWorkspacePage(ada);
     await toTickets(ada);
     await toTickets(vic);
+    for (const page of [ada, vic]) await openItem(page, 'WORK-1', VIEW);
     check(
       await says(ada, 'WORK-1', 'Is the relay idempotent?'),
       'what was said about a ticket in a document shows on it',
@@ -818,15 +817,16 @@ async function run() {
       .locator('.item-comments__composer textarea')
       .fill('Goes with the ticket.');
     await ticket(ada, short!).locator('.item-comments__composer button[type="submit"]').click();
+    await openItem(vic, short!, VIEW);
     check(await says(vic, short!, 'Goes with the ticket.'), 'a new ticket can be commented on');
 
     check(
-      (await ticket(vic, short!).locator('.requirement-card__delete').count()) === 0,
+      (await ticket(vic, short!).locator('.requirement-item__delete').count()) === 0,
       'someone who may only view is not offered deleting it',
     );
     asked = '';
     agrees = false;
-    await ticket(ada, short!).locator('.requirement-card__delete').click();
+    await ticket(ada, short!).locator('.requirement-item__delete').click();
     await sleep(800);
     check(
       /comment will be deleted with it/.test(asked) &&
@@ -835,7 +835,7 @@ async function run() {
       'deleting it says its comment goes too, and saying no keeps both',
     );
     agrees = true;
-    await ticket(ada, short!).locator('.requirement-card__delete').click();
+    await ticket(ada, short!).locator('.requirement-item__delete').click();
     check(
       await eventually(
         async () =>
@@ -915,13 +915,12 @@ async function run() {
     await ada.keyboard.press('Escape');
     await ada.waitForSelector('.workspace-settings', { state: 'detached' });
     await toRequirements(ada);
-    await asCards(ada);
     await search(ada, 'WORK-1');
     check(
       await eventually(
         async () =>
           /Done/.test(
-            (await card(ada, 'WORK-1').locator('.status-picker__trigger').first().textContent()) ??
+            (await card(ada, 'WORK-1').locator('.status-picker__trigger').nth(1).textContent()) ??
               '',
           ),
         30000,
@@ -939,6 +938,8 @@ async function run() {
     );
     await ada.click('button[title^="Plan"]');
     await ada.waitForSelector('.pi-board-column');
+    // Finished, in a sprint that is over: folded away.
+    await showFinished(ada);
     await ada.locator('.pi-board-item:has-text("WORK-1")').first().click();
     await ada.waitForSelector('.requirement-detail-modal');
     check(
@@ -970,7 +971,6 @@ async function run() {
     await ada.keyboard.press('Escape');
     await ada.waitForSelector('.workspace-settings', { state: 'detached' });
     await toRequirements(ada);
-    await asCards(ada);
     await search(ada, 'TICKET-');
     const own = (await cardIds(ada)).filter((id) => id.startsWith('TICKET-')).length;
     check(own > 0, `the document still has tickets of its own (${own})`);

@@ -2,7 +2,7 @@ import { useCanEdit } from '../requirements/canEditContext';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { User, UserX, Check, ChevronDown } from 'lucide-react';
-import type { TeamDocument } from '../../domain/timeline/teamTypes';
+import type { TeamDocument, TeamMember } from '../../domain/timeline/teamTypes';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
 import { initials } from '../../common/utils/string';
@@ -17,6 +17,27 @@ interface MemberPickerProps {
 }
 
 const MENU_WIDTH = 210;
+
+/** Who has it, as the menu says it. Also on its own, where there is no menu
+ * yet (RequirementsTable). */
+export function MemberFace({ member, compact }: { member?: TeamMember; compact?: boolean }) {
+  return member ? (
+    <>
+      <span
+        className="member-picker__avatar"
+        style={{ backgroundColor: member.avatarColor ?? '#5b7cfa' }}
+      >
+        {initials(member.name)}
+      </span>
+      {!compact && <span className="member-picker__name">{member.name}</span>}
+    </>
+  ) : (
+    <>
+      <User size={13} className="member-picker__icon" />
+      {!compact && <span className="member-picker__placeholder">Unassigned</span>}
+    </>
+  );
+}
 
 /**
  * Portals its dropdown to document.body with flip-positioning.
@@ -71,24 +92,7 @@ export function MemberPicker({
         title={assignedMember ? `Assigned to ${assignedMember.name}` : 'Assign team member'}
         aria-label={assignedMember ? `Assigned to ${assignedMember.name}` : 'Assign team member'}
       >
-        {assignedMember ? (
-          <>
-            <span
-              className="member-picker__avatar"
-              style={{
-                backgroundColor: assignedMember.avatarColor ?? '#5b7cfa',
-              }}
-            >
-              {initials(assignedMember.name)}
-            </span>
-            {!compact && <span className="member-picker__name">{assignedMember.name}</span>}
-          </>
-        ) : (
-          <>
-            <User size={13} className="member-picker__icon" />
-            {!compact && <span className="member-picker__placeholder">Unassigned</span>}
-          </>
-        )}
+        <MemberFace member={assignedMember} compact={compact} />
         {canEdit && <ChevronDown size={11} className="member-picker__chevron" />}
       </button>
 

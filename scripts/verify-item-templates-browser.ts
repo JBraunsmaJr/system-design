@@ -17,6 +17,7 @@
 import { type Browser, chromium, type Page } from 'playwright';
 import { join } from 'path';
 import { type DevServers, startDevServers } from './lib/devServers';
+import { editDescription, openItem } from './lib/requirementsTable';
 
 let failures = 0;
 const OUT = process.env.TEMPLATES_OUT;
@@ -67,7 +68,7 @@ async function run() {
     };
     const card = (id: string) => p.locator(`[data-requirement-id="${id}"]`).first();
     const edit = async (id: string) => {
-      await card(id).locator('.requirement-card__body-wrap').dblclick();
+      await editDescription(p, id);
       await p.waitForSelector(EDITOR);
     };
     const doneEditing = async () => {
@@ -75,7 +76,7 @@ async function run() {
       await p.waitForSelector(EDITOR, { state: 'detached' });
     };
     const convert = async (id: string, type: string) => {
-      await card(id).locator('.type-picker__trigger').first().click();
+      await (await openItem(p, id)).locator('.type-picker__trigger').first().click();
       await p.click(`.type-picker__option:has-text("${type}")`);
     };
 
@@ -118,11 +119,10 @@ async function run() {
     console.log('=== A new item ===');
     await p.click('button:has-text("Requirements")');
     await p.waitForSelector('.requirements-view__search-input');
-    await p.click('button:has(span:text-is("Cards"))');
     await addItem('Bug');
     await card('BUG-1').waitFor();
     check(
-      ((await card('BUG-1').textContent()) ?? '').includes('Open it'),
+      ((await (await openItem(p, 'BUG-1')).textContent()) ?? '').includes('Open it'),
       'starts with the default for its type',
     );
     await p.click('button[title^="Undo"]');
@@ -153,7 +153,7 @@ async function run() {
     await convert('BUG-1', 'Ticket');
     await card('TICKET-1').waitFor();
     check(
-      ((await card('TICKET-1').textContent()) ?? '').includes('It fell over.'),
+      ((await (await openItem(p, 'TICKET-1')).textContent()) ?? '').includes('It fell over.'),
       'keeps what someone wrote',
     );
     await addItem('Bug');

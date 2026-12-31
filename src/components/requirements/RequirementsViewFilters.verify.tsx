@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import React from 'react';
 import * as Y from 'yjs';
 import { RequirementsView } from './RequirementsView';
-import { RequirementCard } from './RequirementCard';
 import { RequirementsFilterBar } from './RequirementsFilterBar';
 import { BulkEditBar } from './BulkEditBar';
 import {
@@ -456,8 +455,8 @@ console.log('=== View ===');
     'the toolbar offers Filter and Select toggles',
   );
   assert(
-    !plain.includes('requirement-card__bulk-check'),
-    'cards have no selection checkboxes outside select mode',
+    !plain.includes('type="checkbox"'),
+    'rows have no selection checkboxes outside select mode',
   );
 
   const none = renderToStaticMarkup(
@@ -482,41 +481,21 @@ console.log('=== View ===');
   );
 }
 
-console.log('=== Card ===');
+console.log('=== Tags of an open item ===');
 {
-  const props = {
-    doc,
-    programIncrements,
-    onUpdateItem: () => {},
-    onDeleteItem: () => {},
-    onNavigateToItem: () => {},
-    onCreateAndAssignCategory: () => {},
-    onDeleteCategory: () => {},
-    onAddRelationship: () => null,
-    onDeleteRelationship: () => {},
-  };
   const tagged = renderToStaticMarkup(
-    React.createElement(RequirementCard, { ...props, item: doc.items[1] }),
+    React.createElement(RequirementsView, {
+      requirementsStore: createLocalRequirementsStore({ ...doc, items: [doc.items[1]] }),
+      programIncrements,
+      initialLayout: 'split',
+      documentId: 'doc-tags',
+    }),
   );
   assert(
     tagged.includes('requirement-tags__chip') &&
       tagged.includes('Remove tag Security from TICKET-1') &&
       tagged.includes('Add a tag to TICKET-1'),
-    'a card shows its tags with remove buttons, and an add control',
-  );
-  const selectable = renderToStaticMarkup(
-    React.createElement(RequirementCard, {
-      ...props,
-      item: doc.items[1],
-      isBulkSelected: true,
-      onToggleBulkSelected: () => {},
-    }),
-  );
-  assert(
-    selectable.includes('requirement-card__bulk-check') &&
-      selectable.includes('checked=""') &&
-      selectable.includes('is-bulk-selected'),
-    'in select mode a card has a checkbox and shows it is selected',
+    'it shows its tags with remove buttons, and an add control',
   );
 }
 

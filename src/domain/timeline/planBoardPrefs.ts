@@ -25,7 +25,14 @@ export interface PlanBoardPrefs {
   scrumMode?: ScrumMode;
   /** What Plan > Breakdown is showing. */
   breakdown?: BreakdownPrefs;
+  /** How Plan > Gantt groups its rows. */
+  ganttGrouping?: GanttGroupingMode;
+  /** The groups folded there, of any grouping: their ids say which. */
+  ganttFoldedGroups?: string[];
 }
+
+const GANTT_GROUPING_MODES = ['none', 'epic', 'parent', 'sprint', 'type'] as const;
+export type GanttGroupingMode = (typeof GANTT_GROUPING_MODES)[number];
 
 export interface BreakdownPrefs {
   /** Null for every increment. Left out until one is chosen, which is the
@@ -83,6 +90,12 @@ export function loadPlanBoardPrefs(documentId?: string): PlanBoardPrefs {
       prefs.scrumMode = parsed.scrumMode;
     }
     if ('breakdown' in parsed) prefs.breakdown = normalizeBreakdownPrefs(parsed.breakdown);
+    const grouping = GANTT_GROUPING_MODES.find((mode) => mode === parsed.ganttGrouping);
+    if (grouping) prefs.ganttGrouping = grouping;
+    const folded = parsed.ganttFoldedGroups;
+    if (Array.isArray(folded) && folded.every((id) => typeof id === 'string')) {
+      prefs.ganttFoldedGroups = folded;
+    }
     return prefs;
   } catch {
     return {};

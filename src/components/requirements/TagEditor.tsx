@@ -12,9 +12,7 @@ import { HighlightedText } from '../../common/components/highlight/HighlightText
 interface TagEditorProps {
   itemId: string;
   tags: string[] | undefined;
-  /** Every tag in the document, offered as suggestions while typing. Must
-   * be stable between edits that don't change the tag set - it's compared
-   * in RequirementCard's memo check. */
+  /** Every tag in the document, offered as suggestions while typing. */
   suggestions: string[];
   /** Receives the whole new tag list (undefined when it's now empty). */
   onChange: (tags: string[] | undefined) => void;

@@ -43,6 +43,7 @@ import { createProvider } from '../store/src/auth/providers';
 import { createMemoryWorkspaceStore } from '../store/src/workspaces';
 import { createMemoryDocumentCatalog, workspaceTeamLogId } from '../store/src/documentCatalog';
 import { createV2Api } from '../store/src/v2/api';
+import { openItem } from './lib/requirementsTable';
 
 let failures = 0;
 function check(condition: boolean, message: string) {
@@ -410,7 +411,6 @@ async function run() {
     if (process.env.TEAM_OUT) {
       await ada.screenshot({ path: `${process.env.TEAM_OUT}/workspace-header.png` });
     }
-    await view.locator('button:has(span:text-is("Cards"))').click();
     // An id has to have arrived from the store before one can be made.
     const ticket = view.locator('[data-requirement-id="WORK-1"]').first();
     await eventually(async () => {
@@ -577,8 +577,8 @@ async function run() {
       ),
       'and the ticket Ben had is theirs under the new name',
     );
-    const box = ticket.locator('.item-comments__composer textarea').last();
-    if (!(await box.isVisible())) await ticket.locator('[aria-label*="omment"]').first().click();
+    const opened = await openItem(ada, 'WORK-1', '.workspace-page');
+    const box = opened.locator('.item-comments__composer textarea').last();
     await box.click();
     await box.pressSequentially('Over to you @de');
     check(

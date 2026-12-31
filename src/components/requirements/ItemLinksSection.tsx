@@ -39,21 +39,16 @@ function MovedByGitlab({ item }: { item: RequirementItem }) {
 export function ItemLinksSection({
   item,
   onChange,
-  asks = true,
 }: {
   item: RequirementItem;
   /** Left out where the item cannot be changed. */
   onChange?: (links: ItemLink[]) => void;
-  /** Whether showing it has GitLab asked, and says how long ago that was.
-   * Not for one of a list of cards, which are asked about together
-   * (AskAboutCards). */
-  asks?: boolean;
 }) {
   const [draft, setDraft] = useState('');
   const [refused, setRefused] = useState(false);
   const canEdit = useCanEdit();
   const change = canEdit ? onChange : undefined;
-  const mergeRequests = useItemMergeRequests(item, asks);
+  const mergeRequests = useItemMergeRequests(item, true);
   const list = item.links ?? [];
   const full = list.length >= MAX_ITEM_LINKS;
 
@@ -115,7 +110,7 @@ export function ItemLinksSection({
         </ul>
       )}
       {mergeRequests && <MovedByGitlab item={item} />}
-      {mergeRequests && asks && <GitlabStatus mergeRequests={mergeRequests} items={[item]} />}
+      {mergeRequests && <GitlabStatus mergeRequests={mergeRequests} items={[item]} />}
       {change && (
         <div className="item-links__add">
           <input

@@ -152,11 +152,9 @@ export function RequirementEditor({
   // WITHIN the textarea to get true viewport coordinates - needed because
   // the popover is portaled (see the render below) and therefore
   // fixed-positioned relative to the viewport, not CSS-relative to
-  // anything inside RequirementCard. A non-portaled popover here hit the
-  // exact same clipping bug CategoryPicker did: RequirementCard has
-  // `overflow: hidden` for its rounded corners, and the scrollable list
-  // above it has `overflow: auto` - either would silently cut the popover
-  // off the moment it extended past that boundary.
+  // anything around it. A non-portaled popover here hit the exact same
+  // clipping bug CategoryPicker did: the list or dialog above it has
+  // `overflow: auto`, which would silently cut the popover off.
   //
   // This sets a naive "below the caret line" guess - the layout effect
   // below corrects it to "above" if there isn't enough room (e.g. typing

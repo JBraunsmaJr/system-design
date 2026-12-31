@@ -357,7 +357,7 @@ You see this wherever a ticket is:
 
 - **the scrum**;
 - **a ticket's dialog**, opened from the Board, Gantt or Breakdown;
-- **the open ticket** under Tickets, whether as a card, in the table or on its own, beneath each link;
+- **the open ticket** under Tickets, whether in the table or on its own, beneath each link;
 - **the list of tickets**: a column in the workspace's table, and an icon beside a ticket in **Split**;
 - **the Board**, where a card says the most serious thing and how many more there are. Point at it for all of them. Only
   open tickets in sprints that have started say anything.

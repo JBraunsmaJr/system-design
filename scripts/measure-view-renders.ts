@@ -392,8 +392,6 @@ const SCENARIOS: Scenario[] = [
     id: 'req/clear-search',
     run: (p) => p.locator('button[aria-label="Clear search"]').first().click(),
   },
-  { id: 'req/collapse-all', run: (p) => p.click('button[aria-label="Collapse all cards"]') },
-  { id: 'req/expand-all', run: (p) => p.click('button[aria-label="Expand all cards"]') },
   // --- Timeline view -----------------------------------------------------
   { id: 'timeline/open', run: (p) => p.click('.toolbar__view-tabs button:has-text("Plan")') },
   {
