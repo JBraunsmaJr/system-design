@@ -12,8 +12,15 @@ import type { RequirementItem, RequirementsDocument } from '../requirements/requ
 import type { Milestone } from '../timeline/milestones';
 import type { ProgramIncrement } from '../timeline/programIncrements';
 import { EMPTY_TEAM_DOCUMENT } from '../timeline/teamTypes';
-import { type DemoBeat, planBeatBefore, planDemoBeats } from './demoBeats';
-import { newReleaseSegment, newSegment } from './demoEditing';
+import { type DemoBeat, planBeatBefore, planDemoBeats, releaseStops } from './demoBeats';
+import {
+  newReleaseSegment,
+  newSegment,
+  releaseNextChoice,
+  releaseNextFrom,
+  releaseNextOptions,
+  withReleaseNext,
+} from './demoEditing';
 import { type Demo, parseDemo, type PlanSegment } from './demoTypes';
 import {
   featurePages,
@@ -21,6 +28,7 @@ import {
   MAX_FLAGGED_ITEMS,
   MAX_GANTT_ITEM_ROWS,
   MAX_GANTT_ROWS,
+  MAX_RELEASE_EPICS,
   MAX_RELEASE_PAGE,
   MAX_RETRO_LINES,
   MAX_RETRO_PAGE,
@@ -33,6 +41,8 @@ import {
   type PlanSprintSummary,
   planSegmentTitle,
   releaseEpicPages,
+  type ReleaseNext,
+  releaseOverviewPages,
   resolvePlanView,
   retroListPages,
 } from './planViews';
@@ -1167,6 +1177,7 @@ console.log('\n=== A retrospective ===');
     item('SLIPPED', 'ticket', { status: 'in-progress', releaseId: 'r1' }),
     item('BACKLOG', 'ticket', { status: 'todo' }),
     item('LATER', 'ticket', { status: 'todo', releaseId: 'r2' }),
+    item('SOON', 'ticket', { status: 'todo', releaseId: 'r3' }),
     item('BUG-9', 'bug', { status: 'done', releaseId: 'r1' }),
     item('OPEN-3', 'ticket', { status: 'todo', releaseId: 'r1' }),
   ];
@@ -1180,7 +1191,8 @@ console.log('\n=== A retrospective ===');
       shippedAt: '2026-02-03',
       demoNotes: { 'E-1': { note: 'Say why', demoId: 'other' }, __other: { demoId: 'host' } },
     },
-    { id: 'r2', type: 'release', name: 'GA', scheduledAt: '2026-03-01' },
+    { id: 'r2', type: 'release', name: 'GA', version: '2.0', scheduledAt: '2026-03-01' },
+    { id: 'r3', type: 'release', name: 'Point', version: '1.5', scheduledAt: '2026-09-01' },
     { id: 'm1', type: 'code-freeze', name: 'Freeze', scheduledAt: '2026-03-01' },
   ];
   const plan: PlanSources = {
@@ -1193,6 +1205,7 @@ console.log('\n=== A retrospective ===');
         under('E-2', 'SLIPPED'),
         under('E-1', 'BACKLOG'),
         under('E-1', 'LATER'),
+        under('E-1', 'SOON'),
         under('E-3', 'OPEN-3'),
       ],
     } as RequirementsDocument,
@@ -1200,7 +1213,7 @@ console.log('\n=== A retrospective ===');
     milestones: markers,
     team: EMPTY_TEAM_DOCUMENT,
   };
-  const segment = newReleaseSegment('seg', 'r1', true);
+  const segment = newReleaseSegment('seg', 'r1', { next: true });
   const view = resolvePlanView(segment, plan) as PlanRelease;
   assert(
     view.heading === 'Beta 1.4' &&
@@ -1213,11 +1226,58 @@ console.log('\n=== A retrospective ===');
     view.epics.map((e) => e.key).join() === 'E-1,__other' && view.epics[1].title === 'Other work',
     'it lists the epics with something delivered, then the work under none',
   );
+  const nextOf = (next: ReleaseNext) =>
+    (resolvePlanView(newReleaseSegment('s', 'r1', next), plan) as PlanRelease).next;
   assert(
-    view.next.map((line) => line.id).join() === 'SLIPPED,OPEN-3,LATER,BACKLOG' &&
-      view.next[0].detail === 'E-2 · Carried over' &&
-      view.next[2].detail === 'E-1 · GA',
-    'next is what slipped, then what has a release, then the rest of its epics',
+    view.next?.heading === 'Point 1.5' &&
+      view.next.detail.startsWith('Planned for') &&
+      view.next.lines.map((line) => line.id).join() === 'SOON' &&
+      view.next.lines[0].detail === 'E-1 · To Do',
+    'next is what is in the next version up, and nothing from the backlog',
+  );
+  assert(
+    nextOf({ next: true, nextReleaseId: 'r2' })
+      ?.lines.map((line) => line.id)
+      .join() === 'LATER' &&
+      nextOf({ next: true, nextReleaseId: 'gone' })?.heading === 'Point 1.5' &&
+      nextOf({ next: true, nextReleaseId: 'r1' })?.heading === 'Point 1.5' &&
+      nextOf({}) === undefined,
+    'or in the release chosen; one that is gone, or is this one, leaves the next version',
+  );
+  const options = releaseNextOptions(markers, 'r1');
+  assert(
+    options.map((option) => option.id).join() === 'following,r2,r3,none' &&
+      options[0].label === 'Next release (Point 1.5)' &&
+      options.every(
+        ({ id }) =>
+          releaseNextChoice(withReleaseNext(segment, releaseNextFrom(id)), options) === id,
+      ) &&
+      releaseNextChoice({ next: true, nextReleaseId: 'gone' }, options) === 'following',
+    'every other release can be chosen, or none, and the choice is kept',
+  );
+  const wide: PlanRelease = {
+    ...view,
+    epics: Array.from({ length: MAX_RELEASE_EPICS + 1 }, (_, i) => ({
+      ...view.epics[1],
+      key: `W-${i}`,
+    })),
+    next: { ...view.next!, lines: Array(MAX_RELEASE_PAGE * 2 + 1).fill(view.next!.lines[0]) },
+  };
+  const stops = releaseStops(wide, 'Beta');
+  assert(
+    stops[0].title === 'Beta (1 of 2)' &&
+      stops[1].key === 'overview:1' &&
+      stops[1].title === 'Beta (2 of 2)' &&
+      releaseOverviewPages(wide).flat().length === wide.epics.length,
+    'an overview with more epics than fit goes on to the next beat',
+  );
+  assert(
+    stops
+      .slice(-3)
+      .map((stop) => stop.key)
+      .join() === 'next,next:1,next:2' &&
+      releaseStops({ ...wide, next: { ...view.next!, lines: [] } }, 'Beta').at(-1)!.key === 'next',
+    'and so does what is next, which has a beat even with nothing in it yet',
   );
   const demo = (id: string, segments: Demo['segments']): Demo => ({
     id,
@@ -1244,7 +1304,7 @@ console.log('\n=== A retrospective ===');
     plain[1].narration === 'Say why' && plain[2].narration === '',
     'the note on an epic is said once, when it comes on',
   );
-  const nested = beatsWith([host, demo('other', [slide, newReleaseSegment('inner', 'r1', false)])]);
+  const nested = beatsWith([host, demo('other', [slide, newReleaseSegment('inner', 'r1', {})])]);
   assert(
     nested[3].kind === 'slide' &&
       nested[3].segmentId === 'seg' &&
@@ -1258,11 +1318,11 @@ console.log('\n=== A retrospective ===');
     'a demo never plays itself, and one played for an epic plays no others',
   );
   assert(
-    beatsWith([], newReleaseSegment('seg', 'r1', false)).every((beat) => beat.key !== 'seg:next'),
+    beatsWith([], newReleaseSegment('seg', 'r1', {})).every((beat) => beat.key !== 'seg:next'),
     'without what is next, it ends on the last epic',
   );
   const missing = (releaseId: string) =>
-    resolvePlanView(newReleaseSegment('s', releaseId, true), plan);
+    resolvePlanView(newReleaseSegment('s', releaseId, { next: true }), plan);
   assert(
     missing('gone').view === null &&
       missing('m1').view === null &&

@@ -118,7 +118,9 @@ it to see its **Release** section.
   overview, what was delivered for each epic, and what's next, on the slides
   your audience will see. It is made from the plan, so it is never out of
   date. **Create demo** makes a demo of it, **Add to a demo** puts it at the
-  end of one you have. Turn off **Include what's next** to leave that out.
+  end of one you have. **What's next** is the next version
+  up; choose another release, or **Nothing**. Once the release is in a demo,
+  changing it here changes that demo.
   Choose an epic to add a note, shown under its slide, or a demo to play
   right after it. **Copy as Markdown** copies it all for notes or an
   announcement.

@@ -56,6 +56,9 @@ import {
 import {
   buildReleaseIndex,
   isRelease,
+  isShipped,
+  plannedWork,
+  releaseAfter,
   releaseLabel,
   releaseOutline,
 } from '../timeline/releases.ts';
@@ -79,6 +82,9 @@ import {
 } from '../timeline/retrospective.ts';
 import type { TeamDocument } from '../timeline/teamTypes.ts';
 import type { PlanSegment } from './demoTypes.ts';
+
+/** What a release segment says of the release after it. */
+export type ReleaseNext = Pick<PlanSegment, 'next' | 'nextReleaseId'>;
 
 /** The plan a demo is shown from: the document's own, as it is now. */
 export interface PlanSources {
@@ -114,11 +120,10 @@ export const MAX_RETRO_LINES = 4;
 /** Tickets on a beat that shows one of a retrospective's lists alone. More
  * go on to a further beat: none are left out. */
 export const MAX_RETRO_PAGE = 7;
-/** Work items on a beat about one epic of a release. More go on to a further
- * beat: everything delivered is shown. */
+/** Work items on a beat about one epic of a release, or about the release
+ * after it. More go on to a further beat: none are left out. */
 export const MAX_RELEASE_PAGE = 7;
-/** Epics a release's first beat lists; the rest are counted. Each has a
- * beat of its own anyway. */
+/** Epics on a release's overview. More go on to a further beat. */
 export const MAX_RELEASE_EPICS = 6;
 /** Marker lanes above the chart; later markers share the last one. */
 const MAX_MARKER_LANES = 3;
@@ -424,9 +429,17 @@ export interface PlanRelease {
   empty: string;
   /** The ones with something delivered. */
   epics: PlanReleaseEpic[];
-  /** Empty unless the segment asks for it. */
-  next: PlanDetailLine[];
-  hiddenNext: number;
+  /** The release that comes after. Absent when the segment does not ask for
+   * it, or there is none. */
+  next?: {
+    /** "Checkout v2 GA 2.0.0" */
+    heading: string;
+    /** "Planned for Oct 30, 2026" */
+    detail: string;
+    /** "12 tickets", or that there are none yet. */
+    count: string;
+    lines: PlanDetailLine[];
+  };
 }
 
 export type PlanView =
@@ -1292,6 +1305,17 @@ export const retroListPages = (list: PlanRetroList) => pagesOf(list.lines, MAX_R
 /** What was delivered of one epic as the beats it takes to show all of it. */
 export const releaseEpicPages = (epic: PlanReleaseEpic) => pagesOf(epic.lines, MAX_RELEASE_PAGE);
 
+/** A release's epics as the pages its overview takes: one at least. */
+export const releaseOverviewPages = (plan: PlanRelease) =>
+  atLeastOne(pagesOf(plan.epics, MAX_RELEASE_EPICS));
+
+/** What is in the release after as the beats it takes: one, saying so, when
+ * nothing is yet; none when it is not shown. */
+export const releaseNextPages = (plan: PlanRelease): PlanDetailLine[][] =>
+  plan.next ? atLeastOne(pagesOf(plan.next.lines, MAX_RELEASE_PAGE)) : [];
+
+const atLeastOne = <T>(pages: T[][]): T[][] => (pages.length > 0 ? pages : [[]]);
+
 function pagesOf<T>(lines: readonly T[], size: number): T[][] {
   const pages: T[][] = [];
   for (let i = 0; i < lines.length; i += size) pages.push(lines.slice(i, i + size));
@@ -1299,16 +1323,30 @@ function pagesOf<T>(lines: readonly T[], size: number): T[][] {
 }
 
 /**
+ * The release a segment says comes next: the one chosen, or the one that
+ * follows. One that was deleted, or is the release itself, was not chosen.
+ */
+export function nextReleaseOf(
+  milestones: readonly Milestone[],
+  release: Milestone,
+  segment: ReleaseNext,
+): Milestone | undefined {
+  if (!segment.next) return undefined;
+  return (
+    milestones.find((m) => m.id === segment.nextReleaseId && m.id !== release.id && isRelease(m)) ??
+    releaseAfter(milestones, release)
+  );
+}
+
+/**
  * What a release delivered: the figures and the epics, then each epic's
- * work, and what comes next when that is asked for. Next is what was left
- * open first, then what already has a release or a sprint to be done in,
- * then the rest of the epics' open work.
+ * work, and what is in the release after it when that is asked for.
  */
 export function releaseViewOf(
   requirements: RequirementsDocument,
   milestones: readonly Milestone[],
   workflow: Workflow,
-  segment: Pick<PlanSegment, 'releaseId' | 'next'>,
+  segment: Pick<PlanSegment, 'releaseId'> & ReleaseNext,
 ): PlanRelease | PlanUnavailable {
   if (!segment.releaseId) return unavailable('No release chosen yet');
   const release = milestones.find((m) => m.id === segment.releaseId && isRelease(m));
@@ -1354,38 +1392,36 @@ export function releaseViewOf(
 
   const epicCount = epics.filter((epic) => epic.id !== '').length;
 
-  const later = outline.sections.flatMap((section) =>
-    section.next.map((item) => {
-      const planned = index.releaseOf(item);
-      return {
-        rank: planned ? 0 : item.sprintId ? 1 : 2,
-        line: line(item, [
-          section.epic?.id,
-          planned ? releaseLabel(planned) : resolveStatus(workflow, item.status).label,
-        ]),
-      };
-    }),
-  );
-  const next = segment.next
-    ? [
-        ...outline.sections.flatMap((section) =>
-          section.slipped.map((item) =>
-            line(item, [section.epic?.id, outline.shipped ? 'Carried over' : 'Still open']),
-          ),
-        ),
-        // Sorting is stable: within a rank, the order of the epics stays.
-        ...later.sort((a, b) => a.rank - b.rank).map((entry) => entry.line),
-      ]
-    : [];
+  const when = (one: Milestone) =>
+    isShipped(one)
+      ? `Shipped ${formatPlanDateInFull(one.shippedAt!)}`
+      : `Planned for ${formatPlanDateInFull(one.scheduledAt)}`;
+  const following = nextReleaseOf(milestones, release, segment);
+  let next: PlanRelease['next'];
+  if (following) {
+    const planned = releaseOutline(requirements, index, workflow, following);
+    const epicIdOf = new Map(
+      planned.sections.flatMap((section) =>
+        [...section.slipped, ...section.shipped].map((item) => [item.id, section.epic?.id]),
+      ),
+    );
+    const lines = plannedWork(planned).map((item) =>
+      line(item, [epicIdOf.get(item.id), resolveStatus(workflow, item.status).label]),
+    );
+    next = {
+      heading: releaseLabel(following),
+      detail: when(following),
+      count: lines.length > 0 ? ticketCount(lines.length) : 'Nothing is planned into it yet',
+      lines,
+    };
+  }
 
   const sum = (items: readonly RequirementItem[]) =>
     items.reduce((total, item) => total + pointsOf(item), 0);
   return {
     view: 'release',
     heading: releaseLabel(release),
-    detail: outline.shipped
-      ? `Shipped ${formatPlanDateInFull(release.shippedAt!)}`
-      : `Planned for ${formatPlanDateInFull(release.scheduledAt)}`,
+    detail: when(release),
     tiles: [
       {
         id: 'delivered',
@@ -1394,7 +1430,7 @@ export function releaseViewOf(
         points: sum(outline.sections.flatMap((section) => section.shipped)),
         tone: 'good',
       },
-      // A shipped release's leftovers are on its last beat, if it has one.
+      // What a shipped release left open is for its own dialog to flag.
       ...(!outline.shipped && outline.slippedCount > 0
         ? [
             {
@@ -1416,8 +1452,7 @@ export function releaseViewOf(
           ? 'Nothing was delivered in this release'
           : 'Nothing in this release is done yet',
     epics,
-    next: next.slice(0, MAX_RELEASE_PAGE),
-    hiddenNext: Math.max(0, next.length - MAX_RELEASE_PAGE),
+    ...(next ? { next } : {}),
   };
 }
 

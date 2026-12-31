@@ -176,17 +176,17 @@
 
 .release-demo__next {
   display: flex;
-  align-items: center;
-  gap: 7px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   padding: 0 10px;
   font-size: var(--text-sm);
-  color: var(--chrome-text);
-  cursor: pointer;
+  color: var(--chrome-text-dim);
 }
 
-.release-demo__next input {
-  margin: 0;
-  accent-color: var(--accent-fill);
+.release-demo__next .status-picker,
+.release-demo__next .status-picker__trigger {
+  max-width: 100%;
 }
 
 .release-demo__shown {

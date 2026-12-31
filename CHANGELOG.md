@@ -75,8 +75,8 @@ Upgrade the store together with the editor, the new notifications come from it.
 
 ### Releases and demos
 
-- [MINOR] A release can go in a demo: when it shipped, then each epic with the work you delivered, and what's next if you
-  want it. In a demo, add a **Plan** segment and show a **Release**.
+- [MINOR] A release can go in a demo: when it shipped, then each epic with the work you delivered, and what's in
+  the next release. That's the next version up, or pick one yourself. In a demo, add a **Plan** segment and show a **Release**.
 - [MINOR] **Demo outline** on a release is now **Demo**. It shows you the slides instead of a long list, and **Create
   demo** makes a demo out of them.
 - [MINOR] The demo you link to an epic plays right after it, and the note you wrote shows under the epic's slide. Before,

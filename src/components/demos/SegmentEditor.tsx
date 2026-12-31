@@ -1,4 +1,10 @@
-import { scenarioOptionLabel } from '../../domain/demos/demoEditing';
+import {
+  releaseNextChoice,
+  releaseNextFrom,
+  releaseNextOptions,
+  scenarioOptionLabel,
+  withReleaseNext,
+} from '../../domain/demos/demoEditing';
 import { useWorkspaceScenarios } from './stage/workspaceScenariosContext';
 import { type ChangeEvent, type MouseEvent, useMemo, useRef, useState } from 'react';
 import {
@@ -614,6 +620,7 @@ function PlanEditor({
   const sprintExists = pis.some((p) => p.sprints.some((s) => s.id === segment.sprintId));
   const releases = releasesOf(plan.milestones);
   const release = releases.find((r) => r.id === segment.releaseId);
+  const nextOptions = releaseNextOptions(plan.milestones, segment.releaseId);
   const view = resolvePlanView(segment, plan);
 
   /** Another view of the plan: what the last one pointed at that this one
@@ -630,6 +637,7 @@ function PlanEditor({
         time: _time,
         releaseId: _release,
         next: _next,
+        nextReleaseId: _nextRelease,
         ...rest
       } = s;
       if (next === 'release') {
@@ -708,20 +716,22 @@ function PlanEditor({
               ))}
             </select>
           </Field>
-          <label className="demo-check">
-            <input
-              type="checkbox"
-              checked={segment.next === true}
+          <Field
+            label="What’s next"
+            hint="Ends on the work planned into that release. Next release is the next version up, or the next by date when there are no versions to go by."
+          >
+            <select
+              value={releaseNextChoice(segment, nextOptions)}
               disabled={readOnly}
-              onChange={(e) =>
-                onChange((s) => {
-                  const { next: _next, ...rest } = s;
-                  return e.target.checked ? { ...rest, next: true } : rest;
-                })
-              }
-            />
-            <span>Include what’s next</span>
-          </label>
+              onChange={(e) => onChange((s) => withReleaseNext(s, releaseNextFrom(e.target.value)))}
+            >
+              {nextOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </Field>
         </>
       )}
 

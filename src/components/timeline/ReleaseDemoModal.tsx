@@ -3,7 +3,12 @@ import { Check, Copy, MessageSquare, Play, Plus } from 'lucide-react';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import { Button } from '../../common/components/button/Button';
 import { type ReleaseStop, releaseStops } from '../../domain/demos/demoBeats';
-import { releaseViewOf } from '../../domain/demos/planViews';
+import {
+  releaseNextChoice,
+  releaseNextFrom,
+  releaseNextOptions,
+} from '../../domain/demos/demoEditing';
+import { nextReleaseOf, type ReleaseNext, releaseViewOf } from '../../domain/demos/planViews';
 import type { Milestone } from '../../domain/timeline/milestones';
 import {
   buildReleaseIndex,
@@ -47,19 +52,31 @@ export function ReleaseDemoModal({
 }: ReleaseDemoModalProps) {
   const workflow = useWorkflow();
   const demos = useDocumentDemos();
-  const [withNext, setWithNext] = useState(true);
+  const [ownNext, setOwnNext] = useState<ReleaseNext>({ next: true });
   const [stopKey, setStopKey] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const plan = useMemo(
-    () =>
-      releaseViewOf(doc, markers, workflow, {
-        releaseId: release.id,
-        ...(withNext ? { next: true } : {}),
-      }),
-    [doc, markers, workflow, release.id, withNext],
+  // In a demo already: what is shown here is what that demo shows, and
+  // changing it changes the demo.
+  const shownIn = demos?.demos.flatMap((demo) =>
+    demo.releases
+      .filter((shown) => shown.releaseId === release.id)
+      .map((shown) => ({ ...demo, segmentId: shown.segmentId, next: shown.next })),
+  )[0];
+  const { next: hasNext, nextReleaseId } = shownIn?.next ?? ownNext;
+  const next = useMemo<ReleaseNext>(
+    () => ({ ...(hasNext ? { next: true } : {}), ...(nextReleaseId ? { nextReleaseId } : {}) }),
+    [hasNext, nextReleaseId],
   );
-  const stops = useMemo(() => (plan.view === null ? [] : releaseStops(plan)), [plan]);
+  const setNext = (to: ReleaseNext) =>
+    shownIn ? demos?.setReleaseNext?.(shownIn.id, shownIn.segmentId, to) : setOwnNext(to);
+  const nextOptions = releaseNextOptions(markers, release.id);
+
+  const plan = useMemo(
+    () => releaseViewOf(doc, markers, workflow, { releaseId: release.id, ...next }),
+    [doc, markers, workflow, release.id, next],
+  );
+  const stops = useMemo(() => (plan.view === null ? [] : releaseStops(plan, plan.heading)), [plan]);
   // A stop can go while it is shown: its work moved, or what is next left out.
   const index = Math.max(
     0,
@@ -69,7 +86,7 @@ export function ReleaseDemoModal({
   if (plan.view === null || !stop) return null;
 
   const epic =
-    stop.focus?.type === 'epic' ? plan.epics.find((e) => e.key === stop.focus?.id) : undefined;
+    stop.focus.type === 'epic' ? plan.epics.find((e) => e.key === stop.focus.id) : undefined;
   const linked = demos?.demos.find((demo) => demo.id === epic?.demoId);
   const setNote = (patch: { note?: string; demoId?: string }) =>
     epic &&
@@ -78,14 +95,9 @@ export function ReleaseDemoModal({
     });
 
   const title = `${releaseLabel(release)} demo`;
-  const shownIn = demos?.demos.flatMap((demo) =>
-    demo.releases
-      .filter((shown) => shown.releaseId === release.id)
-      .map((shown) => ({ ...demo, segmentId: shown.segmentId })),
-  )[0];
   const others = demos?.demos.filter((demo) => demo.id !== shownIn?.id) ?? [];
   const add = (demoId?: string) =>
-    demos?.addRelease?.({ releaseId: release.id, next: withNext, demoId, title });
+    demos?.addRelease?.({ releaseId: release.id, next, demoId, title });
 
   const goTo = (to: number) => setStopKey(stops[to].key);
   const stopButton = (
@@ -98,7 +110,7 @@ export function ReleaseDemoModal({
       className="release-demo__stop"
       data-release-stop={target.key || 'overview'}
       aria-current={
-        stop.focus?.type === target.focus?.type && stop.focus?.id === target.focus?.id
+        stop.focus.type === target.focus.type && stop.focus.id === target.focus.id
           ? 'step'
           : undefined
       }
@@ -108,7 +120,7 @@ export function ReleaseDemoModal({
       <span className="release-demo__stop-detail">{detail}</span>
     </button>
   );
-  const nextStop = stops.find((s) => s.focus?.type === 'next');
+  const nextStop = stops.find((s) => s.focus.type === 'next');
 
   return (
     <BaseModal
@@ -126,18 +138,17 @@ export function ReleaseDemoModal({
             size="sm"
             className="release-demo__copy"
             onClick={() => {
-              const outline = releaseOutline(
-                doc,
-                buildReleaseIndex(doc, markers),
-                workflow,
-                release,
+              const index = buildReleaseIndex(doc, markers);
+              const outlineOf = (one: Milestone) => releaseOutline(doc, index, workflow, one);
+              const following = nextReleaseOf(markers, release, next);
+              const text = releaseOutlineMarkdown(
+                outlineOf(release),
+                following && outlineOf(following),
               );
-              void navigator.clipboard
-                ?.writeText(releaseOutlineMarkdown(outline, withNext))
-                .then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
-                });
+              void navigator.clipboard?.writeText(text).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              });
             }}
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}{' '}
@@ -195,24 +206,24 @@ export function ReleaseDemoModal({
                 </li>
               );
             })}
-            {nextStop && (
+            {nextStop && plan.next && (
               <li>
-                {stopButton(
-                  nextStop,
-                  nextStop.title,
-                  `${plan.next.length + plan.hiddenNext} still to come`,
-                )}
+                {stopButton(nextStop, 'What’s next', `${plan.next.heading} · ${plan.next.count}`)}
               </li>
             )}
           </ol>
-          <label className="release-demo__next">
-            <input
-              type="checkbox"
-              checked={withNext}
-              onChange={(e) => setWithNext(e.target.checked)}
+          <div className="release-demo__next">
+            <span>What’s next</span>
+            <MenuPicker
+              label="What the demo ends on"
+              value={releaseNextChoice(next, nextOptions)}
+              placeholder="Nothing"
+              width={260}
+              readOnly={shownIn !== undefined && !demos?.setReleaseNext}
+              options={nextOptions}
+              onChange={(id) => setNext(releaseNextFrom(id))}
             />
-            <span>Include what’s next</span>
-          </label>
+          </div>
         </nav>
         <div className="release-demo__shown">
           <Suspense fallback={<div className="release-demo__stage" />}>

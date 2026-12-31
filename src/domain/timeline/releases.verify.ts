@@ -30,6 +30,7 @@ import {
   NO_RELEASE,
   parseReleaseDemoNotes,
   parseShippedAt,
+  releaseAfter,
   releaseOutline,
   releaseOutlineMarkdown,
   releasesOf,
@@ -228,23 +229,12 @@ assert(
   assert(
     epic.shipped.map((i) => i.id).join() === 'T1,T2' &&
       epic.slipped.map((i) => i.id).join() === 'T3' &&
-      epic.next.map((i) => i.id).join() === '' &&
       other.shipped.map((i) => i.id).join() === 'T8',
     'each says what shipped and what slipped',
   );
   assert(
     epic.note?.note === 'Show the cart.' && epic.note.demoId === 'd1' && other.note === undefined,
     'and carries the note and the demo written for it',
-  );
-  const later: RequirementsDocument = {
-    ...doc,
-    items: [...doc.items, item('T9', { status: 'todo', releaseId: 'r2' }), item('T10')],
-    relationships: [...doc.relationships, under('E1', 'T9'), under('E1', 'T10')],
-  };
-  const next = releaseOutline(later, buildReleaseIndex(later, noted), W, noted[1]).sections[0];
-  assert(
-    next.next.map((i) => i.id).join() === 'T9' && next.slipped.map((i) => i.id).join() === 'T3,T10',
-    'what is next is the epic’s open work in a later release',
   );
   const markdown = releaseOutlineMarkdown(outline);
   assert(
@@ -253,6 +243,13 @@ assert(
       markdown.includes('**Slipped**\n\n- T3 T3') &&
       markdown.includes('## Other work'),
     'the outline can be had as Markdown',
+  );
+  const after = releaseOutline(doc, buildReleaseIndex(doc, noted), W, noted[0]);
+  assert(
+    releaseOutlineMarkdown(outline, after).endsWith(
+      "## What's next: Two\n\nPlanned for 2026-05-01. Not shipped yet.\n\n**In it**\n\n- T4 T4\n",
+    ) && !markdown.includes('next'),
+    'with what is in the release after it, when that is asked for',
   );
   assert(
     Object.keys(withDemoNote(noted[1].demoNotes, 'E1', { note: '', demoId: '' })).length === 0 &&
@@ -274,6 +271,51 @@ assert(
       `${name}: a release keeps its demo notes`,
     );
   }
+}
+
+// --- The release after ---------------------------------------------------------------
+{
+  const after = (list: Milestone[], id = 'a') =>
+    releaseAfter(
+      list,
+      list.find((m) => m.id === id)!,
+    )?.id;
+  const at = (id: string, version: string | undefined, scheduledAt: string) =>
+    marker(id, { ...(version ? { version } : {}), scheduledAt });
+  assert(
+    after([
+      at('a', '1.9.0', '2026-01-01'),
+      at('b', '2.0', '2026-02-01'),
+      at('c', 'v1.10.0', '2026-03-01'),
+      at('d', '1.8.5', '2026-01-15'),
+    ]) === 'c',
+    'the release after is the next version up, whatever the dates say',
+  );
+  assert(
+    after([
+      at('a', '1.4.0-beta.2', '2026-01-01'),
+      at('b', '1.4.0', '2026-01-03'),
+      at('c', '1.4.0-beta.10', '2026-01-04'),
+      at('d', '1.4.0-beta.1', '2026-01-05'),
+    ]) === 'c' &&
+      after([at('a', '1.4.0', '2026-01-01'), at('b', '1.4.0-rc.1', '2026-02-01')]) === undefined,
+    'a version comes after what led up to it',
+  );
+  assert(
+    after([
+      at('a', undefined, '2026-02-01'),
+      at('b', undefined, '2026-04-01'),
+      at('c', '1.0', '2026-03-01'),
+      at('d', '0.9', '2026-01-01'),
+    ]) === 'c' &&
+      after([
+        at('a', '2.0', '2026-02-01'),
+        at('b', '1.0', '2026-03-01'),
+        at('c', undefined, '2026-04-01'),
+      ]) === 'c' &&
+      after([at('a', '2.0', '2026-02-01'), at('b', '1.0', '2026-03-01')]) === undefined,
+    'without versions to go by it is the next by date, and never a lower version',
+  );
 }
 
 // --- Kept by the stores and in a file ----------------------------------------------

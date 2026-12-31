@@ -353,11 +353,24 @@ async function run() {
     check(await fits(), 'and fits the stage');
     await shot('05-demo-overview');
     await p.click('[data-release-stop="next"]');
-    check(/Carried over/.test((await stage()) ?? ''), 'what slipped is in what is next');
+    check(
+      /What’s next: Checkout v2 GA/.test((await stage()) ?? ''),
+      `what is next is the next version up (${(await stage())?.slice(0, 60)})`,
+    );
     await shot('06-demo-next');
-    await p.uncheck('.release-demo__next input');
-    check(!(await stops()).includes('next'), 'which can be left out');
-    await p.check('.release-demo__next input');
+    const nextTrigger = '.release-demo [aria-label^="What the demo ends on"]';
+    await choose(p, nextTrigger, SEARCH);
+    check(
+      (await eventually(async () => /What’s next: Search v3/.test((await stage()) ?? ''))) &&
+        /TICKET-19/.test((await stage()) ?? ''),
+      'or the release chosen, with the work that is in it',
+    );
+    await choose(p, nextTrigger, 'Nothing');
+    check(
+      await eventually(async () => !(await stops()).includes('next')),
+      'and it can be left out',
+    );
+    await choose(p, nextTrigger, 'Next release');
     await p.click('[data-release-stop="epic:EPIC-2"]');
     check(
       /TICKET-2/.test((await stage()) ?? '') && !/TICKET-21/.test((await stage()) ?? ''),
@@ -423,6 +436,20 @@ async function run() {
       (await p.locator('.release-demo button:has-text("Create demo")').count()) === 0,
       'a release that is in a demo offers to open it',
     );
+    await choose(p, nextTrigger, SEARCH);
+    await p.click('.release-demo button:has-text("Open Order events beta 1.4.0 demo")');
+    await p.waitForSelector('.demos-view .demo-plan__release-epics');
+    const endsOn = p.locator('.demos-inspector select', {
+      has: p.locator('option[value="following"]'),
+    });
+    check(
+      /Search v3/.test((await endsOn.locator('option:checked').textContent()) ?? ''),
+      'and what is chosen as next there is what the demo ends on',
+    );
+    await p.click('button:has-text("Plan")');
+    await p.waitForSelector('.milestones-section__chip');
+    await openRelease(p, BETA);
+    await p.click('.release-section__demo');
     await choose(p, '.release-demo [aria-label^="Add this release to a demo"]', 'Catalog tour');
     await p.waitForSelector('.demos-view .demo-plan__release-epics');
     check(
@@ -436,15 +463,13 @@ async function run() {
     await openRelease(p, BIG);
     await p.click('.release-section__demo');
     await p.waitForSelector('.release-demo .demo-plan__release-epics');
-    check(
-      /and 2 more epics/.test((await stage()) ?? ''),
-      'the overview lists as many epics as there is room for, and counts the rest',
-    );
+    await choose(p, nextTrigger, GA);
+    const listed = new Set<string>();
     const cut: string[] = [];
     const seen = new Set<string>();
     for (let at = 1; ; at++) {
       // Everything drawn is inside the slide, not only what can scroll.
-      const { inside, ids } = await p.$eval('.release-demo .demo-stage', (stage) => {
+      const { inside, ids, epics } = await p.$eval('.release-demo .demo-stage', (stage) => {
         const bottom = stage.getBoundingClientRect().bottom;
         const parts = [...stage.querySelectorAll('li, p, .demo-plan__tile')];
         return {
@@ -452,16 +477,22 @@ async function run() {
           ids: [...stage.querySelectorAll('.demo-plan__line .demo-plan__id')].map(
             (id) => id.textContent ?? '',
           ),
+          epics: [...stage.querySelectorAll('.demo-plan__release-epics .demo-plan__id')].map(
+            (id) => id.textContent ?? '',
+          ),
         };
       });
       if (!inside) cut.push(String(at));
       ids.forEach((id) => seen.add(id));
-      if (at === 2) await shot('10-big-epic');
+      epics.forEach((id) => listed.add(id));
+      if (at === 2) await shot('10-big-overview');
+      if (at === 3) await shot('10-big-epic');
       const on = p.locator('.release-demo [aria-label="Next beat"]');
       if (await on.isDisabled()) break;
       await on.click();
     }
     await shot('11-big-next');
+    check(listed.size === 8, `the overview goes on until every epic is listed (${listed.size})`);
     check(cut.length === 0, `every slide fits (${cut.join() || 'all'})`);
     check(
       Array.from({ length: 80 }, (_, i) => `TICKET-9${Math.floor(i / 10)}0${i % 10}`).every((id) =>

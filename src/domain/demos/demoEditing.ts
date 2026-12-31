@@ -12,6 +12,9 @@ import type {
   PlanSegment,
   SlideLayout,
 } from './demoTypes.ts';
+import type { ReleaseNext } from './planViews.ts';
+import type { Milestone } from '../timeline/milestones.ts';
+import { releaseAfter, releaseLabel, releasesOf } from '../timeline/releases.ts';
 
 export function newDemo(id: string, title: string, createdAt: string): Demo {
   return { id, title, createdAt, segments: [] };
@@ -49,14 +52,62 @@ export function newSegment(kind: DemoSegmentKind, options: NewSegmentOptions): D
 }
 
 /** A plan segment showing what a release delivered. */
-export const newReleaseSegment = (id: string, releaseId: string, next: boolean): PlanSegment => ({
+export const newReleaseSegment = (
+  id: string,
+  releaseId: string,
+  next: ReleaseNext,
+): PlanSegment => ({
   id,
   kind: 'plan',
   title: '',
   view: 'release',
   releaseId,
-  ...(next ? { next: true } : {}),
+  ...next,
 });
+
+/** The choices for what a release segment ends on that name no release. */
+const NEXT_NONE = 'none';
+const NEXT_FOLLOWING = 'following';
+
+/** What a release segment can end on: the release that follows, one that is
+ * chosen, or nothing. For a menu, each with the id it is chosen by. */
+export function releaseNextOptions(
+  milestones: readonly Milestone[],
+  releaseId: string | undefined,
+): { id: string; label: string }[] {
+  const releases = releasesOf(milestones);
+  const release = releases.find((r) => r.id === releaseId);
+  const following = release && releaseAfter(milestones, release);
+  return [
+    {
+      id: NEXT_FOLLOWING,
+      label: following ? `Next release (${releaseLabel(following)})` : 'Next release (none yet)',
+    },
+    ...releases
+      .filter((r) => r.id !== releaseId)
+      .map((r) => ({ id: r.id, label: releaseLabel(r) })),
+    { id: NEXT_NONE, label: 'Nothing' },
+  ];
+}
+
+/** Which of those options is chosen. A release that is no longer one of them
+ * is shown as what it falls back to. */
+export function releaseNextChoice(next: ReleaseNext, options: readonly { id: string }[]): string {
+  if (!next.next) return NEXT_NONE;
+  return options.find((option) => option.id === next.nextReleaseId)?.id ?? NEXT_FOLLOWING;
+}
+
+/** What choosing one of those options makes of a segment. */
+export const releaseNextFrom = (choice: string): ReleaseNext =>
+  choice === NEXT_NONE
+    ? {}
+    : { next: true, ...(choice === NEXT_FOLLOWING ? {} : { nextReleaseId: choice }) };
+
+/** A release segment ending on something else. */
+export function withReleaseNext(segment: PlanSegment, next: ReleaseNext): PlanSegment {
+  const { next: _next, nextReleaseId: _id, ...rest } = segment;
+  return { ...rest, ...next };
+}
 
 /** Adds a segment after `afterSegmentId`, or at the end. */
 export function withSegmentAdded(

@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { ReleaseNext } from '../../domain/demos/planViews';
 
 /**
  * The demos kept beside the plan being shown - the open document's, or the
@@ -10,7 +11,7 @@ export interface DocumentDemos {
     id: string;
     title: string;
     /** The releases it shows, and where in it. */
-    releases: readonly { releaseId: string; segmentId: string }[];
+    releases: readonly { releaseId: string; segmentId: string; next: ReleaseNext }[];
   }[];
   /** Goes to the Demos tab with that demo chosen, at that segment. */
   open(demoId: string, segmentId?: string): void;
@@ -18,11 +19,13 @@ export interface DocumentDemos {
    * and opens it. Absent for someone who may not change the demos. */
   addRelease?(options: {
     releaseId: string;
-    /** End on what comes next. */
-    next: boolean;
+    /** What it ends on. */
+    next: ReleaseNext;
     demoId?: string;
     title: string;
   }): void;
+  /** Changes what a release in a demo ends on. Absent like `addRelease`. */
+  setReleaseNext?(demoId: string, segmentId: string, next: ReleaseNext): void;
 }
 
 export const DocumentDemosContext = createContext<DocumentDemos | null>(null);

@@ -26,6 +26,8 @@ import {
   type PlanView,
   planSegmentTitle,
   releaseEpicPages,
+  releaseNextPages,
+  releaseOverviewPages,
   resolveFeatureGroups,
   resolvePlanView,
   retroListPages,
@@ -74,13 +76,13 @@ export interface ImageBeat extends BeatBase {
  * What a plan beat draws attention to: one sprint or one row of a chart, a
  * feature alone ('row'), a feature opened where it is listed to show the
  * work flagged beneath it ('flagged'), one of a retrospective's lists with
- * the stage to itself ('list'), or one epic of a release ('epic') and what
- * comes after the release ('next').
+ * the stage to itself ('list'), or a release's epics ('overview'), one of
+ * them ('epic') and the release after it ('next').
  */
 export interface PlanFocus {
-  type: 'sprint' | 'row' | 'flagged' | 'list' | 'epic' | 'next';
+  type: 'sprint' | 'row' | 'flagged' | 'list' | 'overview' | 'epic' | 'next';
   id: string;
-  /** 'flagged', 'list' and 'epic' only: which run of the work, from 0, when there
+  /** All but 'sprint' and 'row': which run of the work, from 0, when there
    * is more than fits at once. */
   part?: number;
 }
@@ -118,39 +120,48 @@ export interface DemoSources {
 export interface ReleaseStop {
   /** Unique within the release; empty for the first. */
   key: string;
-  focus: PlanFocus | null;
-  /** Empty for the first, which goes by the segment's own title. */
+  focus: PlanFocus;
   title: string;
   narration: string;
   /** The demo to play after this stop. */
   demoId?: string;
 }
 
-/** A release as the stops it makes: its figures, each epic with all that
- * was delivered of it, and what comes next. */
-export function releaseStops(plan: PlanRelease): ReleaseStop[] {
+/** A release as the stops it makes: its figures and epics, each epic with
+ * all that was delivered of it, and the release after. `title` is what the
+ * overview goes by. */
+export function releaseStops(plan: PlanRelease, title: string): ReleaseStop[] {
+  /** A stop per page, saying which of how many when there are several. */
+  const paged = (
+    pages: readonly unknown[],
+    key: string,
+    focus: Pick<PlanFocus, 'type' | 'id'>,
+    name: string,
+  ) =>
+    pages.map((_, part): ReleaseStop => ({
+      key: part > 0 ? `${key || 'overview'}:${part}` : key,
+      focus: { ...focus, part },
+      title: name + (pages.length > 1 ? ` (${part + 1} of ${pages.length})` : ''),
+      narration: '',
+    }));
   return [
-    { key: '', focus: null, title: '', narration: '' },
+    ...paged(releaseOverviewPages(plan), '', { type: 'overview', id: 'overview' }, title),
     ...plan.epics.flatMap((epic) => {
       const pages = releaseEpicPages(epic);
-      return pages.map((_, part): ReleaseStop => ({
-        key: `epic:${epic.key}${part > 0 ? `:${part}` : ''}`,
-        focus: { type: 'epic', id: epic.key, part },
-        title: epic.title + (pages.length > 1 ? ` (${part + 1} of ${pages.length})` : ''),
-        narration: part === 0 ? epic.note : '',
-        ...(epic.demoId && part === pages.length - 1 ? { demoId: epic.demoId } : {}),
-      }));
+      return paged(pages, `epic:${epic.key}`, { type: 'epic', id: epic.key }, epic.title).map(
+        (stop, part) => ({
+          ...stop,
+          narration: part === 0 ? epic.note : '',
+          ...(epic.demoId && part === pages.length - 1 ? { demoId: epic.demoId } : {}),
+        }),
+      );
     }),
-    ...(plan.next.length > 0
-      ? [
-          {
-            key: 'next',
-            focus: { type: 'next' as const, id: 'next' },
-            title: 'What’s next',
-            narration: '',
-          },
-        ]
-      : []),
+    ...paged(
+      releaseNextPages(plan),
+      'next',
+      { type: 'next', id: 'next' },
+      `What’s next: ${plan.next?.heading}`,
+    ),
   ];
 }
 
@@ -372,12 +383,12 @@ function segmentBeats(segment: DemoSegment, sources: DemoSources, title: string)
       // own beats, as part of this segment. A demo played this way does not
       // play others in turn, so two that name each other come to an end.
       if (plan.view === 'release') {
-        return releaseStops(plan).flatMap((stop) => {
+        return releaseStops(plan, title).flatMap((stop) => {
           const shown: Unplaced<PlanBeat> = {
             ...whole,
             key: stop.key ? `${segment.id}:${stop.key}` : segment.id,
             focus: stop.focus,
-            title: stop.title || title,
+            title: stop.title,
             narration: stop.key ? stop.narration : narration,
           };
           const linked = sources.demos?.find((demo) => demo.id === stop.demoId);

@@ -113,8 +113,11 @@ export interface PlanSegment extends DemoSegmentBase {
   time?: true;
   /** Release only: the release shown, epic by epic. */
   releaseId?: string;
-  /** Release only: end on what comes next. */
+  /** Release only: end on the release that comes next. */
   next?: true;
+  /** With `next`, which release that is. Absent means the one that follows
+   * (releaseAfter), whichever it is when the demo is given. */
+  nextReleaseId?: string;
   narration?: string;
 }
 
@@ -270,7 +273,12 @@ function parseSegment(raw: unknown): DemoSegment | null {
         ...(view === 'retro' && raw.stepping === 'changes' ? { stepping: 'changes' as const } : {}),
         ...(view === 'retro' && raw.time === true ? { time: true as const } : {}),
         ...(view === 'release' && id(raw.releaseId) ? { releaseId: raw.releaseId as string } : {}),
-        ...(view === 'release' && raw.next === true ? { next: true as const } : {}),
+        ...(view === 'release' && raw.next === true
+          ? {
+              next: true as const,
+              ...(id(raw.nextReleaseId) ? { nextReleaseId: raw.nextReleaseId as string } : {}),
+            }
+          : {}),
         ...(view === 'gantt' && raw.rows === 'items' && !id(raw.epicId) ? { rows: 'items' } : {}),
         ...(view === 'gantt' && (raw.stepping === 'sprint' || raw.stepping === 'row')
           ? { stepping: raw.stepping }

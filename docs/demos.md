@@ -85,8 +85,9 @@ is given. There is deliberately no snapshot: a demo is of the current plan.
   and each row's opacity from that number. There is no CSS transition, so an export or a capture at progress 1 is
   the finished beat.
 - **A release** (`view: 'release'`, `PlanRelease`) is `releaseOutline` (`releases.ts`) laid out for the stage.
-  `releaseStops` turns it into its beats, which the release's own dialog steps through too: the overview, a page
-  (`MAX_RELEASE_PAGE`) of what was delivered per epic (`PlanFocus.type === 'epic'`), and with `next` what comes after.
+  `releaseStops` turns it into its beats, which the release's own dialog steps through too: the epics
+  (`MAX_RELEASE_EPICS` a page), what was delivered per epic (`MAX_RELEASE_PAGE` a page), and with `next` what is in the
+  release after it: `nextReleaseId`, or `releaseAfter`, the next semantic version up, else the next by date.
   The notes stay on the release marker. An epic that names a demo has that demo's beats follow its last page, under the
   release's segment; a demo is never played in itself, and one played this way plays no others, so it always ends.
 - **A retrospective** (`view: 'retro'`, `PlanRetro`) is `computeRetrospective` (`retrospective.ts`) laid out for

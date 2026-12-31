@@ -60,6 +60,57 @@ export function releasesOf(milestones: readonly Milestone[]): Milestone[] {
     .sort((a, b) => releaseDate(a).localeCompare(releaseDate(b)) || a.name.localeCompare(b.name));
 }
 
+interface Version {
+  numbers: [number, number, number];
+  /** "beta.2" in "1.4.0-beta.2"; empty for the version itself. */
+  pre: string[];
+}
+
+/** A semantic version as people write it: "1.4.0", "v2", "1.5-beta". */
+function parseVersion(raw: string | undefined): Version | null {
+  const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([\w.-]+))?(?:\+.*)?$/i.exec(
+    raw?.trim() ?? '',
+  );
+  if (!match) return null;
+  return {
+    numbers: [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)],
+    pre: match[4] ? match[4].split('.') : [],
+  };
+}
+
+function compareVersions(a: Version, b: Version): number {
+  for (let i = 0; i < 3; i++) {
+    if (a.numbers[i] !== b.numbers[i]) return a.numbers[i] - b.numbers[i];
+  }
+  // What comes before a version is lower than it: 1.4.0-beta, then 1.4.0.
+  if (a.pre.length === 0 || b.pre.length === 0) return b.pre.length - a.pre.length;
+  return a.pre.join('.').localeCompare(b.pre.join('.'), 'en', { numeric: true });
+}
+
+/**
+ * The release that follows another: the lowest version above its own. Where
+ * versions do not say - it has none, or none is higher - the next by date,
+ * leaving out any whose version says it came before.
+ */
+export function releaseAfter(
+  milestones: readonly Milestone[],
+  release: Milestone,
+): Milestone | undefined {
+  const others = releasesOf(milestones).filter((other) => other.id !== release.id);
+  const version = parseVersion(release.version);
+  const compared = others.map((other) => {
+    const theirs = parseVersion(other.version);
+    return { other, theirs, order: version && theirs ? compareVersions(theirs, version) : null };
+  });
+  const higher = compared
+    .filter((entry) => entry.order !== null && entry.order > 0)
+    .sort((a, b) => compareVersions(a.theirs!, b.theirs!));
+  if (higher.length > 0) return higher[0].other;
+  return compared.find(
+    (entry) => entry.order === null && releaseDate(entry.other) > releaseDate(release),
+  )?.other;
+}
+
 /** Today, as a day. */
 export function todayAsDay(now: Date = new Date()): string {
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -348,8 +399,6 @@ export interface ReleaseOutlineSection {
   shipped: RequirementItem[];
   /** In this release and not closed: it slipped, or will if the release ships now. */
   slipped: RequirementItem[];
-  /** The epic's open work that ships later or in no release yet. */
-  next: RequirementItem[];
   /** For an epic: where all of its work stands. */
   delivery?: EpicDelivery;
   note?: ReleaseDemoNote;
@@ -365,7 +414,7 @@ export interface ReleaseOutline {
 
 /**
  * The outline of a release's demo: for each epic with work in the release,
- * what shipped, what slipped, and what is next; then the work under no epic.
+ * what shipped and what slipped; then the work under no epic.
  * Generated from the plan each time, so it is never out of date; only the
  * notes are written by hand.
  */
@@ -403,7 +452,7 @@ export function releaseOutline(
     const key = epic?.id ?? OTHER_WORK;
     let section = sections.get(key);
     if (!section) {
-      section = { epic, key, shipped: [], slipped: [], next: [] };
+      section = { epic, key, shipped: [], slipped: [] };
       if (notes[key]) section.note = notes[key];
       sections.set(key, section);
     }
@@ -414,14 +463,6 @@ export function releaseOutline(
   for (const section of sections.values()) {
     if (!section.epic) continue;
     section.delivery = epicDelivery(index, workflow, section.epic);
-    section.next = index
-      .workUnder(section.epic)
-      .filter(
-        (item) =>
-          !isClosed(workflow, item) &&
-          !index.isExcluded(item) &&
-          index.releaseOf(item)?.id !== release.id,
-      );
   }
   // In the order the document lists its epics, work under no epic last.
   const order = new Map(doc.items.map((item, position) => [item.id, position]));
@@ -439,17 +480,19 @@ export function releaseOutline(
   };
 }
 
-/** The outline as Markdown, to paste into notes or an announcement; without
- * what comes next, if that is not to be told. */
-export function releaseOutlineMarkdown(outline: ReleaseOutline, withNext = true): string {
+/** All the work in a release, epic by epic, what is still to do first. */
+export const plannedWork = (outline: ReleaseOutline): RequirementItem[] =>
+  outline.sections.flatMap((section) => [...section.slipped, ...section.shipped]);
+
+/** The outline as Markdown, to paste into notes or an announcement; with
+ * the release that comes next, if that is to be told. */
+export function releaseOutlineMarkdown(outline: ReleaseOutline, next?: ReleaseOutline): string {
   const { release } = outline;
-  const lines: string[] = [
-    `# ${releaseLabel(release)}`,
-    '',
-    outline.shipped
-      ? `Shipped ${release.shippedAt}.`
-      : `Planned for ${release.scheduledAt}. Not shipped yet.`,
-  ];
+  const when = (one: ReleaseOutline) =>
+    one.shipped
+      ? `Shipped ${one.release.shippedAt}.`
+      : `Planned for ${one.release.scheduledAt}. Not shipped yet.`;
+  const lines: string[] = [`# ${releaseLabel(release)}`, '', when(outline)];
   const list = (title: string, items: RequirementItem[]) => {
     if (items.length === 0) return;
     lines.push('', `**${title}**`, '');
@@ -459,10 +502,12 @@ export function releaseOutlineMarkdown(outline: ReleaseOutline, withNext = true)
     lines.push('', `## ${section.epic ? section.epic.title || section.epic.id : 'Other work'}`);
     if (section.note?.note) lines.push('', section.note.note);
     list(outline.shipped ? 'Shipped' : 'Done', section.shipped);
-    if (!withNext) continue;
     list(outline.shipped ? 'Slipped' : 'Still open', section.slipped);
-    list('Next', section.next);
   }
   if (outline.sections.length === 0) lines.push('', 'No work ships in this release.');
+  if (next) {
+    lines.push('', `## What's next: ${releaseLabel(next.release)}`, '', when(next));
+    list('In it', plannedWork(next));
+  }
   return `${lines.join('\n')}\n`;
 }

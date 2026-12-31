@@ -3,7 +3,6 @@ import type { CSSProperties } from 'react';
 import type { PlanFocus } from '../../../domain/demos/demoBeats';
 import {
   MAX_FLAGGED_ITEMS,
-  MAX_RELEASE_EPICS,
   MAX_RETRO_LINES,
   type PlanDetailLine,
   type PlanFeatureRow,
@@ -19,6 +18,8 @@ import {
   type PlanTile,
   type PlanView,
   releaseEpicPages,
+  releaseNextPages,
+  releaseOverviewPages,
   retroListPages,
 } from '../../../domain/demos/planViews';
 
@@ -626,44 +627,55 @@ function ReleaseStage({
   title: string;
   focus: PlanFocus | null;
 }) {
+  /** The page a stop is on, and what says so when there are several. */
+  const pageOf = <T,>(pages: T[][]) => {
+    const part = Math.min(focus?.part ?? 0, pages.length - 1);
+    return {
+      lines: pages[part],
+      said: pages.length > 1 ? ` · Page ${part + 1} of ${pages.length}` : '',
+    };
+  };
   const epic = focus?.type === 'epic' ? plan.epics.find((e) => e.key === focus.id) : undefined;
   if (epic) {
-    const pages = releaseEpicPages(epic);
-    const part = Math.min(focus?.part ?? 0, pages.length - 1);
+    const page = pageOf(releaseEpicPages(epic));
     return (
       <div className="demo-plan demo-plan--summary demo-plan--release">
         <Header title={epic.title} detail={title} />
         <section className="demo-plan__section demo-plan__section--alone">
           <h2 className="demo-plan__section-title">
             {[epic.id, epic.count, epic.progress?.text].filter(Boolean).join(' · ')}
-            {pages.length > 1 && ` · Page ${part + 1} of ${pages.length}`}
+            {page.said}
           </h2>
-          <DetailLines lines={pages[part]} />
+          <DetailLines lines={page.lines} />
         </section>
       </div>
     );
   }
-  if (focus?.type === 'next') {
+  if (focus?.type === 'next' && plan.next) {
+    const page = pageOf(releaseNextPages(plan));
     return (
       <div className="demo-plan demo-plan--summary demo-plan--release">
-        <Header title="What’s next" detail={title} />
+        <Header title={`What’s next: ${plan.next.heading}`} detail={plan.next.detail} />
         <section className="demo-plan__section demo-plan__section--alone">
-          <DetailLines lines={plan.next} />
-          {plan.hiddenNext > 0 && <p className="demo-plan__more">and {plan.hiddenNext} more</p>}
+          <h2 className="demo-plan__section-title">
+            {plan.next.count}
+            {page.said}
+          </h2>
+          <DetailLines lines={page.lines} />
         </section>
       </div>
     );
   }
-  const hidden = plan.epics.length - MAX_RELEASE_EPICS;
+  const page = pageOf(releaseOverviewPages(plan));
   return (
     <div className="demo-plan demo-plan--summary demo-plan--release">
-      <Header title={title} detail={plan.detail} />
+      <Header title={title} detail={plan.detail + page.said} />
       <Tiles tiles={plan.tiles} />
       {plan.empty ? (
         <p className="demo-plan__empty">{plan.empty}</p>
       ) : (
         <ul className="demo-plan__release-epics">
-          {plan.epics.slice(0, MAX_RELEASE_EPICS).map((one) => (
+          {page.lines.map((one) => (
             <li key={one.key}>
               {one.id && <span className="demo-plan__id">{one.id}</span>}
               <span className="demo-plan__name">{one.title}</span>
@@ -680,7 +692,6 @@ function ReleaseStage({
           ))}
         </ul>
       )}
-      {hidden > 0 && <p className="demo-plan__more">and {plural(hidden, 'more epic')}</p>}
     </div>
   );
 }

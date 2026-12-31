@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { DemosStore } from '../../collab/stores/yjsDemosStore';
-import { newDemo, newReleaseSegment, withSegmentAdded } from '../../domain/demos/demoEditing';
+import {
+  newDemo,
+  newReleaseSegment,
+  withReleaseNext,
+  withSegmentAdded,
+  withSegmentUpdated,
+} from '../../domain/demos/demoEditing';
 import type { DemosDocument } from '../../domain/demos/demoTypes';
 import type { DocumentDemos } from '../requirements/documentDemosContext';
 import { newDemoId } from './demoIds';
@@ -43,7 +49,13 @@ export function useDocumentDemosOf({
         title: demo.title,
         releases: demo.segments.flatMap((segment) =>
           segment.kind === 'plan' && segment.view === 'release' && segment.releaseId
-            ? [{ releaseId: segment.releaseId, segmentId: segment.id }]
+            ? [
+                {
+                  releaseId: segment.releaseId,
+                  segmentId: segment.id,
+                  next: { next: segment.next, nextReleaseId: segment.nextReleaseId },
+                },
+              ]
             : [],
         ),
       })),
@@ -57,6 +69,15 @@ export function useDocumentDemosOf({
               const segment = newReleaseSegment(newDemoId('seg'), releaseId, next);
               store.setDemo(withSegmentAdded(demo, segment));
               open(demo.id, segment.id);
+            },
+            setReleaseNext(demoId, segmentId, next) {
+              const demo = store.getSnapshot().demos.find((one) => one.id === demoId);
+              if (!demo) return;
+              store.setDemo(
+                withSegmentUpdated(demo, segmentId, (segment) =>
+                  segment.kind === 'plan' ? withReleaseNext(segment, next) : segment,
+                ),
+              );
             },
           }
         : {}),
