@@ -336,7 +336,7 @@ it has in scans, link it to components on the workspace's diagrams, and choose
 - **In the release.** Each service shows its latest scan and its findings by
   severity. **Not scanned** is not the same as nothing found. Choose **Not in
   this release** for a service that doesn't ship in it. A scan imported by
-  mistake can be removed until the release ships.
+  mistake can be removed.
 - **About a vulnerability.** Choose its id, in a release or a service's
   **History**, to read its description, what fixes it, its CVSS score and
   where it was found. On a ticket, choose the badge with the shield. All of it
@@ -348,13 +348,23 @@ it has in scans, link it to components on the workspace's diagrams, and choose
   some severities with a full one shows findings as new or resolved that are not.
 - **Tickets.** Select findings and choose **Create tickets**: one for each
   service and package. They are numbered like the workspace's other tickets
-  and have a shield. A finding with an open ticket doesn't get another.
+  and have a shield. The description says how to fix each vulnerability, and
+  the priority follows the most severe one. A finding with an open ticket
+  doesn't get another. One in a package that has an open ticket is added to
+  that ticket, which can raise its priority but never lowers it.
 - **Decisions.** Choose the decision on a finding to say **Fix planned**, **Not
   affected**, **Risk accepted** or **Deferred**, and why. It stands in later
   releases. Only **Not affected** takes a finding out of the figures.
 - **Shipping.** Critical findings that are open or only planned, and services
   not scanned, are warned about beside **Mark as shipped**. They don't stop it.
-  A shipped release keeps showing what stood at the end of the day it shipped.
+- **After shipping.** Vulnerabilities are often published later, so you can
+  scan and import for a shipped release too, and decide on what is found. It
+  marks findings as **Since shipping**, and still says what was outstanding at
+  the end of the day it shipped. Tickets made from it go to no release until
+  you choose one.
+- **Finding one.** Press **Ctrl+K** and type a CVE id, a package or part of
+  the title. It opens with the services and releases that have it, the
+  decision and the tickets. It looks through the 50 newest scans.
 
 In an air-gapped network, Trivy needs a copy of its vulnerability database
 brought in, which is also where the descriptions come from. Scan with

@@ -29,12 +29,16 @@ Upgrade the store together with the editor, security is kept there. There's noth
   services were not scanned.
 - Choose a vulnerability to read its description, its fix, its CVSS score and where it was found. It all comes from the
   report, so it works in an air-gapped network. A ticket shows the same for what it is to fix.
-- Select findings to make **Security Fix** tickets of them. Importing again never makes a second ticket, and a closed
+- Select findings to make **Security Fix** tickets of them. Each says how to fix what it covers and gets its priority
+  from the most severe finding. Importing again never makes a second ticket, and a closed
   ticket whose findings are still reported is flagged.
 - Record a decision on a finding: fix planned, not affected, risk accepted or deferred. It stands in later
   releases until it's changed, and one past its review date is flagged.
 - A release says what is new, carried over and resolved since the one before, and warns before you ship with open
-  critical findings or services not scanned. What a shipped release shows doesn't change afterwards.
+  critical findings or services not scanned.
+- Import scans for a release that has shipped too, for vulnerabilities published later. It marks what was found since
+  and still says what was outstanding when it shipped.
+- **Ctrl+K** finds vulnerabilities by id, package or title, and shows every service and release that has them.
 - A release's demo and its Markdown have a **Security** part, which you can turn off.
 - Filter the board and tickets by service, and see a service's findings across releases in the new **Security** tab.
 

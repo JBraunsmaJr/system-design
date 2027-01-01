@@ -40,7 +40,7 @@ import { BreakdownView } from './components/plan/breakdown/BreakdownView';
 import { FeaturesView } from './components/plan/FeaturesView';
 import { DocumentManager } from './components/workspace/DocumentManager';
 import { DurabilityIndicator } from './components/workspace/DurabilityIndicator';
-import { JumpToDocument } from './components/jump/JumpToDocument';
+import { JumpToDocument, VulnerabilityInDocument } from './components/jump/JumpToDocument';
 import { LeaveGuardDialog } from './components/workspace/LeaveGuardDialog';
 import { LocationSwitcher } from './components/workspace/LocationSwitcher';
 import {
@@ -842,6 +842,7 @@ ${liveOther.position.demoId}`
   const [jumpQuery, setJumpQuery] = useState<string | null>(null);
   const openJump = useCallback(() => setJumpQuery(''), []);
   const closeJump = useCallback(() => setJumpQuery(null), []);
+  const [vulnerabilityId, setVulnerabilityId] = useState<string | null>(null);
   const openWorkspaceItem = useCallback(
     (itemId: string | null) => {
       setWorkspacePageItemId(itemId);
@@ -1641,7 +1642,16 @@ ${liveOther.position.demoId}`
             onOpenView={setViewMode}
             onOpenPlanSection={openPlanSection}
             onOpenWorkspace={openWorkspaceItem}
+            onOpenVulnerability={setVulnerabilityId}
             onClose={closeJump}
+          />
+        )}
+        {vulnerabilityId !== null && (
+          <VulnerabilityInDocument
+            id={vulnerabilityId}
+            markers={milestonesSnapshot}
+            onOpenItem={openWorkspaceItem}
+            onClose={() => setVulnerabilityId(null)}
           />
         )}
         <LibraryManagerModal

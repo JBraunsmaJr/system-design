@@ -55,8 +55,13 @@ export function ImportScansDialog({
 }) {
   const { store, security } = shown;
   const myMemberId = useMyTeamMemberId();
-  // One that has shipped keeps what it shipped with.
-  const releases = releasesOf(markers).filter((release) => !isShipped(release));
+  // One that has shipped too: what is in it can turn out to be vulnerable at
+  // any time. Those to come first, then the latest shipped.
+  const all = releasesOf(markers);
+  const releases = [
+    ...all.filter((one) => !isShipped(one)),
+    ...all.filter((one) => isShipped(one)).reverse(),
+  ];
   const [pickedReleaseId, setPickedReleaseId] = useState(
     releases.length === 1 ? releases[0].id : '',
   );
@@ -211,10 +216,14 @@ export function ImportScansDialog({
           <MenuPicker
             label="Release the scans are for"
             value={releaseId}
-            placeholder={releases.length > 0 ? 'Choose a release' : 'No release is planned'}
+            placeholder={releases.length > 0 ? 'Choose a release' : 'There is no release'}
             disabled={releases.length === 0}
             width={240}
-            options={releases.map((one) => ({ id: one.id, label: releaseLabel(one) }))}
+            options={releases.map((one) => ({
+              id: one.id,
+              label: releaseLabel(one),
+              ...(isShipped(one) ? { description: 'Shipped' } : {}),
+            }))}
             onChange={setPickedReleaseId}
           />
         </div>

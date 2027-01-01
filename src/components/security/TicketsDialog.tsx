@@ -3,7 +3,15 @@ import { Button } from '../../common/components/button/Button';
 import type { RequirementsStore } from '../../collab/stores/requirementsStore';
 import { isSecurityType } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
-import { type FindingRef, planTickets, ticketTitle } from '../../domain/security/securityTickets';
+import { priorityPatch, workPrioritiesOf } from '../../domain/requirements/workPriority';
+import {
+  type FindingRef,
+  planTickets,
+  type TicketPlan,
+  ticketTitle,
+} from '../../domain/security/securityTickets';
+import type { SecurityFinding } from '../../domain/security/securityTypes';
+import { priorityFor, withFixes } from '../../domain/security/ticketNotes';
 import { type Milestone } from '../../domain/timeline/milestones';
 import { isShipped } from '../../domain/timeline/releases';
 import { MenuPicker } from '../requirements/MenuPicker';
@@ -18,6 +26,7 @@ export function TicketsDialog({
   doc,
   release,
   findings,
+  findingOf,
   onClose,
 }: {
   shown: ShownSecurity;
@@ -25,6 +34,8 @@ export function TicketsDialog({
   doc: RequirementsDocument;
   release: Milestone;
   findings: readonly FindingRef[];
+  /** One of them, as the release's scan has it. */
+  findingOf: (ref: FindingRef) => SecurityFinding | undefined;
   onClose: () => void;
 }) {
   const workflow = useWorkflow();
@@ -36,6 +47,19 @@ export function TicketsDialog({
   const nameOfService = (id: string) =>
     shown.security.services.find((service) => service.id === id)?.name ?? 'Unknown service';
 
+  const levels = workPrioritiesOf(shown.team.settings);
+  const foundFor = ({ serviceId, keys }: TicketPlan) =>
+    keys.flatMap((key) => findingOf({ serviceId, key }) ?? []);
+  /** What a ticket says and how urgent it is, from what it is to fix. */
+  const filledIn = (plan: TicketPlan) => {
+    const found = foundFor(plan);
+    const priority = priorityFor(found, levels, plan.addTo);
+    return {
+      body: withFixes(plan.addTo?.body ?? '', found),
+      ...(priority ? priorityPatch(priority.id) : {}),
+    };
+  };
+
   const create = () => {
     if (!type) return;
     for (const plan of plans) {
@@ -43,6 +67,7 @@ export function TicketsDialog({
         const had = plan.addTo.securityFindings ?? [];
         requirements.updateItem(plan.addTo.id, {
           securityFindings: [...had, ...plan.keys.filter((key) => !had.includes(key))],
+          ...filledIn(plan),
         });
         continue;
       }
@@ -59,6 +84,7 @@ export function TicketsDialog({
         ...(isShipped(release) ? {} : { releaseId: release.id }),
         securityServiceId: plan.serviceId,
         securityFindings: plan.keys,
+        ...filledIn(plan),
       });
     }
     onClose();
@@ -103,19 +129,25 @@ export function TicketsDialog({
         <p className="workspace-items__empty">Open tickets already cover all of these.</p>
       ) : (
         <ul className="workspace-items__list" aria-label="Tickets to create">
-          {plans.map((plan) => (
-            <li key={plan.addTo?.id ?? `${plan.serviceId}|${plan.packageNames.join()}`}>
-              <div className="workspace-items__row security-row">
-                {plan.addTo && <span className="workspace-items__id">Add to {plan.addTo.id}</span>}
-                <span className="workspace-items__title">
-                  {plan.addTo?.title || ticketTitle(plan, nameOfService(plan.serviceId))}
-                </span>
-                <span className="workspace-items__type">
-                  {plan.keys.length} finding{plan.keys.length === 1 ? '' : 's'}
-                </span>
-              </div>
-            </li>
-          ))}
+          {plans.map((plan) => {
+            const priority = priorityFor(foundFor(plan), levels, plan.addTo);
+            return (
+              <li key={plan.addTo?.id ?? `${plan.serviceId}|${plan.packageNames.join()}`}>
+                <div className="workspace-items__row security-row">
+                  {plan.addTo && (
+                    <span className="workspace-items__id">Add to {plan.addTo.id}</span>
+                  )}
+                  <span className="workspace-items__title">
+                    {plan.addTo?.title || ticketTitle(plan, nameOfService(plan.serviceId))}
+                  </span>
+                  <span className="workspace-items__type">
+                    {plan.keys.length} finding{plan.keys.length === 1 ? '' : 's'}
+                    {priority && ` · ${priority.label} priority`}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {planned > 0 && planned < findings.length && (

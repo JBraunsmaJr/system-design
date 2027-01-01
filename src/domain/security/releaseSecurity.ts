@@ -41,6 +41,8 @@ export interface FindingState {
   /** Not in the service's scan for the release before. Absent when there is
    * no such scan to compare with. */
   isNew?: boolean;
+  /** Not known when the release shipped. */
+  isSinceShipping?: boolean;
   /** Its decision was to be looked at again before today. */
   isReviewDue?: boolean;
 }
@@ -64,6 +66,9 @@ export interface ServiceSecurity {
   /** Compared with the release before; absent for a first scan. */
   added?: number;
   carriedOver?: number;
+  /** Not known when the release shipped; absent when it has not, or had not
+   * been scanned by then. */
+  sinceShipping?: number;
   /** Reported before and no longer, most severe first. */
   resolved: FindingState[];
 }
@@ -79,6 +84,9 @@ export interface ReleaseSecurity {
   hasScans: boolean;
   notScanned: TrackedService[];
   counts: SeverityCounts;
+  /** What was outstanding when it shipped. Absent when it has not, or had
+   * not been scanned by then. */
+  atShipping?: SeverityCounts;
 }
 
 export const noFindings = (): SeverityCounts => ({
@@ -167,17 +175,56 @@ export const decisionHistory = (
     .filter((decision) => decision.serviceId === serviceId && decision.finding === finding)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id.localeCompare(a.id));
 
+/**
+ * Where a release stands now, whether or not it has shipped: what it shipped
+ * with can turn out to be vulnerable at any time after. What was known when it
+ * shipped is told beside that.
+ */
 export function releaseSecurityOf(
   security: SecurityDocument,
   release: Pick<Milestone, 'id' | 'type' | 'shippedAt'>,
   /** YYYY-MM-DD, for which reviews are due. */
   today?: string,
 ): ReleaseSecurity {
+  const now = releaseSecurityAsOf(security, release, Number.POSITIVE_INFINITY, today);
+  if (!now.shipped) return now;
+  const then = releaseSecurityAsOf(security, release, securityCutoff(release));
+  const services = now.services.map((one): ServiceSecurity => {
+    const was = then.services.find(({ service }) => service.id === one.service.id);
+    if (!was?.scan || one.isLoading) return one;
+    if (was.isLoading) return { ...nothing(one.service), scan: one.scan, isLoading: true };
+    const known = new Set(was.findings.map((state) => state.key));
+    const findings = one.findings.map((state) =>
+      known.has(state.key) ? state : { ...state, isSinceShipping: true },
+    );
+    return {
+      ...one,
+      findings,
+      outstanding: findings.filter((state) => state.status !== 'not-affected'),
+      sinceShipping: findings.filter((state) => state.isSinceShipping).length,
+    };
+  });
+  return {
+    ...now,
+    services,
+    isLoading: now.isLoading || then.isLoading,
+    ...(then.hasScans && !then.isLoading ? { atShipping: then.counts } : {}),
+  };
+}
+
+/** From what was imported and decided by `asOf`. */
+function releaseSecurityAsOf(
+  security: SecurityDocument,
+  release: Pick<Milestone, 'id' | 'type' | 'shippedAt'>,
+  asOf: number,
+  today?: string,
+): ReleaseSecurity {
   const cutoff = securityCutoff(release);
   const shipped = cutoff !== Number.POSITIVE_INFINITY;
-  const standing = standingDecisions(security.decisions, cutoff);
+  const standing = standingDecisions(security.decisions, asOf);
   const scansOf = new Map<string, SecurityScan[]>();
   for (const scan of [...security.scans].sort(compareScans)) {
+    if (Date.parse(scan.importedAt) > asOf) continue;
     const list = scansOf.get(scan.serviceId);
     if (list) list.push(scan);
     else scansOf.set(scan.serviceId, [scan]);
@@ -196,14 +243,21 @@ export function releaseSecurityOf(
       const all = scansOf.get(service.id) ?? [];
       const [scan, ...earlierHere] = all.filter((one) => one.releaseId === release.id);
       if (!scan) return nothing(service);
-      // The release before is the one scanned before this one was. What is
-      // imported once a release has shipped does not change what it shows.
-      const before = all.find(
-        (one) =>
-          one.releaseId !== release.id &&
-          Date.parse(one.scannedAt) < Date.parse(scan.scannedAt) &&
-          Date.parse(one.importedAt) <= cutoff,
-      );
+      // The release before is the one first scanned last before this one was,
+      // or shipped. One that is scanned again later is still an earlier one.
+      const firstScanned = new Map<string, number>();
+      for (const one of all) firstScanned.set(one.releaseId, Date.parse(one.scannedAt));
+      const began = Math.min(firstScanned.get(release.id)!, cutoff);
+      const [releaseBefore] = [...firstScanned]
+        .filter(([releaseId, at]) => releaseId !== release.id && at < began)
+        .sort(([, a], [, b]) => b - a);
+      const before =
+        releaseBefore &&
+        all.find(
+          (one) =>
+            one.releaseId === releaseBefore[0] &&
+            Date.parse(one.scannedAt) < Date.parse(scan.scannedAt),
+        );
       // All asked for at once, so that they are all on their way.
       const reportedNow = security.findingsOf(scan.id);
       const beforeFound = before && security.findingsOf(before.id);

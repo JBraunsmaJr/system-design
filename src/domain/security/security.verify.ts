@@ -43,6 +43,9 @@ import { serviceHistoryOf } from './serviceHistory.ts';
 import { releaseStops } from '../demos/demoBeats.ts';
 import { withReleaseSecurity } from '../demos/demoEditing.ts';
 import { type PlanRelease, releaseSecurityMarkdown, releaseViewOf } from '../demos/planViews.ts';
+import { priorityFor, withFixes } from './ticketNotes.ts';
+import { vulnerabilitiesOf } from './vulnerabilities.ts';
+import { DEFAULT_WORK_PRIORITIES } from '../requirements/workPriority.ts';
 import { SECURITY_WORK } from '../timeline/releases.ts';
 
 declare const process: { exit(code: number): never };
@@ -465,17 +468,74 @@ check(
   'an accepted risk does not count against shipping; a missing scan does',
 );
 
-// Once shipped, what it shows stays.
+// Once shipped, what stood then is still told, and so is what has come since.
 const shipped = { ...r1, shippedAt: '2026-02-10' };
-const before = JSON.stringify(at(shipped));
+const before = JSON.stringify(at(shipped).atShipping);
 store.decide(orders, [findingKey(B)], { status: 'fix-planned' }, 'm1', '2026-05-01T00:00:00.000Z');
 store.decide(orders, [findingKey(A)], { status: 'open' }, 'm1', '2026-05-01T00:00:00.000Z');
 store.addService('Later', '2026-05-01T00:00:00.000Z');
 await importScan(orders, 'r0', '2026-01-15T00:00:00.000Z', [A], '2026-05-01T00:00:00.000Z');
 check(
-  JSON.stringify(at(shipped)) === before,
-  'nothing done since changes a release that has shipped',
+  before === '{"critical":1,"high":1,"medium":0,"low":0,"unknown":0}' &&
+    JSON.stringify(at(shipped).atShipping) === before,
+  'nothing done since changes what a release shipped with',
 );
+check(
+  row(shipped, orders).findings.find((f) => f.finding.id === 'CVE-2')?.status === 'fix-planned' &&
+    row(shipped, orders).sinceShipping === 0,
+  'and what is decided since shows on it',
+);
+check(at(r1).atShipping === undefined, 'one that has not shipped says nothing of it');
+{
+  // Published after: what shipped is scanned again, later than the next release.
+  const next = JSON.stringify([row(r2, orders).added, row(r2, orders).carriedOver]);
+  const late = store.getSnapshot().scans.length;
+  await importScan(orders, 'r1', '2026-06-01T00:00:00.000Z', [
+    A,
+    B,
+    C,
+    finding('CVE-9', 'libssl', 'critical'),
+    finding('CVE-9', 'libcrypto', 'critical'),
+  ]);
+  const now = row(shipped, orders);
+  check(
+    now.sinceShipping === 2 &&
+      now.findings
+        .filter((f) => f.isSinceShipping)
+        .every((f) => f.finding.id === 'CVE-9' && f.status === 'open') &&
+      JSON.stringify(at(shipped).atShipping) === before,
+    'a vulnerability published after a release shipped can be added to it, and is told apart',
+  );
+  check(now.added === 4, 'it is compared with the release before it, not one scanned since');
+  check(
+    JSON.stringify([row(r2, orders).added, row(r2, orders).carriedOver]) === next,
+    'and the next release is compared as it was',
+  );
+  await importScan(orders, 'r3', '2026-07-01T00:00:00.000Z', [A, B]);
+  check(
+    row({ id: 'r3', type: 'release' }, orders).added === 1,
+    'one after is compared with the latest release, not the one scanned last',
+  );
+
+  const { vulnerabilities, isLoading } = vulnerabilitiesOf(store.getSnapshot());
+  const nine = vulnerabilities.filter((one) => one.id === 'CVE-9');
+  check(
+    !isLoading &&
+      nine.length === 1 &&
+      nine[0].places.length === 1 &&
+      nine[0].places[0].findings.length === 2 &&
+      nine[0].places[0].releaseIds.join() === 'r1' &&
+      !nine[0].isCurrent,
+    'to find it by, a vulnerability is there once, with each place it is in',
+  );
+  check(
+    vulnerabilities.find((one) => one.id === 'CVE-1')?.isCurrent === true &&
+      vulnerabilitiesOf(store.getSnapshot(), 'CVE-1').vulnerabilities.length === 1,
+    'and says whether it is still reported',
+  );
+  for (const scan of store.getSnapshot().scans.slice(0, 2)) store.deleteScan(scan.id);
+  check(store.getSnapshot().scans.length === late, 'a scan of a shipped release can be removed');
+}
 check(
   at(r2).services.some((s) => s.service.name === 'Later') && row(r2, orders).undecided === 1,
   'one that has not ships with all of it',
@@ -710,6 +770,72 @@ check(!copy.includes('CVE') && !copy.includes(orders), 'a document’s copy of i
     `  200 scans of 1,000 findings: ${record.toFixed(0)} KB, and up to ${largest.toFixed(0)} KB a scan`,
   );
   check(record < 1024 && largest < 1024, 'both are far below what the store accepts');
+}
+
+// --- What a ticket says ----------------------------------------------------------------
+{
+  const nine = (packageName: string, more: Partial<SecurityFinding> = {}): SecurityFinding => ({
+    ...finding('CVE-9', packageName, 'critical'),
+    title: 'A *flaw* in [it](https://a.example)',
+    installed: '1.0',
+    fixed: '1.1',
+    ...more,
+  });
+  const body = withFixes('', [
+    { ...finding('CVE-8', 'bash', 'low'), fixed: '', fixStatus: 'will_not_fix' },
+    nine('libssl', { locations: ['app.tar'] }),
+    nine('libcrypto', { locations: ['app.tar'] }),
+    nine('node-ssl', { fixed: '2.1, 3.4' }),
+  ]);
+  check(
+    body ===
+      [
+        '### CVE-9 (Critical)',
+        '',
+        'A \\*flaw\\* in \\[it\\](https://a.example)',
+        '',
+        '- Upgrade `libcrypto`, `libssl` from `1.0` to `1.1` or later. Found in `app.tar`.',
+        '- Upgrade `node-ssl` from `1.0` to `2.1` or `3.4`, whichever follows your version.',
+        '',
+        '### CVE-8 (Low)',
+        '',
+        '- No fixed version of `bash`. Its maintainers have said they will not fix it in this version. Installed: `1`.',
+      ].join('\n'),
+    'a ticket says how to fix each vulnerability, once, worst first',
+  );
+  const noted = body.replace('### CVE-8', 'Ask the platform team.\n\n### CVE-8');
+  const more = withFixes(noted, [nine('libssl', { locations: ['app.tar'] }), nine('curl')]);
+  check(
+    more.includes('Ask the platform team.\n\n- Upgrade `curl`') &&
+      more.split('### CVE-9').length === 2 &&
+      more.includes('### CVE-8'),
+    'what is added to it later goes under its vulnerability, and what was written stays',
+  );
+  check(
+    withFixes('Our notes.', [nine('curl')]).startsWith('Our notes.\n\n### CVE-9'),
+    'a description that is there already is kept',
+  );
+  const levels = DEFAULT_WORK_PRIORITIES;
+  const low = finding('CVE-8', 'bash', 'low');
+  check(
+    priorityFor([low, nine('curl')], levels)?.id === 'critical' &&
+      priorityFor([low], levels)?.id === 'low' &&
+      priorityFor([finding('X', 'x', 'unknown')], levels) === undefined,
+    'its priority is that of the worst of them',
+  );
+  check(
+    priorityFor([low], levels, { workPriorityId: 'high' }) === undefined &&
+      priorityFor([nine('curl')], levels, { workPriorityId: 'high' })?.id === 'critical',
+    'which is raised by what is added to it, and never lowered',
+  );
+  const own = [
+    { id: 'p1', label: 'P1', color: '' },
+    { id: 'p2', label: 'P2', color: '' },
+  ];
+  check(
+    priorityFor([nine('curl')], own)?.id === 'p1' && priorityFor([low], own)?.id === 'p2',
+    'a team’s own levels are used from the top down',
+  );
 }
 
 if (failures > 0) {

@@ -95,7 +95,11 @@ export function FindingsTable({
                       >
                         {finding.id}
                       </button>
-                      {state.isNew && <span className="security-new">New</span>}
+                      {(state.isSinceShipping || state.isNew) && (
+                        <span className="security-new">
+                          {state.isSinceShipping ? 'Since shipping' : 'New'}
+                        </span>
+                      )}
                     </td>
                     <td>
                       {finding.packageName}{' '}

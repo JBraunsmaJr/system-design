@@ -3,14 +3,14 @@
  * components/jump/JumpDialog.tsx; what there is to find is gathered in
  * components/jump/jumpEntries.ts.
  */
-export type JumpKind = 'page' | 'item' | 'component' | 'demo' | 'document';
+export type JumpKind = 'page' | 'item' | 'vulnerability' | 'component' | 'demo' | 'document';
 
 export interface JumpEntry {
   /** Unique among the entries. */
   key: string;
   kind: JumpKind;
   title: string;
-  /** An item's id, shown before its title and searched first. */
+  /** An item's or a vulnerability's id, shown before its title and searched first. */
   code?: string;
   /** Ids it had before; found by them too. */
   formerCodes?: readonly string[];
@@ -26,7 +26,14 @@ export interface JumpEntry {
 /** What the list shows at most: past this, typing more finds it sooner. */
 export const MAX_JUMP_RESULTS = 50;
 
-const KIND_ORDER: readonly JumpKind[] = ['page', 'item', 'component', 'demo', 'document'];
+const KIND_ORDER: readonly JumpKind[] = [
+  'page',
+  'item',
+  'vulnerability',
+  'component',
+  'demo',
+  'document',
+];
 
 const fold = (text: string): string => text.toLowerCase().replace(/\s+/g, ' ').trim();
 

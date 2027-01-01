@@ -21,6 +21,7 @@ Press **Ctrl+K** (**Cmd+K** on macOS), or choose **Jump to...** in the toolbar, 
 - **An id**, such as `TICKET-12`, or just its number. An id from before a ticket moved to the workspace works too.
 - **A few words** of a title, in any order. Items are also found by what is written in them.
 - **A component**, however deep in the diagram it is.
+- **A vulnerability** found by a [workspace's scans](/guide/workspaces#security), by its CVE id, package or title.
 - **A page**, such as `board` or `team`, a **demo**, or **another document**.
 
 Finished work is listed after open work. In a [workspace](/guide/workspaces) you also find its tickets that the open

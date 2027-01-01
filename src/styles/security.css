@@ -295,7 +295,7 @@
 .vulnerability__text--clipped {
   max-height: 114px;
   overflow: hidden;
-  mask-image: linear-gradient(#000 50%, transparent);
+  mask-image: linear-gradient(var(--white) 50%, transparent);
 }
 
 .vulnerability__plain {
@@ -310,6 +310,23 @@
   margin: 12px 0 0;
   font-size: var(--text-xs);
   color: var(--chrome-text-dim);
+}
+
+/* Where it is, when that is more than one place. */
+.vulnerability section {
+  margin-bottom: 14px;
+}
+
+.vulnerability section .vulnerability__fix {
+  margin-bottom: 6px;
+}
+
+.vulnerability section .vulnerability__identifiers {
+  margin-top: 0;
+}
+
+.vulnerability__identifiers .milestone-detail-modal__link-action {
+  padding: 0;
 }
 
 .vulnerability__more {

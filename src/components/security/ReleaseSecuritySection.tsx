@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, ListPlus, Scale, Upload, X } from 'lucide-react';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import { releaseSecurityOf, type ServiceSecurity } from '../../domain/security/releaseSecurity';
+import { countsInWords } from '../../domain/security/releaseSecurityDemo';
 import {
   type FindingRef,
   stillReported,
@@ -55,8 +56,6 @@ export function ReleaseSecuritySection({
   const { store, requirements } = shown;
   const canChange = requirements !== null;
   if (!canChange && view.services.length === 0) return null;
-  // What a release shipped with is what it keeps.
-  const canChangeScans = canChange && !view.shipped;
   const leftOut = security.services.filter(
     (service) =>
       !service.archivedAt &&
@@ -88,6 +87,7 @@ export function ReleaseSecuritySection({
     const changes = [
       one.added !== undefined && `${one.added} new`,
       one.carriedOver !== undefined && `${one.carriedOver} carried over`,
+      !!one.sinceShipping && `${one.sinceShipping} since it shipped`,
       one.resolved.length > 0 && `${one.resolved.length} resolved`,
       one.notAffected > 0 && `${one.notAffected} not affected`,
     ].filter(Boolean);
@@ -136,7 +136,7 @@ export function ReleaseSecuritySection({
               </span>
             )}
           </div>
-          {!scan && canChangeScans && (
+          {!scan && canChange && (
             <div className="milestone-detail-modal__work-row-actions">
               <button
                 type="button"
@@ -148,7 +148,7 @@ export function ReleaseSecuritySection({
               </button>
             </div>
           )}
-          {scan && canChangeScans && (
+          {scan && canChange && (
             <div className="milestone-detail-modal__work-row-actions">
               <button
                 type="button"
@@ -209,7 +209,7 @@ export function ReleaseSecuritySection({
     <div className="milestone-detail-modal__section security-section">
       <div className="milestone-detail-modal__section-header">
         <h3 className="milestone-detail-modal__section-title">Security</h3>
-        {canChangeScans && (
+        {canChange && (
           <button
             type="button"
             className="milestone-detail-modal__add-work-btn"
@@ -223,10 +223,9 @@ export function ReleaseSecuritySection({
       <p className="milestone-detail-modal__info-hint">
         {view.services.length === 0
           ? 'No services are tracked yet. Import a scan to add one.'
-          : view.shipped
-            ? 'As it stood when this release shipped.'
-            : 'What the latest scan of each service found.'}
-        {canChange && view.shipped && ' To import a scan, mark the release as not shipped first.'}
+          : 'What the latest scan of each service found.'}
+        {view.atShipping &&
+          ` When it shipped: ${countsInWords(view.atShipping) || 'nothing'} outstanding.`}
       </p>
       {unfixed.map(({ item, keys }) => (
         <div key={item.id} className="release-section__flag" role="status">
@@ -287,7 +286,7 @@ export function ReleaseSecuritySection({
           {leftOut.map((service) => (
             <span key={service.id}>
               {service.name}{' '}
-              {canChangeScans && (
+              {canChange && (
                 <button
                   type="button"
                   className="milestone-detail-modal__link-action"
@@ -317,6 +316,11 @@ export function ReleaseSecuritySection({
           doc={doc}
           release={release}
           findings={picked}
+          findingOf={({ serviceId, key }) =>
+            view.services
+              .find((one) => one.service.id === serviceId)
+              ?.findings.find((state) => state.key === key)?.finding
+          }
           onClose={() => {
             setDialog(null);
             setChosen([]);

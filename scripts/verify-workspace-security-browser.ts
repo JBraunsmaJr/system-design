@@ -9,8 +9,10 @@
  *  - a ticket is made for what was found, and importing a scan again makes
  *    no second scan or ticket;
  *  - a decision is recorded, and stands in the next release;
- *  - shipping is warned about and not stopped, and what a shipped release
- *    shows does not change after;
+ *  - shipping is warned about and not stopped; a vulnerability published
+ *    after is added to the shipped release, beside what stood when it shipped;
+ *  - a ticket says how to fix each vulnerability once, with a priority;
+ *  - Ctrl+K finds a vulnerability, in the workspace and in a document;
  *  - its demo says what its own view does, and can leave security out;
  *  - someone who may only view sees it and can change nothing;
  *  - a document in no workspace shows nothing of it, and a file saved from
@@ -501,13 +503,15 @@ async function run() {
     await ada.click('.release-section__ship');
     check(
       await eventually(async () =>
-        /As it stood when this release shipped/.test((await section(ada).textContent()) ?? ''),
+        /When it shipped: 1 critical, 1 low outstanding/.test(
+          (await section(ada).textContent()) ?? '',
+        ),
       ),
       'an open critical does not stop it',
     );
     check(
-      (await section(ada).locator('button:has-text("Import scans")').count()) === 0,
-      'no scan can be imported for it now',
+      (await section(ada).locator('button:has-text("Import scans")').count()) === 1,
+      'and scans can still be imported for it',
     );
     const frozen = await before();
     check(/1 Critical/.test(frozen) && /1 not affected/.test(frozen), 'it shows what stood');
@@ -582,6 +586,124 @@ async function run() {
     await shot(ada, '09-ticket');
     await ada.keyboard.press('Escape');
 
+    // --- Published after it shipped ---------------------------------------------------
+    console.log('\n=== A vulnerability is published after a release shipped ===');
+    const again = scanFile(
+      'orders-1-again.json',
+      trivy('ghcr.io/acme/orders:1.0', '2026-12-01T10:00:00Z', [
+        ['CVE-2026-0001', 'openssl', 'CRITICAL'],
+        ['CVE-2026-0050', 'libcrypto3', 'CRITICAL'],
+        ['CVE-2026-0050', 'libssl3', 'CRITICAL'],
+        ['CVE-2026-0050', 'libtls3', 'CRITICAL'],
+      ]),
+    );
+    // A release is taken to ship at the end of its day.
+    await ada.clock.setSystemTime(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    await tab(ada, 'Board');
+    await openRelease(ada, 'Orders one');
+    await section(ada).locator('button:has-text("Import scans")').click();
+    await pickFiles(ada, [again]);
+    await importAll(ada);
+    check(
+      (await says(ada, 'orders', /4 Critical.*3 since it shipped/)) &&
+        /When it shipped: 1 critical, 1 low outstanding/.test(
+          (await section(ada).textContent()) ?? '',
+        ),
+      'the shipped release shows it, and what stood when it shipped',
+    );
+    await service(ada, 'orders').locator('.security-service__toggle').click();
+    check(
+      (await service(ada, 'orders').locator('.security-new:text-is("Since shipping")').count()) ===
+        3,
+      'each finding that came since says so',
+    );
+    for (const name of ['libcrypto3', 'libssl3', 'libtls3']) {
+      await ada.click(`[aria-label="Select CVE-2026-0050 in ${name}"]`);
+    }
+    await shot(ada, '13-since-shipping');
+    await section(ada).locator('button:has-text("Create tickets")').click();
+    await ada.click('.security-dialog .status-picker__trigger');
+    await ada.click('.status-picker__option:has-text("Service")');
+    check(
+      /3 findings · Critical priority/.test(
+        (await ada.textContent('[aria-label="Tickets to create"]')) ?? '',
+      ),
+      'one ticket for the service, as urgent as the worst of them',
+    );
+    await shot(ada, '14-one-ticket');
+    await ada.click('.security-dialog button:text-is("Create tickets")');
+    await ada.waitForSelector('.security-dialog', { state: 'detached' });
+    await closeRelease(ada);
+    await tab(ada, 'Tickets');
+    const ticket = await eventually(
+      async () => (await ada.locator('[data-requirement-id="WORK-2"]').count()) > 0,
+    );
+    check(ticket, 'the ticket is made');
+    await ada.click('[data-requirement-id="WORK-2"]');
+    const said = ada.locator('.requirement-body').first();
+    check(
+      await eventually(async () => {
+        const words = (await said.textContent()) ?? '';
+        return (
+          /Upgrade libcrypto3, libssl3, libtls3 from 1\.0\.0 to 1\.0\.1 or later/.test(words) &&
+          words.split('CVE-2026-0050').length === 2
+        );
+      }),
+      'its description says how to fix it, once',
+    );
+    await shot(ada, '15-ticket-body');
+    await ada.click('.security-ticket-facts');
+    check(
+      (await ada.locator('[data-ticket-finding]').count()) === 1 &&
+        (await eventually(async () =>
+          /Upgrade libcrypto3, libssl3, libtls3/.test((await about.textContent()) ?? ''),
+        )),
+      'one vulnerability in three packages is read about once',
+    );
+    await shot(ada, '16-ticket-once');
+    await ada.keyboard.press('Escape');
+
+    console.log('\n=== Jump to a vulnerability ===');
+    const jumpTo = async (page: Page, words: string) => {
+      await page.keyboard.press('Control+k');
+      await page.fill('.jump-dialog__input', words);
+    };
+    await jumpTo(ada, 'cve-2026-0050');
+    check(
+      await eventually(
+        async () =>
+          (await ada.locator('.jump-dialog__option:has-text("CVE-2026-0050")').count()) === 1,
+      ),
+      'it is found by its id, once',
+    );
+    await shot(ada, '17-jump');
+    await ada.keyboard.press('Enter');
+    await ada.waitForSelector('[data-vulnerable-service="orders"]');
+    check(
+      /Open · Reported in Orders one · Tickets: WORK-2/.test(
+        (await ada.textContent('[data-vulnerable-service="orders"]')) ?? '',
+      ),
+      'it opens with where it is and what is being done about it',
+    );
+    await shot(ada, '18-overview');
+    await ada.click('[data-vulnerable-service="orders"] button:text-is("Orders one")');
+    await ada.waitForSelector('.release-section');
+    check(
+      (await ada.locator('.security-dialog').count()) === 0,
+      'and goes from there to the release',
+    );
+    await closeRelease(ada);
+    await jumpTo(ada, 'cve-2026-0009');
+    await ada.click('.jump-dialog__option:has-text("CVE-2026-0009")');
+    await ada.click('[data-vulnerable-service="orders"] button:text-is("Orders two")');
+    check(
+      await eventually(async () =>
+        /Orders two/.test((await ada.textContent('.milestone-detail-modal__header')) ?? ''),
+      ),
+      'also with the board already open',
+    );
+    await closeRelease(ada);
+
     // --- Someone who may only view -------------------------------------------------------
     console.log('\n=== Someone who may only view ===');
     const workspace = (await theStore.workspaces.listWorkspaces())[0];
@@ -642,7 +764,7 @@ async function run() {
     await ada.keyboard.press('Escape');
     await ada.click('[aria-label="Add tickets from the workspace"]');
     await ada.waitForSelector('.workspace-items__row');
-    await ada.click('.workspace-items__row input[type="checkbox"]');
+    await ada.click('.workspace-items__row:has-text("WORK-1") input[type="checkbox"]');
     await ada.click('.workspace-items button:has-text("Add 1 to this document")');
     await ada.fill('.requirements-view__search-input', 'WORK-1');
     check(
@@ -657,6 +779,17 @@ async function run() {
     check(
       await eventually(async () => /Upgrade openssl/.test((await about.textContent()) ?? '')),
       'and what it is to fix can be read there too',
+    );
+    await ada.keyboard.press('Escape');
+    await jumpTo(ada, 'cve-2026-0050');
+    await ada.click('.jump-dialog__option:has-text("CVE-2026-0050")');
+    check(
+      await eventually(async () =>
+        /Upgrade libcrypto3.*Tickets: WORK-2/.test(
+          (await ada.textContent('[data-vulnerable-service="orders"]')) ?? '',
+        ),
+      ),
+      'a vulnerability can be jumped to from a document of the workspace',
     );
     await ada.keyboard.press('Escape');
     check(

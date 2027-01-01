@@ -3,7 +3,9 @@ import { type PlanSources, planToday } from '../../domain/demos/planViews';
 import { BreakdownView } from '../plan/breakdown/BreakdownView';
 import { useDocumentDemosOf } from '../demos/useDocumentDemosOf';
 import { EMPTY_SECURITY_DOCUMENT } from '../../domain/security/securityTypes';
-import type { SecuritySource } from '../security/securityContext';
+import { vulnerabilitiesOf } from '../../domain/security/vulnerabilities';
+import { SecurityContext, type SecuritySource } from '../security/securityContext';
+import { VulnerabilityOverview } from '../security/VulnerabilityOverview';
 import { SecurityTab } from '../security/SecurityTab';
 import { WorkspaceDemosTab } from './WorkspaceDemosTab';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes';
@@ -13,7 +15,7 @@ import type { JumpEntry } from '../../app/jumpTo';
 import type { LinkableDocumentList } from '../../collab/sync/linkableDocuments';
 import { JumpButton } from '../jump/JumpButton';
 import { JumpDialog } from '../jump/JumpDialog';
-import { demoEntries, itemEntries } from '../jump/jumpEntries';
+import { demoEntries, itemEntries, vulnerabilityEntries } from '../jump/jumpEntries';
 import { FileText, Loader2, Redo2, Undo2, X } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
 import type { ToastType } from '../../common/components/toast/Toast';
@@ -171,8 +173,10 @@ export function WorkspacePage({
   });
   const [tab, setTab] = useState<Tab>('tickets');
   const [isScrumOpen, setIsScrumOpen] = useState(false);
-  // A release opened from the Security tab, on the board.
+  // A release opened from elsewhere, on the board.
   const [releaseToOpen, setReleaseToOpen] = useState<string | null>(null);
+  // How often one was: the board opens one only as it is itself opened.
+  const [releasesOpened, setReleasesOpened] = useState(0);
   const openTab = useCallback((next: Tab) => {
     setTab(next);
     setReleaseToOpen(null);
@@ -339,6 +343,26 @@ export function WorkspacePage({
     onClose: closeJump,
   });
   const isJumping = jumpQuery !== null;
+  const [vulnerabilityId, setVulnerabilityId] = useState<string | null>(null);
+  const foundByScans = useMemo(
+    () => (isJumping ? vulnerabilitiesOf(securityRecord) : null),
+    [isJumping, securityRecord],
+  );
+  const openTicket = useCallback(
+    (itemId: string) => {
+      openTab('tickets');
+      setJumpItemId(itemId);
+    },
+    [openTab],
+  );
+  const openRelease = useCallback(
+    (releaseId: string) => {
+      openTab('board');
+      setReleaseToOpen(releaseId);
+      setReleasesOpened((times) => times + 1);
+    },
+    [openTab],
+  );
   const jumpEntries = useMemo<JumpEntry[]>(() => {
     if (!isJumping) return [];
     return [
@@ -348,13 +372,11 @@ export function WorkspacePage({
         title: label,
         go: () => openTab(id),
       })),
-      ...itemEntries(requirements, workflow, (itemId) => {
-        openTab('tickets');
-        setJumpItemId(itemId);
-      }),
+      ...itemEntries(requirements, workflow, openTicket),
+      ...vulnerabilityEntries(foundByScans?.vulnerabilities ?? [], setVulnerabilityId),
       ...(workspaceDemos ? demoEntries(workspaceDemos.demos, workspaceDemos.open) : []),
     ];
-  }, [isJumping, requirements, workflow, workspaceDemos, openTab]);
+  }, [isJumping, requirements, workflow, workspaceDemos, foundByScans, openTab, openTicket]);
   const openDocument = useCallback(
     (docId: string) => {
       onClose();
@@ -501,14 +523,8 @@ export function WorkspacePage({
                 isUnavailable={page.isSecurityUnavailable}
                 doc={requirements}
                 markers={milestones}
-                onOpenItem={(itemId) => {
-                  openTab('tickets');
-                  setJumpItemId(itemId);
-                }}
-                onOpenRelease={(releaseId) => {
-                  openTab('board');
-                  setReleaseToOpen(releaseId);
-                }}
+                onOpenItem={openTicket}
+                onOpenRelease={openRelease}
                 onOpenDocument={openDocument}
               />
             ) : tab === 'team' ? (
@@ -549,6 +565,7 @@ export function WorkspacePage({
               />
             ) : (
               <TimelineView
+                key={releasesOpened}
                 programIncrementsStore={page.programIncrements}
                 requirementsStore={requirementsStore}
                 comments={comments}
@@ -583,8 +600,21 @@ export function WorkspacePage({
           currentDocId={null}
           listDocuments={listDocuments}
           onOpenDocument={openDocument}
+          isLoading={foundByScans?.isLoading}
           onClose={closeJump}
         />
+      )}
+      {vulnerabilityId !== null && (
+        <SecurityContext.Provider value={securitySource}>
+          <VulnerabilityOverview
+            id={vulnerabilityId}
+            doc={requirements}
+            markers={milestones}
+            onOpenItem={openTicket}
+            onOpenRelease={openRelease}
+            onClose={() => setVulnerabilityId(null)}
+          />
+        </SecurityContext.Provider>
       )}
     </div>
   );

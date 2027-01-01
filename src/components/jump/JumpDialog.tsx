@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppWindow, Box, FileText, ListChecks, MonitorPlay, Search } from 'lucide-react';
+import { AppWindow, Box, FileText, ListChecks, MonitorPlay, Search, Shield } from 'lucide-react';
 import { findJumps, type JumpEntry, type JumpKind, MAX_JUMP_RESULTS } from '../../app/jumpTo';
 import type { LinkableDocumentList } from '../../collab/sync/linkableDocuments';
 import { BaseModal } from '../../common/components/modal/BaseModal';
@@ -17,6 +17,7 @@ import { documentEntries } from './jumpEntries';
 const ICONS: Readonly<Record<JumpKind, ReactNode>> = {
   page: <AppWindow size={14} aria-hidden />,
   item: <ListChecks size={14} aria-hidden />,
+  vulnerability: <Shield size={14} aria-hidden />,
   component: <Box size={14} aria-hidden />,
   demo: <MonitorPlay size={14} aria-hidden />,
   document: <FileText size={14} aria-hidden />,
@@ -32,6 +33,8 @@ export interface JumpDialogProps {
   currentDocId: string | null;
   onOpenDocument: (docId: string) => void;
   initialQuery?: string;
+  /** Some entries have yet to arrive. */
+  isLoading?: boolean;
   onClose: () => void;
 }
 
@@ -45,6 +48,7 @@ export function JumpDialog({
   currentDocId,
   onOpenDocument,
   initialQuery = '',
+  isLoading = false,
   onClose,
 }: JumpDialogProps) {
   const [query, setQuery] = useState(initialQuery);
@@ -139,7 +143,7 @@ export function JumpDialog({
           aria-label="Jump to"
           autoComplete="off"
           spellCheck={false}
-          placeholder="An id or a few words: PLAT-12, checkout, board"
+          placeholder="An id or a few words: PLAT-12, checkout, CVE-2026-1234"
           value={query}
           onFocus={(event) => event.target.select()}
           onChange={(event) => {
@@ -181,6 +185,7 @@ export function JumpDialog({
           : found.length === MAX_JUMP_RESULTS
             ? `The first ${MAX_JUMP_RESULTS}. Type more to narrow it.`
             : 'Arrow keys to choose, Enter to go, Esc to close.'}
+        {isLoading && ' Vulnerabilities are still loading.'}
         {listed?.workspaceUnavailable &&
           ' The workspaces cannot be reached, so their documents are missing.'}
       </p>

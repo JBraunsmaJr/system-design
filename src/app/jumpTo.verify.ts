@@ -55,6 +55,17 @@ assert(find('payments service') === 'node', 'a label on two lines is one title')
 assert(find('orders') === 'node', 'where something is finds it too');
 assert(find('api payments') === 't13', 'and so does what is written in it');
 assert(find('checkout payments') === '', 'every word has to be there');
+{
+  const cve = entry('cve', { kind: 'vulnerability', code: 'CVE-2026-0012', title: 'A flaw' });
+  const gone = entry('gone', { ...cve, key: 'gone', code: 'CVE-2026-0011', closed: true });
+  const all = [...entries, gone, cve];
+  const keys = (query: string) => findJumps(all, query).map((found) => found.key);
+  assert(
+    keys('cve-2026-0011')[0] === 'gone' && keys('CVE-2026').join() === 'cve,gone',
+    'a vulnerability is found by its id, one that is still there first',
+  );
+  assert(keys('').join() === 'board', 'and not listed before anything is typed');
+}
 assert(find('zzz') === '', 'nothing is found where nothing matches');
 assert(find('payments', 2) === 'node doc', 'the list stops at its limit');
 assert(find('(+[') === '', 'and what is typed is not a pattern');

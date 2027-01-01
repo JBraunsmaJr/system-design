@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Shield } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
 import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
 import { latestFinding } from '../../domain/security/releaseSecurity';
-import { idOfKey, packageOfKey } from '../../domain/security/securityTypes';
+import { compareFindings, idOfKey, packageOfKey } from '../../domain/security/securityTypes';
 import { SecurityContext, useSecurity, useTrackedServices } from './securityContext';
 import { SecurityDialog } from './SecurityDialog';
 import { SeverityPill } from './SeverityCounts';
@@ -22,7 +22,12 @@ function TicketFindingsDialog({
 }) {
   const security = useSecurity()?.security;
   const keys = item.securityFindings ?? [];
-  const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(new Set(keys.slice(0, 1)));
+  // One that is in several packages is still one thing to read about.
+  const byId = new Map<string, string[]>();
+  for (const key of keys) byId.set(idOfKey(key), [...(byId.get(idOfKey(key)) ?? []), key]);
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(
+    new Set([...byId.keys()].slice(0, 1)),
+  );
   // Until the record is here, a service with no scans is one not yet told of.
   const isHere = security?.services.some((one) => one.id === item.securityServiceId);
   return (
@@ -37,12 +42,16 @@ function TicketFindingsDialog({
       }
     >
       <ul className="security-services" aria-label="Findings of this ticket">
-        {keys.map((key) => {
-          const finding =
-            security && isHere ? latestFinding(security, item.securityServiceId!, key) : undefined;
-          const isOpen = openKeys.has(key);
+        {[...byId].map(([id, its]) => {
+          const found = its.map((key) =>
+            security && isHere ? latestFinding(security, item.securityServiceId!, key) : undefined,
+          );
+          const findings = found.filter((one) => !!one).sort(compareFindings);
+          const fixed = new Set(findings.map((one) => one.fixed));
+          const [onlyFix] = fixed;
+          const isOpen = openIds.has(id);
           return (
-            <li key={key} data-ticket-finding={key}>
+            <li key={id} data-ticket-finding={id}>
               <div className="milestone-detail-modal__work-row">
                 <div className="milestone-detail-modal__work-info security-service__info">
                   <button
@@ -50,29 +59,29 @@ function TicketFindingsDialog({
                     className="security-service__toggle"
                     aria-expanded={isOpen}
                     onClick={() => {
-                      const next = new Set(openKeys);
-                      if (!next.delete(key)) next.add(key);
-                      setOpenKeys(next);
+                      const next = new Set(openIds);
+                      if (!next.delete(id)) next.add(id);
+                      setOpenIds(next);
                     }}
                   >
                     {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                    {idOfKey(key)} in {packageOfKey(key)}
+                    {id} in {its.map(packageOfKey).join(', ')}
                   </button>
-                  {finding && <SeverityPill severity={finding.severity} />}
-                  {finding?.fixed && (
-                    <span className="security-service__facts">Fixed in {finding.fixed}</span>
+                  {findings.length > 0 && <SeverityPill severity={findings[0].severity} />}
+                  {fixed.size === 1 && onlyFix && (
+                    <span className="security-service__facts">Fixed in {onlyFix}</span>
                   )}
                 </div>
               </div>
               {isOpen && (
                 <div className="security-service__detail">
-                  {finding ? (
-                    <VulnerabilityFacts finding={finding} />
+                  {found.includes(undefined) ? (
+                    <p className="milestone-detail-modal__info-hint">Loading findings...</p>
+                  ) : findings.length > 0 ? (
+                    <VulnerabilityFacts findings={findings} />
                   ) : (
                     <p className="milestone-detail-modal__info-hint">
-                      {finding === null
-                        ? 'No scan that is still here reports it.'
-                        : 'Loading findings...'}
+                      No scan that is still here reports it.
                     </p>
                   )}
                 </div>

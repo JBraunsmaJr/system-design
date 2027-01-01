@@ -6,6 +6,8 @@ import { itemTextMatches } from '../../domain/requirements/decisionRecords';
 import { getItemType } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import { isClosed, resolveStatus, type Workflow } from '../../domain/requirements/workflow';
+import { SEVERITY_LABELS } from '../../domain/security/securityTypes';
+import type { Vulnerability } from '../../domain/security/vulnerabilities';
 
 /** The items of a document or a workspace. `place` says where, when that is
  * not where the person already is. */
@@ -53,6 +55,29 @@ export function componentEntries(
         go: () => onOpen(path, node.id),
       };
     });
+}
+
+/** What scans found, each once however many places it is in. */
+export function vulnerabilityEntries(
+  vulnerabilities: readonly Vulnerability[],
+  onOpen: (id: string) => void,
+): JumpEntry[] {
+  return vulnerabilities.map(({ id, finding, places, isCurrent }) => {
+    const packages = new Set(places.flatMap((place) => place.findings.map((f) => f.packageName)));
+    return {
+      key: `vulnerability:${id}`,
+      kind: 'vulnerability',
+      code: id,
+      title: finding.title || id,
+      detail: [
+        isCurrent ? SEVERITY_LABELS[finding.severity] : 'No longer reported',
+        [...packages].join(', '),
+        `in ${places.map((place) => place.service.name).join(', ')}`,
+      ].join(' · '),
+      closed: !isCurrent,
+      go: () => onOpen(id),
+    };
+  });
 }
 
 export function demoEntries(

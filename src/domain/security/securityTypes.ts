@@ -139,6 +139,20 @@ export const fixedVersions = ({ fixed }: Pick<SecurityFinding, 'fixed'>): string
     .map((version) => version.trim())
     .filter(Boolean);
 
+/** Whether later versions than this one will do: not where it is a range. */
+export const isOpenEnded = (version: string): boolean => /^v?\d/i.test(version);
+
+/** Findings of one vulnerability, with the packages that are fixed alike
+ * together: libraries built from one source often are. */
+export function packagesByFix(findings: readonly SecurityFinding[]): SecurityFinding[][] {
+  const groups = new Map<string, SecurityFinding[]>();
+  for (const finding of findings) {
+    const key = [finding.installed, finding.fixed, finding.fixStatus].join('|');
+    groups.set(key, [...(groups.get(key) ?? []), finding]);
+  }
+  return [...groups.values()];
+}
+
 const NEEDED = { N: 'None', L: 'Some', H: 'Admin' };
 /** What is worth telling of a CVSS vector: its metrics, and what each of
  * their values means. */
