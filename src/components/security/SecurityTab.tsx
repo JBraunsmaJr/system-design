@@ -12,6 +12,7 @@ import { ticketsByFinding } from '../../domain/security/securityTickets';
 import {
   type ComponentLink,
   DECISION_LABELS,
+  type SecurityFinding,
   type TrackedService,
 } from '../../domain/security/securityTypes';
 import { serviceHistoryOf } from '../../domain/security/serviceHistory';
@@ -23,6 +24,7 @@ import { ImportScansDialog } from './ImportScansDialog';
 import { SecurityDialog } from './SecurityDialog';
 import { type ShownSecurity, useSecurity } from './securityContext';
 import { SecurityPill, SeverityPill } from './SeverityCounts';
+import { VulnerabilityDialog } from './VulnerabilityDialog';
 
 const componentKey = (link: Pick<ComponentLink, 'docId' | 'nodeId'>) =>
   `${link.docId}|${link.nodeId}`;
@@ -50,6 +52,7 @@ function HistoryDialog({
   );
   const tickets = useMemo(() => ticketsByFinding(doc), [doc]);
   const { limit, showMore } = useBatches(service.id);
+  const [reading, setReading] = useState<SecurityFinding | null>(null);
   return (
     <SecurityDialog
       title={`${service.name}: findings by release`}
@@ -91,7 +94,17 @@ function HistoryDialog({
                   <td>
                     <SeverityPill severity={finding.severity} />
                   </td>
-                  <td title={finding.title}>{finding.id}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="milestone-detail-modal__link-action"
+                      aria-label={`About ${finding.id} in ${finding.packageName}`}
+                      title={finding.title}
+                      onClick={() => setReading(finding)}
+                    >
+                      {finding.id}
+                    </button>
+                  </td>
                   <td>{finding.packageName}</td>
                   {history.releases.map((release) => (
                     <td key={release.id}>{releaseIds.has(release.id) ? 'Reported' : '–'}</td>
@@ -123,6 +136,7 @@ function HistoryDialog({
         </div>
       )}
       {!history.isLoading && <ShowMore left={history.findings.length - limit} onMore={showMore} />}
+      {reading && <VulnerabilityDialog finding={reading} onClose={() => setReading(null)} />}
     </SecurityDialog>
   );
 }

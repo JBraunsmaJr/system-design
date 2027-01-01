@@ -10,7 +10,7 @@ import {
   needsReview,
   packageOfKey,
 } from '../../domain/security/securityTypes';
-import { decisionHistory } from '../../domain/security/releaseSecurity';
+import { decisionHistory, latestFinding } from '../../domain/security/releaseSecurity';
 import type { FindingRef } from '../../domain/security/securityTickets';
 import { formatPlanDateInFull } from '../../domain/timeline/planDates';
 import { MenuPicker } from '../requirements/MenuPicker';
@@ -19,6 +19,7 @@ import { useMyTeamMemberId } from '../team/myTeamMember';
 import { formatWhen } from '../workspace/useTrustedWorkspaces';
 import { SecurityDialog } from './SecurityDialog';
 import type { ShownSecurity } from './securityContext';
+import { VulnerabilityDialog } from './VulnerabilityDialog';
 
 const HINTS: Record<DecisionStatus, string> = {
   open: 'Nobody has decided yet, or a decision is taken back.',
@@ -43,6 +44,8 @@ export function DecisionDialog({
   const only = findings.length === 1 ? findings[0] : undefined;
   const history = only ? decisionHistory(security, only.serviceId, only.key) : [];
   const [standing] = history;
+  const finding = only && latestFinding(security, only.serviceId, only.key);
+  const [isReading, setIsReading] = useState(false);
   const [status, setStatus] = useState<DecisionStatus>(standing?.status ?? 'open');
   const [reason, setReason] = useState(standing?.reason ?? '');
   const [ownerId, setOwnerId] = useState(
@@ -91,6 +94,18 @@ export function DecisionDialog({
         </>
       }
     >
+      {finding && (
+        <p className="milestone-detail-modal__info-hint">
+          {finding.title}{' '}
+          <button
+            type="button"
+            className="milestone-detail-modal__link-action"
+            onClick={() => setIsReading(true)}
+          >
+            Description and fix
+          </button>
+        </p>
+      )}
       <div className="security-field">
         <span>Decision</span>
         <MenuPicker
@@ -162,6 +177,9 @@ export function DecisionDialog({
             ))}
           </ul>
         </>
+      )}
+      {finding && isReading && (
+        <VulnerabilityDialog finding={finding} onClose={() => setIsReading(false)} />
       )}
     </SecurityDialog>
   );

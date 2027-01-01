@@ -27,6 +27,8 @@ import { workspaceCopyOf } from '../requirements/workspaceItems.ts';
 import { releaseSecurityOf, shippingConcerns, totalOf } from './releaseSecurity.ts';
 import { aliasOf, splitArtifact, suggestServiceName } from './scanMatching.ts';
 import {
+  fixAdvice,
+  noFixLabel,
   decisionProblem,
   findingKey,
   type SecurityDocument,
@@ -151,6 +153,116 @@ check(
   /--scanners vuln/.test(refused(report({ Results: [{ Class: 'config' }] }))),
   'and a scan for something else, which is not a clean one',
 );
+
+// --- What is known of each, for where there is no internet ---------------------------
+{
+  const told = read(
+    report({
+      Results: [
+        {
+          Class: 'lang-pkgs',
+          Target: 'app/package-lock.json',
+          Vulnerabilities: [
+            vulnerability('CVE-2026-7', 'left-pad', {
+              Status: 'fixed',
+              SeveritySource: 'ghsa',
+              Description: '  ### Impact\nIt pads on the right.  ',
+              CVSS: {
+                nvd: { V3Score: 5.3, V3Vector: 'CVSS:3.1/AV:N' },
+                ghsa: { V3Score: 9.8, V3Vector: 'CVSS:3.1/AV:L', V40Score: 9.3 },
+              },
+              CweIDs: ['CWE-79'],
+              PublishedDate: '2026-04-01T00:00:00Z',
+              References: ['https://a.example/1', 'javascript:alert(1)', 'https://a.example/1'],
+            }),
+            vulnerability('CVE-2026-7', 'right-pad', { PkgPath: 'app/vendor/right-pad' }),
+            vulnerability('CVE-2026-8', 'bash', {
+              FixedVersion: undefined,
+              Status: 'will_not_fix',
+              Description: 'x'.repeat(20_000),
+            }),
+          ],
+        },
+      ],
+    }),
+  );
+  if (!told.ok) throw new Error(told.problem);
+  const of = (pkg: string, from = told.scan.findings) => from.find((f) => f.packageName === pkg)!;
+  const leftPad = of('left-pad');
+  check(
+    leftPad.details?.description === '### Impact\nIt pads on the right.' &&
+      leftPad.details.weaknesses.join() === 'CWE-79' &&
+      leftPad.details.publishedAt === '2026-04-01T00:00:00.000Z',
+    'what the report says of a vulnerability is kept',
+  );
+  check(
+    leftPad.details?.cvss?.score === 9.3 && leftPad.details.cvss.source === 'ghsa',
+    'with the score of whoever its severity is from, by the newest version',
+  );
+  check(
+    leftPad.details?.references.join() === 'https://a.example/1',
+    'and its references once each, only web addresses',
+  );
+  check(
+    of('right-pad').details?.description === leftPad.details?.description,
+    'another package with it has the same said of it',
+  );
+  check(
+    leftPad.locations?.join() === 'app/package-lock.json' &&
+      of('right-pad').locations?.join() === 'app/vendor/right-pad',
+    'each says where it was found',
+  );
+  check(
+    of('bash').details?.description.length === 10_000 && of('bash').details?.isShortened === true,
+    'a description too long to keep is cut, and says so',
+  );
+  check(
+    fixAdvice(leftPad) === 'Upgrade left-pad from 1.0 to 1.1 or later.' &&
+      /a fixed version: 1\.1, 2\.3\./.test(fixAdvice({ ...leftPad, fixed: '1.1, 2.3' })) &&
+      /a fixed version: >= 2\./.test(fixAdvice({ ...leftPad, fixed: '>= 2' })),
+    'the fix is told in words',
+  );
+  check(
+    /will not fix/.test(fixAdvice(of('bash'))) &&
+      noFixLabel(of('bash')) === "Won't be fixed" &&
+      noFixLabel({ ...of('bash'), fixStatus: 'affected' }) === 'No fix yet',
+    'and so is why there is none',
+  );
+  const back = await unpackFindings(await packFindings(told.scan.findings));
+  check(
+    JSON.stringify(back) === JSON.stringify(told.scan.findings),
+    'all of it comes back as it was packed',
+  );
+  const { deflateSync, strToU8 } = await import('fflate');
+  const asBefore = [['CVE-1', 'zlib', '1', '2', 'high', 'A flaw', 'https://a.example']];
+  const [old] = await unpackFindings(deflateSync(strToU8(JSON.stringify(asBefore))));
+  check(
+    old.title === 'A flaw' && old.fixed === '2' && old.details === undefined,
+    'a scan kept before there was any still reads',
+  );
+
+  // Twice what the store takes, and with nothing in it to compress by.
+  let seed = 11;
+  const noise = (length: number) =>
+    Array.from({ length }, () => {
+      seed = (seed * 48271) % 2147483647;
+      return String.fromCharCode(33 + (seed % 90));
+    }).join('');
+  const huge = await packFindings(
+    Array.from({ length: 1000 }, (_, n) => ({
+      ...of('bash'),
+      id: `CVE-2026-${n}`,
+      details: { description: noise(10_000), weaknesses: [], references: [] },
+    })),
+  );
+  const cut = await unpackFindings(huge);
+  check(
+    huge.length < 6 * 1024 * 1024 &&
+      cut.length === 1000 &&
+      cut.every((f) => f.details?.description.length === 500 && f.details.isShortened),
+    'a scan too large to store keeps every finding, with less said of each',
+  );
+}
 
 // --- Names -----------------------------------------------------------------------
 check(

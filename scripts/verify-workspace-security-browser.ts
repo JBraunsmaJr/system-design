@@ -4,6 +4,8 @@
  *
  *  - scans of two services are imported for a release, and a third service
  *    shows as not scanned;
+ *  - what a vulnerability is and what fixes it is read in the app, from the
+ *    release, a ticket and the history, with nothing asked of another site;
  *  - a ticket is made for what was found, and importing a scan again makes
  *    no second scan or ticket;
  *  - a decision is recorded, and stands in the next release;
@@ -122,6 +124,17 @@ async function startStore(appOrigin: string) {
   };
 }
 
+/** As GitHub writes them, with an image that must not be fetched. */
+const ADVISORY = [
+  '### Impact',
+  'A crafted certificate writes past the end of a buffer.',
+  '',
+  '![diagram](https://images.example/overflow.png)',
+  '',
+  '### Workarounds',
+  '- Turn off `client_auth`.',
+].join('\n');
+
 /** A Trivy report of `artifact`, with one entry for each vulnerability. */
 const trivy = (artifact: string, createdAt: string, found: [string, string, string][]) =>
   JSON.stringify({
@@ -142,6 +155,11 @@ const trivy = (artifact: string, createdAt: string, found: [string, string, stri
           FixedVersion: '1.0.1',
           Severity: severity,
           Title: `${pkg}: a flaw`,
+          Status: 'fixed',
+          Description: ADVISORY,
+          CVSS: { nvd: { V3Score: 9.8, V3Vector: 'CVSS:3.1/AV:N/AC:L' } },
+          CweIDs: ['CWE-787'],
+          References: [`https://nvd.nist.gov/vuln/detail/${id}`],
           PrimaryURL: `https://avd.aquasec.com/nvd/${id.toLowerCase()}`,
         })),
       },
@@ -171,6 +189,8 @@ async function run() {
       page.waitForFunction("typeof window.__PERF__?.loadFixture === 'function'", null, {
         timeout: 20000,
       });
+    /** What was asked of anything but this computer. */
+    const outside: string[] = [];
     const openBrowser = async (): Promise<Page> => {
       const context = await browser!.newContext({ viewport: { width: 1440, height: 950 } });
       await context.addInitScript({
@@ -180,6 +200,12 @@ async function run() {
       const page = await context.newPage();
       page.setDefaultTimeout(6000);
       page.on('pageerror', (error) => check(false, `page threw: ${error.message}`));
+      page.on('request', (request) => {
+        const { protocol, hostname } = new URL(request.url());
+        if (/^(http|ws)/.test(protocol) && !['localhost', '127.0.0.1'].includes(hostname)) {
+          outside.push(request.url());
+        }
+      });
       page.on('dialog', (dialog) => void dialog.accept());
       await page.goto(`${appOrigin}/system-design/`);
       await ready(page);
@@ -312,6 +338,34 @@ async function run() {
       'and the rest when asked for',
     );
     await shot(ada, '02-release');
+
+    // --- About a vulnerability -------------------------------------------------------
+    console.log('\n=== A vulnerability is read about in the app ===');
+    const about = ada.locator('.vulnerability');
+    await ada.click('[aria-label="About CVE-2026-0001 in openssl"]');
+    const facts = (await about.textContent()) ?? '';
+    check(
+      /Upgrade openssl from 1\.0\.0 to 1\.0\.1 or later\./.test(facts) &&
+        /9\.8 from NVD/.test(facts),
+      'it says what fixes it and how bad it is',
+    );
+    check(
+      /writes past the end of a buffer/.test(facts) &&
+        (await about.locator('h3:text-is("Workarounds")').count()) === 1 &&
+        (await about.locator('li code:text-is("client_auth")').count()) === 1,
+      'and what it is, laid out as it was written',
+    );
+    check((await about.locator('img').count()) === 0, 'with no image from another site');
+    await shot(ada, '08-vulnerability');
+    await ada.click('.security-dialog button:text-is("Decide")');
+    await ada.click('.security-dialog button:text-is("Description and fix")');
+    check((await about.count()) === 1, 'it can be read while deciding');
+    await ada.keyboard.press('Escape');
+    check(
+      (await about.count()) === 0 && (await ada.locator('.security-dialog').count()) === 1,
+      'and Escape goes back to the decision',
+    );
+    await ada.keyboard.press('Escape');
 
     // --- Tickets --------------------------------------------------------------------
     console.log('\n=== A ticket is made for what was found ===');
@@ -475,6 +529,29 @@ async function run() {
     const backdrop = await ada.locator('.modal-overlay').last().boundingBox();
     check(backdrop?.width === 1440, 'in a dialog over the whole page');
     await shot(ada, '05-history');
+    await ada.click('[aria-label="About CVE-2026-0009 in bash"]');
+    check(/Upgrade bash/.test((await about.textContent()) ?? ''), 'each to be read about');
+    await ada.keyboard.press('Escape');
+    check(
+      (await ada.locator('.security-dialog').count()) === 1,
+      'and closed without closing the history',
+    );
+    await ada.keyboard.press('Escape');
+
+    await tab(ada, 'Tickets');
+    await ada.click('[data-requirement-id="WORK-1"]');
+    await ada.click('.security-ticket-facts');
+    check(
+      await eventually(async () =>
+        /Upgrade openssl.*buffer/s.test((await about.textContent()) ?? ''),
+      ),
+      'whoever has the ticket reads what to fix and how',
+    );
+    check(
+      (await ada.locator('[data-ticket-finding]').count()) === 2,
+      'for each finding it is to fix',
+    );
+    await shot(ada, '09-ticket');
     await ada.keyboard.press('Escape');
 
     // --- Someone who may only view -------------------------------------------------------
@@ -545,6 +622,18 @@ async function run() {
         async () => (await ada.locator('[data-requirement-id="WORK-1"]').count()) > 0,
       ),
       'it can use a security ticket of its workspace',
+    );
+    await ada.locator('[data-requirement-id="WORK-1"]').first().click();
+    await shot(ada, '10-document');
+    await ada.locator('.security-ticket-facts').first().click();
+    check(
+      await eventually(async () => /Upgrade openssl/.test((await about.textContent()) ?? '')),
+      'and what it is to fix can be read there too',
+    );
+    await ada.keyboard.press('Escape');
+    check(
+      outside.length === 0,
+      `nothing was asked of another site ${outside.slice(0, 3).join(' ')}`,
     );
     const [download] = await Promise.all([
       ada.waitForEvent('download'),

@@ -1,6 +1,8 @@
 /**
  * Reads a vulnerability scan: Trivy's JSON report (`trivy image --format
- * json`). Only what is shown is kept; the file itself is not.
+ * json`). Only what is shown is kept; the file itself is not. That includes
+ * what Trivy says of each vulnerability, since the editor may be where there
+ * is no internet to read about it on.
  *
  * A scan that found nothing and a file that is not a scan must never be
  * taken for each other, so everything that is not plainly a vulnerability
@@ -16,6 +18,7 @@ import {
   type SecurityFinding,
   type SecurityScan,
   type Severity,
+  type VulnerabilityDetails,
 } from './securityTypes.ts';
 import { splitArtifact } from './scanMatching.ts';
 
@@ -98,12 +101,56 @@ export function readTrivyReport(content: string, importedAt: string): ScanReadin
   };
 }
 
+/** The longest worth keeping: a few have a whole kernel log in them. */
+const MAX_DESCRIPTION = 10_000;
+const MAX_REFERENCES = 50;
+const MAX_LOCATIONS = 20;
+
+/** The score of whoever the severity is from, or else the best known one,
+ * by the newest version of CVSS it has. */
+function cvssOf(entry: Record<string, unknown>): VulnerabilityDetails['cvss'] {
+  const scores = isRecord(entry.CVSS) ? entry.CVSS : {};
+  const sources = [text(entry.SeveritySource), 'nvd', 'ghsa', 'redhat', ...Object.keys(scores)];
+  for (const source of sources) {
+    const given = Object.hasOwn(scores, source) ? scores[source] : undefined;
+    if (!isRecord(given)) continue;
+    for (const version of ['V40', 'V3', 'V2']) {
+      const score = given[`${version}Score`];
+      if (typeof score === 'number' && score > 0) {
+        return { score, vector: text(given[`${version}Vector`]), source };
+      }
+    }
+  }
+  return undefined;
+}
+
+function detailsOf(entry: Record<string, unknown>): VulnerabilityDetails {
+  const description = typeof entry.Description === 'string' ? entry.Description.trim() : '';
+  const cvss = cvssOf(entry);
+  const published = typeof entry.PublishedDate === 'string' ? Date.parse(entry.PublishedDate) : 0;
+  return {
+    description: description.slice(0, MAX_DESCRIPTION),
+    ...(description.length > MAX_DESCRIPTION ? { isShortened: true as const } : {}),
+    ...(cvss ? { cvss } : {}),
+    weaknesses: texts(entry.CweIDs).slice(0, 20),
+    ...(published ? { publishedAt: new Date(published).toISOString() } : {}),
+    references: [...new Set(texts(entry.References))].filter(safeUrl).slice(0, MAX_REFERENCES),
+  };
+}
+
 /** One of each vulnerability and package, however many places it was found. */
 function findingsIn(results: readonly Record<string, unknown>[]): SecurityFinding[] {
   const found = new Map<
     string,
-    { finding: SecurityFinding; installed: Set<string>; fixed: Set<string> }
+    {
+      finding: SecurityFinding;
+      installed: Set<string>;
+      fixed: Set<string>;
+      locations: Set<string>;
+    }
   >();
+  // Said once for each, by the first entry that has something to say.
+  const details = new Map<string, VulnerabilityDetails>();
   for (const result of results) {
     for (const entry of Array.isArray(result.Vulnerabilities) ? result.Vulnerabilities : []) {
       if (!isRecord(entry)) continue;
@@ -123,21 +170,30 @@ function findingsIn(results: readonly Record<string, unknown>[]): SecurityFindin
       };
       const key = findingKey(finding);
       let held = found.get(key);
-      if (!held) found.set(key, (held = { finding, installed: new Set(), fixed: new Set() }));
-      else if (SEVERITIES.indexOf(severity) < SEVERITIES.indexOf(held.finding.severity)) {
+      if (!held) {
+        held = { finding, installed: new Set(), fixed: new Set(), locations: new Set() };
+        found.set(key, held);
+      } else if (SEVERITIES.indexOf(severity) < SEVERITIES.indexOf(held.finding.severity)) {
         held.finding.severity = severity;
       }
       const installed = text(entry.InstalledVersion);
       const fixed = text(entry.FixedVersion);
       if (installed) held.installed.add(installed);
       if (fixed) held.fixed.add(fixed);
+      held.finding.fixStatus ??= text(entry.Status, 50) || undefined;
+      const location = text(entry.PkgPath) || text(result.Target);
+      if (location && held.locations.size < MAX_LOCATIONS) held.locations.add(location);
+      if (!details.get(id)?.description) details.set(id, detailsOf(entry));
     }
   }
   return [...found.values()]
-    .map(({ finding, installed, fixed }) => ({
+    .map(({ finding: { fixStatus, ...finding }, installed, fixed, locations }) => ({
       ...finding,
       installed: [...installed].join(', '),
       fixed: [...fixed].join(', '),
+      ...(fixStatus ? { fixStatus } : {}),
+      ...(locations.size > 0 ? { locations: [...locations] } : {}),
+      details: details.get(finding.id)!,
     }))
     .sort(compareFindings);
 }

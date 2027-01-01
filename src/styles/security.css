@@ -178,15 +178,6 @@
   vertical-align: middle;
 }
 
-.security-table a {
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.security-table a:hover {
-  text-decoration: underline;
-}
-
 /* In line with its column's heading. */
 .security-table .milestone-detail-modal__link-action {
   padding-left: 0;
@@ -201,6 +192,61 @@
 .security-due {
   display: block;
   color: color-mix(in srgb, var(--warning) 80%, var(--white));
+}
+
+/* ---------- About a vulnerability ---------- */
+
+.vulnerability__title {
+  margin: 0 0 10px;
+  font-size: var(--text-base);
+}
+
+.vulnerability__value {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.vulnerability .requirement-body {
+  overflow-wrap: anywhere;
+}
+
+/* Sections of the text, and not of the dialog. */
+.vulnerability .requirement-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 12px 0 6px;
+  font-size: var(--text-base);
+}
+
+.vulnerability__plain {
+  white-space: pre-line;
+}
+
+.vulnerability__references {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-xs-plus);
+  overflow-wrap: anywhere;
+}
+
+.vulnerability__references li {
+  padding: 2px 0;
+}
+
+.vulnerability__references a {
+  color: var(--accent);
+}
+
+button.security-ticket-facts {
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button.security-ticket-facts:hover {
+  border-color: var(--accent);
+  color: var(--chrome-text);
 }
 
 /* ---------- The workspace's Security tab ---------- */

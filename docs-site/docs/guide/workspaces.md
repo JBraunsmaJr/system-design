@@ -337,6 +337,11 @@ it has in scans, link it to components on the workspace's diagrams, and choose
   severity. **Not scanned** is not the same as nothing found. Choose **Not in
   this release** for a service that doesn't ship in it. A scan imported by
   mistake can be removed until the release ships.
+- **About a vulnerability.** Choose its id, in a release or a service's
+  **History**, to read its description, what fixes it, its CVSS score and
+  where it was found. On a ticket, choose the badge with the shield. All of it
+  comes from Trivy's report, so nothing is looked up online. Only the
+  references are links to other sites.
 - **New, carried over, resolved.** Compared with the service's last scan for an
   earlier release. Nobody sets resolved: a finding is resolved when a scan no
   longer reports it. Scan every severity every time. Comparing a scan of only
@@ -350,6 +355,12 @@ it has in scans, link it to components on the workspace's diagrams, and choose
 - **Shipping.** Critical findings that are open or only planned, and services
   not scanned, are warned about beside **Mark as shipped**. They don't stop it.
   A shipped release keeps showing what stood at the end of the day it shipped.
+
+In an air-gapped network, Trivy needs a copy of its vulnerability database
+brought in, which is also where the descriptions come from. Scan with
+`--skip-db-update --skip-java-db-update --offline-scan` so it doesn't try to
+download one. Bring in a new copy regularly: a scan only finds what its
+database knows about.
 
 Findings are never written into a document or its file. A
 [demo](/guide/demos#showing-the-plan) or its Markdown is different: once you

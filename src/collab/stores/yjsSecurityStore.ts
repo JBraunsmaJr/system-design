@@ -27,8 +27,8 @@ import {
   decisionProblem,
   EMPTY_SECURITY_DOCUMENT,
   exclusionKey,
-  findingsFromRows,
-  findingToRow,
+  findingsFromStore,
+  findingsToStore,
   parseDecision,
   parseScan,
   parseService,
@@ -93,19 +93,25 @@ export interface SecurityStore {
 const newId = (prefix: string): string =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
+/** Well within what the store takes in one piece (MAX_BLOB_BYTES). */
+const MAX_PACKED_BYTES = 6 * 1024 * 1024;
+
 // fflate is loaded once a scan is read or kept: most people open the editor
 // without ever looking at one.
 export async function packFindings(findings: readonly SecurityFinding[]): Promise<Uint8Array> {
   const { deflateSync, strToU8 } = await import('fflate');
-  const rows = [...findings].sort(compareFindings).map(findingToRow);
-  return deflateSync(strToU8(JSON.stringify(rows)), { level: 9 });
+  const pack = (limit?: number) =>
+    deflateSync(strToU8(JSON.stringify(findingsToStore(findings, limit))), { level: 9 });
+  const whole = pack();
+  // A scan is worth having without the end of its longest descriptions.
+  return whole.length > MAX_PACKED_BYTES ? pack(500) : whole;
 }
 
 /** Throws for what was not packed by packFindings: that is never a scan that
  * found nothing. */
 export async function unpackFindings(packed: Uint8Array): Promise<SecurityFinding[]> {
   const { inflateSync, strFromU8 } = await import('fflate');
-  return findingsFromRows(JSON.parse(strFromU8(inflateSync(packed))));
+  return findingsFromStore(JSON.parse(strFromU8(inflateSync(packed))));
 }
 
 export function createYjsSecurityStore(

@@ -108,6 +108,23 @@ export const compareScans = (a: SecurityScan, b: SecurityScan): number =>
   Date.parse(b.importedAt) - Date.parse(a.importedAt) ||
   b.id.localeCompare(a.id);
 
+/** A finding as the service's latest scan to report it has it, for what only
+ * names one. Null when no scan does; undefined until that can be told. */
+export function latestFinding(
+  security: SecurityDocument,
+  serviceId: string,
+  key: string,
+): SecurityFinding | null | undefined {
+  const scans = security.scans.filter((scan) => scan.serviceId === serviceId).sort(compareScans);
+  for (const scan of scans) {
+    const findings = security.findingsOf(scan.id);
+    if (!findings) return undefined;
+    const finding = findings.find((one) => findingKey(one) === key);
+    if (finding) return finding;
+  }
+  return null;
+}
+
 /** The last instant that counts for a release; none until it has shipped. */
 export function securityCutoff(release: Pick<Milestone, 'type' | 'shippedAt'>): number {
   const day = isShipped(release) ? parseShippedAt(release.shippedAt) : undefined;

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useBatches } from '../../common/hooks/useBatches';
 import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
 import type { FindingState } from '../../domain/security/releaseSecurity';
-import { DECISION_LABELS, isSevere } from '../../domain/security/securityTypes';
+import { DECISION_LABELS, isSevere, noFixLabel } from '../../domain/security/securityTypes';
 import { formatPlanDateInFull } from '../../domain/timeline/planDates';
 import { SeverityPill } from './SeverityCounts';
+import { VulnerabilityDialog } from './VulnerabilityDialog';
 
 /**
  * What a scan found in one service: critical and high, and the rest when
@@ -29,6 +30,7 @@ export function FindingsTable({
   onDecide?: (key: string) => void;
 }) {
   const [showsAll, setShowsAll] = useState(false);
+  const [reading, setReading] = useState<FindingState | null>(null);
   const severe = findings.filter((state) => isSevere(state.finding.severity));
   const others = findings.length - severe.length;
   const listed = showsAll ? findings : severe;
@@ -83,21 +85,27 @@ export function FindingsTable({
                     <td>
                       <SeverityPill severity={finding.severity} />
                     </td>
-                    <td title={finding.title}>
-                      {finding.url ? (
-                        <a href={finding.url} target="_blank" rel="noreferrer">
-                          {finding.id}
-                        </a>
-                      ) : (
-                        finding.id
-                      )}
+                    <td>
+                      <button
+                        type="button"
+                        className="milestone-detail-modal__link-action"
+                        aria-label={`About ${finding.id} in ${finding.packageName}`}
+                        title={finding.title}
+                        onClick={() => setReading(state)}
+                      >
+                        {finding.id}
+                      </button>
                       {state.isNew && <span className="security-new">New</span>}
                     </td>
                     <td>
                       {finding.packageName}{' '}
                       <span className="store-admin__dim">{finding.installed}</span>
                     </td>
-                    <td>{finding.fixed || <span className="store-admin__dim">No fix yet</span>}</td>
+                    <td>
+                      {finding.fixed || (
+                        <span className="store-admin__dim">{noFixLabel(finding)}</span>
+                      )}
+                    </td>
                     <td>
                       {onDecide ? (
                         <button
@@ -160,6 +168,19 @@ export function FindingsTable({
             ? 'Show critical and high only'
             : `Show ${others.toLocaleString('en-US')} of lower severity`}
         </button>
+      )}
+      {reading && (
+        <VulnerabilityDialog
+          finding={reading.finding}
+          onDecide={
+            onDecide &&
+            (() => {
+              setReading(null);
+              onDecide(reading.key);
+            })
+          }
+          onClose={() => setReading(null)}
+        />
       )}
     </>
   );

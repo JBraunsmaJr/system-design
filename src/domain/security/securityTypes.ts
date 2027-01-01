@@ -69,6 +69,23 @@ export interface SecurityScan {
   importedBy?: string;
 }
 
+/** What is known of a vulnerability wherever it is found, as the scanner's
+ * report tells it: nothing is looked up, so it reads the same with no
+ * internet to look it up on. */
+export interface VulnerabilityDetails {
+  /** Plain text, or Markdown from databases that write in it. */
+  description: string;
+  /** What is stored is only its beginning. */
+  isShortened?: true;
+  cvss?: { score: number; vector: string; source: string };
+  /** "CWE-79" */
+  weaknesses: string[];
+  /** ISO instant. */
+  publishedAt?: string;
+  /** http or https. */
+  references: string[];
+}
+
 export interface SecurityFinding {
   /** "CVE-2026-1234", or another database's id: "GHSA-...". */
   id: string;
@@ -81,6 +98,46 @@ export interface SecurityFinding {
   title: string;
   /** http or https, or empty. */
   url: string;
+  /** Where the package's maker stands on a fix, in Trivy's words. */
+  fixStatus?: string;
+  /** The image, lock files or paths it was found in. */
+  locations?: string[];
+  details?: VulnerabilityDetails;
+}
+
+const NO_FIX: Record<string, { label: string; advice: string }> = {
+  will_not_fix: {
+    label: "Won't be fixed",
+    advice: 'Its maintainers have said they will not fix it in this version.',
+  },
+  end_of_life: {
+    label: 'End of life',
+    advice: 'This version is no longer supported, so no fix is coming. Move to a supported one.',
+  },
+  fix_deferred: {
+    label: 'Fix deferred',
+    advice: 'Its maintainers have put off fixing it. There is no fixed version yet.',
+  },
+  under_investigation: {
+    label: 'No fix yet',
+    advice: 'Its maintainers are still looking into it. There is no fixed version yet.',
+  },
+};
+
+/** In place of a fixed version, when there is none. */
+export const noFixLabel = (finding: SecurityFinding): string =>
+  NO_FIX[finding.fixStatus ?? '']?.label ?? 'No fix yet';
+
+/** What fixes it, as far as the report says. */
+export function fixAdvice({ packageName, installed, fixed, fixStatus }: SecurityFinding): string {
+  if (!fixed) {
+    return NO_FIX[fixStatus ?? '']?.advice ?? 'There was no fixed version when this was scanned.';
+  }
+  const from = installed ? ` from ${installed}` : '';
+  // Several are one for each line of versions, and some are ranges (">= 2.1").
+  return /^v?\d[^\s,]*$/i.test(fixed)
+    ? `Upgrade ${packageName}${from} to ${fixed} or later.`
+    : `Upgrade ${packageName}${from} to a fixed version: ${fixed}.`;
 }
 
 /** What makes two findings the same one from scan to scan, within a service. */
@@ -264,7 +321,18 @@ export function parseDecision(raw: unknown): SecurityDecision | null {
 
 /** Findings as they are stored: a row each, since a scan has hundreds and
  * the field names would be most of it. */
-export type FindingRow = [string, string, string, string, string, string, string];
+export type FindingRow = [
+  ...[string, string, string, string, string, string, string],
+  fixStatus: string,
+  locations: string[],
+];
+
+/** What a scan found, as it is stored: one vulnerability is often in many
+ * packages, so what is known of it is kept once. */
+export interface StoredFindings {
+  rows: FindingRow[];
+  details: Record<string, VulnerabilityDetails>;
+}
 
 export const findingToRow = (f: SecurityFinding): FindingRow => [
   f.id,
@@ -274,14 +342,63 @@ export const findingToRow = (f: SecurityFinding): FindingRow => [
   f.severity,
   f.title,
   f.url,
+  f.fixStatus ?? '',
+  f.locations ?? [],
 ];
 
-export function findingsFromRows(raw: unknown): SecurityFinding[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
+/** Each description is kept up to `limit` characters. */
+export function findingsToStore(
+  findings: readonly SecurityFinding[],
+  limit = Number.POSITIVE_INFINITY,
+): StoredFindings {
+  const details = new Map<string, VulnerabilityDetails>();
+  for (const { id, details: known } of findings) {
+    if (!known || details.has(id)) continue;
+    details.set(
+      id,
+      known.description.length > limit
+        ? { ...known, description: known.description.slice(0, limit), isShortened: true }
+        : known,
+    );
+  }
+  return {
+    rows: [...findings].sort(compareFindings).map(findingToRow),
+    details: Object.fromEntries(details),
+  };
+}
+
+const texts = (v: unknown): string[] => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);
+
+function parseDetails(raw: unknown): VulnerabilityDetails | undefined {
+  if (!isRecord(raw)) return undefined;
+  const { cvss } = raw;
+  return {
+    description: text(raw.description),
+    ...(raw.isShortened === true ? { isShortened: true as const } : {}),
+    ...(isRecord(cvss) && typeof cvss.score === 'number'
+      ? { cvss: { score: cvss.score, vector: text(cvss.vector), source: text(cvss.source) } }
+      : {}),
+    weaknesses: texts(raw.weaknesses),
+    ...(isInstant(raw.publishedAt) ? { publishedAt: raw.publishedAt } : {}),
+    references: texts(raw.references).filter((url) => safeUrl(url)),
+  };
+}
+
+export function findingsFromStore(raw: unknown): SecurityFinding[] {
+  // Scans were first kept as their rows alone.
+  const rows = isRecord(raw) ? raw.rows : raw;
+  if (!Array.isArray(rows)) return [];
+  const details = new Map(
+    Object.entries(isRecord(raw) && isRecord(raw.details) ? raw.details : {}).map(
+      ([id, known]) => [id, parseDetails(known)] as const,
+    ),
+  );
+  return rows
     .flatMap((row): SecurityFinding[] => {
       if (!Array.isArray(row) || !text(row[0])) return [];
       const severity = row[4] as Severity;
+      const known = details.get(text(row[0]));
+      const locations = texts(row[8]);
       return [
         {
           id: text(row[0]),
@@ -291,6 +408,9 @@ export function findingsFromRows(raw: unknown): SecurityFinding[] {
           severity: SEVERITIES.includes(severity) ? severity : 'unknown',
           title: text(row[5]),
           url: safeUrl(row[6]),
+          ...(text(row[7]) ? { fixStatus: text(row[7]) } : {}),
+          ...(locations.length > 0 ? { locations } : {}),
+          ...(known ? { details: known } : {}),
         },
       ];
     })
