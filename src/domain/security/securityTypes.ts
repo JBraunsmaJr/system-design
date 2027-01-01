@@ -128,16 +128,43 @@ const NO_FIX: Record<string, { label: string; advice: string }> = {
 export const noFixLabel = (finding: SecurityFinding): string =>
   NO_FIX[finding.fixStatus ?? '']?.label ?? 'No fix yet';
 
-/** What fixes it, as far as the report says. */
-export function fixAdvice({ packageName, installed, fixed, fixStatus }: SecurityFinding): string {
-  if (!fixed) {
-    return NO_FIX[fixStatus ?? '']?.advice ?? 'There was no fixed version when this was scanned.';
-  }
-  const from = installed ? ` from ${installed}` : '';
-  // Several are one for each line of versions, and some are ranges (">= 2.1").
-  return /^v?\d[^\s,]*$/i.test(fixed)
-    ? `Upgrade ${packageName}${from} to ${fixed} or later.`
-    : `Upgrade ${packageName}${from} to a fixed version: ${fixed}.`;
+/** The same, in a sentence. */
+export const noFixAdvice = (finding: SecurityFinding): string =>
+  NO_FIX[finding.fixStatus ?? '']?.advice ?? 'There was none when this was scanned.';
+
+/** The versions that fix it: several are one for each line of versions. */
+export const fixedVersions = ({ fixed }: Pick<SecurityFinding, 'fixed'>): string[] =>
+  fixed
+    .split(',')
+    .map((version) => version.trim())
+    .filter(Boolean);
+
+const NEEDED = { N: 'None', L: 'Some', H: 'Admin' };
+/** What is worth telling of a CVSS vector: its metrics, and what each of
+ * their values means. */
+const EXPOSURE: { metric: string; label: string; values: Record<string, string> }[] = [
+  {
+    metric: 'AV',
+    label: 'Attacked from',
+    values: { N: 'Network', A: 'Nearby', L: 'Local', P: 'Physical' },
+  },
+  { metric: 'PR', label: 'Access needed', values: NEEDED },
+  {
+    metric: 'UI',
+    label: 'User action needed',
+    // From version 4 on, some of it is only passive.
+    values: { N: 'None', R: 'Yes', P: 'Passive', A: 'Yes' },
+  },
+];
+
+/** What an attacker needs, as a CVSS vector ("CVSS:3.1/AV:N/PR:N/UI:R") has
+ * it. Nothing for what it does not say. */
+export function exposureOf(vector: string): { label: string; value: string }[] {
+  const given = new Map(vector.split('/').map((part) => part.split(':') as [string, string]));
+  return EXPOSURE.flatMap(({ metric, label, values }) => {
+    const value = values[given.get(metric) ?? ''];
+    return value ? [{ label, value }] : [];
+  });
 }
 
 /** What makes two findings the same one from scan to scan, within a service. */

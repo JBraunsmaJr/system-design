@@ -135,6 +135,10 @@ const ADVISORY = [
   '- Turn off `client_auth`.',
 ].join('\n');
 
+/** As the others do: one long paragraph. */
+const PARAGRAPH =
+  'An issue was discovered in how a renegotiated session is resumed. By default, if the library is given a session whose ticket was issued under another configuration, it will drop the earlier verification result. However, it does so incorrectly: the result is kept in a second structure that is not cleared, and __proto__ style names are not checked. An attacker who can open many connections can use this to have a revoked certificate accepted, and therefore to pose as a client that no longer has access. Services that do not ask clients for a certificate are unaffected, as are the ones that keep no sessions. Restarting the service clears what is kept, and limits it until it can be upgraded.';
+
 /** A Trivy report of `artifact`, with one entry for each vulnerability. */
 const trivy = (artifact: string, createdAt: string, found: [string, string, string][]) =>
   JSON.stringify({
@@ -152,12 +156,13 @@ const trivy = (artifact: string, createdAt: string, found: [string, string, stri
           VulnerabilityID: id,
           PkgName: pkg,
           InstalledVersion: '1.0.0',
-          FixedVersion: '1.0.1',
+          ...(severity === 'LOW' ? {} : { FixedVersion: '1.0.1' }),
           Severity: severity,
           Title: `${pkg}: a flaw`,
-          Status: 'fixed',
-          Description: ADVISORY,
-          CVSS: { nvd: { V3Score: 9.8, V3Vector: 'CVSS:3.1/AV:N/AC:L' } },
+          Status: severity === 'LOW' ? 'will_not_fix' : 'fixed',
+          Description: severity === 'CRITICAL' ? ADVISORY : PARAGRAPH,
+          CVSS: { nvd: { V3Score: 9.8, V3Vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H' } },
+          PublishedDate: '2026-08-20T00:00:00Z',
           CweIDs: ['CWE-787'],
           References: [`https://nvd.nist.gov/vuln/detail/${id}`],
           PrimaryURL: `https://avd.aquasec.com/nvd/${id.toLowerCase()}`,
@@ -345,8 +350,10 @@ async function run() {
     await ada.click('[aria-label="About CVE-2026-0001 in openssl"]');
     const facts = (await about.textContent()) ?? '';
     check(
-      /Upgrade openssl from 1\.0\.0 to 1\.0\.1 or later\./.test(facts) &&
-        /9\.8 from NVD/.test(facts),
+      /Upgrade openssl1\.0\.01\.0\.1or later/.test(facts) &&
+        /9\.8CVSS, from NVD/.test(facts) &&
+        /NetworkAttacked from/.test(facts) &&
+        /Published Aug 20, 2026/.test(facts),
       'it says what fixes it and how bad it is',
     );
     check(
@@ -357,6 +364,27 @@ async function run() {
     );
     check((await about.locator('img').count()) === 0, 'with no image from another site');
     await shot(ada, '08-vulnerability');
+    const links = about.locator('.vulnerability__references a');
+    check(!(await links.first().isVisible()), 'its references are out of the way');
+    await about.locator('summary:has-text("References (2)")').click();
+    check(await links.first().isVisible(), 'until asked for');
+    await ada.keyboard.press('Escape');
+    await ada.click('[aria-label="About CVE-2026-0002 in openssl"]');
+    const clipped = about.locator('.vulnerability__text--clipped');
+    check(
+      (await clipped.count()) === 1 && /__proto__/.test((await clipped.textContent()) ?? ''),
+      'a long description is cut short, and plain text is left as it is',
+    );
+    await shot(ada, '11-long');
+    await about.locator('button:text-is("Read more")').click();
+    check((await clipped.count()) === 0, 'and can be read whole');
+    await ada.keyboard.press('Escape');
+    await ada.click('[aria-label="About CVE-2026-0003 in curl"]');
+    check(
+      /No fixed version of curl.*will not fix/.test((await about.textContent()) ?? ''),
+      'one with no fix says so, and why',
+    );
+    await shot(ada, '12-no-fix');
     await ada.click('.security-dialog button:text-is("Decide")');
     await ada.click('.security-dialog button:text-is("Description and fix")');
     check((await about.count()) === 1, 'it can be read while deciding');

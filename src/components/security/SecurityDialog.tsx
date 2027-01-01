@@ -10,12 +10,15 @@ const open: symbol[] = [];
  */
 export function SecurityDialog({
   title,
+  heading = title,
   width = 560,
   onClose,
   footer,
   children,
 }: {
   title: string;
+  /** What to draw for the title, where it is more than words. */
+  heading?: ReactNode;
   width?: number;
   onClose: () => void;
   footer: ReactNode;
@@ -40,7 +43,7 @@ export function SecurityDialog({
     <BaseModal
       isOpen
       onClose={onClose}
-      title={title}
+      title={heading}
       ariaLabel={title}
       className="security-dialog"
       width={width}

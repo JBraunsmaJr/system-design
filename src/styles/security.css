@@ -196,46 +196,159 @@
 
 /* ---------- About a vulnerability ---------- */
 
+.vulnerability {
+  overflow-wrap: anywhere;
+}
+
+.vulnerability__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .vulnerability__title {
+  margin: 0 0 12px;
+  font-size: var(--text-md);
+  line-height: 1.45;
+}
+
+.vulnerability__dim {
+  color: var(--chrome-text-dim);
+}
+
+/* On .release-section__flag, which is a warning. */
+.vulnerability__fix {
+  align-items: flex-start;
+  gap: 10px;
   margin: 0 0 10px;
-  font-size: var(--text-base);
+  padding: 12px 14px;
 }
 
-.vulnerability__value {
+.vulnerability__fix.is-fixed {
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+  background: color-mix(in srgb, var(--success) 9%, transparent);
+}
+
+.vulnerability__fix.is-fixed > svg {
+  color: var(--success);
+}
+
+.vulnerability__fix-body {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
 }
 
-.vulnerability .requirement-body {
-  overflow-wrap: anywhere;
+.vulnerability__versions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--chrome-text-dim);
+}
+
+.vulnerability__fix code {
+  padding: 2px 7px;
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-xs);
+  color: var(--chrome-text);
+  font-family: var(--mono);
+  font-size: var(--text-xs-plus);
+}
+
+.vulnerability__fix code.vulnerability__fixed {
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+  color: var(--success);
+}
+
+.vulnerability__tiles .retro-tile {
+  background: var(--chrome-bg);
+}
+
+.vulnerability__score--critical {
+  --tone: var(--danger);
+}
+
+.vulnerability__score--high {
+  --tone: var(--warning);
+}
+
+.vulnerability__score--medium {
+  --tone: var(--accent);
 }
 
 /* Sections of the text, and not of the dialog. */
-.vulnerability .requirement-body :is(h1, h2, h3, h4, h5, h6) {
-  margin: 12px 0 6px;
-  font-size: var(--text-base);
+.vulnerability__text :is(h1, h2, h3, h4, h5, h6) {
+  margin: 14px 0 4px;
+  font-size: var(--text-xs-plus);
+  font-weight: 600;
+  color: var(--chrome-text-dim);
+}
+
+.vulnerability__text > :first-child {
+  margin-top: 0;
+}
+
+.vulnerability__text--clipped {
+  max-height: 114px;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 50%, transparent);
 }
 
 .vulnerability__plain {
   white-space: pre-line;
 }
 
+.vulnerability .milestone-detail-modal__link-action {
+  padding-left: 0;
+}
+
+.vulnerability__identifiers {
+  margin: 12px 0 0;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
+.vulnerability__more {
+  margin-top: 12px;
+  font-size: var(--text-xs-plus);
+}
+
+.vulnerability__fix .vulnerability__more {
+  margin-top: 0;
+}
+
+.vulnerability__more summary {
+  width: fit-content;
+  color: var(--chrome-text-dim);
+  cursor: pointer;
+}
+
+.vulnerability__more summary:hover {
+  color: var(--chrome-text);
+}
+
 .vulnerability__references {
   margin: 6px 0 0;
   padding: 0;
   list-style: none;
-  font-size: var(--text-xs-plus);
-  overflow-wrap: anywhere;
-}
-
-.vulnerability__references li {
-  padding: 2px 0;
 }
 
 .vulnerability__references a {
+  display: block;
+  overflow: hidden;
+  padding: 3px 0;
   color: var(--accent);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vulnerability__references a:hover {
+  text-decoration: underline;
 }
 
 button.security-ticket-facts {

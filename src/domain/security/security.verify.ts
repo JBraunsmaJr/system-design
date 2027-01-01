@@ -27,7 +27,9 @@ import { workspaceCopyOf } from '../requirements/workspaceItems.ts';
 import { releaseSecurityOf, shippingConcerns, totalOf } from './releaseSecurity.ts';
 import { aliasOf, splitArtifact, suggestServiceName } from './scanMatching.ts';
 import {
-  fixAdvice,
+  exposureOf,
+  fixedVersions,
+  noFixAdvice,
   noFixLabel,
   decisionProblem,
   findingKey,
@@ -217,16 +219,26 @@ check(
     'a description too long to keep is cut, and says so',
   );
   check(
-    fixAdvice(leftPad) === 'Upgrade left-pad from 1.0 to 1.1 or later.' &&
-      /a fixed version: 1\.1, 2\.3\./.test(fixAdvice({ ...leftPad, fixed: '1.1, 2.3' })) &&
-      /a fixed version: >= 2\./.test(fixAdvice({ ...leftPad, fixed: '>= 2' })),
-    'the fix is told in words',
+    fixedVersions({ fixed: '1.1, 2.3' }).join('|') === '1.1|2.3' &&
+      fixedVersions(of('bash')).length === 0,
+    'each version that fixes it is told apart',
   );
   check(
-    /will not fix/.test(fixAdvice(of('bash'))) &&
+    /will not fix/.test(noFixAdvice(of('bash'))) &&
       noFixLabel(of('bash')) === "Won't be fixed" &&
       noFixLabel({ ...of('bash'), fixStatus: 'affected' }) === 'No fix yet',
-    'and so is why there is none',
+    'and why there is none, when there is none',
+  );
+  const exposed = (vector: string) =>
+    exposureOf(vector)
+      .map(({ value }) => value)
+      .join();
+  check(
+    exposed('CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H') === 'Network,None,Yes' &&
+      exposed('CVSS:4.0/AV:L/AC:L/AT:N/PR:H/UI:P') === 'Local,Admin,Passive' &&
+      exposed('AV:N/AC:L/Au:N/C:P/I:N/A:N') === 'Network' &&
+      exposed('') === '',
+    'what an attacker needs is read from any version of CVSS',
   );
   const back = await unpackFindings(await packFindings(told.scan.findings));
   check(
