@@ -1,6 +1,6 @@
 import { useCanEdit } from '../requirements/canEditContext';
 import { useMemo, useState } from 'react';
-import { ArrowRight, Bug, Play, ShieldAlert, User } from 'lucide-react';
+import { ArrowRight, Bug, Play, Shield, User } from 'lucide-react';
 import { BaseModal } from '../../common/components/modal/BaseModal';
 import {
   getItemType,
@@ -104,7 +104,7 @@ export function WhatsNextDialog({
             }}
           >
             {isBugType(type) && <Bug size={10} aria-label="Bug" />}
-            {isSecurityType(type) && <ShieldAlert size={10} aria-label="Security" />}
+            {isSecurityType(type) && <Shield size={10} aria-label="Security" />}
             {item.id}
           </span>
           <span className="next-work__title">{item.title || 'Untitled'}</span>

@@ -37,8 +37,8 @@ export function FindingsTable({
   return (
     <>
       {listed.length > 0 && (
-        <div className="security-table-wrap">
-          <table className="security-table" aria-label={label}>
+        <div className="store-admin__table-wrap security-table-wrap">
+          <table className="store-admin__table security-table" aria-label={label}>
             <thead>
               <tr>
                 {onSelect && (
@@ -95,9 +95,9 @@ export function FindingsTable({
                     </td>
                     <td>
                       {finding.packageName}{' '}
-                      <span className="security-hint">{finding.installed}</span>
+                      <span className="store-admin__dim">{finding.installed}</span>
                     </td>
-                    <td>{finding.fixed || <span className="security-hint">No fix yet</span>}</td>
+                    <td>{finding.fixed || <span className="store-admin__dim">No fix yet</span>}</td>
                     <td>
                       {onDecide ? (
                         <button
@@ -144,6 +144,7 @@ export function FindingsTable({
           </table>
         </div>
       )}
+      {/* Not ShowMore: this is not what scrolls, the dialog around it is. */}
       {listed.length > limit && (
         <button type="button" className="show-more" onClick={showMore}>
           Show more ({(listed.length - limit).toLocaleString('en-US')} left)

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, ListPlus, Scale, Upload } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, ListPlus, Scale, Upload, X } from 'lucide-react';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import { releaseSecurityOf, type ServiceSecurity } from '../../domain/security/releaseSecurity';
 import {
@@ -16,7 +16,7 @@ import { DecisionDialog } from './DecisionDialog';
 import { FindingsTable } from './FindingsTable';
 import { ImportScansDialog } from './ImportScansDialog';
 import { useSecurity } from './securityContext';
-import { SeverityCounts } from './SeverityCounts';
+import { SecurityPill, SeverityCounts } from './SeverityCounts';
 import { TicketsDialog } from './TicketsDialog';
 
 /** "sha256:0123456789ab", enough to tell two builds apart. */
@@ -91,57 +91,85 @@ export function ReleaseSecuritySection({
       one.resolved.length > 0 && `${one.resolved.length} resolved`,
       one.notAffected > 0 && `${one.notAffected} not affected`,
     ].filter(Boolean);
+    const facts =
+      scan &&
+      [
+        scan.tag,
+        scan.digest && shortDigest(scan.digest),
+        scan.isDateAssumed
+          ? `Imported ${formatWhen(scan.importedAt)}; the file had no scan date`
+          : `Scanned ${formatWhen(scan.scannedAt)}`,
+        ...changes,
+      ]
+        .filter(Boolean)
+        .join(' · ');
     return (
       <li key={service.id} className="security-service" data-service={service.name}>
-        <div className="security-service__row">
-          <button
-            type="button"
-            className="security-service__toggle"
-            aria-expanded={isOpen}
-            disabled={!scan || one.isLoading}
-            onClick={() => {
-              const next = new Set(openIds);
-              if (!next.delete(service.id)) next.add(service.id);
-              setOpenIds(next);
-            }}
-          >
-            {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-            {service.name}
-          </button>
-          {!scan ? (
-            <span className="severity-pill severity-pill--unscanned">Not scanned</span>
-          ) : one.isLoading ? (
-            <span className="security-hint">Loading findings...</span>
-          ) : one.findings.length === 0 ? (
-            <span className="severity-pill severity-pill--none">No vulnerabilities</span>
-          ) : (
-            <SeverityCounts counts={one.counts} />
-          )}
-          {!scan && canChangeScans && (
+        <div className="milestone-detail-modal__work-row">
+          <div className="milestone-detail-modal__work-info security-service__info">
             <button
               type="button"
-              className="milestone-detail-modal__link-action"
-              title={`This release does not include ${service.name}`}
-              onClick={() => store.setExpected(release.id, service.id, false)}
+              className="security-service__toggle"
+              aria-expanded={isOpen}
+              disabled={!scan || one.isLoading}
+              onClick={() => {
+                const next = new Set(openIds);
+                if (!next.delete(service.id)) next.add(service.id);
+                setOpenIds(next);
+              }}
             >
-              Not in this release
+              {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              {service.name}
             </button>
+            {!scan ? (
+              <SecurityPill tone="warning">Not scanned</SecurityPill>
+            ) : one.isLoading ? (
+              <span className="store-admin__dim">Loading findings...</span>
+            ) : one.findings.length === 0 ? (
+              <SecurityPill tone="good">No vulnerabilities</SecurityPill>
+            ) : (
+              <SeverityCounts counts={one.counts} />
+            )}
+            {facts && (
+              <span className="security-service__facts" data-scan-of={service.name}>
+                {facts}
+              </span>
+            )}
+          </div>
+          {!scan && canChangeScans && (
+            <div className="milestone-detail-modal__work-row-actions">
+              <button
+                type="button"
+                className="milestone-detail-modal__link-action"
+                title={`This release does not include ${service.name}`}
+                onClick={() => store.setExpected(release.id, service.id, false)}
+              >
+                Not in this release
+              </button>
+            </div>
+          )}
+          {scan && canChangeScans && (
+            <div className="milestone-detail-modal__work-row-actions">
+              <button
+                type="button"
+                className="milestone-detail-modal__remove-work-btn"
+                title="Remove this scan"
+                aria-label={`Remove this scan of ${service.name}`}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Remove this scan of ${service.name}? Any scan before it is shown instead. Undo brings it back.`,
+                    )
+                  ) {
+                    store.deleteScan(scan.id);
+                  }
+                }}
+              >
+                <X size={13} />
+              </button>
+            </div>
           )}
         </div>
-        {scan && (
-          <p className="security-hint" data-scan-of={service.name}>
-            {[
-              scan.tag,
-              scan.digest && shortDigest(scan.digest),
-              scan.isDateAssumed
-                ? `Imported ${formatWhen(scan.importedAt)}; the file had no scan date`
-                : `Scanned ${formatWhen(scan.scannedAt)}`,
-              ...changes,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        )}
         {isOpen && scan && !one.isLoading && (
           <div className="security-service__detail">
             <FindingsTable
@@ -170,23 +198,6 @@ export function ReleaseSecuritySection({
                   onOpenTicket={onSelectItem}
                 />
               </>
-            )}
-            {canChangeScans && (
-              <button
-                type="button"
-                className="milestone-detail-modal__link-action"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Remove this scan of ${service.name}? Any scan before it is shown instead. Undo brings it back.`,
-                    )
-                  ) {
-                    store.deleteScan(scan.id);
-                  }
-                }}
-              >
-                Remove this scan
-              </button>
             )}
           </div>
         )}
@@ -250,7 +261,7 @@ export function ReleaseSecuritySection({
         </ul>
       )}
       {picked.length > 0 && (
-        <div className="security-chosen">
+        <div className="release-section__unassigned-actions security-chosen">
           <span>{picked.length} selected</span>
           <button
             type="button"
@@ -271,7 +282,7 @@ export function ReleaseSecuritySection({
         </div>
       )}
       {leftOut.length > 0 && (
-        <p className="security-hint">
+        <p className="milestone-detail-modal__info-hint">
           Not in this release:{' '}
           {leftOut.map((service) => (
             <span key={service.id}>

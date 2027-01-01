@@ -77,7 +77,11 @@ export function DecisionDialog({
       onClose={onClose}
       footer={
         <>
-          {problem && <span className="security-problem security-grow">{problem}</span>}
+          {problem && (
+            <span className="security-problem security-grow" role="status">
+              {problem}
+            </span>
+          )}
           <Button size="sm" onClick={onClose}>
             Cancel
           </Button>
@@ -102,12 +106,12 @@ export function DecisionDialog({
           onChange={(id) => setStatus(id as DecisionStatus)}
         />
       </div>
-      <p className="security-hint">{HINTS[status]}</p>
+      <p className="milestone-detail-modal__info-hint">{HINTS[status]}</p>
       {status !== 'open' && (
         <label className="security-field security-field--tall">
           <span>{needsReason(status) ? 'Reason' : 'Reason (optional)'}</span>
           <textarea
-            className="security-input"
+            className="milestone-detail-modal__textarea"
             rows={3}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
@@ -143,13 +147,13 @@ export function DecisionDialog({
             {history.map((decision) => (
               <li key={decision.id}>
                 <strong>{DECISION_LABELS[decision.status]}</strong>{' '}
-                <span className="security-hint">
+                <span className="store-admin__dim">
                   {formatWhen(decision.at)}
                   {decision.by && ` by ${nameOf(decision.by)}`}
                 </span>
                 {decision.reason && <p>{decision.reason}</p>}
                 {decision.reviewOn && (
-                  <p className="security-hint">
+                  <p className="milestone-detail-modal__info-hint">
                     Owner: {nameOf(decision.ownerId)} · Review on{' '}
                     {formatPlanDateInFull(decision.reviewOn)}
                   </p>

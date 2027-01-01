@@ -13,7 +13,7 @@ import { useMyTeamMemberId } from '../team/myTeamMember';
 import { formatWhen } from '../workspace/useTrustedWorkspaces';
 import { SecurityDialog } from './SecurityDialog';
 import type { ShownSecurity } from './securityContext';
-import { SeverityCounts } from './SeverityCounts';
+import { SecurityPill, SeverityCounts } from './SeverityCounts';
 
 const NEW_SERVICE = '__new';
 
@@ -200,7 +200,7 @@ export function ImportScansDialog({
         </>
       }
     >
-      <p className="security-hint">
+      <p className="milestone-detail-modal__info-hint">
         Trivy’s JSON reports, one for each service: <code>trivy image --format json</code>. Scan
         every severity each time. Comparing a scan of only some with a full one shows findings as
         new or resolved that are not.
@@ -248,19 +248,19 @@ export function ImportScansDialog({
                 <span>{file.fileName}</span>
               </label>
               {!file.scan ? (
-                <p className="security-problem" role="alert">
+                <p className="milestone-detail-modal__error-message" role="alert">
                   {file.problem}
                 </p>
               ) : (
                 <>
-                  <p className="security-hint">
+                  <p className="milestone-detail-modal__info-hint">
                     {file.scan.artifact}
                     {file.scan.tag ? `:${file.scan.tag}` : ''} · scanned{' '}
                     {formatWhen(file.scan.scannedAt)}
                     {file.scan.isDateAssumed && ' (the file has no date, so today’s is used)'}
                   </p>
                   {file.scan.findings.length === 0 ? (
-                    <span className="severity-pill severity-pill--none">No vulnerabilities</span>
+                    <SecurityPill tone="good">No vulnerabilities</SecurityPill>
                   ) : (
                     <SeverityCounts counts={countsOf(file.scan)} />
                   )}
@@ -280,7 +280,7 @@ export function ImportScansDialog({
                     />
                     {file.serviceId === NEW_SERVICE && (
                       <input
-                        className="security-input"
+                        className="milestone-detail-modal__input"
                         aria-label={`Name of the new service for ${file.fileName}`}
                         placeholder="Name of the service"
                         value={file.newName}
@@ -295,7 +295,7 @@ export function ImportScansDialog({
         </ul>
       )}
       {error && (
-        <p className="security-problem" role="alert">
+        <p className="milestone-detail-modal__error-message" role="alert">
           {error}
         </p>
       )}

@@ -1,5 +1,6 @@
 /* Security: the services a workspace tracks, and where a release stands on
- * what their scans found (components/security). */
+ * what their scans found (components/security). Cards, pills, tables, inputs
+ * and lists are the app's own; this is what is particular to it. */
 
 .severity-counts {
   display: inline-flex;
@@ -7,57 +8,59 @@
   gap: 4px;
 }
 
-.severity-pill {
-  --severity: var(--chrome-text-dim);
-  display: inline-flex;
-  gap: 4px;
-  padding: 1px 8px;
-  border: 1px solid color-mix(in srgb, var(--severity) 45%, transparent);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--severity) 10%, transparent);
-  color: color-mix(in srgb, var(--severity) 75%, var(--white));
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
+/* On .store-admin__pill, whose tones are mixed in the same way. */
 .severity-pill--critical {
-  --severity: var(--danger);
+  background: color-mix(in srgb, var(--danger) 18%, var(--chrome-bg));
+  color: color-mix(in srgb, var(--danger) 75%, var(--white));
 }
 
-.severity-pill--high,
-.severity-pill--unscanned {
-  --severity: var(--warning);
+.severity-pill--high {
+  background: color-mix(in srgb, var(--warning) 16%, var(--chrome-bg));
+  color: color-mix(in srgb, var(--warning) 80%, var(--white));
 }
 
 .severity-pill--medium {
-  --severity: var(--info);
+  background: color-mix(in srgb, var(--accent) 22%, var(--chrome-bg));
+  color: color-mix(in srgb, var(--accent) 45%, var(--white));
 }
 
-.severity-pill--none {
-  --severity: var(--success);
+/* The plain pill is the color of a dialog. */
+.severity-pill--low,
+.severity-pill--unknown {
+  background: color-mix(in srgb, var(--white) 8%, transparent);
 }
 
-.security-hint {
-  margin: 0;
-  font-size: var(--text-xs);
-  color: var(--chrome-text-dim);
-  line-height: 1.5;
-}
-
+/* What to know before going on, where an error would be red. */
 .security-problem {
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-xs-plus);
   color: color-mix(in srgb, var(--warning) 80%, var(--white));
 }
 
 .security-grow {
   flex: 1;
-  min-width: 160px;
 }
 
-.security-dialog .security-hint,
-.security-dialog .security-problem {
-  margin-bottom: 8px;
+/* ---------- Dialogs ---------- */
+
+/* The dialog is what scrolls, not what is in it. */
+.security-dialog .workspace-items__list,
+.security-dialog .security-table-wrap {
+  flex-shrink: 0;
+  max-height: none;
+}
+
+.security-dialog .workspace-items__search {
+  flex: none;
+  margin-top: 0;
+}
+
+.security-dialog .show-more {
+  margin-top: 8px;
+}
+
+.security-row {
+  cursor: default;
 }
 
 .security-field {
@@ -80,19 +83,6 @@
 
 .security-field--tall textarea {
   flex: 1;
-  resize: vertical;
-}
-
-.security-input {
-  box-sizing: border-box;
-  min-height: 28px;
-  padding: 4px 8px;
-  background: var(--chrome-bg);
-  border: 1px solid var(--chrome-border);
-  border-radius: var(--radius-sm);
-  color: var(--chrome-text);
-  font: inherit;
-  font-size: var(--text-sm);
 }
 
 .security-choose-files {
@@ -101,16 +91,14 @@
 
 .security-files,
 .security-history,
-.security-services,
-.security-tab__services {
+.security-services {
   margin: 8px 0;
   padding: 0;
   list-style: none;
 }
 
-.security-file,
-.security-service {
-  padding: 8px 0;
+.security-file {
+  padding: 10px 0;
   border-top: 1px solid var(--chrome-border);
 }
 
@@ -119,10 +107,6 @@
   align-items: center;
   gap: 8px;
   font-size: var(--text-sm);
-}
-
-.security-dialog .security-file__name .security-hint {
-  margin-bottom: 0;
 }
 
 .security-history li {
@@ -134,12 +118,17 @@
   margin: 2px 0 0;
 }
 
-.security-service__row,
-.security-chosen {
+/* ---------- In a release ---------- */
+
+.security-services {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.security-service__info {
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
 }
 
 .security-service__toggle {
@@ -150,8 +139,7 @@
   background: none;
   border: none;
   color: var(--chrome-text);
-  font-size: var(--text-sm);
-  font-weight: 600;
+  font-size: var(--text-sm-plus);
   cursor: pointer;
 }
 
@@ -163,44 +151,45 @@
   visibility: hidden;
 }
 
-.security-service > .security-hint,
+.security-service__facts {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+}
+
 .security-service__detail {
-  padding-left: 17px;
+  padding: 6px 0 4px;
 }
 
 .security-chosen {
   position: sticky;
   bottom: 0;
+  align-items: center;
   padding: 8px 0;
   background: var(--chrome-bg-raised);
   font-size: var(--text-sm);
 }
 
-.security-table-wrap {
-  overflow-x: auto;
-}
-
-.security-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-xs);
-}
-
-.security-table th {
-  color: var(--chrome-text-dim);
-  font-weight: 600;
-}
-
-.security-table th,
-.security-table td {
-  padding: 5px 8px 5px 0;
-  border-bottom: 1px solid var(--chrome-border);
-  text-align: left;
-  vertical-align: top;
+/* A list in a dialog, closer set than one that is a page. */
+.security-table.store-admin__table th,
+.security-table.store-admin__table td {
+  padding: 7px 12px;
+  font-size: var(--text-xs-plus);
+  vertical-align: middle;
 }
 
 .security-table a {
   color: var(--accent);
+  text-decoration: none;
+}
+
+.security-table a:hover {
+  text-decoration: underline;
+}
+
+/* In line with its column's heading. */
+.security-table .milestone-detail-modal__link-action {
+  padding-left: 0;
 }
 
 .security-new {
@@ -214,38 +203,31 @@
   color: color-mix(in srgb, var(--warning) 80%, var(--white));
 }
 
-/* Not the backdrop of a dialog opened from here, which covers the page. */
-.security-tab > :not(.modal-overlay) {
-  max-width: 860px;
+/* ---------- The workspace's Security tab ---------- */
+
+/* As tall with the button to delete it as without. */
+.security-card .team-member-card__header {
+  min-height: 24px;
 }
 
-.security-tab__services {
+.security-chips {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
-.security-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  background: var(--chrome-bg);
-  border: 1px solid var(--chrome-border);
-  border-radius: var(--radius-pill);
-  color: var(--chrome-text);
-  font-size: var(--text-xs);
+/* With nothing to remove it by. */
+.security-chip--plain {
+  padding-right: 10px;
+  border: 0;
 }
 
-button.security-chip,
-.security-chip button {
-  cursor: pointer;
+button.security-chip--plain:hover {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
-.security-chip button {
-  display: inline-flex;
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--chrome-text-dim);
+.security-card__actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
 }

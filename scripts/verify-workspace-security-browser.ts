@@ -246,8 +246,10 @@ async function run() {
     await addRelease(ada, 'Orders one', '2026-10-01');
     await addRelease(ada, 'Orders two', '2026-12-01');
     await tab(ada, 'Security');
-    await ada.fill('[aria-label="Name of a new service"]', 'Shipping');
+    await shot(ada, '00-empty');
     await ada.click('button:has-text("Add service")');
+    await ada.fill('#new-service-name', 'Shipping');
+    await ada.click('button:has-text("Save Service")');
     check(
       await eventually(
         async () => (await ada.locator('[data-tracked-service="Shipping"]').count()) === 1,
@@ -316,6 +318,7 @@ async function run() {
     await ada.click('[aria-label="Select CVE-2026-0001 in openssl"]');
     await ada.click('[aria-label="Select CVE-2026-0002 in openssl"]');
     await section(ada).locator('button:has-text("Create tickets")').click();
+    await shot(ada, '06-tickets');
     check(
       (await ada.locator('[aria-label="Tickets to create"] li').count()) === 1,
       'two findings in one package make one ticket',
@@ -363,6 +366,7 @@ async function run() {
     const save = ada.locator('.security-dialog button:has-text("Save decision")');
     check(await save.isDisabled(), 'one that needs a reason cannot be saved without it');
     await ada.fill('.security-dialog textarea', 'That code is never called.');
+    await shot(ada, '07-decision');
     await save.click();
     check(
       await says(ada, 'orders', /1 not affected/),
@@ -376,9 +380,7 @@ async function run() {
     );
     const before = async () =>
       (
-        await ada
-          .locator('.security-service__row, .security-service > .security-hint')
-          .allTextContents()
+        await ada.locator('.security-services .milestone-detail-modal__work-row').allTextContents()
       ).join('|');
 
     // --- The demo ----------------------------------------------------------------------

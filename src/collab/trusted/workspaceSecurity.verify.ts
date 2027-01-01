@@ -4,9 +4,11 @@
  *
  *   npx tsx --tsconfig tsconfig.app.json src/collab/trusted/workspaceSecurity.verify.ts
  */
+import * as Y from 'yjs';
+import { createYjsDiagramStore } from '../stores/yjsDiagramStore.ts';
 import { StoreClientError } from '../access/storeErrors.ts';
 import type { DocumentLog } from '../sync/documentSync.ts';
-import { openWorkspaceSecurity } from './workspaceSecurity.ts';
+import { loadWorkspaceComponents, openWorkspaceSecurity } from './workspaceSecurity.ts';
 
 declare const process: { exit(code: number): never };
 
@@ -81,6 +83,27 @@ check(
 );
 check(!none.isSynced(), 'and nothing is taken for an empty record');
 for (const one of [editor, viewer, none]) one.close();
+
+const drawn = new Y.Doc();
+const diagram = createYjsDiagramStore(drawn);
+diagram.addNode([], 'typed', { x: 0, y: 0 }, {
+  nodeType: 'microservice',
+  label: 'Order Service',
+} as never);
+diagram.addNode([], 'typed', { x: 0, y: 90 }, { nodeType: 'return', label: '200 OK' } as never);
+const components = await loadWorkspaceComponents({
+  listDocuments: async () => [{ docId: 'd', title: 'Shop' }],
+  documentLog: () => ({
+    all: async () => ({
+      version: 1,
+      blobs: [{ kind: 'update', bytes: Y.encodeStateAsUpdate(drawn) }],
+    }),
+  }),
+});
+check(
+  components.map((one) => one.label).join() === 'Order Service',
+  'a service can be linked to the parts of a system, and not to steps in its code',
+);
 
 if (failures > 0) {
   console.log(`\n${failures} check(s) failed.`);

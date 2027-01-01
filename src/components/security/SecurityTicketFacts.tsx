@@ -1,4 +1,4 @@
-import { ShieldAlert } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
 import { idOfKey, packageOfKey } from '../../domain/security/securityTypes';
 import { useTrackedServices } from './securityContext';
@@ -14,7 +14,7 @@ export function SecurityTicketFacts({ item }: { item: RequirementItem }) {
   const ids = [...new Set(findings.map(idOfKey))];
   return (
     <span className="delivered-badge delivered-badge--waiting" title={all.join('\n')}>
-      <ShieldAlert size={11} />
+      <Shield size={11} />
       {service && `${service}: `}
       {ids.length <= 2 ? ids.join(', ') : `${ids.length} vulnerabilities`}
     </span>

@@ -100,27 +100,31 @@ export function TicketsDialog({
         />
       </div>
       {plans.length === 0 ? (
-        <p className="security-hint">Open tickets already cover all of these.</p>
+        <p className="workspace-items__empty">Open tickets already cover all of these.</p>
       ) : (
-        <ul className="security-history" aria-label="Tickets to create">
+        <ul className="workspace-items__list" aria-label="Tickets to create">
           {plans.map((plan) => (
             <li key={plan.addTo?.id ?? `${plan.serviceId}|${plan.packageNames.join()}`}>
-              {plan.addTo ? `Add to ${plan.addTo.id}: ` : ''}
-              {plan.addTo?.title || ticketTitle(plan, nameOfService(plan.serviceId))}{' '}
-              <span className="security-hint">
-                {plan.keys.length} finding{plan.keys.length === 1 ? '' : 's'}
-              </span>
+              <div className="workspace-items__row security-row">
+                {plan.addTo && <span className="workspace-items__id">Add to {plan.addTo.id}</span>}
+                <span className="workspace-items__title">
+                  {plan.addTo?.title || ticketTitle(plan, nameOfService(plan.serviceId))}
+                </span>
+                <span className="workspace-items__type">
+                  {plan.keys.length} finding{plan.keys.length === 1 ? '' : 's'}
+                </span>
+              </div>
             </li>
           ))}
         </ul>
       )}
       {planned > 0 && planned < findings.length && (
-        <p className="security-hint">
+        <p className="workspace-items__empty">
           {findings.length - planned} of the {findings.length} chosen are already in an open ticket.
         </p>
       )}
       {error && (
-        <p className="security-problem" role="alert">
+        <p className="milestone-detail-modal__error-message" role="alert">
           {error}
         </p>
       )}

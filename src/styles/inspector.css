@@ -453,7 +453,7 @@
   color: var(--danger);
 }
 
-.inspector__field .tag-editor__input {
+.tag-editor .tag-editor__input {
   flex: 1;
   min-width: 70px;
   background: transparent;
@@ -464,7 +464,7 @@
   text-transform: none;
 }
 
-.inspector__field .tag-editor__input:focus {
+.tag-editor .tag-editor__input:focus {
   outline: none;
 }
 

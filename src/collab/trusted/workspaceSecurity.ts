@@ -18,6 +18,7 @@ import {
 } from '../stores/yjsSecurityStore.ts';
 import { createYjsDiagramStore } from '../stores/yjsDiagramStore.ts';
 import type { ComponentLink } from '../../domain/security/securityTypes.ts';
+import { getNodeType } from '../../domain/canvas/nodeRegistry.ts';
 import type { ArchNodeData, SubDiagram } from '../../domain/canvas/types.ts';
 
 export interface WorkspaceSecurity {
@@ -117,7 +118,11 @@ export function openWorkspaceSecurity(options: OpenWorkspaceSecurityOptions): Wo
   };
 }
 
-/** The components in a diagram and in every diagram inside it. */
+/** What a diagram draws that is not a part of a system: steps in code, and in Git. */
+const NOT_COMPONENTS: ReadonlySet<string | undefined> = new Set(['logic', 'vcs']);
+
+/** The components in a diagram and in every diagram inside it, without its
+ * boundaries, text and steps. */
 function componentsIn(
   diagram: SubDiagram,
   document: Pick<ComponentLink, 'docId' | 'documentTitle'>,
@@ -126,7 +131,11 @@ function componentsIn(
     const data = node.data as ArchNodeData;
     const label = data.label?.trim();
     return [
-      ...(label ? [{ ...document, nodeId: node.id, label }] : []),
+      ...(label &&
+      node.type === 'typed' &&
+      !NOT_COMPONENTS.has(getNodeType(data.nodeType)?.category)
+        ? [{ ...document, nodeId: node.id, label }]
+        : []),
       ...(data.subDiagram ? componentsIn(data.subDiagram, document) : []),
     ];
   });

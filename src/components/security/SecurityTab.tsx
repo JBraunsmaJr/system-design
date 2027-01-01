@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link2, Plus, Upload, X } from 'lucide-react';
+import { Boxes, Link2, Plus, Shield, Tags, Trash2, Upload, X } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
+import { ShowMore } from '../../common/components/ShowMore';
 import { useBatches } from '../../common/hooks/useBatches';
 import { useFollowingDraft } from '../../common/hooks/useFollowingDraft';
 import type { TrustedStoreClient } from '../../collab/trusted/trustedStoreClient';
@@ -21,7 +22,7 @@ import { MenuPicker } from '../requirements/MenuPicker';
 import { ImportScansDialog } from './ImportScansDialog';
 import { SecurityDialog } from './SecurityDialog';
 import { type ShownSecurity, useSecurity } from './securityContext';
-import { SeverityPill } from './SeverityCounts';
+import { SecurityPill, SeverityPill } from './SeverityCounts';
 
 const componentKey = (link: Pick<ComponentLink, 'docId' | 'nodeId'>) =>
   `${link.docId}|${link.nodeId}`;
@@ -61,14 +62,17 @@ function HistoryDialog({
       }
     >
       {history.releases.length === 0 ? (
-        <p className="security-hint">This service has no scans yet.</p>
+        <p className="workspace-items__empty">This service has no scans yet.</p>
       ) : history.isLoading ? (
-        <p className="security-hint">Loading findings...</p>
+        <p className="workspace-items__empty">Loading findings...</p>
       ) : history.findings.length === 0 ? (
-        <p className="security-hint">None of its scans found anything.</p>
+        <p className="workspace-items__empty">None of its scans found anything.</p>
       ) : (
-        <div className="security-table-wrap">
-          <table className="security-table" aria-label={`Findings in ${service.name} by release`}>
+        <div className="store-admin__table-wrap security-table-wrap">
+          <table
+            className="store-admin__table security-table"
+            aria-label={`Findings in ${service.name} by release`}
+          >
             <thead>
               <tr>
                 <th>Severity</th>
@@ -118,11 +122,7 @@ function HistoryDialog({
           </table>
         </div>
       )}
-      {!history.isLoading && history.findings.length > limit && (
-        <button type="button" className="show-more" onClick={showMore}>
-          Show more ({(history.findings.length - limit).toLocaleString('en-US')} left)
-        </button>
-      )}
+      {!history.isLoading && <ShowMore left={history.findings.length - limit} onMore={showMore} />}
     </SecurityDialog>
   );
 }
@@ -174,25 +174,28 @@ function ComponentsDialog({
       }
     >
       <input
-        className="security-input"
+        type="search"
+        className="workspace-items__search"
         aria-label="Search components"
         placeholder="Search components and documents"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
       {error ? (
-        <p className="security-problem">The workspace’s documents could not be read.</p>
+        <p className="milestone-detail-modal__error-message" role="alert">
+          The workspace’s documents could not be read.
+        </p>
       ) : !found ? (
-        <p className="security-hint">Reading the workspace’s diagrams...</p>
+        <p className="workspace-items__empty">Reading the workspace’s diagrams...</p>
       ) : listed.length === 0 ? (
-        <p className="security-hint">
+        <p className="workspace-items__empty">
           {words ? 'No component matches.' : 'No diagram in this workspace has a named component.'}
         </p>
       ) : (
-        <ul className="security-history" aria-label="Components">
+        <ul className="workspace-items__list" aria-label="Components">
           {listed.slice(0, limit).map((one) => (
             <li key={componentKey(one)}>
-              <label className="security-file__name">
+              <label className="workspace-items__row">
                 <input
                   type="checkbox"
                   checked={linked.has(componentKey(one))}
@@ -206,18 +209,14 @@ function ComponentsDialog({
                     );
                   }}
                 />
-                <span>{one.label}</span>
-                <span className="security-hint">{one.documentTitle}</span>
+                <span className="workspace-items__title">{one.label}</span>
+                <span className="workspace-items__type">{one.documentTitle}</span>
               </label>
             </li>
           ))}
         </ul>
       )}
-      {listed.length > limit && (
-        <button type="button" className="show-more" onClick={showMore}>
-          Show more ({listed.length - limit} left)
-        </button>
-      )}
+      <ShowMore left={listed.length - limit} onMore={showMore} />
     </SecurityDialog>
   );
 }
@@ -254,31 +253,128 @@ function ServiceCard({
   };
 
   return (
-    <li className="settings-section-card" data-tracked-service={service.name}>
-      <div className="security-service__row">
-        {canEdit ? (
+    <div className="team-member-card security-card" data-tracked-service={service.name}>
+      <div className="team-member-card__header">
+        <div className="team-member-card__identity">
           <input
-            className="security-input security-grow"
+            className="team-member-card__name-input"
             aria-label={`Name of ${service.name}`}
             value={name}
+            readOnly={!canEdit}
             onChange={(event) => setName(event.target.value)}
             onBlur={() => {
+              if (!canEdit) return;
               if (name.trim()) store.renameService(service.id, name);
               else setName(service.name);
             }}
           />
+        </div>
+        {service.archivedAt && <SecurityPill tone="warning">Archived</SecurityPill>}
+        {canEdit && !isScanned && (
+          <button
+            type="button"
+            className="team-member-card__delete-btn"
+            title={`Delete ${service.name}`}
+            aria-label={`Delete ${service.name}`}
+            onClick={() => {
+              if (window.confirm(`Delete ${service.name}? Undo brings it back.`)) {
+                store.deleteService(service.id);
+              }
+            }}
+          >
+            <Trash2 size={13} />
+          </button>
+        )}
+      </div>
+
+      <div className="team-member-card__pto-section">
+        <div className="team-member-card__pto-header">
+          <span className="team-member-card__pto-title">
+            <Tags size={13} />
+            <span>Names in scans ({aliases.length})</span>
+          </span>
+        </div>
+        {canEdit ? (
+          <div className="tag-editor">
+            {aliases.map((one) => (
+              <span key={one} className="tag-chip">
+                {one}
+                <button
+                  type="button"
+                  aria-label={`Remove the name ${one}`}
+                  onClick={() => store.removeAlias(one)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <input
+              className="tag-editor__input"
+              aria-label={`Add a name for ${service.name}`}
+              placeholder={aliases.length === 0 ? 'ghcr.io/acme/orders' : 'Add name...'}
+              value={alias}
+              onChange={(event) => setAlias(event.target.value)}
+              onKeyDown={(event) => event.key === 'Enter' && addAlias()}
+              onBlur={addAlias}
+            />
+          </div>
+        ) : aliases.length === 0 ? (
+          <div className="team-member-card__pto-empty">None yet</div>
         ) : (
-          <strong className="security-grow">{service.name}</strong>
+          <div className="security-chips">
+            {aliases.map((one) => (
+              <span key={one} className="tag-chip security-chip--plain">
+                {one}
+              </span>
+            ))}
+          </div>
         )}
-        {service.archivedAt && (
-          <span className="severity-pill severity-pill--unscanned">Archived</span>
+        {problem && (
+          <p className="milestone-detail-modal__error-message" role="alert">
+            {problem}
+          </p>
         )}
+      </div>
+
+      <div className="team-member-card__pto-section">
+        <div className="team-member-card__pto-header">
+          <span className="team-member-card__pto-title">
+            <Boxes size={13} />
+            <span>Components ({service.components.length})</span>
+          </span>
+          {canEdit && (
+            <button type="button" className="team-member-card__add-pto-btn" onClick={onLink}>
+              <Link2 size={12} /> Link
+            </button>
+          )}
+        </div>
+        {service.components.length === 0 ? (
+          <div className="team-member-card__pto-empty">No components linked</div>
+        ) : (
+          <div className="security-chips">
+            {service.components.map((link) => (
+              <button
+                key={componentKey(link)}
+                type="button"
+                className="tag-chip security-chip--plain"
+                title={`Open ${link.documentTitle}`}
+                onClick={() => onOpenDocument(link.docId)}
+              >
+                {link.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="security-card__actions">
         <Button size="sm" onClick={onShowHistory}>
           History
         </Button>
         {canEdit && (
           <Button
             size="sm"
+            variant="ghost"
             title={
               service.archivedAt
                 ? 'Releases will expect a scan of it again'
@@ -289,73 +385,8 @@ function ServiceCard({
             {service.archivedAt ? 'Restore' : 'Archive'}
           </Button>
         )}
-        {canEdit && !isScanned && (
-          <Button
-            size="sm"
-            variant="danger-outline"
-            onClick={() => {
-              if (window.confirm(`Delete ${service.name}? Undo brings it back.`)) {
-                store.deleteService(service.id);
-              }
-            }}
-          >
-            Delete
-          </Button>
-        )}
       </div>
-      <div className="security-field">
-        <span>Names in scans</span>
-        {aliases.map((one) => (
-          <span key={one} className="security-chip">
-            {one}
-            {canEdit && (
-              <button
-                type="button"
-                aria-label={`Remove the name ${one}`}
-                onClick={() => store.removeAlias(one)}
-              >
-                <X size={11} />
-              </button>
-            )}
-          </span>
-        ))}
-        {canEdit ? (
-          <input
-            className="security-input"
-            aria-label={`Add a name for ${service.name}`}
-            placeholder="ghcr.io/acme/orders"
-            value={alias}
-            onChange={(event) => setAlias(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && addAlias()}
-            onBlur={addAlias}
-          />
-        ) : (
-          aliases.length === 0 && <span className="security-hint">None yet</span>
-        )}
-      </div>
-      {problem && <p className="security-problem">{problem}</p>}
-      <div className="security-field">
-        <span>Components</span>
-        {service.components.map((link) => (
-          <button
-            key={componentKey(link)}
-            type="button"
-            className="security-chip"
-            title={`Open ${link.documentTitle}`}
-            onClick={() => onOpenDocument(link.docId)}
-          >
-            {link.label}
-          </button>
-        ))}
-        {canEdit ? (
-          <Button size="sm" icon={<Link2 size={11} />} onClick={onLink}>
-            Link
-          </Button>
-        ) : (
-          service.components.length === 0 && <span className="security-hint">None</span>
-        )}
-      </div>
-    </li>
+    </div>
   );
 }
 
@@ -385,6 +416,7 @@ export function SecurityTab({
   const shown = useSecurity();
   const canEdit = useCanEdit();
   const [newName, setNewName] = useState('');
+  const [isAdding, setIsAdding] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [dialog, setDialog] = useState<{ kind: 'history' | 'components'; id: string } | null>(null);
   const [showsArchived, setShowsArchived] = useState(false);
@@ -406,17 +438,31 @@ export function SecurityTab({
   const scanned = markers.filter((marker) =>
     security.scans.some((scan) => scan.releaseId === marker.id),
   );
+  const active = security.services.length - archived.length;
   const add = () => {
     if (!newName.trim()) return;
     store.addService(newName);
     setNewName('');
+    setIsAdding(false);
   };
   return (
-    <div className="workspace-page__documents security-tab">
-      <div className="security-service__row">
-        <p className="security-hint security-grow">
-          The services this workspace ships. Each release shows what the latest scan of each one
-          found, and which were not scanned.
+    <div className="team-view">
+      <div className="team-view__header">
+        <h1 className="team-view__title">Security</h1>
+        <p className="team-view__summary">
+          {active} {active === 1 ? 'service' : 'services'}
+          {archived.length > 0 && (
+            <>
+              <span aria-hidden="true"> &middot; </span>
+              <button
+                type="button"
+                className="milestone-detail-modal__link-action"
+                onClick={() => setShowsArchived(!showsArchived)}
+              >
+                {showsArchived ? 'Hide archived' : `Show ${archived.length} archived`}
+              </button>
+            </>
+          )}
         </p>
         {scanned.length > 0 && (
           <MenuPicker
@@ -429,57 +475,111 @@ export function SecurityTab({
           />
         )}
         {canEdit && (
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Upload size={12} />}
-            onClick={() => setIsImporting(true)}
-          >
-            Import scans
-          </Button>
+          <>
+            <button
+              type="button"
+              className="team-view__secondary-btn team-view__header-action"
+              onClick={() => setIsAdding(true)}
+            >
+              <Plus size={14} />
+              <span>Add service</span>
+            </button>
+            <button
+              type="button"
+              className="team-view__primary-btn team-view__header-action"
+              onClick={() => setIsImporting(true)}
+            >
+              <Upload size={14} />
+              <span>Import scans</span>
+            </button>
+          </>
         )}
       </div>
-      {listed.length === 0 && (
-        <p className="security-hint">
-          No services yet.{canEdit && ' Import a scan, or add one by name.'}
-        </p>
-      )}
-      <ul className="security-tab__services" aria-label="Services">
-        {listed.map((service) => (
-          <ServiceCard
-            key={service.id}
-            shown={shown}
-            service={service}
-            onLink={() => setDialog({ kind: 'components', id: service.id })}
-            onShowHistory={() => setDialog({ kind: 'history', id: service.id })}
-            onOpenDocument={onOpenDocument}
-          />
-        ))}
-      </ul>
-      {canEdit && (
-        <div className="security-field">
-          <input
-            className="security-input"
-            aria-label="Name of a new service"
-            placeholder="Name of a service"
-            value={newName}
-            onChange={(event) => setNewName(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && add()}
-          />
-          <Button size="sm" icon={<Plus size={12} />} disabled={!newName.trim()} onClick={add}>
-            Add service
-          </Button>
-        </div>
-      )}
-      {archived.length > 0 && (
-        <button
-          type="button"
-          className="milestone-detail-modal__link-action"
-          onClick={() => setShowsArchived(!showsArchived)}
-        >
-          {showsArchived ? 'Hide archived' : `Show ${archived.length} archived`}
-        </button>
-      )}
+      <p className="team-view__scope">
+        <Shield size={13} aria-hidden="true" />
+        <span>
+          These are the services the workspace ships. Each release shows what the latest scan of
+          each one found, and which were not scanned.
+          {!canEdit && ' You can see them but not change them.'}
+        </span>
+      </p>
+
+      <div className="team-view__content">
+        {isAdding && (
+          <form
+            className="member-form-card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              add();
+            }}
+          >
+            <div className="member-form-card__header">
+              <h3>Add Service</h3>
+              <button
+                type="button"
+                className="member-form-card__close"
+                aria-label="Close"
+                onClick={() => setIsAdding(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="member-form-card__grid">
+              <div className="member-form-field">
+                <label htmlFor="new-service-name">Service Name *</label>
+                <input
+                  id="new-service-name"
+                  placeholder="e.g. Orders"
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                  required
+                  autoFocus
+                />
+              </div>
+            </div>
+            <div className="member-form-card__actions">
+              <button type="button" onClick={() => setIsAdding(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="team-view__primary-btn">
+                Save Service
+              </button>
+            </div>
+          </form>
+        )}
+        {listed.length === 0 && !isAdding ? (
+          <div className="team-view__empty-state">
+            <Shield size={36} className="team-view__empty-icon" />
+            <h3>No Services Tracked</h3>
+            {canEdit && (
+              <>
+                <p>Import a vulnerability scan, or add a service that has not been scanned yet.</p>
+                <button
+                  type="button"
+                  className="team-view__primary-btn"
+                  onClick={() => setIsImporting(true)}
+                >
+                  <Upload size={14} /> Import scans
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="team-members-grid">
+            {listed.map((service) => (
+              <ServiceCard
+                key={service.id}
+                shown={shown}
+                service={service}
+                onLink={() => setDialog({ kind: 'components', id: service.id })}
+                onShowHistory={() => setDialog({ kind: 'history', id: service.id })}
+                onOpenDocument={onOpenDocument}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
       {isImporting && (
         <ImportScansDialog shown={shown} markers={markers} onClose={() => setIsImporting(false)} />
       )}

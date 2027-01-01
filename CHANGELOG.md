@@ -27,7 +27,7 @@ Upgrade the store together with the editor, security is kept there. There's noth
 - [MINOR] A workspace can track the services it ships and what their vulnerability scans found. Import Trivy's JSON
   reports for a release, several at once, and the release shows each service's findings by severity, and which
   services were not scanned.
-- Select findings to make **Security** tickets of them. Importing again never makes a second ticket, and a closed
+- Select findings to make **Security Fix** tickets of them. Importing again never makes a second ticket, and a closed
   ticket whose findings are still reported is flagged.
 - Record a decision on a finding: fix planned, not affected, risk accepted or deferred. It stands in later
   releases until it's changed, and one past its review date is flagged.

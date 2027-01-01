@@ -126,7 +126,7 @@ export const BUILT_IN_ITEM_TYPES: RequirementItemType[] = [
  */
 export const SECURITY_ITEM_TYPE: RequirementItemType = {
   id: 'security',
-  label: 'Security',
+  label: 'Security Fix',
   prefix: 'SEC',
   color: '#D946EF',
   isBuiltIn: true,
