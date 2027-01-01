@@ -131,6 +131,7 @@ console.log('\n=== It lists the routes the store has, and no others ===');
     'store/src/v2/documentRoutes.ts',
     'store/src/v2/teamRoutes.ts',
     'store/src/v2/demoRoutes.ts',
+    'store/src/v2/securityRoutes.ts',
     'store/src/v2/workRoutes.ts',
     'store/src/v2/workHistory.ts',
     'store/src/v2/automationRoutes.ts',
@@ -432,6 +433,13 @@ console.log('\n=== A running store answers as described ===');
     await run('appendWorkspaceDemoUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readWorkspaceDemoUpdates', { query: '?since=1' });
     await run('compactWorkspaceDemos', { body: { bytes: b64('all'), expectedVersion: 2 } });
+    await run('readWorkspaceSecurity');
+    await run('appendWorkspaceSecurityUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
+    await run('readWorkspaceSecurityUpdates', { query: '?since=1' });
+    await run('compactWorkspaceSecurity', { body: { bytes: b64('all'), expectedVersion: 2 } });
+    (ids as Record<string, string>).scanId = 'scan-1';
+    await run('keepScanFindings', { body: { bytes: b64('found') } });
+    await run('readScanFindings');
     await run('readWork');
     await run('appendWorkUpdate', { body: { bytes: b64('one'), expectedVersion: 1 } });
     await run('readWorkUpdates', { query: '?since=1' });

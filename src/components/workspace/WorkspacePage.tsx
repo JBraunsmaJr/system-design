@@ -2,6 +2,9 @@ import { EMPTY_DEMOS_DOCUMENT } from '../../domain/demos/demoTypes';
 import { type PlanSources, planToday } from '../../domain/demos/planViews';
 import { BreakdownView } from '../plan/breakdown/BreakdownView';
 import { useDocumentDemosOf } from '../demos/useDocumentDemosOf';
+import { EMPTY_SECURITY_DOCUMENT } from '../../domain/security/securityTypes';
+import type { SecuritySource } from '../security/securityContext';
+import { SecurityTab } from '../security/SecurityTab';
 import { WorkspaceDemosTab } from './WorkspaceDemosTab';
 import { EMPTY_REQUIREMENTS_DOCUMENT } from '../../domain/requirements/requirementsTypes';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -33,7 +36,16 @@ import { LiveBanner } from '../demos/live/LiveBanner';
 import { useLiveScrum } from '../timeline/scrum/useLiveScrum';
 import { useMergeRequests } from '../timeline/scrum/useMergeRequests';
 
-type Tab = 'tickets' | 'board' | 'gantt' | 'retro' | 'breakdown' | 'team' | 'demos' | 'documents';
+type Tab =
+  | 'tickets'
+  | 'board'
+  | 'gantt'
+  | 'retro'
+  | 'breakdown'
+  | 'team'
+  | 'demos'
+  | 'security'
+  | 'documents';
 const TABS: readonly { id: Tab; label: string; hint: string }[] = [
   { id: 'tickets', label: 'Tickets', hint: 'Every ticket, epic and objective the workspace has' },
   { id: 'board', label: 'Board', hint: 'Sprints and the backlog, across every document' },
@@ -53,6 +65,11 @@ const TABS: readonly { id: Tab; label: string; hint: string }[] = [
     id: 'demos',
     label: 'Demos',
     hint: "Demos of the workspace's plan, with scenarios from any of its documents",
+  },
+  {
+    id: 'security',
+    label: 'Security',
+    hint: 'The services the workspace ships, and the vulnerability scans of them',
   },
   { id: 'documents', label: 'Documents', hint: 'The documents in this workspace' },
 ];
@@ -154,8 +171,11 @@ export function WorkspacePage({
   });
   const [tab, setTab] = useState<Tab>('tickets');
   const [isScrumOpen, setIsScrumOpen] = useState(false);
+  // A release opened from the Security tab, on the board.
+  const [releaseToOpen, setReleaseToOpen] = useState<string | null>(null);
   const openTab = useCallback((next: Tab) => {
     setTab(next);
+    setReleaseToOpen(null);
     setIsScrumOpen(false);
   }, []);
   // An item to open on is shown among the tickets, whatever was open.
@@ -275,6 +295,20 @@ export function WorkspacePage({
     canEdit: !readOnly,
     showTab: useCallback(() => openTab('demos'), [openTab]),
   });
+  const securityRecord = useSyncExternalStore(
+    page.securityStore ? page.securityStore.subscribe : neverChanges,
+    page.securityStore ? page.securityStore.getSnapshot : noSecurity,
+  );
+  const { mergedMembers } = page;
+  const securitySource = useMemo<SecuritySource>(
+    () => ({
+      store: page.securityStore,
+      team: page.team,
+      merged: mergedMembers,
+      requirements: page.editable ? requirementsStore : null,
+    }),
+    [page.securityStore, page.team, mergedMembers, page.editable, requirementsStore],
+  );
   // What a demo's plan segments show: the workspace's plan as it stands.
   const demoPlan = useMemo<PlanSources>(
     () => ({
@@ -282,9 +316,10 @@ export function WorkspacePage({
       programIncrements,
       milestones,
       team: page.team,
+      security: securityRecord,
       today: planToday(),
     }),
-    [requirements, programIncrements, milestones, page.team],
+    [requirements, programIncrements, milestones, page.team, securityRecord],
   );
 
   // "Jump to" (Ctrl+K): what it opens with, or null while it is closed; and
@@ -438,6 +473,7 @@ export function WorkspacePage({
             mergeRequests={mergeRequests}
             marking={workspaceMarking}
             canEdit={!readOnly}
+            security={securitySource}
           >
             {tab === 'demos' ? (
               page.demosStore ? (
@@ -458,6 +494,23 @@ export function WorkspacePage({
                   Opening the workspace's demos. If this stays, its store does not keep them yet.
                 </p>
               )
+            ) : tab === 'security' ? (
+              <SecurityTab
+                client={client}
+                workspaceId={workspaceId}
+                isUnavailable={page.isSecurityUnavailable}
+                doc={requirements}
+                markers={milestones}
+                onOpenItem={(itemId) => {
+                  openTab('tickets');
+                  setJumpItemId(itemId);
+                }}
+                onOpenRelease={(releaseId) => {
+                  openTab('board');
+                  setReleaseToOpen(releaseId);
+                }}
+                onOpenDocument={openDocument}
+              />
             ) : tab === 'team' ? (
               page.teamStore ? (
                 <TeamView
@@ -505,6 +558,7 @@ export function WorkspacePage({
                 documentId={key}
                 pokerSource={pokerSource}
                 scrumSource={scrumSource}
+                initialMilestoneId={releaseToOpen}
               />
             )}
           </TeamProviders>
@@ -540,5 +594,6 @@ export function WorkspacePage({
 const NO_STORE = createLocalRequirementsStore();
 const noRequirements = () => EMPTY_REQUIREMENTS_DOCUMENT;
 const noDemos = () => EMPTY_DEMOS_DOCUMENT;
+const noSecurity = () => EMPTY_SECURITY_DOCUMENT;
 const NONE: never[] = [];
 const none = () => NONE;

@@ -17,6 +17,7 @@ import { ItemTemplatesContext, NO_TEMPLATES } from '../requirements/itemTemplate
 import type { WorkspaceTickets } from '../../collab/trusted/useWorkspaceWork';
 import type { ImageLibrary } from '../../collab/trusted/imageLibrary';
 import { ImagesContext } from '../images/imagesContext';
+import { SecurityContext, type SecuritySource } from '../security/securityContext';
 import { MyTeamMemberContext } from './myTeamMember';
 import { MergeRequestsContext } from '../requirements/mergeRequestsContext';
 import type { MergeRequests } from '../timeline/scrum/useMergeRequests';
@@ -40,6 +41,7 @@ export function TeamProviders({
   mergeRequests = null,
   canEdit = true,
   marking = NO_MARKING_SOURCE,
+  security = null,
   children,
 }: {
   myMemberId: string | null;
@@ -62,6 +64,8 @@ export function TeamProviders({
   canEdit?: boolean;
   /** What the workspace marks its demos with; left out outside one. */
   marking?: WorkspaceMarkingSource;
+  /** The workspace's security record; left out outside one. */
+  security?: SecuritySource | null;
   children: ReactNode;
 }) {
   return (
@@ -76,7 +80,9 @@ export function TeamProviders({
                     <MergeRequestsContext.Provider value={mergeRequests}>
                       <WorkspaceMarkingContext.Provider value={marking}>
                         <CanEditContext.Provider value={canEdit}>
-                          {children}
+                          <SecurityContext.Provider value={security}>
+                            {children}
+                          </SecurityContext.Provider>
                         </CanEditContext.Provider>
                       </WorkspaceMarkingContext.Provider>
                     </MergeRequestsContext.Provider>

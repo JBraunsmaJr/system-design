@@ -61,8 +61,10 @@ import {
   releaseAfter,
   releaseLabel,
   releaseOutline,
+  SECURITY_WORK,
   type ReleaseOutlineSection,
   sectionsByEpic,
+  summarizeRelease,
 } from '../timeline/releases.ts';
 import { computeSprintCapacity } from '../timeline/teamCapacity.ts';
 import {
@@ -85,6 +87,9 @@ import {
 } from '../timeline/retrospective.ts';
 import { computeTrend, type Trend } from '../timeline/trend.ts';
 import type { TeamDocument } from '../timeline/teamTypes.ts';
+import { isSecurityItem } from '../requirements/requirementsRegistry.ts';
+import { type SecurityDemo, securityDemoOf } from '../security/releaseSecurityDemo.ts';
+import type { SecurityDocument } from '../security/securityTypes.ts';
 import type { PlanSegment } from './demoTypes.ts';
 
 /** What a release segment says of the release after it. */
@@ -96,6 +101,9 @@ export interface PlanSources {
   programIncrements: readonly ProgramIncrement[];
   milestones: readonly Milestone[];
   team: TeamDocument;
+  /** The workspace's security record, for its releases. Left out where there
+   * is none, or it has yet to arrive. */
+  security?: SecurityDocument;
   /** ISO date. Draws the "today" line and says whether a sprint is over.
    * Left out, neither is shown. */
   today?: string;
@@ -129,6 +137,8 @@ export const MAX_RETRO_PAGE = 7;
 export const MAX_RELEASE_PAGE = 7;
 /** Epics on a release's overview. More go on to a further beat. */
 export const MAX_RELEASE_EPICS = 6;
+/** Beats spent on what is outstanding; the rest is counted. */
+const MAX_OUTSTANDING_PAGES = 3;
 /** Marker lanes above the chart; later markers share the last one. */
 const MAX_MARKER_LANES = 3;
 
@@ -436,6 +446,8 @@ export interface PlanRelease {
   empty: string;
   /** The ones with something delivered. */
   epics: PlanReleaseEpic[];
+  /** A release with scans, unless it is left out. */
+  security?: PlanReleaseSecurity;
   /** What comes after: a release, sprint or PI. Absent when the segment does not ask for
    * it, or there is none. */
   next?: {
@@ -448,6 +460,17 @@ export interface PlanRelease {
     count: string;
     lines: PlanDetailLine[];
   };
+}
+
+/** What a release says about security: where its services stand, the work
+ * delivered on it, and what is outstanding. */
+export interface PlanReleaseSecurity extends SecurityDemo {
+  /** The security tickets done in it; they are under no epic here. */
+  delivered: PlanDetailLine[];
+  /** "3 delivered", "3 done" */
+  deliveredCount: string;
+  note: string;
+  demoId?: string;
 }
 
 /** The last sprints or program increments side by side (trend.ts). */
@@ -1338,6 +1361,15 @@ export const releaseEpicPages = (epic: PlanReleaseEpic) => pagesOf(epic.lines, M
 export const releaseOverviewPages = (plan: PlanRelease) =>
   atLeastOne(pagesOf(plan.epics, MAX_RELEASE_EPICS));
 
+/** What is said about security as the beats it takes: where the services
+ * stand, the work delivered, and what is outstanding as far as it is worth
+ * going through to a room. */
+export const releaseSecurityPages = (security: PlanReleaseSecurity) => ({
+  services: atLeastOne(pagesOf(security.services, MAX_RELEASE_EPICS)),
+  delivered: pagesOf(security.delivered, MAX_RELEASE_PAGE),
+  packages: pagesOf(security.packages, MAX_RELEASE_PAGE).slice(0, MAX_OUTSTANDING_PAGES),
+});
+
 /** What is in the release after as the beats it takes: one, saying so, when
  * nothing is yet; none when it is not shown. */
 export const releaseNextPages = (plan: PlanRelease): PlanDetailLine[][] =>
@@ -1423,6 +1455,12 @@ const epicsTile = (epics: readonly PlanReleaseEpic[]): PlanTile[] => {
   return count > 0 ? [{ id: 'epics', label: count === 1 ? 'Epic' : 'Epics', count }] : [];
 };
 
+/** The plan without its security tickets. */
+export const withoutSecurityWork = (requirements: RequirementsDocument): RequirementsDocument => ({
+  ...requirements,
+  items: requirements.items.filter((item) => !isSecurityItem(requirements, item)),
+});
+
 /** The epic each item is listed under. */
 const epicIdsOf = (sections: readonly ReleaseOutlineSection[]) =>
   new Map(
@@ -1436,19 +1474,50 @@ const epicIdsOf = (sections: readonly ReleaseOutlineSection[]) =>
  * work, and what is in the release after it when that is asked for.
  */
 export function releaseViewOf(
-  requirements: RequirementsDocument,
+  allRequirements: RequirementsDocument,
   milestones: readonly Milestone[],
   workflow: Workflow,
-  segment: Pick<PlanSegment, 'releaseId'> & ReleaseNext,
+  segment: Pick<PlanSegment, 'releaseId' | 'security'> & ReleaseNext,
+  securityRecord?: SecurityDocument,
 ): PlanRelease | PlanUnavailable {
   if (!segment.releaseId) return unavailable('No release chosen yet');
   const release = milestones.find((m) => m.id === segment.releaseId && isRelease(m));
   if (!release) return unavailable('This release no longer exists', true);
+  // With security shown, its tickets are its own part rather than an epic's.
+  // Left out, they are not here at all, in any figure. Where nothing is known
+  // of scans they are work like any other.
+  const shown =
+    segment.security !== false && securityRecord ? securityDemoOf(securityRecord, release) : null;
+  const requirements =
+    segment.security === false ? withoutSecurityWork(allRequirements) : allRequirements;
+  const listed = shown ? withoutSecurityWork(allRequirements) : requirements;
   const index = buildReleaseIndex(requirements, milestones);
-  const outline = releaseOutline(requirements, index, workflow, release);
+  const outline = releaseOutline(listed, index, workflow, release);
   const delivered = outline.shipped ? 'delivered' : 'done';
 
   const epics = deliveredEpics(requirements, workflow, outline.sections, delivered);
+  const fixed = shown
+    ? summarizeRelease(requirements, index, workflow, release).done.filter((item) =>
+        isSecurityItem(requirements, item),
+      )
+    : [];
+  const unfixed = shown
+    ? summarizeRelease(requirements, index, workflow, release).open.filter((item) =>
+        isSecurityItem(requirements, item),
+      )
+    : [];
+  const said = release.demoNotes?.[SECURITY_WORK];
+  const security: PlanReleaseSecurity | undefined = shown
+    ? {
+        ...shown,
+        delivered: fixed.map((item) =>
+          workLine(requirements, workflow, item, [pointsOf(item) > 0 && pts(pointsOf(item))]),
+        ),
+        deliveredCount: `${fixed.length} ${delivered}`,
+        note: said?.note?.trim() ?? '',
+        ...(said?.demoId ? { demoId: said.demoId } : {}),
+      }
+    : undefined;
 
   const when = (one: Milestone) =>
     isShipped(one)
@@ -1483,30 +1552,40 @@ export function releaseViewOf(
       {
         id: 'delivered',
         label: outline.shipped ? 'Delivered' : 'Done so far',
-        count: outline.shippedCount,
-        points: sum(outline.sections.flatMap((section) => section.shipped)),
+        count: outline.shippedCount + fixed.length,
+        points: sum([...outline.sections.flatMap((section) => section.shipped), ...fixed]),
         tone: 'good',
       },
       // What a shipped release left open is for its own dialog to flag.
-      ...(!outline.shipped && outline.slippedCount > 0
+      ...(!outline.shipped && outline.slippedCount + unfixed.length > 0
         ? [
             {
               id: 'open',
               label: 'Still open',
-              count: outline.slippedCount,
-              points: sum(outline.sections.flatMap((section) => section.slipped)),
+              count: outline.slippedCount + unfixed.length,
+              points: sum([...outline.sections.flatMap((section) => section.slipped), ...unfixed]),
             },
           ]
         : []),
       ...epicsTile(epics),
+      ...(security && !security.isLoading
+        ? [
+            {
+              id: 'security',
+              label: 'Vulnerabilities outstanding',
+              count: security.outstanding,
+            },
+          ]
+        : []),
     ],
     empty:
-      epics.length > 0
+      epics.length > 0 || fixed.length > 0
         ? ''
         : outline.shipped
           ? 'Nothing was delivered in this release'
           : 'Nothing in this release is done yet',
     epics,
+    ...(security ? { security } : {}),
     ...(next ? { next } : {}),
   };
 }
@@ -1661,6 +1740,7 @@ export function resolvePlanView(
       sources.milestones,
       workflowOf(sources.team.settings),
       segment,
+      sources.security,
     );
   }
   if (segment.view === 'pi') return piSummaryOf(segment, sources);
@@ -1709,4 +1789,31 @@ export function planSegmentTitle(segment: PlanSegment, sources: PlanSources | un
 /** Today as the plan's dates are written, in this machine's time zone. */
 export function planToday(now = new Date()): string {
   return formatISODate(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+}
+
+/** What a release says about security as Markdown lines, for its outline. */
+export function releaseSecurityMarkdown(security: PlanReleaseSecurity): string[] {
+  const list = (title: string, lines: readonly string[]) =>
+    lines.length > 0 ? ['', `**${title}**`, '', ...lines.map((line) => `- ${line}`)] : [];
+  return [
+    '',
+    '## Security',
+    ...(security.note ? ['', security.note] : []),
+    '',
+    `${security.detail}.`,
+    ...list(
+      'Services',
+      security.services.map(
+        (one) => `${one.name}: ${one.stands}${one.changes ? ` (${one.changes})` : ''}`,
+      ),
+    ),
+    ...list(
+      'Security work finished',
+      security.delivered.map((line) => `${line.id} ${line.title}`),
+    ),
+    ...list(
+      'Critical and high, outstanding',
+      security.packages.map((one) => `${one.name}: ${one.detail}`),
+    ),
+  ];
 }

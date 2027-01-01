@@ -106,6 +106,26 @@ export function workspaceDemosLogId(workspaceId: string): string {
 }
 
 /**
+ * Where a workspace's security record is kept (v2/securityRoutes.ts): a log
+ * like the team's.
+ */
+export const WORKSPACE_SECURITY_LOG_PREFIX = 'workspace-security:';
+
+export function workspaceSecurityLogId(workspaceId: string): string {
+  return `${WORKSPACE_SECURITY_LOG_PREFIX}${workspaceId}`;
+}
+
+/**
+ * Where what one scan found is kept: a log for each scan, written once. All
+ * of a workspace's scans together would outgrow what a log compacts to.
+ */
+export const WORKSPACE_SECURITY_SCAN_LOG_PREFIX = 'workspace-security-scan:';
+
+export function workspaceSecurityScanLogId(workspaceId: string, scanId: string): string {
+  return `${WORKSPACE_SECURITY_SCAN_LOG_PREFIX}${workspaceId}:${scanId}`;
+}
+
+/**
  * Where a workspace's service accounts are kept (v2/automationRoutes.ts).
  */
 export const WORKSPACE_AUTOMATION_LOG_PREFIX = 'workspace-automation:';
@@ -217,6 +237,16 @@ export function requireDocId(docId: unknown): string {
   if (typeof docId === 'string' && docId.startsWith(WORKSPACE_DEMOS_LOG_PREFIX)) {
     throw new CatalogError(
       `A document id cannot start with "${WORKSPACE_DEMOS_LOG_PREFIX}": those name a workspace's demos. Give the document a new id.`,
+      'invalid',
+    );
+  }
+  if (
+    typeof docId === 'string' &&
+    (docId.startsWith(WORKSPACE_SECURITY_LOG_PREFIX) ||
+      docId.startsWith(WORKSPACE_SECURITY_SCAN_LOG_PREFIX))
+  ) {
+    throw new CatalogError(
+      `A document id cannot start with "${WORKSPACE_SECURITY_LOG_PREFIX}" or "${WORKSPACE_SECURITY_SCAN_LOG_PREFIX}": those name a workspace's security record. Give the document a new id.`,
       'invalid',
     );
   }

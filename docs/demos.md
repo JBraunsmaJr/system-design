@@ -92,6 +92,10 @@ is given. There is deliberately no snapshot: a demo is of the current plan.
   release after it: `nextReleaseId`, or `releaseAfter`, the next semantic version up, else the next by date.
   The notes stay on the release marker. An epic that names a demo has that demo's beats follow its last page, under the
   release's segment; a demo is never played in itself, and one played this way plays no others, so it always ends.
+- **Security in a release** (`PlanRelease.security`) is `securityDemoOf` (`domain/security/releaseSecurityDemo.ts`) over the
+  same `releaseSecurity` the release's own view uses, so the figures agree. It lists critical and high only, by package and
+  not by vulnerability, and counts everything. `security: false` on the segment leaves out the part and its tickets; with no
+  record to read (a document in no workspace) they are ordinary work. Its note is under `SECURITY_WORK` in `demoNotes`.
 - **What was delivered** (`view: 'delivered'`) is a sprint or a PI as a `PlanRelease`, so its beats and stage are the
   release's. What counts as done is `computeRetrospective`'s. With nothing chosen it is of `defaultReviewScope`: the sprint
   in progress from its middle on, else the one before, since a review is held at the end of a sprint or just after. Notes and

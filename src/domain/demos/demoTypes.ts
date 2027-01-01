@@ -144,6 +144,9 @@ export interface PlanSegment extends DemoSegmentBase {
   /** With `next`, which release that is. Absent means the one that follows
    * (releaseAfter), whichever it is when the demo is given. */
   nextReleaseId?: string;
+  /** Release only: leave security out, with the tickets for it. Absent means
+   * it is shown when the release has scans. */
+  security?: false;
   /** Delivered only: what is said of each epic and the demo played after it,
    * by the sprint or PI it was written for. One segment serves every review,
    * and what was said at the last one is not said again at the next. */
@@ -345,6 +348,7 @@ function parseSegment(raw: unknown): DemoSegment | null {
               ...(id(raw.nextReleaseId) ? { nextReleaseId: raw.nextReleaseId as string } : {}),
             }
           : {}),
+        ...(view === 'release' && raw.security === false ? { security: false as const } : {}),
         ...(view === 'delivered' && raw.next === true ? { next: true as const } : {}),
         // Kept whatever is shown: they are typed, and showing something else
         // for a moment does not throw them away.

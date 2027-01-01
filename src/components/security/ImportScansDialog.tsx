@@ -1,0 +1,304 @@
+import { useRef, useState } from 'react';
+import { Upload } from 'lucide-react';
+import { Button } from '../../common/components/button/Button';
+import type { Milestone } from '../../domain/timeline/milestones';
+import { isShipped, releaseLabel, releasesOf } from '../../domain/timeline/releases';
+import { matchService, suggestServiceName } from '../../domain/security/scanMatching';
+import { noFindings } from '../../domain/security/releaseSecurity';
+import type { SecurityScan } from '../../domain/security/securityTypes';
+import { type ParsedScan, readTrivyReport } from '../../domain/security/trivyImport';
+import { FilePicker } from '../images/FilePicker';
+import { MenuPicker } from '../requirements/MenuPicker';
+import { useMyTeamMemberId } from '../team/myTeamMember';
+import { formatWhen } from '../workspace/useTrustedWorkspaces';
+import { SecurityDialog } from './SecurityDialog';
+import type { ShownSecurity } from './securityContext';
+import { SeverityCounts } from './SeverityCounts';
+
+const NEW_SERVICE = '__new';
+
+interface ReadFile {
+  key: string;
+  fileName: string;
+  scan?: ParsedScan;
+  problem?: string;
+  /** A service's id, NEW_SERVICE, or empty until it is chosen. */
+  serviceId: string;
+  newName: string;
+  /** What the person said about importing it; otherwise it is, unless it has
+   * been already. */
+  include?: boolean;
+}
+
+const countsOf = (scan: ParsedScan) => {
+  const counts = noFindings();
+  for (const finding of scan.findings) counts[finding.severity] += 1;
+  return counts;
+};
+
+/**
+ * Imports scans for a release: any number of files at once, each matched to
+ * the service it is of. What a service was called is remembered, so the next
+ * release's scans are matched without asking.
+ */
+export function ImportScansDialog({
+  shown,
+  markers,
+  releaseId: givenReleaseId,
+  onClose,
+}: {
+  shown: ShownSecurity;
+  markers: readonly Milestone[];
+  /** Left out, it is asked for. */
+  releaseId?: string;
+  onClose: () => void;
+}) {
+  const { store, security } = shown;
+  const myMemberId = useMyTeamMemberId();
+  // One that has shipped keeps what it shipped with.
+  const releases = releasesOf(markers).filter((release) => !isShipped(release));
+  const [pickedReleaseId, setPickedReleaseId] = useState(
+    releases.length === 1 ? releases[0].id : '',
+  );
+  const releaseId = givenReleaseId ?? pickedReleaseId;
+  const release = releases.find((one) => one.id === releaseId);
+  const [files, setFiles] = useState<ReadFile[]>([]);
+  const [isImporting, setIsImporting] = useState(false);
+  const [error, setError] = useState('');
+  const nextKey = useRef(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const add = async (picked: File[]) => {
+    const now = new Date().toISOString();
+    const read = await Promise.all(
+      picked.map(async (file): Promise<ReadFile> => {
+        const key = `file-${nextKey.current++}`;
+        const blank = { key, fileName: file.name, serviceId: '', newName: '' };
+        let content: string;
+        try {
+          content = await file.text();
+        } catch {
+          return { ...blank, problem: 'This file could not be read.' };
+        }
+        const reading = readTrivyReport(content, now);
+        if (!reading.ok) return { ...blank, problem: reading.problem };
+        const { scan } = reading;
+        const suggested = suggestServiceName(scan.artifact);
+        const matched =
+          matchService(security.aliases, scan.artifact) ??
+          security.services.find(
+            (service) => service.name.toLowerCase() === suggested.toLowerCase(),
+          )?.id;
+        return {
+          ...blank,
+          scan,
+          serviceId: matched ?? (suggested ? NEW_SERVICE : ''),
+          newName: suggested,
+        };
+      }),
+    );
+    setFiles((before) => [...before, ...read]);
+  };
+
+  const patch = (key: string, change: Partial<ReadFile>) =>
+    setFiles((before) => before.map((file) => (file.key === key ? { ...file, ...change } : file)));
+
+  /** The service a file is of, as something two files can be compared by. */
+  const serviceOf = (file: ReadFile) =>
+    file.serviceId === NEW_SERVICE ? `new:${file.newName.trim().toLowerCase()}` : file.serviceId;
+  const isSameScan = (
+    a: Pick<SecurityScan, 'artifact' | 'digest' | 'scannedAt'>,
+    b: Pick<SecurityScan, 'artifact' | 'digest' | 'scannedAt'>,
+  ) => a.scannedAt === b.scannedAt && a.artifact === b.artifact && a.digest === b.digest;
+  const isRepeat = (file: ReadFile, index: number): boolean =>
+    !!file.scan &&
+    (security.scans.some(
+      (scan) =>
+        scan.releaseId === releaseId &&
+        scan.serviceId === file.serviceId &&
+        isSameScan(scan, file.scan!),
+    ) ||
+      files
+        .slice(0, index)
+        .some(
+          (other) =>
+            other.scan &&
+            serviceOf(other) === serviceOf(file) &&
+            isSameScan(other.scan, file.scan!),
+        ));
+  const isIncluded = (file: ReadFile, index: number) =>
+    !!file.scan && (file.include ?? !isRepeat(file, index));
+  const chosen = files.filter(isIncluded);
+  const isUnnamed = (file: ReadFile) =>
+    file.serviceId === '' || (file.serviceId === NEW_SERVICE && !file.newName.trim());
+  const canImport = !!release && chosen.length > 0 && !chosen.some(isUnnamed);
+
+  const importAll = async () => {
+    setIsImporting(true);
+    setError('');
+    try {
+      // What was found first, so that no scan is ever without it.
+      const saved = await Promise.all(
+        chosen.map(async (file) => ({
+          file,
+          id: await store.saveFindings(file.scan!.findings),
+        })),
+      );
+      const importedAt = new Date().toISOString();
+      const made = new Map<string, string>();
+      const idOf = (file: ReadFile) => {
+        if (file.serviceId !== NEW_SERVICE) return file.serviceId;
+        const name = serviceOf(file);
+        if (!made.has(name)) made.set(name, store.addService(file.newName, importedAt));
+        return made.get(name)!;
+      };
+      store.importScans(
+        saved.map(({ file, id }): SecurityScan => {
+          const { findings: _findings, warning: _warning, ...scan } = file.scan!;
+          return {
+            ...scan,
+            id,
+            serviceId: idOf(file),
+            releaseId,
+            importedAt,
+            ...(myMemberId ? { importedBy: myMemberId } : {}),
+          };
+        }),
+      );
+      onClose();
+    } catch {
+      setError('The scans could not be saved. Check the connection to the store and try again.');
+      setIsImporting(false);
+    }
+  };
+
+  const services = security.services
+    .filter((service) => !service.archivedAt)
+    .map((service) => ({ id: service.id, label: service.name }));
+
+  return (
+    <SecurityDialog
+      title={release ? `Import scans for ${releaseLabel(release)}` : 'Import scans'}
+      width={680}
+      onClose={() => !isImporting && onClose()}
+      footer={
+        <>
+          <Button size="sm" onClick={onClose} disabled={isImporting}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!canImport}
+            loading={isImporting}
+            onClick={() => void importAll()}
+          >
+            {isImporting
+              ? 'Importing...'
+              : `Import ${chosen.length} scan${chosen.length === 1 ? '' : 's'}`}
+          </Button>
+        </>
+      }
+    >
+      <p className="security-hint">
+        Trivy’s JSON reports, one for each service: <code>trivy image --format json</code>. Scan
+        every severity each time. Comparing a scan of only some with a full one shows findings as
+        new or resolved that are not.
+      </p>
+      {givenReleaseId === undefined && (
+        <div className="security-field">
+          <span>Release</span>
+          <MenuPicker
+            label="Release the scans are for"
+            value={releaseId}
+            placeholder={releases.length > 0 ? 'Choose a release' : 'No release is planned'}
+            disabled={releases.length === 0}
+            width={240}
+            options={releases.map((one) => ({ id: one.id, label: releaseLabel(one) }))}
+            onChange={setPickedReleaseId}
+          />
+        </div>
+      )}
+      <FilePicker
+        inputRef={inputRef}
+        label="Scan files"
+        accept=".json,application/json"
+        onPick={(picked) => void (picked && add(picked))}
+      />
+      <Button
+        size="sm"
+        icon={<Upload size={12} />}
+        className="security-choose-files"
+        onClick={() => inputRef.current?.click()}
+      >
+        Choose files
+      </Button>
+      {files.length > 0 && (
+        <ul className="security-files" aria-label="Files to import">
+          {files.map((file, index) => (
+            <li key={file.key} className="security-file" data-scan-file={file.fileName}>
+              <label className="security-file__name">
+                <input
+                  type="checkbox"
+                  aria-label={`Import ${file.fileName}`}
+                  disabled={!file.scan}
+                  checked={isIncluded(file, index)}
+                  onChange={(event) => patch(file.key, { include: event.target.checked })}
+                />
+                <span>{file.fileName}</span>
+              </label>
+              {!file.scan ? (
+                <p className="security-problem" role="alert">
+                  {file.problem}
+                </p>
+              ) : (
+                <>
+                  <p className="security-hint">
+                    {file.scan.artifact}
+                    {file.scan.tag ? `:${file.scan.tag}` : ''} · scanned{' '}
+                    {formatWhen(file.scan.scannedAt)}
+                    {file.scan.isDateAssumed && ' (the file has no date, so today’s is used)'}
+                  </p>
+                  {file.scan.findings.length === 0 ? (
+                    <span className="severity-pill severity-pill--none">No vulnerabilities</span>
+                  ) : (
+                    <SeverityCounts counts={countsOf(file.scan)} />
+                  )}
+                  {file.scan.warning && <p className="security-problem">{file.scan.warning}</p>}
+                  {isRepeat(file, index) && (
+                    <p className="security-problem">Already imported for this release.</p>
+                  )}
+                  <div className="security-field">
+                    <span>Service</span>
+                    <MenuPicker
+                      label={`Service for ${file.fileName}`}
+                      value={file.serviceId}
+                      placeholder="Choose a service"
+                      width={240}
+                      options={[{ id: NEW_SERVICE, label: 'New service' }, ...services]}
+                      onChange={(serviceId) => patch(file.key, { serviceId })}
+                    />
+                    {file.serviceId === NEW_SERVICE && (
+                      <input
+                        className="security-input"
+                        aria-label={`Name of the new service for ${file.fileName}`}
+                        placeholder="Name of the service"
+                        value={file.newName}
+                        onChange={(event) => patch(file.key, { newName: event.target.value })}
+                      />
+                    )}
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <p className="security-problem" role="alert">
+          {error}
+        </p>
+      )}
+    </SecurityDialog>
+  );
+}

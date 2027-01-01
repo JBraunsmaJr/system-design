@@ -82,6 +82,8 @@ export interface RequirementsFilter {
   /** What is to be done about an open ticket's merge requests. Only where
    * GitLab says (see mergeRequestNeedOf). */
   mergeRequests?: MergeRequestNeed[];
+  /** Tracked services: the security tickets for them (domain/security). */
+  serviceIds?: string[];
   /** Show only items with one of these gaps. */
   gaps?: RequirementGap[];
 }
@@ -99,6 +101,7 @@ export function isFilterActive(filter: RequirementsFilter): boolean {
     (filter.tags?.length ?? 0) > 0 ||
     (filter.championIds?.length ?? 0) > 0 ||
     (filter.mergeRequests?.length ?? 0) > 0 ||
+    (filter.serviceIds?.length ?? 0) > 0 ||
     (filter.gaps?.length ?? 0) > 0
   );
 }
@@ -112,6 +115,7 @@ export function activeFilterCount(filter: RequirementsFilter): number {
     (filter.tags?.length ?? 0) +
     (filter.championIds?.length ?? 0) +
     (filter.mergeRequests?.length ?? 0) +
+    (filter.serviceIds?.length ?? 0) +
     (filter.gaps?.length ?? 0)
   );
 }
@@ -242,6 +246,9 @@ export function itemMatchesFilter(
     if (!need || !needs.includes(need)) return false;
   }
 
+  const services = filter.serviceIds ?? [];
+  if (services.length > 0 && !services.includes(item.securityServiceId ?? '')) return false;
+
   const gaps = filter.gaps ?? [];
   if (gaps.length > 0 && !gaps.some((gap) => itemHasGap(item, gap, context))) return false;
 
@@ -301,6 +308,8 @@ export function normalizeFilter(value: unknown): RequirementsFilter {
     MERGE_REQUEST_NEEDS.includes(need as MergeRequestNeed),
   );
   if (mergeRequests && mergeRequests.length > 0) filter.mergeRequests = mergeRequests;
+  const serviceIds = stringArray(raw.serviceIds);
+  if (serviceIds) filter.serviceIds = serviceIds;
   const gaps = stringArray(raw.gaps)?.filter((g): g is RequirementGap =>
     GAP_VALUES.includes(g as RequirementGap),
   );

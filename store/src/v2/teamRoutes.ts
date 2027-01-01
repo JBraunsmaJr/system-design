@@ -75,7 +75,7 @@ function waitForChange(
 
 /** Makes the workspace's team log if it has none. Two people asking at once
  * both succeed: the second finds the first one's. */
-async function ensureLog(context: V2Context, logId: string): Promise<void> {
+export async function ensureLog(context: V2Context, logId: string): Promise<void> {
   try {
     await context.deps.documents.head(logId);
     return;

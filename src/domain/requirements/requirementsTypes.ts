@@ -232,6 +232,14 @@ export interface RequirementItem {
   foundInReleaseId?: string;
 
   /**
+   * A security ticket's: the tracked service it is for, and the findings it
+   * is to fix, as `findingKey`s (domain/security). Kept only on the
+   * workspace's own item; a document's copy of it does not have them.
+   */
+  securityServiceId?: string;
+  securityFindings?: string[];
+
+  /**
    * The item's priority: the id of one of the team's priority levels (see
    * workPriority.ts), on requirements, work and epics alike. It replaces
    * `priority` above, which is only read on an item that has not had its

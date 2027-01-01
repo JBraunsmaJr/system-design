@@ -75,6 +75,12 @@ const TRACKED_MAPS = [
   'demos',
   'demoMedia',
   'demoFeedback',
+  // A workspace's security record (yjsSecurityStore.ts).
+  'securityServices',
+  'securityAliases',
+  'securityScans',
+  'securityDecisions',
+  'securityExclusions',
 ] as const;
 
 export interface UndoController {

@@ -34,6 +34,7 @@ import {
   BUILT_IN_ITEM_TYPES,
   BUILT_IN_RELATIONSHIP_TYPES,
   builtInTypesToAdd,
+  securityTypeToAdd,
   defaultStatusForType,
   generateRelationshipId,
   isPrefixTaken,
@@ -74,6 +75,8 @@ const OPTIONAL_ITEM_FIELDS = [
   'targetMilestoneId',
   'releaseId',
   'foundInReleaseId',
+  'securityServiceId',
+  'securityFindings',
   'workPriorityId',
   'scope',
   'scopeNote',
@@ -261,6 +264,37 @@ export function topUpBuiltInTypes(doc: Y.Doc): boolean {
       pushIfAbsent(itemTypeOrder, seenOrder, t.id);
     }
     for (const t of missingRelationshipTypes) relationshipTypes.set(t.id, t);
+  });
+  return true;
+}
+
+/**
+ * Gives a workspace's work the security type, which documents do not have
+ * (see SECURITY_ITEM_TYPE). The same caution as topUpBuiltInTypes: only once
+ * what the store holds has arrived.
+ */
+export function topUpSecurityType(doc: Y.Doc): boolean {
+  const itemTypeOrder = doc.getArray<string>('itemTypeOrder');
+  const itemTypes = doc.getMap<Y.Map<unknown>>('itemTypes');
+  if (itemTypeOrder.length === 0 && itemTypes.size === 0) return false;
+  const type = securityTypeToAdd(
+    [...itemTypes.entries()].map(([id, m]) => ({
+      id,
+      prefix: (m.get('prefix') as string | undefined) ?? '',
+      isWorkable: m.get('isWorkable') === true,
+    })),
+  );
+  if (!type) return false;
+  const seenOrder = orderIdSet(itemTypeOrder);
+  doc.transact(() => {
+    const m = new Y.Map<unknown>();
+    m.set('label', type.label);
+    m.set('prefix', type.prefix);
+    m.set('color', type.color);
+    m.set('isBuiltIn', type.isBuiltIn);
+    m.set('isWorkable', type.isWorkable);
+    itemTypes.set(type.id, m);
+    pushIfAbsent(itemTypeOrder, seenOrder, type.id);
   });
   return true;
 }
@@ -489,6 +523,16 @@ export function createYjsRequirementsStore(
     if (releaseId) item.releaseId = releaseId;
     const foundInReleaseId = parseReleaseId(m.get('foundInReleaseId'));
     if (foundInReleaseId) item.foundInReleaseId = foundInReleaseId;
+    // What a security ticket is to fix (domain/security), only when it says.
+    const securityServiceId = m.get('securityServiceId');
+    if (typeof securityServiceId === 'string' && securityServiceId !== '') {
+      item.securityServiceId = securityServiceId;
+    }
+    const securityFindings = m.get('securityFindings');
+    if (Array.isArray(securityFindings)) {
+      const keys = securityFindings.filter((key): key is string => typeof key === 'string');
+      if (keys.length > 0) item.securityFindings = keys;
+    }
     // An objective's fields, only when set (see objectives.ts).
     const objectivePiId = m.get('objectivePiId');
     if (typeof objectivePiId === 'string' && objectivePiId !== '') {
@@ -1253,11 +1297,11 @@ export function createYjsRequirementsStore(
     // smallest unused number" shape as RequirementsView.tsx's own
     // nextCustomTypeId - lower risk in practice since custom types are
     // created far less often than items.
-    addCustomType: (label, prefix, color, isWorkable) => {
+    addCustomType: (label, prefix, color, isWorkable, givenId) => {
       if (isPrefixTaken(cached, prefix)) return false;
       let n = 1;
       while (itemTypes.has(`custom-${n}`)) n++;
-      const id = `custom-${n}`;
+      const id = givenId ?? `custom-${n}`;
       doc.transact(() => {
         const m = new Y.Map<unknown>();
         m.set('label', label);

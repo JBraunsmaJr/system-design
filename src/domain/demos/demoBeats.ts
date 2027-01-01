@@ -35,6 +35,7 @@ import {
   planSegmentTitle,
   releaseEpicPages,
   releaseNextPages,
+  releaseSecurityPages,
   releaseOverviewPages,
   resolveFeatureGroups,
   resolvePlanView,
@@ -92,7 +93,7 @@ export interface ImageBeat extends BeatBase {
  * them ('epic') and the release after it ('next').
  */
 export interface PlanFocus {
-  type: 'sprint' | 'row' | 'flagged' | 'list' | 'overview' | 'epic' | 'next';
+  type: 'sprint' | 'row' | 'flagged' | 'list' | 'overview' | 'epic' | 'security' | 'next';
   id: string;
   /** All but 'sprint' and 'row': which run of the work, from 0, when there
    * is more than fits at once. */
@@ -169,6 +170,33 @@ export function releaseStops(plan: PlanRelease, title: string): ReleaseStop[] {
       title: name + (pages.length > 1 ? ` (${part + 1} of ${pages.length})` : ''),
       narration: '',
     }));
+  /** Security: where the services stand, then the work and what is left, each
+   * a part of its own. */
+  const securityStops = (): ReleaseStop[] => {
+    const { security } = plan;
+    if (!security) return [];
+    const pages = releaseSecurityPages(security);
+    const stops = [
+      ...paged(pages.services, 'security', { type: 'security', id: 'services' }, 'Security'),
+      ...paged(
+        pages.delivered,
+        'security:delivered',
+        { type: 'security', id: 'delivered' },
+        'Security work delivered',
+      ),
+      ...paged(
+        pages.packages,
+        'security:outstanding',
+        { type: 'security', id: 'outstanding' },
+        'Still outstanding',
+      ),
+    ];
+    return stops.map((stop, i) => ({
+      ...stop,
+      narration: i === 0 ? security.note : '',
+      ...(security.demoId && i === stops.length - 1 ? { demoId: security.demoId } : {}),
+    }));
+  };
   return [
     ...paged(releaseOverviewPages(plan), '', { type: 'overview', id: 'overview' }, title),
     ...plan.epics.flatMap((epic) => {
@@ -181,6 +209,7 @@ export function releaseStops(plan: PlanRelease, title: string): ReleaseStop[] {
         }),
       );
     }),
+    ...securityStops(),
     ...paged(
       releaseNextPages(plan),
       'next',

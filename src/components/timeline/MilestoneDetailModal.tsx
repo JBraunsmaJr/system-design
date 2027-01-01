@@ -3,6 +3,7 @@ import { useCanEdit } from '../requirements/canEditContext';
 import { ReleaseDemoModal } from './ReleaseDemoModal';
 import { isRelease } from '../../domain/timeline/releases';
 import { useMarkers } from '../requirements/releasesContext';
+import { ReleaseSecuritySection } from '../security/ReleaseSecuritySection';
 import { ReleaseSection } from './ReleaseSection';
 import { useWorkflow } from '../requirements/workflowContext';
 import { isDone, isUnderWay, resolveStatus } from '../../domain/requirements/workflow';
@@ -434,6 +435,22 @@ export function MilestoneDetailModal({
             onUpdateMilestone={canEdit ? onUpdateMilestone : undefined}
             onUpdateItems={canEdit ? onUpdateItems : undefined}
             onOpenDemo={() => setShowDemo(true)}
+            onSelectItem={
+              onSelectItem
+                ? (id) => {
+                    onClose();
+                    onSelectItem(id);
+                  }
+                : undefined
+            }
+          />
+        )}
+
+        {!isEditing && isRelease(milestone) && (
+          <ReleaseSecuritySection
+            release={milestone}
+            markers={markers}
+            doc={doc}
             onSelectItem={
               onSelectItem
                 ? (id) => {

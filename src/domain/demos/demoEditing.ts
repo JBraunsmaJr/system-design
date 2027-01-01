@@ -117,6 +117,12 @@ export function withReleaseNext(segment: PlanSegment, next: ReleaseNext): PlanSe
   return { ...rest, ...next };
 }
 
+/** A release segment with what it says about security shown, or left out. */
+export function withReleaseSecurity(segment: PlanSegment, shown: boolean): PlanSegment {
+  const { security: _security, ...rest } = segment;
+  return shown ? rest : { ...rest, security: false };
+}
+
 /** Adds a segment after `afterSegmentId`, or at the end. */
 export function withSegmentAdded(
   demo: Demo,

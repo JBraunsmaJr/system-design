@@ -118,6 +118,51 @@ export const BUILT_IN_ITEM_TYPES: RequirementItemType[] = [
   },
 ];
 
+/**
+ * Work that fixes what a vulnerability scan found (domain/security). Not one
+ * of BUILT_IN_ITEM_TYPES, which every document has: only a workspace has
+ * scans, so only a workspace has this. A document that uses one of its
+ * workspace's security tickets gains the type with it, and offers no more.
+ */
+export const SECURITY_ITEM_TYPE: RequirementItemType = {
+  id: 'security',
+  label: 'Security',
+  prefix: 'SEC',
+  color: '#D946EF',
+  isBuiltIn: true,
+  isWorkable: true,
+};
+
+/** Whether a type is for security work: the one above, or a team's own type
+ * for work with the SEC prefix, which a workspace then keeps in its place. */
+export const isSecurityType = (
+  type: Pick<RequirementItemType, 'id' | 'prefix' | 'isWorkable'> | undefined,
+): boolean =>
+  type !== undefined &&
+  (type.id === SECURITY_ITEM_TYPE.id ||
+    (type.isWorkable && type.prefix.toUpperCase() === SECURITY_ITEM_TYPE.prefix));
+
+export const isSecurityItem = (
+  doc: Pick<RequirementsDocument, 'itemTypes'>,
+  item: RequirementItem,
+): boolean => isSecurityType(doc.itemTypes.find((type) => type.id === item.typeId));
+
+/** The security type a workspace still lacks, under a prefix nothing of its
+ * own has; null when it has one. */
+export function securityTypeToAdd(
+  existing: readonly Pick<RequirementItemType, 'id' | 'prefix' | 'isWorkable'>[],
+): RequirementItemType | null {
+  if (existing.some(isSecurityType)) return null;
+  const prefixes = new Set(existing.map((type) => (type.prefix ?? '').toUpperCase()));
+  let prefix = SECURITY_ITEM_TYPE.prefix;
+  for (let n = 2; prefixes.has(prefix); n++) prefix = `${SECURITY_ITEM_TYPE.prefix}${n}`;
+  return { ...SECURITY_ITEM_TYPE, prefix };
+}
+
+/** The types a document offers for an item of its own. */
+export const typesForDocument = (types: readonly RequirementItemType[]): RequirementItemType[] =>
+  types.filter((type) => type.id !== SECURITY_ITEM_TYPE.id);
+
 /** The starting status for a newly-created item of the given type -
  * "todo" for a workable type (a Ticket, or any custom type marked
  * workable), or undefined for a non-workable type, since status isn't a

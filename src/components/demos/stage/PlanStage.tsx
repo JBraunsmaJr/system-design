@@ -21,6 +21,7 @@ import {
   type PlanView,
   releaseEpicPages,
   releaseNextPages,
+  releaseSecurityPages,
   releaseOverviewPages,
   retroListPages,
 } from '../../../domain/demos/planViews';
@@ -600,6 +601,12 @@ function Tiles({ tiles }: { tiles: readonly PlanTile[] }) {
   );
 }
 
+const SECURITY_TONES = {
+  good: 'var(--success)',
+  open: 'var(--danger)',
+  unknown: 'var(--warning)',
+} as const;
+
 /** A list with the stage to itself, so each line says all there is to say. */
 function DetailLines({ lines }: { lines: readonly PlanDetailLine[] }) {
   return (
@@ -649,6 +656,78 @@ function ReleaseStage({
             {page.said}
           </h2>
           <DetailLines lines={page.lines} />
+        </section>
+      </div>
+    );
+  }
+  if (focus?.type === 'security' && plan.security) {
+    const { security } = plan;
+    const pages = releaseSecurityPages(security);
+    if (focus.id === 'delivered' && pages.delivered.length > 0) {
+      const page = pageOf(pages.delivered);
+      return (
+        <div className="demo-plan demo-plan--summary demo-plan--release">
+          <Header title="Security work" detail={title} />
+          <section className="demo-plan__section demo-plan__section--alone">
+            <h2 className="demo-plan__section-title">
+              {security.deliveredCount}
+              {page.said}
+            </h2>
+            <DetailLines lines={page.lines} />
+          </section>
+        </div>
+      );
+    }
+    if (focus.id === 'outstanding' && pages.packages.length > 0) {
+      const page = pageOf(pages.packages);
+      const hidden = security.packages.length - pages.packages.flat().length;
+      return (
+        <div className="demo-plan demo-plan--summary demo-plan--release">
+          <Header title="Still outstanding" detail={title} />
+          <section className="demo-plan__section demo-plan__section--alone">
+            <h2 className="demo-plan__section-title">
+              Critical and high, by package
+              {page.said}
+              {hidden > 0 && ` · ${hidden} more not shown`}
+            </h2>
+            <ul className="demo-plan__lines">
+              {page.lines.map((one) => (
+                <li key={one.key} className="demo-plan__line">
+                  <span
+                    className="demo-plan__dot"
+                    style={{ background: one.isCritical ? 'var(--danger)' : 'var(--warning)' }}
+                  />
+                  <span className="demo-plan__id">{one.isCritical ? 'Critical' : 'High'}</span>
+                  <span className="demo-plan__name">{one.name}</span>
+                  <span className="demo-plan__line-note">{one.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      );
+    }
+    const page = pageOf(pages.services);
+    return (
+      <div className="demo-plan demo-plan--summary demo-plan--release">
+        <Header title="Security" detail={title} />
+        <section className="demo-plan__section demo-plan__section--alone">
+          <h2 className="demo-plan__section-title">
+            {security.detail}
+            {page.said}
+          </h2>
+          <ul className="demo-plan__lines">
+            {page.lines.map((one) => (
+              <li key={one.id} className="demo-plan__line">
+                <span className="demo-plan__dot" style={{ background: SECURITY_TONES[one.tone] }} />
+                <span className="demo-plan__id" />
+                <span className="demo-plan__name">{one.name}</span>
+                <span className="demo-plan__line-note">
+                  {[one.stands, one.changes].filter(Boolean).join(' · ')}
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
     );

@@ -8,7 +8,13 @@ import {
   releaseNextFrom,
   releaseNextOptions,
 } from '../../domain/demos/demoEditing';
-import { nextReleaseOf, type ReleaseNext, releaseViewOf } from '../../domain/demos/planViews';
+import {
+  nextReleaseOf,
+  type ReleaseNext,
+  releaseSecurityMarkdown,
+  releaseViewOf,
+  withoutSecurityWork,
+} from '../../domain/demos/planViews';
 import type { Milestone } from '../../domain/timeline/milestones';
 import {
   buildReleaseIndex,
@@ -16,12 +22,14 @@ import {
   releaseLabel,
   releaseOutline,
   releaseOutlineMarkdown,
+  SECURITY_WORK,
   withDemoNote,
 } from '../../domain/timeline/releases';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import { useDocumentDemos } from '../requirements/documentDemosContext';
 import { MenuPicker } from '../requirements/MenuPicker';
 import { useWorkflow } from '../requirements/workflowContext';
+import { useSecurity } from '../security/securityContext';
 import { AutoResizeTextarea } from '../srd/AutoResizeTextarea';
 
 // The stage and its styles come with the Demos tab otherwise.
@@ -52,6 +60,8 @@ export function ReleaseDemoModal({
 }: ReleaseDemoModalProps) {
   const workflow = useWorkflow();
   const demos = useDocumentDemos();
+  const record = useSecurity()?.security;
+  const [ownSecurity, setOwnSecurity] = useState(true);
   const [ownNext, setOwnNext] = useState<ReleaseNext>({ next: true });
   const [stopKey, setStopKey] = useState('');
   const [copied, setCopied] = useState(false);
@@ -61,7 +71,12 @@ export function ReleaseDemoModal({
   const shownIn = demos?.demos.flatMap((demo) =>
     demo.releases
       .filter((shown) => shown.releaseId === release.id)
-      .map((shown) => ({ ...demo, segmentId: shown.segmentId, next: shown.next })),
+      .map((shown) => ({
+        ...demo,
+        segmentId: shown.segmentId,
+        next: shown.next,
+        security: shown.security,
+      })),
   )[0];
   const { next: hasNext, nextReleaseId } = shownIn?.next ?? ownNext;
   const next = useMemo<ReleaseNext>(
@@ -70,11 +85,22 @@ export function ReleaseDemoModal({
   );
   const setNext = (to: ReleaseNext) =>
     shownIn ? demos?.setReleaseNext?.(shownIn.id, shownIn.segmentId, to) : setOwnNext(to);
+  const showsSecurity = shownIn ? shownIn.security !== false : ownSecurity;
+  const canSetSecurity = !shownIn || demos?.setReleaseSecurity !== undefined;
+  const setShowsSecurity = (to: boolean) =>
+    shownIn ? demos?.setReleaseSecurity?.(shownIn.id, shownIn.segmentId, to) : setOwnSecurity(to);
   const nextOptions = releaseNextOptions(markers, release.id);
 
   const plan = useMemo(
-    () => releaseViewOf(doc, markers, workflow, { releaseId: release.id, ...next }),
-    [doc, markers, workflow, release.id, next],
+    () =>
+      releaseViewOf(
+        doc,
+        markers,
+        workflow,
+        { releaseId: release.id, ...next, ...(showsSecurity ? {} : { security: false }) },
+        record,
+      ),
+    [doc, markers, workflow, release.id, next, showsSecurity, record],
   );
   const stops = useMemo(() => (plan.view === null ? [] : releaseStops(plan, plan.heading)), [plan]);
   // A stop can go while it is shown: its work moved, or what is next left out.
@@ -87,17 +113,29 @@ export function ReleaseDemoModal({
 
   const epic =
     stop.focus.type === 'epic' ? plan.epics.find((e) => e.key === stop.focus.id) : undefined;
-  const linked = demos?.demos.find((demo) => demo.id === epic?.demoId);
+  /** What a note can be written for: an epic, or the part about security. */
+  const noted =
+    epic ??
+    (stop.focus.type === 'security' && plan.security
+      ? { ...plan.security, key: SECURITY_WORK }
+      : undefined);
+  const linked = demos?.demos.find((demo) => demo.id === noted?.demoId);
   const setNote = (patch: { note?: string; demoId?: string }) =>
-    epic &&
+    noted &&
     onUpdateMilestone?.(release.id, {
-      demoNotes: withDemoNote(release.demoNotes, epic.key, patch),
+      demoNotes: withDemoNote(release.demoNotes, noted.key, patch),
     });
 
   const title = `${releaseLabel(release)} demo`;
   const others = demos?.demos.filter((demo) => demo.id !== shownIn?.id) ?? [];
   const add = (demoId?: string) =>
-    demos?.addRelease?.({ releaseId: release.id, next, demoId, title });
+    demos?.addRelease?.({
+      releaseId: release.id,
+      next,
+      ...(showsSecurity ? {} : { security: false }),
+      demoId,
+      title,
+    });
 
   const goTo = (to: number) => setStopKey(stops[to].key);
   const stopButton = (
@@ -138,12 +176,19 @@ export function ReleaseDemoModal({
             size="sm"
             className="release-demo__copy"
             onClick={() => {
-              const index = buildReleaseIndex(doc, markers);
-              const outlineOf = (one: Milestone) => releaseOutline(doc, index, workflow, one);
+              // As the demo has it: security tickets in their own part, or not
+              // at all.
+              const listed = plan.security || !showsSecurity ? withoutSecurityWork(doc) : doc;
+              const planned = showsSecurity ? doc : listed;
+              const outlineOf = (one: Milestone) => {
+                const from = one.id === release.id ? listed : planned;
+                return releaseOutline(from, buildReleaseIndex(planned, markers), workflow, one);
+              };
               const following = nextReleaseOf(markers, release, next);
               const text = releaseOutlineMarkdown(
                 outlineOf(release),
                 following && outlineOf(following),
+                plan.security && releaseSecurityMarkdown(plan.security),
               );
               void navigator.clipboard?.writeText(text).then(() => {
                 setCopied(true);
@@ -206,12 +251,32 @@ export function ReleaseDemoModal({
                 </li>
               );
             })}
+            {plan.security && (
+              <li>
+                {stopButton(
+                  { key: 'security', focus: { type: 'security', id: stop.focus.id } },
+                  'Security',
+                  plan.security.detail,
+                )}
+              </li>
+            )}
             {nextStop && plan.next && (
               <li>
                 {stopButton(nextStop, 'What’s next', `${plan.next.heading} · ${plan.next.count}`)}
               </li>
             )}
           </ol>
+          {(plan.security || !showsSecurity) && (
+            <label className="release-demo__next release-demo__next--switch">
+              <input
+                type="checkbox"
+                checked={showsSecurity}
+                disabled={!canSetSecurity}
+                onChange={(event) => setShowsSecurity(event.target.checked)}
+              />
+              <span>Show security</span>
+            </label>
+          )}
           <div className="release-demo__next">
             <span>What’s next</span>
             <MenuPicker
@@ -229,19 +294,19 @@ export function ReleaseDemoModal({
           <Suspense fallback={<div className="release-demo__stage" />}>
             <ReleasePreview plan={plan} stops={stops} index={index} onGoTo={goTo} />
           </Suspense>
-          {epic ? (
+          {noted ? (
             <div className="release-demo__said">
               {onUpdateMilestone ? (
                 <AutoResizeTextarea
-                  key={epic.key}
+                  key={noted.key}
                   className="release-demo__note"
                   // As it was typed: what is shown has its ends trimmed.
-                  value={release.demoNotes?.[epic.key]?.note ?? ''}
+                  value={release.demoNotes?.[noted.key]?.note ?? ''}
                   placeholder="A note, shown under this slide while you present it"
                   onChange={(note) => setNote({ note: note.slice(0, MAX_DEMO_NOTE) })}
                 />
               ) : (
-                epic.note && <p className="release-demo__note-text">{epic.note}</p>
+                noted.note && <p className="release-demo__note-text">{noted.note}</p>
               )}
               {demos && (others.length > 0 || linked) && (onUpdateMilestone || linked) && (
                 <div className="release-demo__link">

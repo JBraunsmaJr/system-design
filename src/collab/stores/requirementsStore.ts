@@ -149,7 +149,15 @@ export interface RequirementsStore {
   /** Returns false (and does nothing) if prefix is already taken by
    * another type - matching onAddCustomType's existing validate-and-
    * reject behavior, rather than silently creating a colliding prefix. */
-  addCustomType(label: string, prefix: string, color: string, isWorkable: boolean): boolean;
+  /** `id` is for a type that came with a workspace's item (ensureItemType);
+   * any other is given one. */
+  addCustomType(
+    label: string,
+    prefix: string,
+    color: string,
+    isWorkable: boolean,
+    id?: string,
+  ): boolean;
   updateType(
     typeId: string,
     patch: Partial<Pick<RequirementItemType, 'label' | 'color' | 'isWorkable'>>,
@@ -446,10 +454,10 @@ export function createLocalRequirementsStore(
       notify();
     },
 
-    addCustomType: (label, prefix, color, isWorkable) => {
+    addCustomType: (label, prefix, color, isWorkable, id) => {
       if (isPrefixTaken(doc, prefix)) return false;
       const newType: RequirementItemType = {
-        id: nextCustomTypeId(doc),
+        id: id ?? nextCustomTypeId(doc),
         label,
         prefix: prefix.toUpperCase(),
         color,
@@ -768,10 +776,10 @@ export function createAdapterRequirementsStore(
       }));
     },
 
-    addCustomType: (label, prefix, color, isWorkable) => {
+    addCustomType: (label, prefix, color, isWorkable, id) => {
       if (isPrefixTaken(getSnapshot(), prefix)) return false;
       const newType: RequirementItemType = {
-        id: nextCustomTypeId(getSnapshot()),
+        id: id ?? nextCustomTypeId(getSnapshot()),
         label,
         prefix: prefix.toUpperCase(),
         color,

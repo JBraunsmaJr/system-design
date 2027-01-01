@@ -30,6 +30,7 @@ import {
   withDocumentLinks,
 } from '../../domain/requirements/documentReferences.ts';
 import { isObjectiveType } from '../../domain/requirements/objectives.ts';
+import { SECURITY_ITEM_TYPE } from '../../domain/requirements/requirementsRegistry.ts';
 import type { RequirementsStore } from './requirementsStore.ts';
 
 /**
@@ -40,9 +41,12 @@ import type { RequirementsStore } from './requirementsStore.ts';
  * other's Objective type, so that they stay objectives.
  */
 export function ensureItemType(target: RequirementsStore, type: RequirementItemType): string {
+  const isSecurity = type.id === SECURITY_ITEM_TYPE.id;
   const find = () => {
     const types = target.getSnapshot().itemTypes;
     if (type.isBuiltIn && types.some((t) => t.id === type.id)) return type.id;
+    // Under its own id, which is what keeps a document from offering it.
+    if (isSecurity) return undefined;
     const label = type.label.trim().toLowerCase();
     return (
       types.find((t) => t.label.trim().toLowerCase() === label) ??
@@ -54,7 +58,8 @@ export function ensureItemType(target: RequirementsStore, type: RequirementItemT
   // A prefix another type has is refused: try the next.
   for (let n = 1; n < 50; n++) {
     const prefix = n === 1 ? type.prefix : `${type.prefix}${n}`;
-    if (target.addCustomType(type.label, prefix, type.color, type.isWorkable)) break;
+    const id = isSecurity ? type.id : undefined;
+    if (target.addCustomType(type.label, prefix, type.color, type.isWorkable, id)) break;
   }
   return find() ?? type.id;
 }

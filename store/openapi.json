@@ -35,6 +35,10 @@
       "name": "Demos"
     },
     {
+      "name": "Security",
+      "description": "The services a workspace tracks and the vulnerability scans imported for them."
+    },
+    {
       "name": "Documents"
     },
     {
@@ -1847,6 +1851,411 @@
                     }
                   },
                   "required": ["demos"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "description": "Send `expectedVersion`: without it, a snapshot made a moment ago would erase an update someone else appended since.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bytes": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "default": "snapshot"
+                  },
+                  "expectedVersion": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["bytes"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/security": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "The workspace's security record and every update",
+        "operationId": "readWorkspaceSecurity",
+        "tags": ["Security"],
+        "x-required-role": "viewer",
+        "description": "The services the workspace tracks, the vulnerability scans imported for them and what was decided about each finding, as a log of Yjs updates. The log is made the first time an editor asks for it; until then a viewer is told it is empty, at version 0.",
+        "responses": {
+          "200": {
+            "description": "The record and its whole update log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "security": {
+                      "$ref": "#/components/schemas/WorkspaceSecurity"
+                    },
+                    "blobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Blob"
+                      }
+                    }
+                  },
+                  "required": ["security", "blobs"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfDocumentVersion"
+          }
+        ]
+      }
+    },
+    "/v2/workspaces/{workspaceId}/security/updates": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "get": {
+        "summary": "Security updates after a version",
+        "operationId": "readWorkspaceSecurityUpdates",
+        "tags": ["Security"],
+        "x-required-role": "viewer",
+        "responses": {
+          "200": {
+            "description": "Updates with a version greater than `since`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "security": {
+                      "$ref": "#/components/schemas/WorkspaceSecurity"
+                    },
+                    "blobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Blob"
+                      }
+                    }
+                  },
+                  "required": ["security", "blobs"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "description": "Hold the request open for up to this many seconds (at most 25) until there is a version after `since`. The reply is the same either way.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25,
+              "default": 0
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfDocumentVersion"
+          }
+        ]
+      },
+      "post": {
+        "summary": "Append a security update",
+        "operationId": "appendWorkspaceSecurityUpdate",
+        "tags": ["Security"],
+        "x-required-role": "editor",
+        "responses": {
+          "201": {
+            "description": "Appended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "security": {
+                      "$ref": "#/components/schemas/WorkspaceSecurity"
+                    }
+                  },
+                  "required": ["security"]
+                }
+              }
+            },
+            "headers": {
+              "X-Document-Version": {
+                "$ref": "#/components/headers/DocumentVersion"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "description": "An update is a Yjs update, base64-encoded. The store keeps it as sent and does not parse it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bytes": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "default": "update"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Refused with 409 if the record is no longer at this version."
+                  }
+                },
+                "required": ["bytes"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/security/scans/{scanId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        },
+        {
+          "name": "scanId",
+          "in": "path",
+          "required": true,
+          "description": "The id the scan has in the security record.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,80}$"
+          }
+        }
+      ],
+      "get": {
+        "summary": "What one scan found",
+        "operationId": "readScanFindings",
+        "tags": ["Security"],
+        "x-required-role": "viewer",
+        "responses": {
+          "200": {
+            "description": "The findings, as they were kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scanId": {
+                      "type": "string"
+                    },
+                    "bytes": {
+                      "type": "string",
+                      "format": "byte",
+                      "description": "Compressed by the editor; the store does not look inside."
+                    }
+                  },
+                  "required": ["scanId", "bytes"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "summary": "Keep what one scan found",
+        "operationId": "keepScanFindings",
+        "tags": ["Security"],
+        "x-required-role": "editor",
+        "description": "Written once, before the scan is added to the security record. A second write is refused with 409.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bytes": {
+                    "type": "string",
+                    "format": "byte"
+                  }
+                },
+                "required": ["bytes"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scanId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["scanId"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/v2/workspaces/{workspaceId}/security/compact": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/WorkspaceId"
+        }
+      ],
+      "post": {
+        "summary": "Replace the security update log with one snapshot",
+        "operationId": "compactWorkspaceSecurity",
+        "tags": ["Security"],
+        "x-required-role": "editor",
+        "responses": {
+          "200": {
+            "description": "Compacted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "security": {
+                      "$ref": "#/components/schemas/WorkspaceSecurity"
+                    }
+                  },
+                  "required": ["security"]
                 }
               }
             },
@@ -7831,6 +8240,24 @@
         },
         "required": ["workspaceId", "version", "updatedAt"],
         "description": "Where a workspace's demos log stands."
+      },
+      "WorkspaceSecurity": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Increases on every accepted write. 0 while the workspace has no security log yet."
+          },
+          "updatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "required": ["workspaceId", "version", "updatedAt"],
+        "description": "Where a workspace's security log stands."
       },
       "Work": {
         "type": "object",

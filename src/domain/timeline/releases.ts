@@ -361,6 +361,8 @@ export interface ReleaseDemoNote {
 export type ReleaseDemoNotes = Record<string, ReleaseDemoNote>;
 
 export const OTHER_WORK = '__other';
+/** Holds the note for the part about security (domain/security). */
+export const SECURITY_WORK = '__security';
 export const MAX_DEMO_NOTE = 2000;
 
 export function parseReleaseDemoNotes(raw: unknown): ReleaseDemoNotes | undefined {
@@ -504,7 +506,12 @@ export const plannedWork = (outline: Pick<ReleaseOutline, 'sections'>): Requirem
 
 /** The outline as Markdown, to paste into notes or an announcement; with
  * the release that comes next, if that is to be told. */
-export function releaseOutlineMarkdown(outline: ReleaseOutline, next?: ReleaseOutline): string {
+export function releaseOutlineMarkdown(
+  outline: ReleaseOutline,
+  next?: ReleaseOutline,
+  /** What is said about security, as Markdown lines. */
+  security: readonly string[] = [],
+): string {
   const { release } = outline;
   const when = (one: ReleaseOutline) =>
     one.shipped
@@ -523,6 +530,7 @@ export function releaseOutlineMarkdown(outline: ReleaseOutline, next?: ReleaseOu
     list(outline.shipped ? 'Slipped' : 'Still open', section.slipped);
   }
   if (outline.sections.length === 0) lines.push('', 'No work ships in this release.');
+  lines.push(...security);
   if (next) {
     lines.push('', `## What's next: ${releaseLabel(next.release)}`, '', when(next));
     list('In it', plannedWork(next));

@@ -20,6 +20,22 @@ American English.
 
 ## [Unreleased]
 
+Upgrade the store together with the editor, security is kept there. There's nothing to run.
+
+### Security
+
+- [MINOR] A workspace can track the services it ships and what their vulnerability scans found. Import Trivy's JSON
+  reports for a release, several at once, and the release shows each service's findings by severity, and which
+  services were not scanned.
+- Select findings to make **Security** tickets of them. Importing again never makes a second ticket, and a closed
+  ticket whose findings are still reported is flagged.
+- Record a decision on a finding: fix planned, not affected, risk accepted or deferred. It stands in later
+  releases until it's changed, and one past its review date is flagged.
+- A release says what is new, carried over and resolved since the one before, and warns before you ship with open
+  critical findings or services not scanned. What a shipped release shows doesn't change afterwards.
+- A release's demo and its Markdown have a **Security** part, which you can turn off.
+- Filter the board and tickets by service, and see a service's findings across releases in the new **Security** tab.
+
 ## [1.10.0] - 2026-12-31
 
 Upgrade the store together with the editor, the new notifications and the workspace's classification come from it. It adds

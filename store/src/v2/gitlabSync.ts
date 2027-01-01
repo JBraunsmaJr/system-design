@@ -113,7 +113,7 @@ interface Ticket {
 
 /** The types that are work whether or not the work says so: the editor
  * brings them (requirementsRegistry.ts). */
-const WORKABLE = new Set(['ticket', 'bug']);
+const WORKABLE = new Set(['ticket', 'bug', 'security']);
 
 function ticketsOf(work: Y.Doc, client: GitlabClient): Map<string, Ticket> {
   const types = work.getMap<unknown>('itemTypes');

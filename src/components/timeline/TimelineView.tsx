@@ -72,6 +72,7 @@ import { MilestonesSection } from './MilestonesSection';
 import { BacklogPanel } from './BacklogPanel';
 import type { BoardCardActions } from './BoardCard';
 import { WhatsNextDialog } from './WhatsNextDialog';
+import { useTrackedServices } from '../security/securityContext';
 import { BoardFilterBar } from './BoardFilterBar';
 import { ProgramIncrementCard } from './ProgramIncrementCard';
 
@@ -105,6 +106,8 @@ interface TimelineViewProps {
   pokerSource?: PlanningPokerSource | null;
   /** The workspace's scrums. Null for a document's board, which has none. */
   scrumSource?: ScrumSource | null;
+  /** A marker to open on. Read once. */
+  initialMilestoneId?: string | null;
 }
 
 const NO_EPIC: readonly string[] = [];
@@ -125,6 +128,7 @@ export function TimelineView({
   comments,
   pokerSource = null,
   scrumSource = null,
+  initialMilestoneId = null,
 }: TimelineViewProps) {
   const workflow = useWorkflow();
   const mergeRequests = useWorkspaceMergeRequests() ?? undefined;
@@ -154,7 +158,8 @@ export function TimelineView({
   );
 
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [selectedMilestoneId, setSelectedMilestoneId] = useState<string | null>(null);
+  const [selectedMilestoneId, setSelectedMilestoneId] = useState<string | null>(initialMilestoneId);
+  const services = useTrackedServices();
   const canEdit = useCanEdit();
   const [isAddingMilestone, setIsAddingMilestone] = useState(false);
   const [addMilestoneDate, setAddMilestoneDate] = useState<string | undefined>(undefined);
@@ -683,7 +688,7 @@ export function TimelineView({
           </div>
         )}
 
-        {(team?.members.length ?? 0) > 0 && (
+        {((team?.members.length ?? 0) > 0 || services.length > 0) && (
           <div className="timeline-view__people-filter" role="group" aria-label="Filter by person">
             <FilterMenu
               label="Assignee"
@@ -703,6 +708,15 @@ export function TimelineView({
               onClear={clearPeople('championIds')}
               emptyText="Nobody on the team yet."
             />
+            {services.length > 0 && (
+              <FilterMenu
+                label="Service"
+                options={services}
+                selected={peopleFilter.serviceIds ?? []}
+                onToggle={togglePerson('serviceIds')}
+                onClear={clearPeople('serviceIds')}
+              />
+            )}
             {isPeopleFilterActive(peopleFilter) && (
               <button
                 type="button"

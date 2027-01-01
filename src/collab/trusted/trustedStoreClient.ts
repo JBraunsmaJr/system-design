@@ -14,6 +14,7 @@ import type { ScrumPosition } from '../../domain/timeline/scrumLive.ts';
 import type { WorkHistoryApi } from './workHistory.ts';
 import { StoreClientError, type StoreClientErrorReason } from '../access/storeErrors.ts';
 import type { DocumentLog } from '../sync/documentSync.ts';
+import type { ScanFindingsLog } from '../stores/yjsSecurityStore.ts';
 
 export type WorkspaceRole = 'viewer' | 'editor' | 'owner';
 
@@ -988,6 +989,25 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
       return logAt(`/workspaces/${id(workspaceId)}/demos`, 'demos');
     },
 
+    /** The update log of a workspace's security record (workspaceSecurity.ts). */
+    workspaceSecurityLog(workspaceId: string): DocumentLog {
+      return logAt(`/workspaces/${id(workspaceId)}/security`, 'security');
+    },
+
+    /** What each of a workspace's scans found, packed (yjsSecurityStore.ts). */
+    workspaceScanFindings(workspaceId: string): ScanFindingsLog {
+      const at = (scanId: string) => `/workspaces/${id(workspaceId)}/security/scans/${id(scanId)}`;
+      return {
+        async read(scanId) {
+          const { body } = await request(at(scanId));
+          return fromBase64(body.bytes as string);
+        },
+        async write(scanId, bytes) {
+          await request(at(scanId), { method: 'PUT', body: { bytes: toBase64(bytes) } });
+        },
+      };
+    },
+
     workspaceTeamLog(workspaceId: string): DocumentLog {
       return logAt(`/workspaces/${id(workspaceId)}/team`, 'team');
     },
@@ -1192,7 +1212,10 @@ export function createTrustedStoreClient(options: TrustedStoreClientOptions) {
   };
 
   /** A log of updates at `path`, whose replies describe it under `key`. */
-  function logAt(path: string, key: 'document' | 'team' | 'work' | 'demos'): DocumentLog {
+  function logAt(
+    path: string,
+    key: 'document' | 'team' | 'work' | 'demos' | 'security',
+  ): DocumentLog {
     type Blob = { kind: string; bytes: string };
     type Described = { version: number };
     return {

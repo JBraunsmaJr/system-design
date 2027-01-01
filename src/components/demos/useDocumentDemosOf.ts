@@ -4,6 +4,7 @@ import {
   newDemo,
   newReleaseSegment,
   withReleaseNext,
+  withReleaseSecurity,
   withSegmentAdded,
   withSegmentUpdated,
 } from '../../domain/demos/demoEditing';
@@ -54,6 +55,7 @@ export function useDocumentDemosOf({
                   releaseId: segment.releaseId,
                   segmentId: segment.id,
                   next: { next: segment.next, nextReleaseId: segment.nextReleaseId },
+                  security: segment.security,
                 },
               ]
             : [],
@@ -62,13 +64,25 @@ export function useDocumentDemosOf({
       open,
       ...(canEdit
         ? {
-            addRelease({ releaseId, next, demoId, title }) {
+            addRelease({ releaseId, next, security, demoId, title }) {
               // The demo as the store has it now, not as this render saw it.
               const existing = store.getSnapshot().demos.find((demo) => demo.id === demoId);
               const demo = existing ?? newDemo(newDemoId('demo'), title, new Date().toISOString());
-              const segment = newReleaseSegment(newDemoId('seg'), releaseId, next);
+              const segment = withReleaseSecurity(
+                newReleaseSegment(newDemoId('seg'), releaseId, next),
+                security !== false,
+              );
               store.setDemo(withSegmentAdded(demo, segment));
               open(demo.id, segment.id);
+            },
+            setReleaseSecurity(demoId, segmentId, shown) {
+              const demo = store.getSnapshot().demos.find((one) => one.id === demoId);
+              if (!demo) return;
+              store.setDemo(
+                withSegmentUpdated(demo, segmentId, (segment) =>
+                  segment.kind === 'plan' ? withReleaseSecurity(segment, shown) : segment,
+                ),
+              );
             },
             setReleaseNext(demoId, segmentId, next) {
               const demo = store.getSnapshot().demos.find((one) => one.id === demoId);

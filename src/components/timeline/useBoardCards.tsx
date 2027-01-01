@@ -2,6 +2,7 @@ import {
   getItemType,
   isBugType,
   isItemWorkable,
+  isSecurityType,
 } from '../../domain/requirements/requirementsRegistry';
 import type {
   RequirementItem,
@@ -61,6 +62,7 @@ export function useBoardCards({
         actions={actions}
         typeColor={type?.color}
         isBug={isBugType(type)}
+        isSecurity={isSecurityType(type)}
         category={
           item.categoryId
             ? requirements.categories.find((c) => c.id === item.categoryId)

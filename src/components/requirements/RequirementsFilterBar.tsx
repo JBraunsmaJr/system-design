@@ -1,5 +1,6 @@
 import { useWorkflow } from './workflowContext';
 import { FilterX } from 'lucide-react';
+import { useTrackedServices } from '../security/securityContext';
 import { FilterMenu } from './FilterMenu';
 import {
   MERGE_REQUEST_OPTIONS,
@@ -52,6 +53,7 @@ export function RequirementsFilterBar({
   totalCount,
 }: RequirementsFilterBarProps) {
   const workflow = useWorkflow();
+  const services = useTrackedServices();
   const toggle = (key: RequirementsFilterKey) => (value: string) =>
     onChange(toggleFilterValue(filter, key, value));
   const clear = (key: RequirementsFilterKey) => () => onChange(clearFilterKey(filter, key));
@@ -109,6 +111,15 @@ export function RequirementsFilterBar({
         onToggle={toggle('championIds')}
         onClear={clear('championIds')}
       />
+      {services.length > 0 && (
+        <FilterMenu
+          label="Service"
+          options={services}
+          selected={filter.serviceIds ?? []}
+          onToggle={toggle('serviceIds')}
+          onClear={clear('serviceIds')}
+        />
+      )}
       {hasMergeRequests && (
         <FilterMenu
           label="Merge requests"

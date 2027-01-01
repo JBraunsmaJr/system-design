@@ -69,6 +69,9 @@ import {
 } from './domain/demos/feedback';
 import { type PlanSources, planToday } from './domain/demos/planViews';
 import { useWorkspaceMarking } from './collab/trusted/useWorkspaceMarking';
+import { useWorkspaceSecurity } from './collab/trusted/useWorkspaceSecurity';
+import { EMPTY_SECURITY_DOCUMENT } from './domain/security/securityTypes';
+import type { SecuritySource } from './components/security/securityContext';
 import { useWorkspaceTeam } from './collab/trusted/useWorkspaceTeam';
 import { documentPlanSource } from './collab/stores/planSource';
 import { withWorkspaceItems } from './collab/stores/workspaceItemsStore';
@@ -144,6 +147,12 @@ const ScenarioExportDialog = lazy(
  */
 /** This page load is a document someone chose to open. Read once. */
 const BOOT_IS_CHOSEN_DOCUMENT = takeOpening(readDocumentParam(globalThis.location?.href ?? ''));
+
+const neverChanges = () => () => {};
+const noSecurity = () => EMPTY_SECURITY_DOCUMENT;
+/** A document only shows its workspace's security record: nothing in it
+ * offers a change that could be refused. */
+const refuseNothing = () => {};
 
 function App() {
   // --- The open document --------------------------------------------------
@@ -736,6 +745,42 @@ ${liveOther.position.demoId}`
     [undo, teamUndo, workUndo],
   );
 
+  // The workspace's security record, to look at: open only while a release
+  // or a demo shows it, since the store holds a read open for each record
+  // followed and a browser has few to give (heldReads.ts).
+  const [securityHolds, setSecurityHolds] = useState(0);
+  const holdSecurity = useCallback(() => {
+    setSecurityHolds((count) => count + 1);
+    return () => setSecurityHolds((count) => count - 1);
+  }, []);
+  const { store: securityStore } = useWorkspaceSecurity({
+    client: imageClient,
+    workspaceId:
+      teamWorkspace?.confirmed && (securityHolds > 0 || viewMode === 'demos' || followingLive)
+        ? teamWorkspace.workspaceId
+        : null,
+    readOnly: true,
+    onRefused: refuseNothing,
+  });
+  const securityRecord = useSyncExternalStore(
+    securityStore ? securityStore.subscribe : neverChanges,
+    securityStore ? securityStore.getSnapshot : noSecurity,
+  );
+  const isInWorkspace = teamWorkspace !== null;
+  const securitySource = useMemo<SecuritySource | null>(
+    () =>
+      isInWorkspace
+        ? {
+            store: securityStore,
+            team: teamSnapshot,
+            merged: mergedMembers,
+            requirements: null,
+            hold: holdSecurity,
+          }
+        : null,
+    [isInWorkspace, securityStore, teamSnapshot, mergedMembers, holdSecurity],
+  );
+
   // What a demo's plan segments show: the plan as it stands, never a copy.
   const demoPlan = useMemo<PlanSources>(
     () => ({
@@ -743,9 +788,16 @@ ${liveOther.position.demoId}`
       programIncrements: programIncrementsSnapshot,
       milestones: milestonesSnapshot,
       team: teamSnapshot,
+      security: securityRecord,
       today: planToday(),
     }),
-    [planNow.requirements, programIncrementsSnapshot, milestonesSnapshot, teamSnapshot],
+    [
+      planNow.requirements,
+      programIncrementsSnapshot,
+      milestonesSnapshot,
+      teamSnapshot,
+      securityRecord,
+    ],
   );
   const canUndo = useSyncExternalStore(undoButtons.subscribe, undoButtons.canUndo);
   const canRedo = useSyncExternalStore(undoButtons.subscribe, undoButtons.canRedo);
@@ -1125,6 +1177,7 @@ ${liveOther.position.demoId}`
       mergeRequests={mergeRequests}
       marking={workspaceMarking}
       canEdit={viewOnlyIn === null}
+      security={securitySource}
     >
       <div className="app">
         {appVersion && <div className="app-version">{appVersion}</div>}

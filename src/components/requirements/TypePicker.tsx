@@ -2,7 +2,8 @@ import { useCanEdit } from './canEditContext';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Briefcase, Check, ChevronDown } from 'lucide-react';
-import { getItemType } from '../../domain/requirements/requirementsRegistry';
+import { isWorkspaceView, useItemPlace } from './itemPlaceContext';
+import { getItemType, typesForDocument } from '../../domain/requirements/requirementsRegistry';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import { useOutsideClick } from '../../common/hooks/useOutsideClick';
 import { usePositionedDropdown } from '../../common/hooks/usePositionedDropdown';
@@ -39,6 +40,7 @@ export function TypePicker({
   onClosed,
 }: TypePickerProps) {
   const canEdit = useCanEdit();
+  const inWorkspaceView = isWorkspaceView(useItemPlace());
   const disabled = isDisabled || !canEdit;
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -46,12 +48,13 @@ export function TypePicker({
 
   const uniqueItemTypes = useMemo(() => {
     const seen = new Set<string>();
-    return doc.itemTypes.filter((t) => {
+    const offered = inWorkspaceView ? doc.itemTypes : typesForDocument(doc.itemTypes);
+    return offered.filter((t) => {
       if (seen.has(t.id)) return false;
       seen.add(t.id);
       return true;
     });
-  }, [doc.itemTypes]);
+  }, [doc.itemTypes, inWorkspaceView]);
 
   const currentType = getItemType(doc, typeId);
 

@@ -11,7 +11,12 @@ export interface DocumentDemos {
     id: string;
     title: string;
     /** The releases it shows, and where in it. */
-    releases: readonly { releaseId: string; segmentId: string; next: ReleaseNext }[];
+    releases: readonly {
+      releaseId: string;
+      segmentId: string;
+      next: ReleaseNext;
+      security?: false;
+    }[];
   }[];
   /** Goes to the Demos tab with that demo chosen, at that segment. */
   open(demoId: string, segmentId?: string): void;
@@ -21,10 +26,14 @@ export interface DocumentDemos {
     releaseId: string;
     /** What it ends on. */
     next: ReleaseNext;
+    /** False to leave security out. */
+    security?: false;
     demoId?: string;
     title: string;
   }): void;
   /** Changes what a release in a demo ends on. Absent like `addRelease`. */
+  /** Shows security in a release in a demo, or leaves it out. */
+  setReleaseSecurity?(demoId: string, segmentId: string, shown: boolean): void;
   setReleaseNext?(demoId: string, segmentId: string, next: ReleaseNext): void;
 }
 

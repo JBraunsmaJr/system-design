@@ -138,6 +138,10 @@ nothing to refresh before a review, and nothing on the stage can change the plan
   - **What's next** ends on another release and the work planned into it. **Next release** is the next version up (after
     1.4.0 that's 1.4.1 or 1.5.0, whichever you have), or the next by date when there are no versions to go by, and it
     follows along when you plan a new one. You can also choose a release, or **Nothing**.
+  - **Show security** adds where the release stands on [vulnerabilities](/guide/workspaces#security): each service, the
+    security work delivered and what is outstanding, by package. It's for a release in a workspace, and on when it has
+    scans. Turned off, security tickets are left out of the release's figures too. An exported demo takes what is
+    still open with it, so check before sending one outside your team.
   - A note on an epic is shown under its beat, and an epic can name another demo to play right after it: the work, then
     the work in action. Set both on the release itself, see [Demo](./timeline). A demo played this way doesn't play
     others in turn.

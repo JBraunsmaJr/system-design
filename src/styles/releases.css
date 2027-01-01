@@ -184,6 +184,11 @@
   color: var(--chrome-text-dim);
 }
 
+.release-demo__next--switch {
+  flex-direction: row;
+  align-items: center;
+}
+
 .release-demo__next .status-picker,
 .release-demo__next .status-picker__trigger {
   max-width: 100%;

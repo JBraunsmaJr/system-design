@@ -7,11 +7,16 @@ import {
   releaseLabel,
   releasesOf,
 } from '../../domain/timeline/releases';
-import { isBugItem, isItemWorkable } from '../../domain/requirements/requirementsRegistry';
+import {
+  isBugItem,
+  isItemWorkable,
+  isSecurityItem,
+} from '../../domain/requirements/requirementsRegistry';
 import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
+import { SecurityTicketFacts } from '../security/SecurityTicketFacts';
 import { ValuePicker } from './ValuePicker';
 import { ReleasePicker } from './ReleasePicker';
 import { releaseIndexFor } from './releaseMenu';
@@ -36,9 +41,9 @@ export function ItemReleaseFields({ doc, item, onUpdateItem }: ItemReleaseFields
   const workable = isItemWorkable(doc, item);
   const epic = !workable && canTargetRelease(doc, item);
   if (!workable && !epic) return null;
-  const bug = isBugItem(doc, item);
+  const bug = isBugItem(doc, item) || isSecurityItem(doc, item);
   if (releasesOf(markers).length === 0) {
-    // A bug always has the place for it, so it reads as a bug from the
+    // A bug, or security work, always has the place for it, so it reads as one from the
     // start; with no release on the plan there is nothing to choose yet.
     return bug && onUpdateItem ? (
       <ValuePicker
@@ -48,7 +53,7 @@ export function ItemReleaseFields({ doc, item, onUpdateItem }: ItemReleaseFields
         placeholder="Found in"
         icon={<Bug size={11} />}
         disabled
-        title="Add a release on the plan to say which one this bug was found in"
+        title="Add a release on the plan to say which one this was found in"
         onChange={() => {}}
       />
     ) : null;
@@ -134,7 +139,7 @@ export function ItemReleaseFields({ doc, item, onUpdateItem }: ItemReleaseFields
           Missed {releaseLabel(release)}
         </span>
       )}
-      {/* Bugs are found in a release. Other work shows it only when it
+      {/* Bugs and vulnerabilities are found in a release. Other work shows it only when it
           already says so, so that nothing recorded is hidden. */}
       {onUpdateItem
         ? (bug ? found || item.foundInReleaseId === undefined : found) && (
@@ -150,6 +155,7 @@ export function ItemReleaseFields({ doc, item, onUpdateItem }: ItemReleaseFields
               Found in {releaseLabel(found)}
             </span>
           )}
+      <SecurityTicketFacts item={item} />
     </>
   );
 }

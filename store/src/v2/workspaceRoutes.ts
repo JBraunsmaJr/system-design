@@ -20,6 +20,7 @@
 import { workspaceAutomation } from './automationRoutes.ts';
 import { workspaceGitlab } from './gitlabRoutes.ts';
 import { workspaceDemos } from './demoRoutes.ts';
+import { workspaceSecurity } from './securityRoutes.ts';
 import { canCreateWorkspace } from '../permissions.ts';
 import { requireRole } from '../workspaces.ts';
 import {
@@ -289,6 +290,11 @@ export async function workspaceRoutes(context: V2Context): Promise<void> {
   // /v2/workspaces/:id/demos, and what is under it
   if (section === 'demos') {
     return workspaceDemos(context, workspaceId);
+  }
+
+  // /v2/workspaces/:id/security, and what is under it
+  if (section === 'security') {
+    return workspaceSecurity(context, workspaceId);
   }
 
   // /v2/workspaces/:id/automation: its service accounts (automationRoutes.ts)

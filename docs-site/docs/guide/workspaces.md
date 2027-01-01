@@ -296,6 +296,8 @@ view**. The view that opens has:
   segment can be any scenario from any document in the workspace, listed
   with its document's name and drawn on that document's diagram. A
   [release](/guide/timeline) in the workspace's view goes into these demos.
+- **Security**: the services the workspace ships, and what was found in them.
+  See [Security](#security).
 - **Documents**: the documents in the workspace, to open one.
 
 Deleting a ticket here deletes it from the workspace. Documents that used it
@@ -313,6 +315,48 @@ to new tickets; existing ones keep their ids, and no number is ever used twice.
 No two workspaces can have the same prefix, including one a workspace used
 before. Workspaces that already shared one keep working, and their settings say
 so. Give each its own.
+
+### Security
+
+Track which services a release ships, which were scanned for vulnerabilities,
+and what is being done about what was found. Editors and owners import scans
+and decide; everyone in the workspace sees the results. The notebook doesn't
+scan anything itself.
+
+1. Scan each service with [Trivy](https://trivy.dev) and save the report as
+   JSON: `trivy image --format json --output orders.json ghcr.io/acme/orders:2.0`.
+2. Open the release and choose **Import scans** under **Security**. Pick the
+   reports, several at once, and confirm the service for each. A name you
+   confirm is remembered for next time.
+
+The **Security** tab lists the services. Rename or archive one there, add names
+it has in scans, link it to components on the workspace's diagrams, and choose
+**History** for its findings in each release.
+
+- **In the release.** Each service shows its latest scan and its findings by
+  severity. **Not scanned** is not the same as nothing found. Choose **Not in
+  this release** for a service that doesn't ship in it. A scan imported by
+  mistake can be removed until the release ships.
+- **New, carried over, resolved.** Compared with the service's last scan for an
+  earlier release. Nobody sets resolved: a finding is resolved when a scan no
+  longer reports it. Scan every severity every time. Comparing a scan of only
+  some severities with a full one shows findings as new or resolved that are not.
+- **Tickets.** Select findings and choose **Create tickets**: one for each
+  service and package. They are numbered like the workspace's other tickets
+  and have a shield. A finding with an open ticket doesn't get another.
+- **Decisions.** Choose the decision on a finding to say **Fix planned**, **Not
+  affected**, **Risk accepted** or **Deferred**, and why. It stands in later
+  releases. Only **Not affected** takes a finding out of the figures.
+- **Shipping.** Critical findings that are open or only planned, and services
+  not scanned, are warned about beside **Mark as shipped**. They don't stop it.
+  A shipped release keeps showing what stood at the end of the day it shipped.
+
+Findings are never written into a document or its file. A
+[demo](/guide/demos#showing-the-plan) or its Markdown is different: once you
+export or copy it, what is still open in your release leaves the workspace with
+it. Turn **Show security** off if it shouldn't.
+
+Removing a scan takes it out of the release; what it found stays on the server.
 
 ### Scrum
 

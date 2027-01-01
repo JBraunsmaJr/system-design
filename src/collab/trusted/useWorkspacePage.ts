@@ -46,6 +46,8 @@ import {
 import { acquireWorkspaceWork, type WorkspaceWork } from './workspaceWork.ts';
 import { openWorkspaceDemos, type WorkspaceDemos } from './workspaceDemos.ts';
 import type { DemosStore } from '../stores/yjsDemosStore.ts';
+import type { SecurityStore } from '../stores/yjsSecurityStore.ts';
+import { useWorkspaceSecurity } from './useWorkspaceSecurity.ts';
 
 export interface UseWorkspacePageOptions {
   storeUrl: string;
@@ -85,6 +87,13 @@ export interface WorkspacePageWork {
    * has answered, or where it keeps none.
    */
   demosStore: DemosStore | null;
+  /** The services it tracks, their scans and what was decided
+   * (workspaceSecurity.ts). Null like the demos. */
+  securityStore: SecurityStore | null;
+  /** The store is too old to keep a security record. */
+  isSecurityUnavailable: boolean;
+  /** Members of the team who turned out to be someone else, and who. */
+  mergedMembers: ReadonlyMap<string, string>;
   undo: UndoButtons | null;
   client: TrustedStoreClient;
 }
@@ -279,12 +288,14 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
       : readOnlyStore(openedDemos.store, refused);
   }, [openedDemos, demosSynced, demosUndo, refused]);
 
+  const security = useWorkspaceSecurity({ client, workspaceId, readOnly, onRefused: refused });
+
   const buttons = useMemo<UndoButtons | null>(() => {
-    const [first, ...others] = [undo, teamUndo, demosUndo].filter(
+    const [first, ...others] = [undo, teamUndo, demosUndo, security.undo].filter(
       (controller) => controller !== null,
     );
     return first ? combineUndo(first, ...others) : null;
-  }, [undo, teamUndo, demosUndo]);
+  }, [undo, teamUndo, demosUndo, security.undo]);
   const stores = useMemo(() => {
     if (!work || unavailable) return null;
     if (!undo || !pool) {
@@ -316,6 +327,9 @@ export function useWorkspacePage(options: UseWorkspacePageOptions): WorkspacePag
     myMemberId,
     accounts,
     demosStore,
+    securityStore: security.store,
+    isSecurityUnavailable: security.isUnavailable,
+    mergedMembers: links.merged,
     undo: buttons,
     client,
   };

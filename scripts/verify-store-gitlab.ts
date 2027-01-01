@@ -834,7 +834,8 @@ try {
         ['AR-1', 'ticket', 'todo'],
         ['AR-2', 'bug', 'todo'],
         ['AR-3', 'epic', undefined],
-        ['AR-4', 'ticket', 'done'],
+        // Security work is linked like any other.
+        ['AR-4', 'security', 'done'],
         ['AR-5', 'ticket', 'todo'],
         ['AR-6', 'ticket', 'todo'],
       ] as const) {

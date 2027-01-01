@@ -19,6 +19,8 @@ import type {
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
 import { isDone, isUnderWay, resolveStatus } from '../../domain/requirements/workflow';
+import { releaseSecurityOf, shippingConcerns } from '../../domain/security/releaseSecurity';
+import { useSecurity } from '../security/securityContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import { MenuPicker } from '../requirements/MenuPicker';
 import { releaseOptions } from '../requirements/releaseMenu';
@@ -52,6 +54,12 @@ export function ReleaseSection({
   onOpenDemo,
 }: ReleaseSectionProps) {
   const workflow = useWorkflow();
+  const security = useSecurity()?.security;
+  const concerns = useMemo(
+    () =>
+      security && !isShipped(release) ? shippingConcerns(releaseSecurityOf(security, release)) : [],
+    [security, release],
+  );
   const index = useMemo(() => buildReleaseIndex(doc, markers), [doc, markers]);
   const summary = useMemo(
     () => summarizeRelease(doc, index, workflow, release),
@@ -195,6 +203,13 @@ export function ReleaseSection({
           )
         )}
       </div>
+
+      {onUpdateMilestone && concerns.length > 0 && (
+        <div className="release-section__flag" role="status" data-shipping-concerns>
+          <AlertTriangle size={14} />
+          <span>Before you ship: {concerns.join(' ')}</span>
+        </div>
+      )}
 
       <p className="milestone-detail-modal__info-hint" data-release-summary>
         {summary.items.length === 0

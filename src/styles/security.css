@@ -1,0 +1,251 @@
+/* Security: the services a workspace tracks, and where a release stands on
+ * what their scans found (components/security). */
+
+.severity-counts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.severity-pill {
+  --severity: var(--chrome-text-dim);
+  display: inline-flex;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--severity) 45%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--severity) 10%, transparent);
+  color: color-mix(in srgb, var(--severity) 75%, var(--white));
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.severity-pill--critical {
+  --severity: var(--danger);
+}
+
+.severity-pill--high,
+.severity-pill--unscanned {
+  --severity: var(--warning);
+}
+
+.severity-pill--medium {
+  --severity: var(--info);
+}
+
+.severity-pill--none {
+  --severity: var(--success);
+}
+
+.security-hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--chrome-text-dim);
+  line-height: 1.5;
+}
+
+.security-problem {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: color-mix(in srgb, var(--warning) 80%, var(--white));
+}
+
+.security-grow {
+  flex: 1;
+  min-width: 160px;
+}
+
+.security-dialog .security-hint,
+.security-dialog .security-problem {
+  margin-bottom: 8px;
+}
+
+.security-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: var(--text-sm);
+}
+
+.security-field > span:first-child {
+  flex: 0 0 120px;
+  color: var(--chrome-text-dim);
+}
+
+.security-field--tall {
+  align-items: flex-start;
+}
+
+.security-field--tall textarea {
+  flex: 1;
+  resize: vertical;
+}
+
+.security-input {
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 4px 8px;
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.security-choose-files {
+  align-self: flex-start;
+}
+
+.security-files,
+.security-history,
+.security-services,
+.security-tab__services {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-file,
+.security-service {
+  padding: 8px 0;
+  border-top: 1px solid var(--chrome-border);
+}
+
+.security-file__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.security-dialog .security-file__name .security-hint {
+  margin-bottom: 0;
+}
+
+.security-history li {
+  padding: 6px 0;
+  font-size: var(--text-sm);
+}
+
+.security-history p {
+  margin: 2px 0 0;
+}
+
+.security-service__row,
+.security-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.security-service__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  background: none;
+  border: none;
+  color: var(--chrome-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.security-service__toggle:disabled {
+  cursor: default;
+}
+
+.security-service__toggle:disabled svg {
+  visibility: hidden;
+}
+
+.security-service > .security-hint,
+.security-service__detail {
+  padding-left: 17px;
+}
+
+.security-chosen {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: var(--chrome-bg-raised);
+  font-size: var(--text-sm);
+}
+
+.security-table-wrap {
+  overflow-x: auto;
+}
+
+.security-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+
+.security-table th {
+  color: var(--chrome-text-dim);
+  font-weight: 600;
+}
+
+.security-table th,
+.security-table td {
+  padding: 5px 8px 5px 0;
+  border-bottom: 1px solid var(--chrome-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.security-table a {
+  color: var(--accent);
+}
+
+.security-new {
+  margin-left: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.security-due {
+  display: block;
+  color: color-mix(in srgb, var(--warning) 80%, var(--white));
+}
+
+/* Not the backdrop of a dialog opened from here, which covers the page. */
+.security-tab > :not(.modal-overlay) {
+  max-width: 860px;
+}
+
+.security-tab__services {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.security-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-pill);
+  color: var(--chrome-text);
+  font-size: var(--text-xs);
+}
+
+button.security-chip,
+.security-chip button {
+  cursor: pointer;
+}
+
+.security-chip button {
+  display: inline-flex;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--chrome-text-dim);
+}

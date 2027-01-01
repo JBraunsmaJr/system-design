@@ -417,6 +417,26 @@ async function run(label: string, backend: Backend) {
         body: { bytes: b64('tamper') },
         needs: 'editor',
       },
+      { method: 'GET', path: `/workspaces/${A}/security`, needs: 'viewer' },
+      { method: 'GET', path: `/workspaces/${A}/security/updates?since=0`, needs: 'viewer' },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/security/updates`,
+        body: { bytes: b64('tamper') },
+        needs: 'editor',
+      },
+      {
+        method: 'POST',
+        path: `/workspaces/${A}/security/compact`,
+        body: { bytes: b64('tamper') },
+        needs: 'editor',
+      },
+      {
+        method: 'PUT',
+        path: `/workspaces/${A}/security/scans/scan-1`,
+        body: { bytes: b64('tamper') },
+        needs: 'editor',
+      },
       { method: 'GET', path: `/documents/${D1}/images/${'0'.repeat(64)}`, needs: 'viewer' },
       { method: 'PUT', path: `/documents/${D1}/images/${'0'.repeat(64)}`, needs: 'editor' },
       {
@@ -566,6 +586,17 @@ async function run(label: string, backend: Backend) {
           (w) => w.name !== 'V2T Sneaky',
         ),
       'and no workspace was created',
+    );
+    const scan = `/workspaces/${A}/security/scans/scan-once`;
+    const noScan = await call(vic, 'GET', scan);
+    const kept = await call(ed, 'PUT', scan, { bytes: b64('found') });
+    const rewritten = await call(ed, 'PUT', scan, { bytes: b64('changed') });
+    check(
+      noScan.status === 404 &&
+        kept.status === 201 &&
+        rewritten.status === 409 &&
+        (await call(vic, 'GET', scan)).body.bytes === b64('found'),
+      'what a scan found is kept once, and never changed',
     );
     const denied = audit.all().filter((entry) => entry.outcome === 'denied');
     check(

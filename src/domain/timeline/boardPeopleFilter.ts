@@ -26,6 +26,8 @@ export interface BoardPeopleFilter {
   assigneeIds: readonly string[];
   /** Team member ids. Empty means any champion, or none. */
   championIds: readonly string[];
+  /** Tracked services (domain/security). Empty or absent means any, or none. */
+  serviceIds?: readonly string[];
 }
 
 export type BoardPeopleFilterKey = keyof BoardPeopleFilter;
@@ -33,7 +35,11 @@ export type BoardPeopleFilterKey = keyof BoardPeopleFilter;
 export const EVERYONE: BoardPeopleFilter = { assigneeIds: [], championIds: [] };
 
 export function isPeopleFilterActive(filter: BoardPeopleFilter): boolean {
-  return filter.assigneeIds.length > 0 || filter.championIds.length > 0;
+  return (
+    filter.assigneeIds.length > 0 ||
+    filter.championIds.length > 0 ||
+    (filter.serviceIds?.length ?? 0) > 0
+  );
 }
 
 function idList(value: unknown): string[] {
@@ -48,8 +54,13 @@ function idList(value: unknown): string[] {
 /** Anything that is not a well-formed filter becomes "everyone". */
 export function normalizeBoardPeopleFilter(value: unknown): BoardPeopleFilter {
   if (!value || typeof value !== 'object') return EVERYONE;
-  const { assigneeIds, championIds } = value as Record<string, unknown>;
-  const filter = { assigneeIds: idList(assigneeIds), championIds: idList(championIds) };
+  const { assigneeIds, championIds, serviceIds } = value as Record<string, unknown>;
+  const services = idList(serviceIds);
+  const filter = {
+    assigneeIds: idList(assigneeIds),
+    championIds: idList(championIds),
+    ...(services.length > 0 ? { serviceIds: services } : {}),
+  };
   return isPeopleFilterActive(filter) ? filter : EVERYONE;
 }
 
@@ -59,7 +70,7 @@ export function togglePeopleFilterValue(
   key: BoardPeopleFilterKey,
   value: string,
 ): BoardPeopleFilter {
-  const current = filter[key];
+  const current = filter[key] ?? [];
   const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
   return { ...filter, [key]: next };
 }
@@ -92,6 +103,7 @@ export function peopleFilteredItemIds(
   const requirementsFilter = {
     assigneeIds: [...filter.assigneeIds],
     championIds: [...filter.championIds],
+    serviceIds: [...(filter.serviceIds ?? [])],
   };
   return new Set(
     doc.items.filter((i) => itemMatchesFilter(i, requirementsFilter, context)).map((i) => i.id),

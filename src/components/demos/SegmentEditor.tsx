@@ -4,6 +4,7 @@ import {
   releaseNextOptions,
   scenarioOptionLabel,
   withReleaseNext,
+  withReleaseSecurity,
 } from '../../domain/demos/demoEditing';
 import { useWorkspaceScenarios } from './stage/workspaceScenariosContext';
 import { type ChangeEvent, type MouseEvent, useMemo, useRef, useState } from 'react';
@@ -936,6 +937,7 @@ function PlanEditor({
         releaseId: _release,
         next: _next,
         nextReleaseId: _nextRelease,
+        security: _security,
         trendOf: _trendOf,
         last: _last,
         ...rest
@@ -1034,6 +1036,17 @@ function PlanEditor({
               ))}
             </select>
           </Field>
+          {(segment.security === false || (view.view === 'release' && view.security)) && (
+            <label className="demo-check">
+              <input
+                type="checkbox"
+                checked={segment.security !== false}
+                disabled={readOnly}
+                onChange={(e) => onChange((s) => withReleaseSecurity(s, e.target.checked))}
+              />
+              <span>Show security: scans, security tickets and what is outstanding</span>
+            </label>
+          )}
         </>
       )}
 

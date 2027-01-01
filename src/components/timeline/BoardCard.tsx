@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { AlertTriangle, ArrowRight, Bug } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Bug, ShieldAlert } from 'lucide-react';
 import type {
   RequirementCategory,
   RequirementItem,
@@ -28,6 +28,7 @@ export interface BoardCardProps {
   actions: BoardCardActions;
   typeColor?: string;
   isBug: boolean;
+  isSecurity: boolean;
   category?: RequirementCategory;
   priority?: WorkPriorityLevel;
   parentEpic?: RequirementItem;
@@ -120,6 +121,7 @@ export const BoardCard = memo(function BoardCard({
   actions,
   typeColor,
   isBug,
+  isSecurity,
   category,
   priority,
   parentEpic,
@@ -176,6 +178,7 @@ export const BoardCard = memo(function BoardCard({
           }}
         >
           {isBug && <Bug size={10} aria-label="Bug" />}
+          {isSecurity && <ShieldAlert size={10} aria-label="Security" />}
           {item.id}
         </span>
         {parentEpic && (

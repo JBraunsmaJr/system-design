@@ -82,7 +82,7 @@ import {
   type RequirementsTableRow,
   type RequirementsTableSection,
 } from './RequirementsTable';
-import { isItemWorkable } from '../../domain/requirements/requirementsRegistry';
+import { isItemWorkable, typesForDocument } from '../../domain/requirements/requirementsRegistry';
 import {
   computeCoverage,
   type RequirementsCoverage,
@@ -1444,7 +1444,7 @@ export function RequirementsView({
                 )}
               </div>
               <AddItemDropdown
-                itemTypes={doc.itemTypes}
+                itemTypes={isTickets ? doc.itemTypes : typesForDocument(doc.itemTypes)}
                 onAddItem={onAddItem}
                 onOpenManageTypes={() => setIsManagingTypes(true)}
                 itemCountsByType={itemCountsByType}
