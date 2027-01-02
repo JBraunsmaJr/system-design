@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Check, PackageCheck, Presentation, Undo2, X } from 'lucide-react';
+import { CollapsibleSection } from '../../common/components/CollapsibleSection';
 import type { Milestone } from '../../domain/timeline/milestones';
 import { getMilestoneRelatedItemIds } from '../../domain/timeline/milestones';
 import {
@@ -18,12 +19,13 @@ import type {
   RequirementItem,
   RequirementsDocument,
 } from '../../domain/requirements/requirementsTypes';
-import { isDone, isUnderWay, resolveStatus } from '../../domain/requirements/workflow';
+import { isClosed, isDone, isUnderWay, resolveStatus } from '../../domain/requirements/workflow';
 import { releaseSecurityOf, shippingConcerns } from '../../domain/security/releaseSecurity';
 import { useSecurity } from '../security/securityContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import { MenuPicker } from '../requirements/MenuPicker';
 import { releaseOptions } from '../requirements/releaseMenu';
+import { WorkList } from './WorkList';
 
 interface ReleaseSectionProps {
   release: Milestone;
@@ -85,6 +87,7 @@ export function ReleaseSection({
     );
   }, [doc, index, release]);
 
+  const foundOpen = summary.foundIn.filter((item) => !isClosed(workflow, item)).length;
   const shippedAt = parseShippedAt(release.shippedAt);
   const others = releaseOptions(markers.filter((marker) => marker.id !== release.id)).filter(
     (option) => option.group === 'Planned',
@@ -211,20 +214,26 @@ export function ReleaseSection({
         </div>
       )}
 
-      <p className="milestone-detail-modal__info-hint" data-release-summary>
-        {summary.items.length === 0
-          ? 'No work ships in this release yet.'
-          : `${summary.done.length} of ${summary.items.length} done` +
-            (summary.points > 0 ? ` · ${summary.donePoints} of ${summary.points} pts` : '') +
-            (summary.dropped.length > 0 ? ` · ${summary.dropped.length} dropped` : '')}
-        {summary.shipped && summary.done.length > 0 && ` · ${summary.done.length} delivered`}
-        {summary.waited &&
-          ` · done to shipped: ${days(summary.waited.median)} typical, ${days(summary.waited.longest)} longest` +
-            (summary.waited.counted < summary.done.length
-              ? ` (of the ${summary.waited.counted} with a recorded finish)`
-              : '')}
-        {summary.foundIn.length > 0 && ` · ${summary.foundIn.length} found in this release`}
-      </p>
+      {summary.items.length === 0 && (
+        <p className="milestone-detail-modal__info-hint" data-release-summary>
+          No work ships in this release yet.
+        </p>
+      )}
+      {summary.waited && (
+        <p className="milestone-detail-modal__info-hint">
+          Done to shipped: {days(summary.waited.median)} typical, {days(summary.waited.longest)}{' '}
+          longest
+          {summary.waited.counted < summary.done.length &&
+            ` (of the ${summary.waited.counted} with a recorded finish)`}
+          .
+        </p>
+      )}
+      {!isShipped(release) && summary.items.length > 0 && summary.open.length === 0 && (
+        <p className="milestone-detail-modal__info-hint">
+          Everything in this release is closed. It is delivered once the release is marked as
+          shipped.
+        </p>
+      )}
 
       {summary.shipped && summary.open.length > 0 && (
         <div className="release-section__flag" role="status">
@@ -248,27 +257,6 @@ export function ReleaseSection({
         </div>
       )}
 
-      {summary.items.length > 0 && (
-        <ul className="milestone-detail-modal__work-list" aria-label="Work in this release">
-          {[...summary.open, ...summary.done, ...summary.dropped].map((item) =>
-            row(
-              item,
-              onUpdateItems && (
-                <button
-                  type="button"
-                  className="milestone-detail-modal__remove-work-btn"
-                  onClick={() => takeOut(item)}
-                  title={`Take ${item.id} out of this release`}
-                  aria-label={`Take ${item.id} out of this release`}
-                >
-                  <X size={13} />
-                </button>
-              ),
-            ),
-          )}
-        </ul>
-      )}
-
       {onUpdateItems && associated.length > 0 && (
         <button
           type="button"
@@ -283,37 +271,69 @@ export function ReleaseSection({
         </button>
       )}
 
+      {summary.items.length > 0 && (
+        <CollapsibleSection
+          title="In this release"
+          startsOpen
+          summary={
+            <span data-release-summary>
+              {`${summary.done.length} of ${summary.items.length} done` +
+                (summary.points > 0 ? ` · ${summary.donePoints} of ${summary.points} pts` : '') +
+                (summary.dropped.length > 0 ? ` · ${summary.dropped.length} dropped` : '') +
+                (summary.shipped && summary.done.length > 0
+                  ? ` · ${summary.done.length} delivered`
+                  : '')}
+            </span>
+          }
+        >
+          <WorkList
+            label="Work in this release"
+            items={[...summary.open, ...summary.done, ...summary.dropped]}
+          >
+            {(item) =>
+              row(
+                item,
+                onUpdateItems && (
+                  <button
+                    type="button"
+                    className="milestone-detail-modal__remove-work-btn"
+                    onClick={() => takeOut(item)}
+                    title={`Take ${item.id} out of this release`}
+                    aria-label={`Take ${item.id} out of this release`}
+                  >
+                    <X size={13} />
+                  </button>
+                ),
+              )
+            }
+          </WorkList>
+        </CollapsibleSection>
+      )}
+
       {summary.foundIn.length > 0 && (
-        <>
-          <h4 className="release-section__subtitle">Found in this release</h4>
-          <ul className="milestone-detail-modal__work-list" aria-label="Found in this release">
-            {summary.foundIn.map((item) => row(item, null))}
-          </ul>
-        </>
+        <CollapsibleSection
+          title="Found in this release"
+          summary={`${summary.foundIn.length} ${summary.foundIn.length === 1 ? 'ticket' : 'tickets'} · ${
+            foundOpen > 0 ? `${foundOpen} still open` : 'all closed'
+          }`}
+        >
+          <WorkList label="Found in this release" items={summary.foundIn}>
+            {(item) => row(item, null)}
+          </WorkList>
+        </CollapsibleSection>
       )}
 
       {onUpdateItems && unassigned.length > 0 && (
-        <>
-          <div className="release-section__unassigned-header">
-            <h4 className="release-section__subtitle">
-              Done, with no release ({unassigned.length})
-            </h4>
-            <button
-              type="button"
-              className="milestone-detail-modal__link-action"
-              onClick={() =>
-                setChosen(
-                  picked.length === unassigned.length
-                    ? new Set()
-                    : new Set(unassigned.map((item) => item.id)),
-                )
-              }
-            >
-              {picked.length === unassigned.length ? 'Select none' : 'Select all'}
-            </button>
-          </div>
-          <ul className="milestone-detail-modal__work-list" aria-label="Done, with no release">
-            {unassigned.map((item) =>
+        <CollapsibleSection
+          title="Done, with no release"
+          summary={`${unassigned.length} to sort out`}
+          isWarning
+        >
+          <p className="milestone-detail-modal__info-hint">
+            Finished work that names no release. Add it to this one, or say it ships in none.
+          </p>
+          <WorkList label="Done, with no release" items={unassigned}>
+            {(item) =>
               row(
                 item,
                 <input
@@ -327,10 +347,25 @@ export function ReleaseSection({
                     setChosen(next);
                   }}
                 />,
-              ),
-            )}
-          </ul>
+              )
+            }
+          </WorkList>
           <div className="release-section__unassigned-actions">
+            <button
+              type="button"
+              className="milestone-detail-modal__add-work-btn"
+              onClick={() =>
+                setChosen(
+                  picked.length === unassigned.length
+                    ? new Set()
+                    : new Set(unassigned.map((item) => item.id)),
+                )
+              }
+            >
+              {picked.length === unassigned.length
+                ? 'Select none'
+                : `Select all ${unassigned.length}`}
+            </button>
             <button
               type="button"
               className="milestone-detail-modal__add-work-btn"
@@ -359,13 +394,7 @@ export function ReleaseSection({
               <span>No release</span>
             </button>
           </div>
-        </>
-      )}
-      {!isShipped(release) && summary.items.length > 0 && summary.open.length === 0 && (
-        <p className="milestone-detail-modal__info-hint">
-          Everything in this release is closed. It is delivered once the release is marked as
-          shipped.
-        </p>
+        </CollapsibleSection>
       )}
     </div>
   );

@@ -22,6 +22,11 @@ American English.
 
 Upgrade the store together with the editor, security is kept there. There's nothing to run.
 
+### Releases
+
+- A release's lists are in boxes you open and close: what's in it, what was found in it, and finished work with no
+  release. Each says how much is in it, and shows 10 at a time.
+
 ### Security
 
 - [MINOR] A workspace can track the services it ships and what their vulnerability scans found. Import Trivy's JSON

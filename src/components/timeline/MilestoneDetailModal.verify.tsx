@@ -72,21 +72,31 @@ const mockDoc: RequirementsDocument = {
 
   const updates: Array<{ id: string; patch: Partial<Omit<Milestone, 'id'>> }> = [];
 
-  const html = renderToStaticMarkup(
-    React.createElement(MilestoneDetailModal, {
-      milestone,
-      doc: mockDoc,
-      onClose: () => {},
-      onUpdateMilestone: (id, patch) => updates.push({ id, patch }),
-      onDeleteMilestone: () => {},
-    }),
-  );
+  const htmlOf = (shown: Milestone) =>
+    renderToStaticMarkup(
+      React.createElement(MilestoneDetailModal, {
+        milestone: shown,
+        doc: mockDoc,
+        onClose: () => {},
+        onUpdateMilestone: (id, patch) => updates.push({ id, patch }),
+        onDeleteMilestone: () => {},
+      }),
+    );
+  const html = htmlOf({ ...milestone, type: 'deadline' });
+  /** The header of what is associated: whether it is open, and its count. */
+  const header = (of: string) =>
+    /aria-expanded="(\w+)"[^>]*>(?:(?!<\/button>).)*Associated Requirement Items &amp; Epics<\/span><span[^>]*>([^<]*)/
+      .exec(of.slice(of.lastIndexOf('<section')))
+      ?.slice(1)
+      .join();
 
   assert(html.includes('Release 2.4'), 'Milestone title is rendered');
   assert(html.includes('T-1'), 'Related workable item T-1 is rendered');
+  assert(header(html) === 'true,1', 'Related work items count is 1');
+  const release = htmlOf(milestone);
   assert(
-    html.includes('Associated Requirement Items &amp; Epics (1)'),
-    'Related work items count is 1',
+    header(release) === 'false,1' && !release.includes('T-1'),
+    'A release starts with them closed, and still says how many there are',
   );
 }
 
@@ -94,7 +104,7 @@ const mockDoc: RequirementsDocument = {
 {
   let currentMilestone: Milestone = {
     id: 'm-1',
-    type: 'release',
+    type: 'deadline',
     name: 'Release 2.4',
     scheduledAt: '2026-09-30',
     relatedWorkableItemIds: [],
@@ -151,7 +161,8 @@ const mockDoc: RequirementsDocument = {
   );
 
   assert(
-    html.includes('Associated Requirement Items &amp; Epics (3)'),
+    ['T-1', 'T-2', 'T-3'].every((id) => html.includes(id)) &&
+      /Epics<\/span><span[^>]*>3</.test(html),
     'Modal displays all 3 selected related items',
   );
   assert(html.includes('View Item'), 'View Item buttons are rendered for associated items');
@@ -161,7 +172,7 @@ const mockDoc: RequirementsDocument = {
 {
   const milestone: Milestone = {
     id: 'm-1',
-    type: 'release',
+    type: 'deadline',
     name: 'Release 2.4',
     scheduledAt: '2026-09-30',
     relatedWorkableItemIds: ['T-1'],

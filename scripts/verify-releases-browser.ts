@@ -49,10 +49,22 @@ const SEARCH = 'Search v3';
 const BIG = 'Everything at once';
 
 const chip = (p: Page, name: string) => p.locator(`.milestones-section__chip:has-text("${name}")`);
-const inRelease = (p: Page) =>
-  p.$$eval('.release-section [aria-label="Work in this release"] [data-release-item]', (rows) =>
-    rows.map((row) => row.getAttribute('data-release-item') ?? ''),
+/** Opens one of the release's lists, all of it. */
+const showList = async (p: Page, title: string, label = title) => {
+  const box = p.locator(`[data-section="${title}"]`);
+  if ((await box.count()) === 0) return;
+  const toggle = box.locator('.collapsible-section__toggle');
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  const more = box.locator(`[aria-label="Show more: ${label}"]`);
+  while ((await more.count()) > 0) await more.click();
+};
+const inRelease = async (p: Page) => {
+  await showList(p, 'In this release', 'Work in this release');
+  return p.$$eval(
+    '.release-section [aria-label="Work in this release"] [data-release-item]',
+    (rows) => rows.map((row) => row.getAttribute('data-release-item') ?? ''),
   );
+};
 const summary = async (p: Page) =>
   (await p.textContent('.release-section [data-release-summary]')) ?? '';
 
@@ -188,6 +200,15 @@ async function run() {
     console.log('\n=== Done work with no release ===');
     const waiting = () =>
       p.locator('.release-section [aria-label="Done, with no release"] [data-release-item]');
+    const box = p.locator('[data-section="Done, with no release"]');
+    check(
+      (await waiting().count()) === 0 && /\d+ to sort out/.test((await box.textContent()) ?? ''),
+      'closed to begin with, its header says how much is in it',
+    );
+    await box.locator('.collapsible-section__toggle').click();
+    check((await waiting().count()) <= 10, 'opened, it starts with no more than ten');
+    await showList(p, 'Done, with no release');
+    await shot('01-lists');
     const before = await waiting().count();
     check(before > 1, `done work with no release is listed (${before})`);
     const excluded = (await waiting().first().getAttribute('data-release-item'))!;
@@ -234,7 +255,11 @@ async function run() {
       'the day it shipped is today, and can be changed',
     );
     await shot('02-shipped');
-    await p.click('.release-section [data-release-item="TICKET-2"] button:has-text("View Item")');
+    await inRelease(p);
+    await p
+      .locator('[aria-label="Work in this release"] [data-release-item="TICKET-2"]')
+      .getByRole('button', { name: 'View Item' })
+      .click();
     await p.waitForSelector('.requirement-detail-modal');
     check(
       (await p.locator('.requirement-detail-modal [data-delivered="TICKET-2"]').count()) === 1,
@@ -271,6 +296,7 @@ async function run() {
 
     console.log('\n=== Open work when a release ships ===');
     await openRelease(p, GA);
+    await showList(p, 'Found in this release');
     check(
       await eventually(
         async () =>
@@ -313,6 +339,7 @@ async function run() {
     );
 
     console.log('\n=== An epic ships in pieces ===');
+    await showList(p, 'Associated Requirement Items & Epics', 'Associated items');
     await p.click(
       '.milestone-detail-modal__work-row[title^="EPIC-3"] button:has-text("View Item")',
     );

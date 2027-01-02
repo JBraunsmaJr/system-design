@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, ListPlus, Scale, Upload, X } from 'lucide-react';
+import { CollapsibleSection } from '../../common/components/CollapsibleSection';
 import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
 import { releaseSecurityOf, type ServiceSecurity } from '../../domain/security/releaseSecurity';
 import { countsInWords } from '../../domain/security/releaseSecurityDemo';
@@ -208,26 +209,6 @@ export function ReleaseSecuritySection({
 
   return (
     <div className="milestone-detail-modal__section security-section">
-      <div className="milestone-detail-modal__section-header">
-        <h3 className="milestone-detail-modal__section-title">Security</h3>
-        {canChange && (
-          <button
-            type="button"
-            className="milestone-detail-modal__add-work-btn"
-            onClick={() => setDialog('import')}
-          >
-            <Upload size={13} />
-            <span>Import scans</span>
-          </button>
-        )}
-      </div>
-      <p className="milestone-detail-modal__info-hint">
-        {view.services.length === 0
-          ? 'No services are tracked yet. Import a scan to add one.'
-          : 'What the latest scan of each service found.'}
-        {view.atShipping &&
-          ` When it shipped: ${countsInWords(view.atShipping) || 'nothing'} outstanding.`}
-      </p>
       <SettledTickets
         shown={shown}
         doc={doc}
@@ -262,52 +243,86 @@ export function ReleaseSecuritySection({
           </span>
         </div>
       )}
-      {view.services.length > 0 && (
-        <ul className="security-services" aria-label="Security by service">
-          {view.services.map(serviceRow)}
-        </ul>
-      )}
-      {picked.length > 0 && (
-        <div className="release-section__unassigned-actions security-chosen">
-          <span>{picked.length} selected</span>
-          <button
-            type="button"
-            className="milestone-detail-modal__add-work-btn"
-            onClick={() => setDialog('tickets')}
-          >
-            <ListPlus size={13} />
-            <span>Create tickets</span>
-          </button>
-          <button
-            type="button"
-            className="milestone-detail-modal__add-work-btn"
-            onClick={() => setDeciding(picked)}
-          >
-            <Scale size={13} />
-            <span>Decide</span>
-          </button>
-        </div>
-      )}
-      {leftOut.length > 0 && (
+      <CollapsibleSection
+        title="Security"
+        startsOpen
+        summary={
+          view.isLoading ? (
+            'Findings are loading...'
+          ) : (
+            <>
+              {view.hasScans && <SeverityCounts counts={view.counts} />}
+              {view.notScanned.length > 0 && `${view.notScanned.length} not scanned`}
+            </>
+          )
+        }
+        actions={
+          canChange && (
+            <button
+              type="button"
+              className="milestone-detail-modal__add-work-btn"
+              onClick={() => setDialog('import')}
+            >
+              <Upload size={13} />
+              <span>Import scans</span>
+            </button>
+          )
+        }
+      >
         <p className="milestone-detail-modal__info-hint">
-          Not in this release:{' '}
-          {leftOut.map((service) => (
-            <span key={service.id}>
-              {service.name}{' '}
-              {canChange && (
-                <button
-                  type="button"
-                  className="milestone-detail-modal__link-action"
-                  aria-label={`Include ${service.name} in this release`}
-                  onClick={() => store.setExpected(release.id, service.id, true)}
-                >
-                  Include
-                </button>
-              )}
-            </span>
-          ))}
+          {view.services.length === 0
+            ? 'No services are tracked yet. Import a scan to add one.'
+            : 'What the latest scan of each service found.'}
+          {view.atShipping &&
+            ` When it shipped: ${countsInWords(view.atShipping) || 'nothing'} outstanding.`}
         </p>
-      )}
+        {view.services.length > 0 && (
+          <ul className="security-services" aria-label="Security by service">
+            {view.services.map(serviceRow)}
+          </ul>
+        )}
+        {picked.length > 0 && (
+          <div className="release-section__unassigned-actions security-chosen">
+            <span>{picked.length} selected</span>
+            <button
+              type="button"
+              className="milestone-detail-modal__add-work-btn"
+              onClick={() => setDialog('tickets')}
+            >
+              <ListPlus size={13} />
+              <span>Create tickets</span>
+            </button>
+            <button
+              type="button"
+              className="milestone-detail-modal__add-work-btn"
+              onClick={() => setDeciding(picked)}
+            >
+              <Scale size={13} />
+              <span>Decide</span>
+            </button>
+          </div>
+        )}
+        {leftOut.length > 0 && (
+          <p className="milestone-detail-modal__info-hint">
+            Not in this release:{' '}
+            {leftOut.map((service) => (
+              <span key={service.id}>
+                {service.name}{' '}
+                {canChange && (
+                  <button
+                    type="button"
+                    className="milestone-detail-modal__link-action"
+                    aria-label={`Include ${service.name} in this release`}
+                    onClick={() => store.setExpected(release.id, service.id, true)}
+                  >
+                    Include
+                  </button>
+                )}
+              </span>
+            ))}
+          </p>
+        )}
+      </CollapsibleSection>
 
       {dialog === 'import' && (
         <ImportScansDialog

@@ -5,6 +5,8 @@ import { isRelease } from '../../domain/timeline/releases';
 import { useMarkers } from '../requirements/releasesContext';
 import { ReleaseSecuritySection } from '../security/ReleaseSecuritySection';
 import { ReleaseSection } from './ReleaseSection';
+import { WorkList } from './WorkList';
+import { CollapsibleSection } from '../../common/components/CollapsibleSection';
 import { useWorkflow } from '../requirements/workflowContext';
 import { isDone, isUnderWay, resolveStatus } from '../../domain/requirements/workflow';
 import { useState, useEffect, useMemo } from 'react';
@@ -94,6 +96,9 @@ export function MilestoneDetailModal({
   const [color, setColor] = useState(milestone.color ?? '');
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [workableSearch, setWorkableSearch] = useState('');
+  /** Whether what is associated is shown. Until someone says: a release has
+   * its own work to show first. */
+  const [showsAssociated, setShowsAssociated] = useState<boolean>();
   const [isAddingWork, setIsAddingWork] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [showDemo, setShowDemo] = useState(false);
@@ -463,26 +468,28 @@ export function MilestoneDetailModal({
         )}
 
         {/* Associated Items section (FR-005, FR-007, AC-005, DR-005, DR-006) */}
-        <div className="milestone-detail-modal__section">
-          <div className="milestone-detail-modal__section-header">
-            <h3 className="milestone-detail-modal__section-title">
-              Associated Requirement Items & Epics ({relatedItems.length})
-            </h3>
-            {canEdit && (
+        <CollapsibleSection
+          title="Associated Requirement Items & Epics"
+          summary={relatedItems.length > 0 ? String(relatedItems.length) : 'None'}
+          open={showsAssociated ?? !isRelease(milestone)}
+          onToggle={setShowsAssociated}
+          actions={
+            canEdit && (
               <button
                 type="button"
                 className={`milestone-detail-modal__add-work-btn${isAddingWork ? ' is-active' : ''}`}
                 onClick={() => {
                   setIsAddingWork(!isAddingWork);
                   if (isAddingWork) setWorkableSearch('');
+                  else setShowsAssociated(true);
                 }}
               >
                 {isAddingWork ? <Check size={13} /> : <Plus size={13} />}
                 <span>{isAddingWork ? 'Done' : 'Add Associated Item'}</span>
               </button>
-            )}
-          </div>
-
+            )
+          }
+        >
           <p className="milestone-detail-modal__info-hint">
             Requirement items, Epics, external dependencies, or goals linked to this{' '}
             {typeLabel.toLowerCase()}.
@@ -582,8 +589,8 @@ export function MilestoneDetailModal({
               fully supported.
             </p>
           ) : (
-            <ul className="milestone-detail-modal__work-list">
-              {relatedItems.map((item) => {
+            <WorkList label="Associated items" items={relatedItems}>
+              {(item) => {
                 const itemType = getItemType(doc, item.typeId);
                 const sprintSchedule = item.sprintId
                   ? sprintRangesBySprintId.get(item.sprintId)
@@ -666,10 +673,10 @@ export function MilestoneDetailModal({
                     </div>
                   </li>
                 );
-              })}
-            </ul>
+              }}
+            </WorkList>
           )}
-        </div>
+        </CollapsibleSection>
       </div>
 
       {showDemo && (

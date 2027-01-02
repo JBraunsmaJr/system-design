@@ -51,15 +51,7 @@
   color: var(--chrome-text);
 }
 
-.release-section__unassigned-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.release-section__unassigned-actions,
-.release-section__adopt {
+.release-section__unassigned-actions {
   margin-top: 8px;
 }
 
@@ -71,6 +63,81 @@
 .release-section__unassigned-actions button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Each list in a box of its own, so that one plainly ends where the next
+ * begins. Not clipped: what is selected in it stays in view while scrolling. */
+.collapsible-section {
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-md);
+}
+
+.collapsible-section + .collapsible-section {
+  margin-top: 8px;
+}
+
+.collapsible-section__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--chrome-text) 5%, transparent);
+}
+
+.collapsible-section__header:has([aria-expanded='true']) {
+  border-bottom: 1px solid var(--chrome-border);
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.collapsible-section__heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.collapsible-section__toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--chrome-text);
+  font-size: var(--text-sm-plus);
+  text-align: left;
+  cursor: pointer;
+}
+
+.collapsible-section__title {
+  font-weight: 700;
+}
+
+.collapsible-section__summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: var(--text-xs-plus);
+  font-weight: 400;
+  color: var(--chrome-text-dim);
+}
+
+.collapsible-section__summary--warning {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.collapsible-section__body {
+  padding: 10px;
+}
+
+.release-section__adopt {
+  margin-bottom: 8px;
 }
 
 .delivered-badge {

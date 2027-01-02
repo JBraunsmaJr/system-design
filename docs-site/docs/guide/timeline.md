@@ -86,7 +86,8 @@ Milestones appear as distinctive colored point-in-time indicators on sprint head
 ### Releases
 
 A marker of the **Release** type is a release: something work ships in. Open
-it to see its **Release** section.
+it to see its **Release** section. Its lists open and close from their headers,
+which say how much is in each. **In this release** is open to begin with.
 
 - **What ships in it.** A ticket is in at most one release. Choose it with the
   **Release** menu on the ticket, or for many tickets at once with **Select**
