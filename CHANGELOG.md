@@ -40,7 +40,10 @@ Upgrade the store together with the editor, security is kept there. There's noth
   and still says what was outstanding when it shipped.
 - **Ctrl+K** finds vulnerabilities by id, package or title, and shows every service and release that has them.
 - A release's demo and its Markdown have a **Security** part, which you can turn off.
-- Filter the board and tickets by service, and see a service's findings across releases in the new **Security** tab.
+- The new **Security** tab lists every finding in the workspace, each vulnerability on one line. Filter it by severity,
+  service, release, decision or ticket, and make tickets or decide from there. It also has each service's history.
+- **What's next** and **Next up** put security tickets ahead of other work of the same priority. Critical ones are offered from the backlog even when the sprint is full.
+- Filter the board and tickets by service.
 
 ## [1.10.0] - 2026-12-31
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Boxes, Link2, Plus, Shield, Tags, Trash2, Upload, X } from 'lucide-react';
+import { Boxes, Link2, ListChecks, Plus, Shield, Tags, Trash2, Upload, X } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
 import { ShowMore } from '../../common/components/ShowMore';
 import { useBatches } from '../../common/hooks/useBatches';
@@ -20,9 +20,11 @@ import type { Milestone } from '../../domain/timeline/milestones';
 import { releaseLabel } from '../../domain/timeline/releases';
 import { useCanEdit } from '../requirements/canEditContext';
 import { MenuPicker } from '../requirements/MenuPicker';
+import { FindingsView } from './FindingsView';
 import { ImportScansDialog } from './ImportScansDialog';
 import { SecurityDialog } from './SecurityDialog';
 import { type ShownSecurity, useSecurity } from './securityContext';
+import type { SecurityView } from './securityView';
 import { SecurityPill, SeverityPill } from './SeverityCounts';
 import { VulnerabilityDialog } from './VulnerabilityDialog';
 
@@ -405,8 +407,8 @@ function ServiceCard({
 }
 
 /**
- * The services a workspace tracks, and importing scans for them. Where a
- * release stands is shown on the release itself.
+ * Everything scans found in the workspace, the services it tracks, and
+ * importing scans for them. Where a release stands is shown on the release.
  */
 export function SecurityTab({
   client,
@@ -414,6 +416,8 @@ export function SecurityTab({
   isUnavailable,
   doc,
   markers,
+  view,
+  onView,
   onOpenItem,
   onOpenRelease,
   onOpenDocument,
@@ -423,6 +427,8 @@ export function SecurityTab({
   isUnavailable: boolean;
   doc: RequirementsDocument;
   markers: readonly Milestone[];
+  view: SecurityView;
+  onView: (view: SecurityView) => void;
   onOpenItem: (itemId: string) => void;
   onOpenRelease: (releaseId: string) => void;
   onOpenDocument: (docId: string) => void;
@@ -444,6 +450,9 @@ export function SecurityTab({
     );
   }
   const { store, security } = shown;
+  // With nothing scanned yet there are only services to see.
+  const page = view.page ?? (security.scans.length > 0 ? 'findings' : 'services');
+  const showPage = (next: 'findings' | 'services') => onView({ ...view, page: next });
   const archived = security.services.filter((service) => service.archivedAt);
   const listed = showsArchived
     ? security.services
@@ -465,7 +474,7 @@ export function SecurityTab({
         <h1 className="team-view__title">Security</h1>
         <p className="team-view__summary">
           {active} {active === 1 ? 'service' : 'services'}
-          {archived.length > 0 && (
+          {page === 'services' && archived.length > 0 && (
             <>
               <span aria-hidden="true"> &middot; </span>
               <button
@@ -478,6 +487,28 @@ export function SecurityTab({
             </>
           )}
         </p>
+        <div className="requirements-view__group-toggle security-pages">
+          <button
+            type="button"
+            className={page === 'findings' ? 'active' : undefined}
+            aria-pressed={page === 'findings'}
+            onClick={() => showPage('findings')}
+            title="Everything scans found, in one list"
+          >
+            <ListChecks size={12} />
+            <span>Findings</span>
+          </button>
+          <button
+            type="button"
+            className={page === 'services' ? 'active' : undefined}
+            aria-pressed={page === 'services'}
+            onClick={() => showPage('services')}
+            title="The services that are scanned"
+          >
+            <Boxes size={12} />
+            <span>Services</span>
+          </button>
+        </div>
         {scanned.length > 0 && (
           <MenuPicker
             label="Open a release with scans"
@@ -493,7 +524,10 @@ export function SecurityTab({
             <button
               type="button"
               className="team-view__secondary-btn team-view__header-action"
-              onClick={() => setIsAdding(true)}
+              onClick={() => {
+                showPage('services');
+                setIsAdding(true);
+              }}
             >
               <Plus size={14} />
               <span>Add service</span>
@@ -509,90 +543,106 @@ export function SecurityTab({
           </>
         )}
       </div>
-      <p className="team-view__scope">
-        <Shield size={13} aria-hidden="true" />
-        <span>
-          These are the services the workspace ships. Each release shows what the latest scan of
-          each one found, and which were not scanned.
-          {!canEdit && ' You can see them but not change them.'}
-        </span>
-      </p>
+      {page === 'findings' ? (
+        <FindingsView
+          shown={shown}
+          doc={doc}
+          markers={markers}
+          filter={view.filter}
+          onFilter={(filter) => onView({ ...view, filter })}
+          onOpenItem={onOpenItem}
+          onOpenRelease={onOpenRelease}
+        />
+      ) : (
+        <>
+          <p className="team-view__scope">
+            <Shield size={13} aria-hidden="true" />
+            <span>
+              These are the services the workspace ships. Each release shows what the latest scan of
+              each one found, and which were not scanned.
+              {!canEdit && ' You can see them but not change them.'}
+            </span>
+          </p>
 
-      <div className="team-view__content">
-        {isAdding && (
-          <form
-            className="member-form-card"
-            onSubmit={(event) => {
-              event.preventDefault();
-              add();
-            }}
-          >
-            <div className="member-form-card__header">
-              <h3>Add Service</h3>
-              <button
-                type="button"
-                className="member-form-card__close"
-                aria-label="Close"
-                onClick={() => setIsAdding(false)}
+          <div className="team-view__content">
+            {isAdding && (
+              <form
+                className="member-form-card"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  add();
+                }}
               >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="member-form-card__grid">
-              <div className="member-form-field">
-                <label htmlFor="new-service-name">Service Name *</label>
-                <input
-                  id="new-service-name"
-                  placeholder="e.g. Orders"
-                  value={newName}
-                  onChange={(event) => setNewName(event.target.value)}
-                  required
-                  autoFocus
-                />
+                <div className="member-form-card__header">
+                  <h3>Add Service</h3>
+                  <button
+                    type="button"
+                    className="member-form-card__close"
+                    aria-label="Close"
+                    onClick={() => setIsAdding(false)}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+                <div className="member-form-card__grid">
+                  <div className="member-form-field">
+                    <label htmlFor="new-service-name">Service Name *</label>
+                    <input
+                      id="new-service-name"
+                      placeholder="e.g. Orders"
+                      value={newName}
+                      onChange={(event) => setNewName(event.target.value)}
+                      required
+                      autoFocus
+                    />
+                  </div>
+                </div>
+                <div className="member-form-card__actions">
+                  <button type="button" onClick={() => setIsAdding(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="team-view__primary-btn">
+                    Save Service
+                  </button>
+                </div>
+              </form>
+            )}
+            {listed.length === 0 && !isAdding ? (
+              <div className="team-view__empty-state">
+                <Shield size={36} className="team-view__empty-icon" />
+                <h3>No Services Tracked</h3>
+                {canEdit && (
+                  <>
+                    <p>
+                      Import a vulnerability scan, or add a service that has not been scanned yet.
+                    </p>
+                    <button
+                      type="button"
+                      className="team-view__primary-btn"
+                      onClick={() => setIsImporting(true)}
+                    >
+                      <Upload size={14} /> Import scans
+                    </button>
+                  </>
+                )}
               </div>
-            </div>
-            <div className="member-form-card__actions">
-              <button type="button" onClick={() => setIsAdding(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="team-view__primary-btn">
-                Save Service
-              </button>
-            </div>
-          </form>
-        )}
-        {listed.length === 0 && !isAdding ? (
-          <div className="team-view__empty-state">
-            <Shield size={36} className="team-view__empty-icon" />
-            <h3>No Services Tracked</h3>
-            {canEdit && (
-              <>
-                <p>Import a vulnerability scan, or add a service that has not been scanned yet.</p>
-                <button
-                  type="button"
-                  className="team-view__primary-btn"
-                  onClick={() => setIsImporting(true)}
-                >
-                  <Upload size={14} /> Import scans
-                </button>
-              </>
+            ) : (
+              <div className="team-members-grid">
+                {listed.map((service) => (
+                  <ServiceCard
+                    key={service.id}
+                    shown={shown}
+                    service={service}
+                    onLink={() => setDialog({ kind: 'components', id: service.id })}
+                    onShowHistory={() => setDialog({ kind: 'history', id: service.id })}
+                    onOpenDocument={onOpenDocument}
+                  />
+                ))}
+              </div>
             )}
           </div>
-        ) : (
-          <div className="team-members-grid">
-            {listed.map((service) => (
-              <ServiceCard
-                key={service.id}
-                shown={shown}
-                service={service}
-                onLink={() => setDialog({ kind: 'components', id: service.id })}
-                onShowHistory={() => setDialog({ kind: 'history', id: service.id })}
-                onOpenDocument={onOpenDocument}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+        </>
+      )}
 
       {isImporting && (
         <ImportScansDialog shown={shown} markers={markers} onClose={() => setIsImporting(false)} />

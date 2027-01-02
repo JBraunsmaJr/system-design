@@ -44,8 +44,15 @@ import { releaseStops } from '../demos/demoBeats.ts';
 import { withReleaseSecurity } from '../demos/demoEditing.ts';
 import { type PlanRelease, releaseSecurityMarkdown, releaseViewOf } from '../demos/planViews.ts';
 import { priorityFor, withFixes } from './ticketNotes.ts';
-import { vulnerabilitiesOf } from './vulnerabilities.ts';
+import { byVulnerability, occurrencesOf, vulnerabilitiesOf } from './vulnerabilities.ts';
+import {
+  filterFindings,
+  type FindingsFilter,
+  listFindings,
+  NO_FINDINGS_FILTER,
+} from './findingsFilter.ts';
 import { DEFAULT_WORK_PRIORITIES } from '../requirements/workPriority.ts';
+import type { Milestone } from '../timeline/milestones.ts';
 import { SECURITY_WORK } from '../timeline/releases.ts';
 
 declare const process: { exit(code: number): never };
@@ -517,7 +524,7 @@ check(at(r1).atShipping === undefined, 'one that has not shipped says nothing of
     'one after is compared with the latest release, not the one scanned last',
   );
 
-  const { vulnerabilities, isLoading } = vulnerabilitiesOf(store.getSnapshot());
+  const { vulnerabilities, isLoading } = vulnerabilitiesOf(store.getSnapshot(), []);
   const nine = vulnerabilities.filter((one) => one.id === 'CVE-9');
   check(
     !isLoading &&
@@ -530,7 +537,7 @@ check(at(r1).atShipping === undefined, 'one that has not shipped says nothing of
   );
   check(
     vulnerabilities.find((one) => one.id === 'CVE-1')?.isCurrent === true &&
-      vulnerabilitiesOf(store.getSnapshot(), 'CVE-1').vulnerabilities.length === 1,
+      vulnerabilitiesOf(store.getSnapshot(), [], 'CVE-1').vulnerabilities.length === 1,
     'and says whether it is still reported',
   );
   for (const scan of store.getSnapshot().scans.slice(0, 2)) store.deleteScan(scan.id);
@@ -770,6 +777,115 @@ check(!copy.includes('CVE') && !copy.includes(orders), 'a document’s copy of i
     `  200 scans of 1,000 findings: ${record.toFixed(0)} KB, and up to ${largest.toFixed(0)} KB a scan`,
   );
   check(record < 1024 && largest < 1024, 'both are far below what the store accepts');
+}
+
+// --- Everything at once ---------------------------------------------------------------
+{
+  const service = (id: string, archivedAt?: string) => ({
+    id,
+    name: id,
+    createdAt: made,
+    components: [],
+    ...(archivedAt ? { archivedAt } : {}),
+  });
+  const found: Record<string, SecurityFinding[] | null> = {
+    old: [finding('CVE-OLD', 'zlib'), finding('CVE-LATE', 'openssl', 'critical')],
+    used: [finding('CVE-USED', 'curl'), finding('CVE-NA', 'bash', 'low')],
+    next: [finding('CVE-NEXT', 'curl', 'critical'), finding('CVE-USED', 'curl')],
+    gone: [finding('CVE-GONE', 'curl')],
+    pay: [finding('CVE-USED', 'libcurl')],
+  };
+  const scanOf = (id: string, serviceId: string, releaseId: string, scannedAt: string) => ({
+    ...{ id, serviceId, releaseId, scannedAt, importedAt: scannedAt },
+    ...{ artifact: id, scanner: 'Trivy' },
+  });
+  const whole: SecurityDocument = {
+    ...store.getSnapshot(),
+    services: [service('Orders'), service('Pay'), service('Gone', made)],
+    scans: [
+      // Scanned again last of all, for what was published since.
+      scanOf('old', 'Orders', 'v1', '2026-09-01T00:00:00.000Z'),
+      scanOf('used', 'Orders', 'v2', '2026-05-01T00:00:00.000Z'),
+      scanOf('next', 'Orders', 'v3', '2026-06-01T00:00:00.000Z'),
+      scanOf('pay', 'Pay', 'v2', '2026-05-01T00:00:00.000Z'),
+      scanOf('gone', 'Gone', 'v2', '2026-05-01T00:00:00.000Z'),
+    ],
+    decisions: [
+      {
+        ...{ id: 'd1', serviceId: 'Orders', finding: 'CVE-NA|bash', at: made },
+        ...{ status: 'not-affected', reason: 'Unused' },
+      },
+    ],
+    findingsOf: (scanId) => found[scanId],
+  };
+  const marker = (id: string, scheduledAt: string, shippedAt?: string): Milestone => ({
+    ...{ id, name: id, type: 'release', scheduledAt },
+    ...(shippedAt ? { shippedAt } : {}),
+  });
+  const markers = [
+    marker('v1', '2026-03-01', '2026-03-01'),
+    marker('v2', '2026-05-10', '2026-05-10'),
+    marker('v3', '2026-12-01'),
+  ];
+  const { occurrences, isLoading, isCut } = occurrencesOf(whole, markers);
+  const ticket = { id: 'W-1' } as RequirementItem;
+  const listed = listFindings(
+    occurrences,
+    whole,
+    ({ key }) => (key.startsWith('CVE-NEXT') ? [ticket] : []),
+    '2026-07-01',
+  );
+  const ids = (filter: Partial<FindingsFilter> = {}) =>
+    [
+      ...byVulnerability(filterFindings(listed, { ...NO_FINDINGS_FILTER, ...filter })).keys(),
+    ].join();
+  check(!isLoading && !isCut, 'every scan is looked through');
+  check(
+    ids() === 'CVE-NEXT,CVE-USED',
+    'outstanding is what the release in use has and the next one will, however late an old one was scanned',
+  );
+  check(ids({ shown: 'resolved' }) === 'CVE-LATE,CVE-OLD', 'the rest is resolved');
+  check(
+    ids({ shown: 'all' }).split(',').length === 5 && !ids({ shown: 'all' }).includes('GONE'),
+    'everything is both, without archived services',
+  );
+  check(
+    ids({ statuses: ['not-affected'] }) === 'CVE-NA',
+    'what does not affect a service is shown when asked for',
+  );
+  check(
+    filterFindings(listed, { ...NO_FINDINGS_FILTER, search: 'cve-used' }).length === 2,
+    'one in two services is one line, with both',
+  );
+  check(
+    ids({ serviceIds: ['Pay'] }) === 'CVE-USED' &&
+      ids({ severities: ['critical'] }) === 'CVE-NEXT' &&
+      ids({ releaseIds: ['v3'] }) === 'CVE-NEXT,CVE-USED' &&
+      ids({ hasTicket: true }) === 'CVE-NEXT' &&
+      ids({ hasTicket: false }) === 'CVE-USED' &&
+      ids({ search: 'PAY libcurl' }) === 'CVE-USED' &&
+      ids({ search: 'nothing' }) === '',
+    'by service, severity, release, ticket and words',
+  );
+  found.used = null;
+  check(occurrencesOf(whole, markers).isLoading, 'and it says when some have yet to arrive');
+  const many = {
+    ...whole,
+    scans: Array.from({ length: 80 }, (_, n) =>
+      scanOf(
+        'pay',
+        'Pay',
+        n === 0 ? 'v2' : `past${n}`,
+        new Date(Date.parse(made) + n * 1e7).toISOString(),
+      ),
+    ),
+  };
+  const past = many.scans.slice(1).map((one) => marker(one.releaseId, '2026-01-01', '2026-01-01'));
+  const cut = occurrencesOf(many, [...past, ...markers]);
+  check(
+    cut.isCut && cut.occurrences[0].releaseIds.length === 50 && cut.occurrences[0].isCurrent,
+    'past releases are read up to a limit, and the one in use always',
+  );
 }
 
 // --- What a ticket says ----------------------------------------------------------------

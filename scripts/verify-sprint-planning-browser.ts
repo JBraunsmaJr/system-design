@@ -14,6 +14,7 @@ import { toDiagramFile } from '../src/domain/canvas/serialization';
 import {
   BUILT_IN_ITEM_TYPES,
   BUILT_IN_RELATIONSHIP_TYPES,
+  SECURITY_ITEM_TYPE,
 } from '../src/domain/requirements/requirementsRegistry';
 
 let failures = 0;
@@ -36,7 +37,8 @@ function day(offset: number): string {
 // Three sprints, the first begun three days ago. In the backlog: an urgent
 // fix, work under a high-priority epic, work that unblocks a planned ticket,
 // work waiting on something unplanned, and work under a deprioritized epic.
-function buildDocument() {
+// With `isFull`, no room is left in the first, and security work waits too.
+function buildDocument(isFull = false) {
   const ticket = (n: number, title: string, extra: Record<string, unknown> = {}) => ({
     id: `TICKET-${n}`,
     typeId: 'ticket',
@@ -74,6 +76,13 @@ function buildDocument() {
     ticket(10, 'Scheduled reports', { sprintId: 'sp-1' }),
     ticket(11, 'Earn points at checkout'),
     ticket(12, 'Tidy the changelog so that every entry says who it is for and what changed'),
+    ...(isFull
+      ? [
+          ticket(13, 'Everything else', { sprintId: 'sp-1', points: 40 }),
+          ticket(14, 'Update curl', { typeId: 'security', workPriorityId: 'high' }),
+          ticket(15, 'Update openssl', { typeId: 'security', workPriorityId: 'critical' }),
+        ]
+      : []),
   ];
   return toDiagramFile(
     'Sprint planning check',
@@ -81,7 +90,7 @@ function buildDocument() {
     [],
     [],
     {
-      itemTypes: BUILT_IN_ITEM_TYPES,
+      itemTypes: isFull ? [...BUILT_IN_ITEM_TYPES, SECURITY_ITEM_TYPE] : BUILT_IN_ITEM_TYPES,
       relationshipTypes: BUILT_IN_RELATIONSHIP_TYPES,
       categories: [],
       items,
@@ -396,6 +405,36 @@ try {
   );
   check(/Deprioritized/.test((await page.textContent('.retro-tiles')) ?? ''), 'and counts it');
   await shot(page, 'retro');
+
+  console.log('\n=== A full sprint, and critical security work ===');
+  const full = await (
+    await browser.newContext({ viewport: { width: 1500, height: 950 } })
+  ).newPage();
+  await full.goto(`${servers.appUrl}/system-design/`);
+  await full.waitForSelector('button[title="Requirements"]');
+  await full.setInputFiles('input[type="file"][accept^="application/json"]', {
+    name: 'full.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(buildDocument(true))),
+  });
+  await full.click('button:has-text("Plan")');
+  await full.waitForSelector('.pi-board-column');
+  await full.click('.timeline-view__next');
+  const offered = `${NEXT} [data-section="pull-in"]`;
+  await full.waitForSelector(offered);
+  check(
+    (await idsIn(full, offered)).join() === 'TICKET-15' &&
+      /No room left/.test((await full.textContent(offered)) ?? '') &&
+      /Sprint 1 is full/.test((await full.textContent(`${NEXT} .next-work__summary`)) ?? ''),
+    `it is offered all the same, and said to have no room (${(await idsIn(full, offered)).join()})`,
+  );
+  await shot(full, 'whats-next-full');
+  await full.click(`${NEXT} [aria-label="Add TICKET-15 to Sprint 1"]`);
+  await full.waitForSelector(`${offered} [data-item-id="TICKET-15"]`, { state: 'detached' });
+  check(
+    (await idsIn(full, `${NEXT} [data-section="ready"]`))[0] === 'TICKET-15',
+    'and once added is the first thing to start',
+  );
 } finally {
   await browser.close();
   servers.stop();

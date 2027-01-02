@@ -142,10 +142,10 @@ export function securityCutoff(release: Pick<Milestone, 'type' | 'shippedAt'>): 
   return day ? Date.parse(`${day}T23:59:59.999`) : Number.POSITIVE_INFINITY;
 }
 
-const decisionKey = (serviceId: string, finding: string) => `${serviceId}|${finding}`;
+export const decisionKey = (serviceId: string, finding: string) => `${serviceId}|${finding}`;
 
-/** What stands for each finding, as of an instant. */
-function standingDecisions(
+/** What stands for each finding (by decisionKey), as of an instant. */
+export function standingDecisions(
   decisions: readonly SecurityDecision[],
   cutoff: number,
 ): Map<string, SecurityDecision> {

@@ -170,7 +170,17 @@
   font-size: var(--text-sm);
 }
 
-/* A list in a dialog, closer set than one that is a page. */
+/* On the page, and not in a dialog. */
+.security-chosen--page {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--chrome-bg-raised);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-sm);
+}
+
+/* Closer set than the app’s other tables: there are many lines. */
 .security-table.store-admin__table th,
 .security-table.store-admin__table td {
   padding: 7px 12px;
@@ -192,6 +202,42 @@
 .security-due {
   display: block;
   color: color-mix(in srgb, var(--warning) 80%, var(--white));
+}
+
+/* ---------- Everything that was found ---------- */
+
+.security-pages {
+  align-self: center;
+}
+
+.security-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.security-filters__count {
+  font-weight: 600;
+  color: var(--chrome-text);
+}
+
+/* The page is what scrolls, down; only a narrow one scrolls across. */
+.security-findings {
+  flex-shrink: 0;
+}
+
+.security-findings__what {
+  max-width: 340px;
+}
+
+.security-findings__title {
+  display: block;
+  overflow: hidden;
+  color: var(--chrome-text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------- About a vulnerability ---------- */

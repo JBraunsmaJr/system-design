@@ -24,7 +24,7 @@ export function TicketsDialog({
   shown,
   requirements,
   doc,
-  release,
+  releaseOf,
   findings,
   findingOf,
   onClose,
@@ -32,7 +32,8 @@ export function TicketsDialog({
   shown: ShownSecurity;
   requirements: RequirementsStore;
   doc: RequirementsDocument;
-  release: Milestone;
+  /** The release a finding was found in. */
+  releaseOf: (ref: FindingRef) => Milestone | undefined;
   findings: readonly FindingRef[];
   /** One of them, as the release's scan has it. */
   findingOf: (ref: FindingRef) => SecurityFinding | undefined;
@@ -71,6 +72,10 @@ export function TicketsDialog({
         });
         continue;
       }
+      const releases = plan.keys.flatMap(
+        (key) => releaseOf({ serviceId: plan.serviceId, key }) ?? [],
+      );
+      const release = releases.find((one) => !isShipped(one)) ?? releases[0];
       const id = requirements.addItem(type.id);
       if (!id) {
         // Those made so far stay, and are no longer among what is planned.
@@ -79,9 +84,9 @@ export function TicketsDialog({
       }
       requirements.updateItem(id, {
         title: ticketTitle(plan, nameOfService(plan.serviceId)),
-        foundInReleaseId: release.id,
+        ...(release ? { foundInReleaseId: release.id } : {}),
         // Work to do cannot ship in a release that already has.
-        ...(isShipped(release) ? {} : { releaseId: release.id }),
+        ...(release && !isShipped(release) ? { releaseId: release.id } : {}),
         securityServiceId: plan.serviceId,
         securityFindings: plan.keys,
         ...filledIn(plan),

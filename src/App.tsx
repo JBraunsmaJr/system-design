@@ -1632,6 +1632,7 @@ ${liveOther.position.demoId}`
         {jumpQuery !== null && (
           <JumpToDocument
             requirements={planNow.requirements}
+            markers={milestonesSnapshot}
             nodes={diagramSnapshot.nodes}
             initialQuery={jumpQuery}
             currentDocId={openDocId}

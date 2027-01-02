@@ -8,6 +8,7 @@
 import {
   BUILT_IN_ITEM_TYPES,
   BUILT_IN_RELATIONSHIP_TYPES,
+  SECURITY_ITEM_TYPE,
 } from '../requirements/requirementsRegistry';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes';
 import { computeNextWork } from './nextWork';
@@ -63,7 +64,7 @@ const next = (
 ) =>
   computeNextWork({
     requirements: {
-      itemTypes: BUILT_IN_ITEM_TYPES,
+      itemTypes: [...BUILT_IN_ITEM_TYPES, SECURITY_ITEM_TYPE],
       relationshipTypes: BUILT_IN_RELATIONSHIP_TYPES,
       categories: [],
       items,
@@ -134,6 +135,75 @@ console.log('\n=== In the sprint ===');
   assert(
     ada.underWay.map((i) => i.id).join() === 'GOING',
     'only their own work counts as under way',
+  );
+}
+
+console.log('\n=== Security work first of its priority ===');
+{
+  const of = (id: string, workPriorityId?: string, extra: Partial<RequirementItem> = {}) =>
+    item(id, { sprintId: 's1', ...(workPriorityId ? { workPriorityId } : {}), ...extra });
+  const security = { typeId: SECURITY_ITEM_TYPE.id };
+  const work = [
+    of('NONE'),
+    of('HIGH', 'high'),
+    of('CRIT', 'critical'),
+    of('SEC-NONE', undefined, security),
+    of('SEC-HIGH', 'high', security),
+    of('SEC-CRIT', 'critical', security),
+    of('SEC-CRIT-2', 'critical', security),
+  ];
+  const all = next(work);
+  assert(
+    ids(all.ready) === 'SEC-CRIT,SEC-CRIT-2,CRIT,SEC-HIGH,HIGH,SEC-NONE,NONE',
+    `each priority starts with its security work (${ids(all.ready)})`,
+  );
+  assert(
+    ids(next(work.map(({ sprintId: _, ...rest }) => rest as RequirementItem)).pullIn) ===
+      ids(all.ready),
+    'and so does the backlog',
+  );
+  const waits = [item('W1', { sprintId: 's2' }), item('W2', { sprintId: 's2' })];
+  const unblocking = next([...work, ...waits], {
+    relationships: waits.map((one) => rel('depends-on', one.id, 'HIGH')),
+  });
+  assert(
+    ids(unblocking.ready) === 'SEC-CRIT,SEC-CRIT-2,SEC-HIGH,HIGH,CRIT,SEC-NONE,NONE',
+    `also when other work of its priority unblocks more (${ids(unblocking.ready)})`,
+  );
+  const mine = next([...work, of('MINE', 'low', { assigneeId: 'ada' })], { memberId: 'ada' });
+  assert(
+    ids(mine.ready) === 'SEC-CRIT,SEC-CRIT-2,MINE,CRIT,SEC-HIGH,HIGH,SEC-NONE,NONE',
+    `critical security work comes before even a person's own (${ids(mine.ready)})`,
+  );
+
+  // Bo has 10 of 10, and the sprint 20 of 20.
+  const full = [
+    item('ADAS', { sprintId: 's1', points: 10, assigneeId: 'ada' }),
+    item('BOS', { sprintId: 's1', points: 10, assigneeId: 'bo' }),
+    item('CRIT', { workPriorityId: 'critical' }),
+    item('SEC-HIGH', { workPriorityId: 'high', ...security }),
+    item('SEC-CRIT', { workPriorityId: 'critical', ...security }),
+    item('SEC-BIG', { workPriorityId: 'critical', points: 30, ...security }),
+    item('SEC-WAITS', { workPriorityId: 'critical', ...security }),
+    item('SEC-ADAS', { workPriorityId: 'critical', assigneeId: 'ada', ...security }),
+  ];
+  const relationships = [rel('depends-on', 'SEC-WAITS', 'CRIT')];
+  const noRoom = next(full, { relationships });
+  assert(
+    noRoom.room === 0 &&
+      ids(noRoom.pullIn) === 'SEC-CRIT,SEC-BIG,SEC-ADAS' &&
+      noRoom.pullIn.every((one) => one.pastRoom),
+    `a full sprint is offered critical security work that can start, and only that (${ids(noRoom.pullIn)})`,
+  );
+  assert(
+    ids(next(full, { relationships, memberId: 'bo' }).pullIn) === 'SEC-CRIT,SEC-BIG',
+    "and so is a person with no room, but not someone else's",
+  );
+  const roomy = next(full.slice(2), { relationships });
+  assert(
+    roomy.pullIn.find((one) => one.item.id === 'SEC-BIG')?.pastRoom === true &&
+      roomy.pullIn.find((one) => one.item.id === 'SEC-CRIT')?.pastRoom === false,
+    'with room, only what is too big for it is said to be past it',
   );
 }
 

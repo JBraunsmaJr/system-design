@@ -183,14 +183,19 @@ looks at the sprint in progress (or, between sprints, the next one) and lists, i
    first. Finishing what the team committed to comes before pulling in anything new.
 2. **From the backlog**: work that could start now and fits the room that is left. It is ranked the same way as
    **Next up** - priority, what it unblocks, the epic it continues - and **Add** puts it into the sprint. A full
-   sprint is offered nothing.
+   sprint is offered only critical security tickets.
 3. **Waiting on other work**: work in the sprint that cannot start yet, with what it waits on. Helping to finish
    that is often the most useful thing to do.
 
-**For** narrows it to one person; in a workspace it starts on you. Their own unstarted work comes first, then work
+**For** narrows it to one person; in a workspace it starts on you. Their own unstarted work comes first (after critical security tickets), then work
 nobody has taken, and never someone else's. The line at the top says how many points of room the sprint has, how
 many that person has, and how much they already have under way. Work bigger than their room is not offered from the
-backlog. **Start** assigns a ticket to them and moves it to the first in-progress status.
+backlog, unless it is a critical security ticket. **Start** assigns a ticket to them and moves it to the first in-progress status.
+
+Within each list, security tickets come before all other work of the same priority: critical ones at the top of the
+critical work, high ones at the top of the high. **Next up** in the backlog does the same. Critical security tickets
+also come before a person's own work, and are offered from the backlog even when the sprint or the person has no room;
+those say **No room left**, so you can move something else out.
 
 Click any ticket to open it. Deprioritized work is never offered.
 

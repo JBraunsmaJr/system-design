@@ -314,7 +314,7 @@ export function ReleaseSecuritySection({
           shown={shown}
           requirements={requirements}
           doc={doc}
-          release={release}
+          releaseOf={() => release}
           findings={picked}
           findingOf={({ serviceId, key }) =>
             view.services

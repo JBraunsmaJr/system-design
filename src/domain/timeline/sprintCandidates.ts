@@ -12,6 +12,8 @@
  *    sprint, rather than opening another front;
  *  - whether what it was waiting on is now finished.
  *
+ * Security work comes before all other work of its priority.
+ *
  * Work that cannot start in the sprint is listed apart with what it waits
  * on: something not finished that is not planned to be before the sprint
  * begins. (A blocker planned into the same sprint is an ordering to
@@ -23,7 +25,11 @@
  * Pure: no React, no store.
  */
 import { buildHierarchyIndex, isEpicItem } from '../requirements/requirementsHierarchy.ts';
-import { getBlockingEdges, isItemWorkable } from '../requirements/requirementsRegistry.ts';
+import {
+  getBlockingEdges,
+  isItemWorkable,
+  isSecurityItem,
+} from '../requirements/requirementsRegistry.ts';
 import type { RequirementItem, RequirementsDocument } from '../requirements/requirementsTypes.ts';
 import { computeDeprioritized } from '../requirements/scope.ts';
 import { isDone, isOpen, isUnderWay, workflowOf } from '../requirements/workflow.ts';
@@ -57,6 +63,12 @@ export interface CandidateReason {
 export interface SprintCandidate {
   item: RequirementItem;
   score: number;
+  /** Where its priority is among the levels: 0 is the most urgent, and one
+   * with none comes after them all. */
+  level: number;
+  isSecurity: boolean;
+  /** Security work that is critical, or at a level above it. */
+  isCriticalSecurity: boolean;
   reasons: CandidateReason[];
   /** Unfinished work that has to come first and is not planned to before
    * the sprint begins. Empty for work that could start. */
@@ -138,6 +150,11 @@ export function planningContext(sources: PlanningSources): PlanningContext | nul
   const { requirements, programIncrements, team, sprintId } = sources;
   const workflow = workflowOf(team.settings);
   const levels = workPrioritiesOf(team.settings);
+  // A team without a level of that name has its most urgent one.
+  const criticalLevel = Math.max(
+    0,
+    levels.findIndex((level) => level.id === 'critical'),
+  );
 
   // Every dated sprint, and the one being planned.
   const ranges = new Map<string, { startDate: string; endDate: string; name: string }>();
@@ -207,8 +224,9 @@ export function planningContext(sources: PlanningSources): PlanningContext | nul
 
     const own = resolveWorkPriority(item, levels);
     const priority = own ?? (epic ? resolveWorkPriority(epic, levels) : undefined);
+    const level = priority ? levels.findIndex((one) => one.id === priority.id) : levels.length;
     if (priority) {
-      score += (levels.length - levels.findIndex((level) => level.id === priority.id)) * 10;
+      score += (levels.length - level) * 10;
       reasons.push({
         kind: 'priority',
         label: priority.label,
@@ -283,9 +301,13 @@ export function planningContext(sources: PlanningSources): PlanningContext | nul
       });
     }
 
+    const isSecurity = isSecurityItem(requirements, item);
     return {
       item,
       score,
+      level,
+      isSecurity,
+      isCriticalSecurity: isSecurity && priority !== undefined && level <= criticalLevel,
       reasons,
       waitingOn,
       openBlockers: open,
@@ -303,8 +325,19 @@ export function planningContext(sources: PlanningSources): PlanningContext | nul
   };
 }
 
-/** Best first; equals keep the backlog's own order (the sort is stable). */
-export const bestFirst = (a: SprintCandidate, b: SprintCandidate) => b.score - a.score;
+/** Best first; equals keep the backlog's own order (the sort is stable).
+ * Security work is put ahead of the first other work that is no more urgent,
+ * whatever that unblocks; the rest keep their order. */
+export function bestFirst<T extends SprintCandidate>(candidates: readonly T[]): T[] {
+  const byScore = [...candidates].sort((a, b) => b.score - a.score);
+  const ordered = byScore.filter((one) => !one.isSecurity);
+  const security = byScore.filter((one) => one.isSecurity).sort((a, b) => a.level - b.level);
+  for (const one of security) {
+    const at = ordered.findIndex((other) => !other.isSecurity && other.level >= one.level);
+    ordered.splice(at === -1 ? ordered.length : at, 0, one);
+  }
+  return ordered;
+}
 
 export function computeSprintCandidates(sources: PlanningSources): SprintCandidates | null {
   const context = planningContext(sources);
@@ -328,8 +361,8 @@ export function computeSprintCandidates(sources: PlanningSources): SprintCandida
   }
   return {
     sprint: context.sprint,
-    ready: ready.sort(bestFirst),
-    waiting: waiting.sort(bestFirst),
+    ready: bestFirst(ready),
+    waiting: bestFirst(waiting),
     deprioritized: setAside,
     room: context.room,
   };

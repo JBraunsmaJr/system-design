@@ -31,7 +31,8 @@ interface WhatsNextDialogProps {
   onClose: () => void;
 }
 
-/** How much backlog work is offered before the rest is only counted. */
+/** How much backlog work is offered before the rest is only counted.
+ * Critical security work is always shown. */
 const MAX_PULL_IN = 5;
 const ANYONE = 'anyone';
 const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
@@ -176,7 +177,9 @@ export function WhatsNextDialog({
       next.underWay.length === 0
         ? ''
         : ` ${next.underWay.length} ${next.underWay.length === 1 ? 'item is' : 'items are'} already under way${member ? ` for ${member.name}` : ''}.`;
-    const shownPullIn = next.pullIn.slice(0, MAX_PULL_IN);
+    const shownPullIn = next.pullIn.filter(
+      (entry, index) => index < MAX_PULL_IN || entry.isCriticalSecurity,
+    );
     body = (
       <>
         <p className="next-work__summary">
@@ -193,7 +196,7 @@ export function WhatsNextDialog({
         {section(
           'ready',
           `Ready in ${sprint.name}`,
-          `In ${sprint.name}, not started, and nothing in its way. ${member ? `${member.name}'s own first, then work nobody has taken.` : 'Best first.'}`,
+          `In ${sprint.name}, not started, and nothing in its way. ${member ? `Critical security work first, then ${member.name}'s own, then work nobody has taken.` : 'Best first.'}`,
           next.ready.map((entry) =>
             row(entry, {
               action: canEdit && member && startStatus && (
@@ -214,9 +217,17 @@ export function WhatsNextDialog({
         {section(
           'pull-in',
           'From the backlog',
-          `Could start now, and fits the room ${sprint.name}${member ? ` and ${member.name}` : ''} still ${member ? 'have' : 'has'}. Best first.`,
+          `Could start now, and fits the room ${sprint.name}${member ? ` and ${member.name}` : ''} still ${member ? 'have' : 'has'}. Best first. Critical security work is offered even without room.`,
           shownPullIn.map((entry) =>
             row(entry, {
+              chips: entry.pastRoom && (
+                <span
+                  className="backlog-panel__reason backlog-panel__reason--waiting"
+                  title="Critical security work is offered anyway. Consider moving something else out to make room."
+                >
+                  No room left
+                </span>
+              ),
               action: canEdit && (
                 <button
                   type="button"

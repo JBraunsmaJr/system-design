@@ -12,6 +12,7 @@ import { useDocumentDemos } from '../requirements/documentDemosContext';
 import { useWorkflow } from '../requirements/workflowContext';
 import { useWorkspaceTickets } from '../requirements/workspaceTicketsContext';
 import { vulnerabilitiesOf } from '../../domain/security/vulnerabilities';
+import type { Milestone } from '../../domain/timeline/milestones';
 import { useSecurity } from '../security/securityContext';
 import { VulnerabilityOverview } from '../security/VulnerabilityOverview';
 import { JumpDialog, type JumpDialogProps } from './JumpDialog';
@@ -40,6 +41,7 @@ export function VulnerabilityInDocument(
  */
 export function JumpToDocument({
   requirements,
+  markers,
   nodes,
   onOpenItem,
   onOpenNode,
@@ -50,6 +52,7 @@ export function JumpToDocument({
   ...dialog
 }: Omit<JumpDialogProps, 'entries' | 'isLoading'> & {
   requirements: RequirementsDocument;
+  markers: readonly Milestone[];
   nodes: readonly Node<ArchNodeData>[];
   onOpenItem: (itemId: string) => void;
   onOpenNode: (path: string[], nodeId: string) => void;
@@ -63,7 +66,10 @@ export function JumpToDocument({
   const tickets = useWorkspaceTickets();
   const demos = useDocumentDemos();
   const security = useSecurity()?.security;
-  const found = useMemo(() => (security ? vulnerabilitiesOf(security) : null), [security]);
+  const found = useMemo(
+    () => (security ? vulnerabilitiesOf(security, markers) : null),
+    [security, markers],
+  );
 
   const entries = useMemo<JumpEntry[]>(() => {
     const pages: JumpEntry[] = [

@@ -329,9 +329,17 @@ scan anything itself.
    reports, several at once, and confirm the service for each. A name you
    confirm is remembered for next time.
 
-The **Security** tab lists the services. Rename or archive one there, add names
-it has in scans, link it to components on the workspace's diagrams, and choose
-**History** for its findings in each release.
+The **Security** tab has two pages:
+
+- **Findings** lists everything scans found in the workspace, each
+  vulnerability on one line, most severe first. Search it, or filter by
+  severity, service, release, decision or ticket. Select some to create tickets
+  or decide, as in a release. It starts with what is **Outstanding**: in the
+  release that shipped last, or in one still to come. **Resolved** is what
+  only older releases have.
+- **Services** is where you rename or archive a service, add names it has in
+  scans, link it to components on the workspace's diagrams, and choose
+  **History** for its findings in each release.
 
 - **In the release.** Each service shows its latest scan and its findings by
   severity. **Not scanned** is not the same as nothing found. Choose **Not in

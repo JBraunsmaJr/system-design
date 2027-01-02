@@ -11,12 +11,13 @@
  *     way - theirs first, then work nobody has taken;
  *  2. work from the backlog that could start and that the sprint, and the
  *     person, still have room for - offered because pulling work in is the
- *     right call only once the sprint's own work is in hand;
+ *     right call only once the sprint's own work is in hand. Critical
+ *     security work is offered whether there is room or not;
  *  3. work in the sprint that is waiting on something, with what it waits
  *     on, since finishing that is often the most useful thing to do.
  *
  * Work is judged as planning judges it - priority, what it unblocks, the
- * epic it carries on - so the two never disagree. Deprioritized work
+ * epic it carries on, security work first of its priority - so the two never disagree. Deprioritized work
  * (scope.ts) is never offered.
  *
  * Pure: no React, no store.
@@ -39,15 +40,19 @@ export interface NextItem extends SprintCandidate {
   mine: boolean;
   /** Its points are more than the person has room left for in the sprint. */
   overMemberRoom: boolean;
+  /** From the backlog, and offered although there is no room for it. */
+  pastRoom: boolean;
 }
 
 export interface NextWork {
   sprint: PlanningSprint;
   /** Whether the sprint is running today, or is the next to come. */
   inProgress: boolean;
-  /** In the sprint, not started, nothing in its way; the person's own first. */
+  /** In the sprint, not started, nothing in its way; the person's own first,
+   * after critical security work. */
   ready: NextItem[];
-  /** From the backlog: could start, and fits the room there is. Best first. */
+  /** From the backlog: could start, and fits the room there is or is critical
+   * security work. In the same order. */
   pullIn: NextItem[];
   /** In the sprint, not started, waiting on unfinished work. */
   blocked: NextItem[];
@@ -97,9 +102,14 @@ export function computeNextWork(
       breakdown !== undefined &&
       item.assigneeId !== member.id &&
       pointsOf(item) > Math.max(0, member.room),
+    pastRoom: false,
   });
-  // Their own first; then best first.
-  const order = (a: NextItem, b: NextItem) => Number(b.mine) - Number(a.mine) || bestFirst(a, b);
+  // Critical security work, then their own, then the rest; each best first.
+  const inOrder = (items: NextItem[]) => [
+    ...bestFirst(items.filter((one) => one.isCriticalSecurity)),
+    ...bestFirst(items.filter((one) => !one.isCriticalSecurity && one.mine)),
+    ...bestFirst(items.filter((one) => !one.isCriticalSecurity && !one.mine)),
+  ];
 
   const sprintFull = context.room !== null && context.room <= 0;
   const memberFull = member !== null && breakdown !== undefined && member.room <= 0;
@@ -125,17 +135,23 @@ export function computeNextWork(
     const candidate = next(item);
     // Only what could start, and what there is room for. A full sprint, or
     // a person with no room, takes nothing more - unestimated work included.
-    if (candidate.waitingOn.length > 0 || candidate.overRoom || candidate.overMemberRoom) continue;
-    if (sprintFull || (memberFull && !candidate.mine)) continue;
-    pullIn.push(candidate);
+    // Critical security work is worth making room for.
+    if (candidate.waitingOn.length > 0) continue;
+    const pastRoom =
+      candidate.overRoom ||
+      candidate.overMemberRoom ||
+      sprintFull ||
+      (memberFull && !candidate.mine);
+    if (pastRoom && !candidate.isCriticalSecurity) continue;
+    pullIn.push({ ...candidate, pastRoom });
   }
 
   return {
     sprint,
     inProgress: sprint.startDate <= today && today <= sprint.endDate,
-    ready: ready.sort(order),
-    pullIn: pullIn.sort(order),
-    blocked: blocked.sort(order),
+    ready: inOrder(ready),
+    pullIn: inOrder(pullIn),
+    blocked: inOrder(blocked),
     underWay,
     room: context.room,
     member,

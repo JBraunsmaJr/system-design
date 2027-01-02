@@ -12,6 +12,7 @@
  *  - shipping is warned about and not stopped; a vulnerability published
  *    after is added to the shipped release, beside what stood when it shipped;
  *  - a ticket says how to fix each vulnerability once, with a priority;
+ *  - the Security tab lists everything that was found, to filter and act on;
  *  - Ctrl+K finds a vulnerability, in the workspace and in a document;
  *  - its demo says what its own view does, and can leave security out;
  *  - someone who may only view sees it and can change nothing;
@@ -549,6 +550,7 @@ async function run() {
       'the board can be filtered by service',
     );
     await tab(ada, 'Security');
+    await ada.click('.security-pages button:has-text("Services")');
     await ada.click('[data-tracked-service="orders"] button:has-text("History")');
     check(
       await eventually(
@@ -704,6 +706,69 @@ async function run() {
     );
     await closeRelease(ada);
 
+    // --- Every finding ------------------------------------------------------------------
+    console.log('\n=== The workspace’s findings ===');
+    await tab(ada, 'Security');
+    check(
+      (await ada.locator('[data-tracked-service="orders"]').count()) === 1,
+      'the tab is as it was left',
+    );
+    await ada.click('.security-pages button:has-text("Findings")');
+    const line = (page: Page, id: string) => page.locator(`[data-vulnerability="${id}"]`);
+    check(
+      await eventually(async () => (await ada.locator('[data-vulnerability]').count()) === 3),
+      'each outstanding vulnerability is one line: not the one that does not affect it',
+    );
+    check(
+      /libcrypto3, libssl3, libtls3.*orders.*Orders one.*1\.0\.1.*Open.*WORK-2/.test(
+        (await line(ada, 'CVE-2026-0050').textContent()) ?? '',
+      ),
+      'with its packages, service, release, fix, decision and ticket',
+    );
+    await shot(ada, '19-findings');
+    const pickFilter = async (name: string, option: string) => {
+      await ada.click(`.filter-menu__trigger[aria-label^="Filter by ${name}"]`);
+      await ada.click(`.filter-menu__option:has-text("${option}")`);
+      await ada.keyboard.press('Escape');
+      await ada.mouse.click(700, 940);
+    };
+    await pickFilter('ticket', 'No ticket');
+    check(
+      (await ada.locator('[data-vulnerability]').count()) === 1 &&
+        (await line(ada, 'CVE-2026-0009').count()) === 1,
+      'those without a ticket can be found',
+    );
+    await ada.click('[aria-label="Select CVE-2026-0009"]');
+    await shot(ada, '21-selected');
+    await ada.click('.security-chosen button:has-text("Create tickets")');
+    await ada.click('.security-dialog button:text-is("Create tickets")');
+    check(
+      await eventually(async () => (await ada.locator('[data-vulnerability]').count()) === 0),
+      'a ticket can be made from there',
+    );
+    await shot(ada, '20-none-match');
+    await ada.click('button:text-is("Clear filters")');
+    await ada.click('[aria-label^="Decision on CVE-2026-0050"]');
+    await ada.click('.security-dialog .status-picker__trigger');
+    await ada.click('.status-picker__option:has-text("Fix planned")');
+    await ada.click('.security-dialog button:has-text("Save decision")');
+    check(
+      await eventually(async () =>
+        /Fix planned/.test((await line(ada, 'CVE-2026-0050').textContent()) ?? ''),
+      ),
+      'and a decision taken, for every package at once',
+    );
+    await ada.click('[aria-label="About CVE-2026-0009"]');
+    await ada.click('[data-vulnerable-service="orders"] button:text-is("WORK-3")');
+    await ada.waitForSelector('[data-requirement-id="WORK-3"]');
+    check(
+      await eventually(async () =>
+        /Orders two/.test((await ada.textContent('.workspace-page')) ?? ''),
+      ),
+      'its ticket is for the release it can still be fixed in',
+    );
+    await ada.fill('.requirements-view__search-input', '');
+
     // --- Someone who may only view -------------------------------------------------------
     console.log('\n=== Someone who may only view ===');
     const workspace = (await theStore.workspaces.listWorkspaces())[0];
@@ -727,6 +792,12 @@ async function run() {
       'and is offered no change to it',
     );
     await closeRelease(vic);
+    await tab(vic, 'Security');
+    check(
+      (await eventually(async () => (await line(vic, 'CVE-2026-0050').count()) === 1)) &&
+        (await vic.locator('.security-findings input, [aria-label^="Decision on"]').count()) === 0,
+      'and sees every finding, with nothing to change',
+    );
 
     // --- Documents -------------------------------------------------------------------------
     console.log('\n=== In documents ===');

@@ -5,6 +5,7 @@ import { useDocumentDemosOf } from '../demos/useDocumentDemosOf';
 import { EMPTY_SECURITY_DOCUMENT } from '../../domain/security/securityTypes';
 import { vulnerabilitiesOf } from '../../domain/security/vulnerabilities';
 import { SecurityContext, type SecuritySource } from '../security/securityContext';
+import { FIRST_SECURITY_VIEW, type SecurityView } from '../security/securityView';
 import { VulnerabilityOverview } from '../security/VulnerabilityOverview';
 import { SecurityTab } from '../security/SecurityTab';
 import { WorkspaceDemosTab } from './WorkspaceDemosTab';
@@ -343,10 +344,12 @@ export function WorkspacePage({
     onClose: closeJump,
   });
   const isJumping = jumpQuery !== null;
+  // Kept while a ticket or a release is looked at from there.
+  const [securityView, setSecurityView] = useState<SecurityView>(FIRST_SECURITY_VIEW);
   const [vulnerabilityId, setVulnerabilityId] = useState<string | null>(null);
   const foundByScans = useMemo(
-    () => (isJumping ? vulnerabilitiesOf(securityRecord) : null),
-    [isJumping, securityRecord],
+    () => (isJumping ? vulnerabilitiesOf(securityRecord, milestones) : null),
+    [isJumping, securityRecord, milestones],
   );
   const openTicket = useCallback(
     (itemId: string) => {
@@ -523,6 +526,8 @@ export function WorkspacePage({
                 isUnavailable={page.isSecurityUnavailable}
                 doc={requirements}
                 markers={milestones}
+                view={securityView}
+                onView={setSecurityView}
                 onOpenItem={openTicket}
                 onOpenRelease={openRelease}
                 onOpenDocument={openDocument}
