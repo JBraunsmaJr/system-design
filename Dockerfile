@@ -1,5 +1,5 @@
 # ---- Build stage: compiles the Vite/React app into static assets ----
-FROM node:26.7.0-alpine AS build
+FROM node:26.15.1-alpine AS build
 WORKDIR /app
 
 # Installing dependencies before copying the rest of the source lets

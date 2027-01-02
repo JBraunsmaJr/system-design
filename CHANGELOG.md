@@ -44,6 +44,8 @@ Upgrade the store together with the editor, security is kept there. There's noth
   service, release, decision or ticket, and make tickets or decide from there. It also has each service's history.
 - **What's next** and **Next up** put security tickets ahead of other work of the same priority. Critical ones are offered from the backlog even when the sprint is full.
 - Filter the board and tickets by service.
+- The images are built on Node 26.15.1 with current Alpine packages, which fixes known vulnerabilities in BusyBox,
+  OpenSSL, musl and zlib. The store image no longer contains npm.
 
 ## [1.10.0] - 2026-12-31
 

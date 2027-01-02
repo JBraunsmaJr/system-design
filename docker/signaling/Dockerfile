@@ -16,7 +16,7 @@
 # protocol checks against both) and honors the secret; without one it
 # behaves exactly as the old image did, so existing deployments are
 # unaffected.
-FROM node:26.7.0-alpine
+FROM node:26.15.1-alpine
 
 WORKDIR /app
 

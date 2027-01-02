@@ -1,4 +1,4 @@
-FROM node:26.7.0-alpine
+FROM node:26.15.1-alpine
 WORKDIR /app
 
 # OS package fixes land in Alpine's repositories long before they land in
@@ -11,9 +11,10 @@ ARG APK_UPGRADE_STAMP=local
 RUN echo "apk upgrade stamp: ${APK_UPGRADE_STAMP}" && apk upgrade --no-cache
 
 COPY package.json package-lock.json ./
+# npm is only needed here: left in, what it bundles is one more thing to patch.
 RUN npm ci --omit=dev && \
     npm cache clean --force && \
-    rm -rf /root/.npm /root/.cache
+    rm -rf /usr/local/lib/node_modules/npm /root/.npm /root/.cache
 
 COPY store ./store
 

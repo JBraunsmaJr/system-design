@@ -48,7 +48,7 @@ Layer 3  Baseline Comparison & Gating   — Automated counter thresholds and PR 
 
 The container image encapsulates:
 
-1. **Base Image**: Pinned Microsoft Playwright image (`mcr.microsoft.com/playwright:v1.51.0-noble` or pinned stable equivalent) with Chromium, Firefox, and WebKit binaries.
+1. **Base Image**: Pinned Microsoft Playwright image (`mcr.microsoft.com/playwright:v1.63.0-noble` or pinned stable equivalent) with Chromium, Firefox, and WebKit binaries.
 2. **Build Stage**: Compiles the application with `VITE_PERF_INSTRUMENTATION=1` and `npm run build`.
 3. **Runner Stage**: Launches the `vite preview` server on port `4173` and executes the scenario test runner.
 4. **Volume Mounting**: Mounts the host `dist/` directory or outputs `dist/perf-results.json` directly back to the host file system.
