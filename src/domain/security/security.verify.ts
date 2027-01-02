@@ -38,7 +38,13 @@ import {
   type Severity,
   upgradesOf,
 } from './securityTypes.ts';
-import { planTickets, stillReported, ticketsByFinding, ticketTitle } from './securityTickets.ts';
+import {
+  planTickets,
+  settledTickets,
+  stillReported,
+  ticketsByFinding,
+  ticketTitle,
+} from './securityTickets.ts';
 import { readTrivyReport } from './trivyImport.ts';
 import { serviceHistoryOf } from './serviceHistory.ts';
 import { releaseStops } from '../demos/demoBeats.ts';
@@ -646,10 +652,100 @@ check(
 );
 check(ticketsByFinding(plan([open]))(refs[0])[0]?.id === 'W-1', 'a finding knows its ticket');
 check(
-  stillReported(plan([done]), DEFAULT_WORKFLOW, at(r2))[0]?.keys.length === 1 &&
-    stillReported(plan([open]), DEFAULT_WORKFLOW, at(r2)).length === 0,
+  stillReported(plan([done]), DEFAULT_WORKFLOW, at(r2), store.getSnapshot(), [])[0]?.keys.length ===
+    1 &&
+    stillReported(plan([open]), DEFAULT_WORKFLOW, at(r2), store.getSnapshot(), []).length === 0,
   'a closed ticket whose finding is still reported is flagged',
 );
+{
+  const scanOf = (id: string, releaseId: string, scannedAt: string, serviceId = orders) => ({
+    id,
+    serviceId,
+    releaseId,
+    artifact: 'orders',
+    scanner: 'Trivy',
+    scannedAt,
+    importedAt: scannedAt,
+  });
+  const found: Record<string, SecurityFinding[]> = { s1: [A, B], s2: [B], other: [] };
+  const record: SecurityDocument = {
+    ...store.getSnapshot(),
+    decisions: [],
+    scans: [
+      scanOf('s1', 'r1', '2026-02-01T00:00:00.000Z'),
+      scanOf('s2', 'r2', '2026-03-01T00:00:00.000Z'),
+      scanOf('other', 'r2', '2026-04-01T00:00:00.000Z', billing),
+    ],
+    findingsOf: (id) => found[id] ?? null,
+  };
+  const release = (id: string, shippedAt?: string): Milestone => ({
+    id,
+    name: id,
+    type: 'release',
+    scheduledAt: '2026-06-01',
+    ...(shippedAt ? { shippedAt } : {}),
+  });
+  const toCome = [release('r1'), release('r2')];
+  const shippedFirst = [release('r1', '2026-02-10'), release('r2')];
+  const settles = (
+    more: Partial<RequirementItem>,
+    markers = toCome,
+    security: SecurityDocument = record,
+  ) =>
+    settledTickets(
+      plan([ticket('W-1', { securityFindings: [findingKey(A)], ...more })]),
+      DEFAULT_WORKFLOW,
+      security,
+      markers,
+    ).length === 1;
+  check(settles({}) && settles({ releaseId: 'r2' }), 'a ticket no scan reports is settled');
+  check(
+    !settles({ securityFindings: [findingKey(A), findingKey(B)] }),
+    'not while one of its findings is still reported',
+  );
+  check(
+    !settles({ releaseId: 'r1' }) && settles({ releaseId: 'r1' }, shippedFirst),
+    'nor by another release, while its own is still to ship',
+  );
+  check(!settles({ status: 'done' }), 'one that is closed is left alone');
+  check(
+    !settles({}, toCome, { ...record, findingsOf: () => null }) &&
+      !settles({}, toCome, { ...record, scans: [] }) &&
+      !settles({ releaseId: 'r3' }, [...toCome, release('r3')]),
+    'nothing is settled without a scan to tell by',
+  );
+  const notAffected: SecurityDocument = {
+    ...record,
+    decisions: [
+      {
+        id: 'd1',
+        serviceId: orders,
+        finding: findingKey(B),
+        status: 'not-affected',
+        reason: 'Never called.',
+        at: NOW,
+      },
+    ],
+  };
+  check(
+    settles({ securityFindings: [findingKey(A), findingKey(B)] }, toCome, notAffected) &&
+      !settles({ securityFindings: [findingKey(B)] }, toCome, notAffected),
+    'what does not affect the service does not hold it open, nor close it alone',
+  );
+  const closed = ticket('W-1', { securityFindings: [findingKey(A)], status: 'done' });
+  const flagged = (markers: Milestone[], releaseId: string) =>
+    stillReported(
+      plan([{ ...closed, releaseId }]),
+      DEFAULT_WORKFLOW,
+      releaseSecurityOf(record, markers[0]),
+      record,
+      markers,
+    ).length;
+  check(
+    flagged(shippedFirst, 'r2') === 0 && flagged(toCome, 'r1') === 1,
+    'a release that shipped with it does not flag a ticket fixed in a later one',
+  );
+}
 const copy = JSON.stringify(workspaceCopyOf(open, 'security', NOW));
 check(!copy.includes('CVE') && !copy.includes(orders), 'a document’s copy of it says none of that');
 

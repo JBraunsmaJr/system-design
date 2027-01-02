@@ -665,6 +665,55 @@ async function run() {
     await shot(ada, '16-ticket-once');
     await ada.keyboard.press('Escape');
 
+    console.log('\n=== A newer scan no longer reports what a ticket covers ===');
+    const fixedScan = scanFile(
+      'orders-1-fixed.json',
+      trivy('ghcr.io/acme/orders:1.0', '2026-12-02T10:00:00Z', [
+        ['CVE-2026-0001', 'openssl', 'CRITICAL'],
+      ]),
+    );
+    await tab(ada, 'Board');
+    await openRelease(ada, 'Orders one');
+    await section(ada).locator('button:has-text("Import scans")').click();
+    await pickFiles(ada, [fixedScan]);
+    const closing = ada.locator('[aria-label="Tickets to close"] li');
+    check(
+      (await closing.count()) === 1 && /WORK-2/.test((await closing.first().textContent()) ?? ''),
+      'the import says which ticket it closes, and not the one still reported',
+    );
+    await shot(ada, '19-closes');
+    await importAll(ada);
+    const settled = section(ada).locator('[data-settled-tickets]');
+    const removeScan = section(ada).locator('[aria-label="Remove this scan of orders"]');
+    check(await says(ada, 'orders', /1 Critical/), 'the scan is in');
+    check((await settled.count()) === 0, 'and no ticket is left open with nothing to fix');
+    const cleanScan = scanFile(
+      'orders-1-clean.json',
+      trivy('ghcr.io/acme/orders:1.0', '2026-12-03T10:00:00Z', []),
+    );
+    await section(ada).locator('button:has-text("Import scans")').click();
+    await pickFiles(ada, [cleanScan]);
+    await ada.click('.security-dialog label:has-text("Mark 1 ticket as Done") input');
+    await importAll(ada);
+    check(
+      await eventually(async () => /WORK-1/.test((await settled.textContent()) ?? '')),
+      'told not to, it leaves the ticket open, and the release says nothing is left to fix',
+    );
+    await shot(ada, '20-settled');
+    await settled.locator('button:has-text("Mark as Done")').click();
+    check(await eventually(async () => (await settled.count()) === 0), 'and closes it from there');
+    await removeScan.click();
+    await says(ada, 'orders', /1 Critical/);
+    await removeScan.click();
+    check(
+      await eventually(async () => {
+        const words = (await section(ada).textContent()) ?? '';
+        return /WORK-1 is closed/.test(words) && /WORK-2 is closed/.test(words);
+      }),
+      'with those scans taken back, both are closed and flagged',
+    );
+    await closeRelease(ada);
+
     console.log('\n=== Jump to a vulnerability ===');
     const jumpTo = async (page: Page, words: string) => {
       await page.keyboard.press('Control+k');

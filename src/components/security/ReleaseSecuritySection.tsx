@@ -17,6 +17,7 @@ import { DecisionDialog } from './DecisionDialog';
 import { FindingsTable } from './FindingsTable';
 import { ImportScansDialog } from './ImportScansDialog';
 import { useSecurity } from './securityContext';
+import { SettledTickets } from './SettledTickets';
 import { SecurityPill, SeverityCounts } from './SeverityCounts';
 import { TicketsDialog } from './TicketsDialog';
 
@@ -62,7 +63,7 @@ export function ReleaseSecuritySection({
       security.exclusions.has(exclusionKey(release.id, service.id)) &&
       !view.services.some((one) => one.service.id === service.id),
   );
-  const unfixed = stillReported(doc, workflow, view);
+  const unfixed = stillReported(doc, workflow, view, security, markers);
   const due = view.services.reduce(
     (sum, one) => sum + one.findings.filter((state) => state.isReviewDue).length,
     0,
@@ -227,6 +228,13 @@ export function ReleaseSecuritySection({
         {view.atShipping &&
           ` When it shipped: ${countsInWords(view.atShipping) || 'nothing'} outstanding.`}
       </p>
+      <SettledTickets
+        shown={shown}
+        doc={doc}
+        markers={markers}
+        releaseId={release.id}
+        onOpenItem={onSelectItem}
+      />
       {unfixed.map(({ item, keys }) => (
         <div key={item.id} className="release-section__flag" role="status">
           <AlertTriangle size={14} />
@@ -304,6 +312,7 @@ export function ReleaseSecuritySection({
       {dialog === 'import' && (
         <ImportScansDialog
           shown={shown}
+          doc={doc}
           markers={markers}
           releaseId={release.id}
           onClose={() => setDialog(null)}

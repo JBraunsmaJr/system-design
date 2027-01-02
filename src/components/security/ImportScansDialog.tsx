@@ -1,14 +1,18 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
+import type { RequirementsDocument } from '../../domain/requirements/requirementsTypes';
+import { finishedStatus } from '../../domain/requirements/workflow';
 import type { Milestone } from '../../domain/timeline/milestones';
 import { isShipped, releaseLabel, releasesOf } from '../../domain/timeline/releases';
 import { matchService, suggestServiceName } from '../../domain/security/scanMatching';
 import { noFindings } from '../../domain/security/releaseSecurity';
-import type { SecurityScan } from '../../domain/security/securityTypes';
+import { settledTickets } from '../../domain/security/securityTickets';
+import type { SecurityDocument, SecurityScan } from '../../domain/security/securityTypes';
 import { type ParsedScan, readTrivyReport } from '../../domain/security/trivyImport';
 import { FilePicker } from '../images/FilePicker';
 import { MenuPicker } from '../requirements/MenuPicker';
+import { useWorkflow } from '../requirements/workflowContext';
 import { useMyTeamMemberId } from '../team/myTeamMember';
 import { formatWhen } from '../workspace/useTrustedWorkspaces';
 import { SecurityDialog } from './SecurityDialog';
@@ -39,21 +43,27 @@ const countsOf = (scan: ParsedScan) => {
 /**
  * Imports scans for a release: any number of files at once, each matched to
  * the service it is of. What a service was called is remembered, so the next
- * release's scans are matched without asking.
+ * release's scans are matched without asking. Tickets they leave nothing to
+ * fix for are closed, unless the person says not to.
  */
 export function ImportScansDialog({
   shown,
+  doc,
   markers,
   releaseId: givenReleaseId,
   onClose,
 }: {
   shown: ShownSecurity;
+  /** The workspace's work, with the tickets made for what was found. */
+  doc: RequirementsDocument;
   markers: readonly Milestone[];
   /** Left out, it is asked for. */
   releaseId?: string;
   onClose: () => void;
 }) {
-  const { store, security } = shown;
+  const { store, security, requirements } = shown;
+  const workflow = useWorkflow();
+  const [closesTickets, setClosesTickets] = useState(true);
   const myMemberId = useMyTeamMemberId();
   // One that has shipped too: what is in it can turn out to be vulnerable at
   // any time. Those to come first, then the latest shipped.
@@ -138,6 +148,44 @@ export function ImportScansDialog({
     file.serviceId === '' || (file.serviceId === NEW_SERVICE && !file.newName.trim());
   const canImport = !!release && chosen.length > 0 && !chosen.some(isUnnamed);
 
+  /** Open tickets of these services with nothing left to fix once the scans
+   * are in. One in which Trivy recognized nothing says nothing is fixed. */
+  const settled = useMemo(() => {
+    const added = files
+      .filter(isIncluded)
+      .flatMap(({ key, scan, serviceId }) =>
+        scan && serviceId && serviceId !== NEW_SERVICE ? [{ key, scan, serviceId }] : [],
+      );
+    if (!releaseId || added.length === 0) return [];
+    const importedAt = new Date().toISOString();
+    const after: SecurityDocument = {
+      ...security,
+      scans: [
+        ...security.scans,
+        ...added.map(
+          ({ key, scan: { findings: _findings, warning: _warning, ...scan }, serviceId }) => ({
+            ...scan,
+            id: key,
+            serviceId,
+            releaseId,
+            importedAt,
+          }),
+        ),
+      ],
+      findingsOf: (id) => {
+        const own = added.find(({ key }) => key === id)?.scan;
+        if (!own) return security.findingsOf(id);
+        return own.warning ? null : own.findings;
+      },
+    };
+    const services = new Set(added.map(({ serviceId }) => serviceId));
+    return settledTickets(doc, workflow, after, markers).filter((item) =>
+      services.has(item.securityServiceId!),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isIncluded reads only these
+  }, [files, releaseId, security, doc, workflow, markers]);
+  const doneStatus = finishedStatus(workflow);
+
   const importAll = async () => {
     setIsImporting(true);
     setError('');
@@ -170,6 +218,11 @@ export function ImportScansDialog({
           };
         }),
       );
+      if (closesTickets && settled.length > 0) {
+        requirements?.updateItems(
+          settled.map(({ id }) => ({ id, patch: { status: doneStatus.id } })),
+        );
+      }
       onClose();
     } catch {
       setError('The scans could not be saved. Check the connection to the store and try again.');
@@ -302,6 +355,34 @@ export function ImportScansDialog({
             </li>
           ))}
         </ul>
+      )}
+      {requirements && settled.length > 0 && (
+        <div className="security-settled">
+          <label className="security-file__name">
+            <input
+              type="checkbox"
+              checked={closesTickets}
+              onChange={(event) => setClosesTickets(event.target.checked)}
+            />
+            <span>
+              Mark {settled.length === 1 ? '1 ticket' : `${settled.length} tickets`} as{' '}
+              {doneStatus.label}
+            </span>
+          </label>
+          <p className="milestone-detail-modal__info-hint">
+            These scans no longer report what {settled.length === 1 ? 'it covers' : 'they cover'}.
+          </p>
+          <ul className="workspace-items__list" aria-label="Tickets to close">
+            {settled.map((item) => (
+              <li key={item.id}>
+                <div className="workspace-items__row security-row">
+                  <span className="workspace-items__id">{item.id}</span>
+                  <span className="workspace-items__title">{item.title}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {error && (
         <p className="milestone-detail-modal__error-message" role="alert">

@@ -361,6 +361,14 @@ The **Security** tab has two pages:
   the priority follows the most severe one. A finding with an open ticket
   doesn't get another. One in a package that has an open ticket is added to
   that ticket, which can raise its priority but never lowers it.
+- **Closing tickets.** When a scan you import no longer reports anything a
+  ticket covers, the ticket is marked as done. The import lists those tickets
+  first; clear the checkbox to leave them open. A ticket planned for a release
+  that hasn't shipped needs a scan for that release. A finding decided as **Not
+  affected** doesn't keep a ticket open. Open tickets with nothing left to fix
+  are also listed in the release and under **Findings**, with **Mark as Done**.
+  This is another reason to scan every severity: a scan that leaves some out
+  looks as if they were fixed.
 - **Decisions.** Choose the decision on a finding to say **Fix planned**, **Not
   affected**, **Risk accepted** or **Deferred**, and why. It stands in later
   releases. Only **Not affected** takes a finding out of the figures.

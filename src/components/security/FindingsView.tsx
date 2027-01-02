@@ -32,6 +32,7 @@ import { isShipped, releaseLabel, releasesOf, todayAsDay } from '../../domain/ti
 import { FilterMenu } from '../requirements/FilterMenu';
 import { DecisionDialog } from './DecisionDialog';
 import type { ShownSecurity } from './securityContext';
+import { SettledTickets } from './SettledTickets';
 import { SeverityCounts, SeverityPill } from './SeverityCounts';
 import { TicketsDialog } from './TicketsDialog';
 import { VulnerabilityOverview } from './VulnerabilityOverview';
@@ -134,6 +135,7 @@ export function FindingsView({
 
   return (
     <>
+      <SettledTickets shown={shown} doc={doc} markers={markers} onOpenItem={onOpenItem} />
       <div className="security-filters">
         <div className="requirements-view__search-wrap">
           <Search size={13} className="requirements-view__search-icon" />

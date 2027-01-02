@@ -32,6 +32,8 @@ Upgrade the store together with the editor, security is kept there. There's noth
 - Select findings to make **Security Fix** tickets of them. Each says how to fix what it covers and gets its priority
   from the most severe finding. Importing again never makes a second ticket, and a closed
   ticket whose findings are still reported is flagged.
+- Importing a scan marks tickets as done when it no longer reports what they cover. It lists them first, and you can
+  turn that off.
 - Record a decision on a finding: fix planned, not affected, risk accepted or deferred. It stands in later
   releases until it's changed, and one past its review date is flagged.
 - A release says what is new, carried over and resolved since the one before, and warns before you ship with open

@@ -85,6 +85,10 @@
   flex: 1;
 }
 
+.security-settled {
+  margin-top: 12px;
+}
+
 .security-choose-files {
   align-self: flex-start;
 }

@@ -645,7 +645,12 @@ export function SecurityTab({
       )}
 
       {isImporting && (
-        <ImportScansDialog shown={shown} markers={markers} onClose={() => setIsImporting(false)} />
+        <ImportScansDialog
+          shown={shown}
+          doc={doc}
+          markers={markers}
+          onClose={() => setIsImporting(false)}
+        />
       )}
       {inDialog && dialog.kind === 'components' && (
         <ComponentsDialog
