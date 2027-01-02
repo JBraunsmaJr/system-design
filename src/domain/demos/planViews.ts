@@ -135,6 +135,9 @@ export const MAX_RETRO_PAGE = 7;
 /** Work items on a beat about one epic of a release, or about the release
  * after it. More go on to a further beat: none are left out. */
 export const MAX_RELEASE_PAGE = 7;
+/** Vulnerabilities on a beat about what was resolved, each a short line. More
+ * go on to a further beat. */
+const MAX_RESOLVED_PAGE = 10;
 /** Epics on a release's overview. More go on to a further beat. */
 export const MAX_RELEASE_EPICS = 6;
 /** Beats spent on what is outstanding; the rest is counted. */
@@ -1372,7 +1375,7 @@ export const releaseOverviewPages = (plan: PlanRelease) =>
  * what is outstanding as far as it is worth going through to a room. */
 export const releaseSecurityPages = (security: PlanReleaseSecurity) => ({
   services: atLeastOne(pagesOf(security.services, MAX_RELEASE_EPICS)),
-  resolved: pagesOf(security.resolved, MAX_RELEASE_PAGE),
+  resolved: pagesOf(security.resolved, MAX_RESOLVED_PAGE),
   delivered: pagesOf(security.delivered, MAX_RELEASE_PAGE),
   packages: pagesOf(security.packages, MAX_RELEASE_PAGE).slice(0, MAX_OUTSTANDING_PAGES),
 });
@@ -1818,7 +1821,7 @@ export function releaseSecurityMarkdown(security: PlanReleaseSecurity): string[]
     ),
     ...list(
       'Vulnerabilities resolved',
-      security.resolved.map((one) => `${one.id} ${one.title} (${one.detail})`),
+      security.resolved.map((one) => `${one.id} (${one.detail}): ${one.title}`),
     ),
     ...list(
       'Security work finished',

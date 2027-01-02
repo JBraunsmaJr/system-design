@@ -827,12 +827,59 @@ check(!copy.includes('CVE') && !copy.includes(orders), 'a document’s copy of i
       shownPlan.security!.resolvedCount === gone.length &&
       naming.security!.resolved.length === gone.length &&
       gone.every(({ finding: one }) =>
-        naming.security!.resolved.some(
-          (line) => line.id === one.id && line.detail.includes(one.packageName),
-        ),
+        naming.security!.resolved.some((line) => line.id === one.id),
       ),
     'asked to, it names every vulnerability that was resolved, as many as it counts',
   );
+  {
+    const X = finding('CVE-9', 'libssl3', 'high');
+    const inEach: Record<string, SecurityFinding[]> = {
+      // One in three packages of a service and in another service; one that a
+      // package still has after.
+      o1: [X, { ...X, packageName: 'libcrypto3', severity: 'critical' }, A, B],
+      o2: [A],
+      b1: [X, { ...B, packageName: 'openssl-dev' }, B],
+      b2: [B],
+    };
+    const scanned = (id: string, serviceId: string, releaseId: string, scannedAt: string) => ({
+      id,
+      serviceId,
+      releaseId,
+      artifact: serviceId,
+      scanner: 'Trivy',
+      scannedAt,
+      importedAt: scannedAt,
+    });
+    const shared = view(
+      { resolved: true },
+      {
+        ...record,
+        decisions: [],
+        scans: [
+          scanned('o1', orders, 'r1', '2026-02-01T00:00:00.000Z'),
+          scanned('b1', billing, 'r1', '2026-02-01T00:00:00.000Z'),
+          scanned('o2', orders, 'r2', '2026-03-01T00:00:00.000Z'),
+          scanned('b2', billing, 'r2', '2026-03-01T00:00:00.000Z'),
+        ],
+        findingsOf: (id) => inEach[id] ?? null,
+      },
+    ).security!;
+    const nameOf = (id: string) => record.services.find((one) => one.id === id)!.name;
+    const both = [nameOf(billing), nameOf(orders)].sort((a, b) => a.localeCompare(b)).join(', ');
+    const changes = (id: string) => shared.services.find((one) => one.id === id)!.changes;
+    check(
+      JSON.stringify(shared.resolved.map(({ id, title, detail }) => [id, title, detail])) ===
+        JSON.stringify([
+          ['CVE-9', both, 'Critical'],
+          ['CVE-2', nameOf(orders), 'High'],
+        ]) && shared.resolvedCount === 2,
+      'each once, as severe as its worst, with the services it is gone from',
+    );
+    check(
+      changes(orders).includes('2 resolved') && changes(billing).includes('1 resolved'),
+      'and counted once for a service, unless a package still has it',
+    );
+  }
   check(
     releaseStops(naming, 'Orders 2.0')
       .map((stop) => stop.key)
@@ -852,7 +899,7 @@ check(!copy.includes('CVE') && !copy.includes(orders), 'a document’s copy of i
     },
   };
   check(
-    releaseStops(many, 'Orders 2.0').filter((stop) => stop.focus.id === 'resolved').length === 3 &&
+    releaseStops(many, 'Orders 2.0').filter((stop) => stop.focus.id === 'resolved').length === 2 &&
       releaseSecurityPages(many.security).resolved.flat().length === 15,
     'over as many slides as it takes, with none left out',
   );

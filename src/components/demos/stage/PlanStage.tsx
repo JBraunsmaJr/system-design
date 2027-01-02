@@ -612,8 +612,7 @@ function DetailLines({ lines }: { lines: readonly Omit<PlanDetailLine, 'note'>[]
   return (
     <ul className="demo-plan__lines">
       {lines.map((line) => (
-        // A vulnerability is on a line for each package it was in.
-        <li key={`${line.id}|${line.detail}`} className="demo-plan__line">
+        <li key={line.id} className="demo-plan__line">
           <span className="demo-plan__dot" style={{ background: line.color }} />
           <span className="demo-plan__id">{line.id}</span>
           <span className="demo-plan__name">{line.title}</span>

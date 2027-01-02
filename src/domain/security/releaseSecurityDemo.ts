@@ -5,15 +5,20 @@
  *
  * What is outstanding goes by package and not by vulnerability, and only what
  * is critical or high is listed: it is shown to a room. The figures count
- * everything. What was resolved is named in full, for a demo that asks for it
- * (PlanSegment.resolved).
+ * everything. What was resolved is counted and named by vulnerability, each
+ * once however many packages and services it was in; naming them is for a demo
+ * that asks for it (PlanSegment.resolved).
  *
  * Pure: no React, no store.
  */
 import type { Milestone } from '../timeline/milestones.ts';
-import { releaseSecurityOf, type SeverityCounts, totalOf } from './releaseSecurity.ts';
 import {
-  compareFindings,
+  releaseSecurityOf,
+  type ServiceSecurity,
+  type SeverityCounts,
+  totalOf,
+} from './releaseSecurity.ts';
+import {
   DECISION_LABELS,
   isSevere,
   SEVERITIES,
@@ -41,14 +46,63 @@ export interface SecurityDemoPackage {
   detail: string;
 }
 
-/** A vulnerability in a package that a service no longer has. */
+/** A vulnerability that services no longer have. */
 export interface SecurityDemoFinding {
   /** "CVE-2026-0001" */
   id: string;
+  /** The services it is gone from: "Billing, Orders" */
   title: string;
   color: string;
-  /** "Critical · openssl · Orders" */
+  /** "Critical" */
   detail: string;
+}
+
+/** Services named on a line; the rest are counted. */
+const MAX_SERVICES_NAMED = 4;
+
+/** The vulnerabilities a service no longer has in any package, and how severe
+ * each was at worst. One that a package still has is not resolved. */
+function resolvedIn({ findings, resolved }: ServiceSecurity): Map<string, Severity> {
+  const still = new Set(findings.map(({ finding }) => finding.id));
+  const gone = new Map<string, Severity>();
+  // Most severe first, so the first of each is its worst.
+  for (const { finding } of resolved) {
+    if (!still.has(finding.id) && !gone.has(finding.id)) gone.set(finding.id, finding.severity);
+  }
+  return gone;
+}
+
+/** Each vulnerability once, with every service it is gone from. */
+function resolvedAcross(services: readonly ServiceSecurity[]): SecurityDemoFinding[] {
+  const all = new Map<string, { severity: Severity; names: string[] }>();
+  for (const one of services) {
+    for (const [id, severity] of resolvedIn(one)) {
+      const held = all.get(id);
+      if (!held) all.set(id, { severity, names: [one.service.name] });
+      else {
+        held.names.push(one.service.name);
+        if (SEVERITIES.indexOf(severity) < SEVERITIES.indexOf(held.severity)) {
+          held.severity = severity;
+        }
+      }
+    }
+  }
+  return [...all]
+    .sort(
+      ([a, one], [b, other]) =>
+        SEVERITIES.indexOf(one.severity) - SEVERITIES.indexOf(other.severity) ||
+        b.localeCompare(a, 'en', { numeric: true }),
+    )
+    .map(([id, { severity, names }]) => {
+      const more = names.length - MAX_SERVICES_NAMED;
+      return {
+        id,
+        title:
+          names.slice(0, MAX_SERVICES_NAMED).join(', ') + (more > 0 ? ` and ${more} more` : ''),
+        color: severityColor(severity),
+        detail: SEVERITY_LABELS[severity],
+      };
+    });
 }
 
 export interface SecurityDemo {
@@ -60,7 +114,7 @@ export interface SecurityDemo {
   services: SecurityDemoService[];
   /** Most severe first. */
   packages: SecurityDemoPackage[];
-  /** As many as the services' figures say, most severe first. */
+  /** Most severe first. */
   resolved: SecurityDemoFinding[];
 }
 
@@ -130,7 +184,7 @@ export function securityDemoOf(
         tone: one.outstanding.length > 0 ? 'open' : 'good',
         changes: [
           one.added !== undefined && `${one.added} new`,
-          one.resolved.length > 0 && `${one.resolved.length} resolved`,
+          resolvedIn(one).size > 0 && `${resolvedIn(one).size} resolved`,
         ]
           .filter(Boolean)
           .join(' · '),
@@ -140,17 +194,6 @@ export function securityDemoOf(
       ...packages.filter((one) => one.isCritical),
       ...packages.filter((one) => !one.isCritical),
     ],
-    resolved: view.services
-      .flatMap(({ service, resolved }) => resolved.map(({ finding }) => ({ service, finding })))
-      .sort(
-        (a, b) =>
-          compareFindings(a.finding, b.finding) || a.service.name.localeCompare(b.service.name),
-      )
-      .map(({ service, finding }) => ({
-        id: finding.id,
-        title: finding.title || finding.packageName,
-        color: severityColor(finding.severity),
-        detail: [SEVERITY_LABELS[finding.severity], finding.packageName, service.name].join(' · '),
-      })),
+    resolved: resolvedAcross(view.services),
   };
 }

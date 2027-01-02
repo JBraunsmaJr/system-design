@@ -551,7 +551,7 @@ async function run() {
     await ada.click('label:has-text("List what was resolved (1)") input');
     check(
       await eventually(async () =>
-        /Vulnerabilities resolved.*1 resolved.*CVE-2026-\d+.* · orders/s.test(
+        /Vulnerabilities resolved.*1 resolved.*CVE-2026-\d{4}ordersLow/s.test(
           (await stage.textContent()) ?? '',
         ),
       ),
