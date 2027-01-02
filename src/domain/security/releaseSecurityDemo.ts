@@ -3,19 +3,23 @@
  * each service stands, the security work delivered, and what is outstanding.
  * From the same figures as the release's own view (releaseSecurity.ts).
  *
- * It names packages and not vulnerabilities, and lists only what is critical
- * or high: it is shown to a room. The figures count everything.
+ * What is outstanding goes by package and not by vulnerability, and only what
+ * is critical or high is listed: it is shown to a room. The figures count
+ * everything. What was resolved is named in full, for a demo that asks for it
+ * (PlanSegment.resolved).
  *
  * Pure: no React, no store.
  */
 import type { Milestone } from '../timeline/milestones.ts';
 import { releaseSecurityOf, type SeverityCounts, totalOf } from './releaseSecurity.ts';
 import {
+  compareFindings,
   DECISION_LABELS,
   isSevere,
   SEVERITIES,
   SEVERITY_LABELS,
   type SecurityDocument,
+  type Severity,
 } from './securityTypes.ts';
 
 export interface SecurityDemoService {
@@ -37,6 +41,16 @@ export interface SecurityDemoPackage {
   detail: string;
 }
 
+/** A vulnerability in a package that a service no longer has. */
+export interface SecurityDemoFinding {
+  /** "CVE-2026-0001" */
+  id: string;
+  title: string;
+  color: string;
+  /** "Critical · openssl · Orders" */
+  detail: string;
+}
+
 export interface SecurityDemo {
   /** Findings have yet to arrive: no figure is to be shown. */
   isLoading: boolean;
@@ -46,7 +60,16 @@ export interface SecurityDemo {
   services: SecurityDemoService[];
   /** Most severe first. */
   packages: SecurityDemoPackage[];
+  /** As many as the services' figures say, most severe first. */
+  resolved: SecurityDemoFinding[];
 }
+
+const severityColor = (severity: Severity): string =>
+  severity === 'critical'
+    ? 'var(--danger)'
+    : severity === 'high'
+      ? 'var(--warning)'
+      : 'var(--chrome-text-dim)';
 
 /** "1 critical, 2 high" */
 export const countsInWords = (counts: SeverityCounts): string =>
@@ -117,5 +140,17 @@ export function securityDemoOf(
       ...packages.filter((one) => one.isCritical),
       ...packages.filter((one) => !one.isCritical),
     ],
+    resolved: view.services
+      .flatMap(({ service, resolved }) => resolved.map(({ finding }) => ({ service, finding })))
+      .sort(
+        (a, b) =>
+          compareFindings(a.finding, b.finding) || a.service.name.localeCompare(b.service.name),
+      )
+      .map(({ service, finding }) => ({
+        id: finding.id,
+        title: finding.title || finding.packageName,
+        color: severityColor(finding.severity),
+        detail: [SEVERITY_LABELS[finding.severity], finding.packageName, service.name].join(' · '),
+      })),
   };
 }

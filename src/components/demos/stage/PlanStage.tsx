@@ -608,11 +608,12 @@ const SECURITY_TONES = {
 } as const;
 
 /** A list with the stage to itself, so each line says all there is to say. */
-function DetailLines({ lines }: { lines: readonly PlanDetailLine[] }) {
+function DetailLines({ lines }: { lines: readonly Omit<PlanDetailLine, 'note'>[] }) {
   return (
     <ul className="demo-plan__lines">
       {lines.map((line) => (
-        <li key={line.id} className="demo-plan__line">
+        // A vulnerability is on a line for each package it was in.
+        <li key={`${line.id}|${line.detail}`} className="demo-plan__line">
           <span className="demo-plan__dot" style={{ background: line.color }} />
           <span className="demo-plan__id">{line.id}</span>
           <span className="demo-plan__name">{line.title}</span>
@@ -663,6 +664,21 @@ function ReleaseStage({
   if (focus?.type === 'security' && plan.security) {
     const { security } = plan;
     const pages = releaseSecurityPages(security);
+    if (focus.id === 'resolved' && pages.resolved.length > 0) {
+      const page = pageOf(pages.resolved);
+      return (
+        <div className="demo-plan demo-plan--summary demo-plan--release">
+          <Header title="Vulnerabilities resolved" detail={title} />
+          <section className="demo-plan__section demo-plan__section--alone">
+            <h2 className="demo-plan__section-title">
+              {security.resolvedCount} resolved
+              {page.said}
+            </h2>
+            <DetailLines lines={page.lines} />
+          </section>
+        </div>
+      );
+    }
     if (focus.id === 'delivered' && pages.delivered.length > 0) {
       const page = pageOf(pages.delivered);
       return (

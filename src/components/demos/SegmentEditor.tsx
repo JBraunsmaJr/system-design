@@ -938,6 +938,7 @@ function PlanEditor({
         next: _next,
         nextReleaseId: _nextRelease,
         security: _security,
+        resolved: _resolved,
         trendOf: _trendOf,
         last: _last,
         ...rest
@@ -1042,11 +1043,38 @@ function PlanEditor({
                 type="checkbox"
                 checked={segment.security !== false}
                 disabled={readOnly}
-                onChange={(e) => onChange((s) => withReleaseSecurity(s, e.target.checked))}
+                onChange={(e) =>
+                  onChange((s) =>
+                    withReleaseSecurity(s, {
+                      resolved: s.resolved,
+                      ...(e.target.checked ? {} : { security: false }),
+                    }),
+                  )
+                }
               />
               <span>Show security: scans, security tickets and what is outstanding</span>
             </label>
           )}
+          {view.view === 'release' &&
+            view.security &&
+            (segment.resolved || view.security.resolvedCount > 0) && (
+              <label className="demo-check">
+                <input
+                  type="checkbox"
+                  checked={segment.resolved === true}
+                  disabled={readOnly}
+                  onChange={(e) =>
+                    onChange((s) =>
+                      withReleaseSecurity(s, e.target.checked ? { resolved: true } : {}),
+                    )
+                  }
+                />
+                <span>
+                  List each vulnerability resolved ({view.security.resolvedCount}), on slides of
+                  their own
+                </span>
+              </label>
+            )}
         </>
       )}
 

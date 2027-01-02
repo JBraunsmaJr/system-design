@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { ReleaseNext } from '../../domain/demos/planViews';
+import type { ReleaseNext, ReleaseSecurityChoice } from '../../domain/demos/planViews';
 
 /**
  * The demos kept beside the plan being shown - the open document's, or the
@@ -15,7 +15,7 @@ export interface DocumentDemos {
       releaseId: string;
       segmentId: string;
       next: ReleaseNext;
-      security?: false;
+      security: ReleaseSecurityChoice;
     }[];
   }[];
   /** Goes to the Demos tab with that demo chosen, at that segment. */
@@ -26,14 +26,15 @@ export interface DocumentDemos {
     releaseId: string;
     /** What it ends on. */
     next: ReleaseNext;
-    /** False to leave security out. */
-    security?: false;
+    /** What it says about security. */
+    security: ReleaseSecurityChoice;
     demoId?: string;
     title: string;
   }): void;
+  /** Changes what a release in a demo says about security. Absent like
+   * `addRelease`. */
+  setReleaseSecurity?(demoId: string, segmentId: string, security: ReleaseSecurityChoice): void;
   /** Changes what a release in a demo ends on. Absent like `addRelease`. */
-  /** Shows security in a release in a demo, or leaves it out. */
-  setReleaseSecurity?(demoId: string, segmentId: string, shown: boolean): void;
   setReleaseNext?(demoId: string, segmentId: string, next: ReleaseNext): void;
 }
 

@@ -462,9 +462,15 @@ export interface PlanRelease {
   };
 }
 
+/** What a release segment says about security. */
+export type ReleaseSecurityChoice = Pick<PlanSegment, 'security' | 'resolved'>;
+
 /** What a release says about security: where its services stand, the work
- * delivered on it, and what is outstanding. */
+ * delivered on it, and what is outstanding. `resolved` is empty unless the
+ * segment asks for it: what is not shown is not in what is exported either. */
 export interface PlanReleaseSecurity extends SecurityDemo {
+  /** How many there are, listed or not. */
+  resolvedCount: number;
   /** The security tickets done in it; they are under no epic here. */
   delivered: PlanDetailLine[];
   /** "3 delivered", "3 done" */
@@ -1362,10 +1368,11 @@ export const releaseOverviewPages = (plan: PlanRelease) =>
   atLeastOne(pagesOf(plan.epics, MAX_RELEASE_EPICS));
 
 /** What is said about security as the beats it takes: where the services
- * stand, the work delivered, and what is outstanding as far as it is worth
- * going through to a room. */
+ * stand, all that was resolved when that is asked for, the work delivered, and
+ * what is outstanding as far as it is worth going through to a room. */
 export const releaseSecurityPages = (security: PlanReleaseSecurity) => ({
   services: atLeastOne(pagesOf(security.services, MAX_RELEASE_EPICS)),
+  resolved: pagesOf(security.resolved, MAX_RELEASE_PAGE),
   delivered: pagesOf(security.delivered, MAX_RELEASE_PAGE),
   packages: pagesOf(security.packages, MAX_RELEASE_PAGE).slice(0, MAX_OUTSTANDING_PAGES),
 });
@@ -1477,7 +1484,7 @@ export function releaseViewOf(
   allRequirements: RequirementsDocument,
   milestones: readonly Milestone[],
   workflow: Workflow,
-  segment: Pick<PlanSegment, 'releaseId' | 'security'> & ReleaseNext,
+  segment: Pick<PlanSegment, 'releaseId'> & ReleaseSecurityChoice & ReleaseNext,
   securityRecord?: SecurityDocument,
 ): PlanRelease | PlanUnavailable {
   if (!segment.releaseId) return unavailable('No release chosen yet');
@@ -1510,6 +1517,8 @@ export function releaseViewOf(
   const security: PlanReleaseSecurity | undefined = shown
     ? {
         ...shown,
+        resolved: segment.resolved ? shown.resolved : [],
+        resolvedCount: shown.resolved.length,
         delivered: fixed.map((item) =>
           workLine(requirements, workflow, item, [pointsOf(item) > 0 && pts(pointsOf(item))]),
         ),
@@ -1806,6 +1815,10 @@ export function releaseSecurityMarkdown(security: PlanReleaseSecurity): string[]
       security.services.map(
         (one) => `${one.name}: ${one.stands}${one.changes ? ` (${one.changes})` : ''}`,
       ),
+    ),
+    ...list(
+      'Vulnerabilities resolved',
+      security.resolved.map((one) => `${one.id} ${one.title} (${one.detail})`),
     ),
     ...list(
       'Security work finished',

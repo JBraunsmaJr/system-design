@@ -55,7 +55,7 @@ export function useDocumentDemosOf({
                   releaseId: segment.releaseId,
                   segmentId: segment.id,
                   next: { next: segment.next, nextReleaseId: segment.nextReleaseId },
-                  security: segment.security,
+                  security: { security: segment.security, resolved: segment.resolved },
                 },
               ]
             : [],
@@ -70,17 +70,17 @@ export function useDocumentDemosOf({
               const demo = existing ?? newDemo(newDemoId('demo'), title, new Date().toISOString());
               const segment = withReleaseSecurity(
                 newReleaseSegment(newDemoId('seg'), releaseId, next),
-                security !== false,
+                security,
               );
               store.setDemo(withSegmentAdded(demo, segment));
               open(demo.id, segment.id);
             },
-            setReleaseSecurity(demoId, segmentId, shown) {
+            setReleaseSecurity(demoId, segmentId, security) {
               const demo = store.getSnapshot().demos.find((one) => one.id === demoId);
               if (!demo) return;
               store.setDemo(
                 withSegmentUpdated(demo, segmentId, (segment) =>
-                  segment.kind === 'plan' ? withReleaseSecurity(segment, shown) : segment,
+                  segment.kind === 'plan' ? withReleaseSecurity(segment, security) : segment,
                 ),
               );
             },

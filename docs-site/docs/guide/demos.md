@@ -142,6 +142,9 @@ nothing to refresh before a review, and nothing on the stage can change the plan
     security work delivered and what is outstanding, by package. It's for a release in a workspace, and on when it has
     scans. Turned off, security tickets are left out of the release's figures too. An exported demo takes what is
     still open with it, so check before sending one outside your team.
+  - **List what was resolved** names each vulnerability behind the **resolved** count, with its severity, package and
+    service, on slides after where the services stand. It's off to begin with, and there when something was resolved.
+    Releases you shipped before may still have these, so think about who will see it.
   - A note on an epic is shown under its beat, and an epic can name another demo to play right after it: the work, then
     the work in action. Set both on the release itself, see [Demo](./timeline). A demo played this way doesn't play
     others in turn.

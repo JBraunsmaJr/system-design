@@ -170,14 +170,20 @@ export function releaseStops(plan: PlanRelease, title: string): ReleaseStop[] {
       title: name + (pages.length > 1 ? ` (${part + 1} of ${pages.length})` : ''),
       narration: '',
     }));
-  /** Security: where the services stand, then the work and what is left, each
-   * a part of its own. */
+  /** Security: where the services stand, then what was resolved, the work and
+   * what is left, each a part of its own. */
   const securityStops = (): ReleaseStop[] => {
     const { security } = plan;
     if (!security) return [];
     const pages = releaseSecurityPages(security);
     const stops = [
       ...paged(pages.services, 'security', { type: 'security', id: 'services' }, 'Security'),
+      ...paged(
+        pages.resolved,
+        'security:resolved',
+        { type: 'security', id: 'resolved' },
+        'Vulnerabilities resolved',
+      ),
       ...paged(
         pages.delivered,
         'security:delivered',

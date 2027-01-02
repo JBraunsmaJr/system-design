@@ -540,6 +540,34 @@ async function run() {
       'it says what is new, carried over and resolved, and the decision stands',
     );
     await shot(ada, '04-next');
+    await ada.click('.release-section__demo');
+    await ada.click('[data-release-stop="security"]');
+    const stage = ada.locator('.release-demo__stage');
+    check(
+      (await eventually(async () => /1 resolved/.test((await stage.textContent()) ?? ''))) &&
+        !/CVE-/.test((await stage.textContent()) ?? ''),
+      'its demo counts what was resolved and does not name it',
+    );
+    await ada.click('label:has-text("List what was resolved (1)") input');
+    check(
+      await eventually(async () =>
+        /Vulnerabilities resolved.*1 resolved.*CVE-2026-\d+.* · orders/s.test(
+          (await stage.textContent()) ?? '',
+        ),
+      ),
+      'unless it is asked to, on a slide of its own',
+    );
+    await shot(ada, '21-demo-resolved');
+    await ada.click('.release-demo button:has-text("Create demo")');
+    await ada.waitForSelector('.release-demo', { state: 'detached' });
+    const listing = ada.locator('.demo-check:has-text("List each vulnerability resolved") input');
+    check(
+      await eventually(async () => await listing.isChecked()),
+      'the demo made from it keeps that choice, to be changed there too',
+    );
+    await shot(ada, '22-demo-segment');
+    await tab(ada, 'Board');
+    await openRelease(ada, 'Orders two');
     await closeRelease(ada);
     await openRelease(ada, 'Orders one');
     await eventually(async () => (await before()) === frozen);

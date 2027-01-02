@@ -12,7 +12,7 @@ import type {
   PlanSegment,
   SlideLayout,
 } from './demoTypes.ts';
-import type { ReleaseNext } from './planViews.ts';
+import type { ReleaseNext, ReleaseSecurityChoice } from './planViews.ts';
 import type { Milestone } from '../timeline/milestones.ts';
 import { releaseAfter, releaseLabel, releasesOf } from '../timeline/releases.ts';
 
@@ -117,10 +117,17 @@ export function withReleaseNext(segment: PlanSegment, next: ReleaseNext): PlanSe
   return { ...rest, ...next };
 }
 
-/** A release segment with what it says about security shown, or left out. */
-export function withReleaseSecurity(segment: PlanSegment, shown: boolean): PlanSegment {
-  const { security: _security, ...rest } = segment;
-  return shown ? rest : { ...rest, security: false };
+/** A release segment saying something else about security. */
+export function withReleaseSecurity(
+  segment: PlanSegment,
+  { security, resolved }: ReleaseSecurityChoice,
+): PlanSegment {
+  const { security: _security, resolved: _resolved, ...rest } = segment;
+  return {
+    ...rest,
+    ...(security === false ? { security } : {}),
+    ...(resolved ? { resolved } : {}),
+  };
 }
 
 /** Adds a segment after `afterSegmentId`, or at the end. */

@@ -11,6 +11,7 @@ import {
 import {
   nextReleaseOf,
   type ReleaseNext,
+  type ReleaseSecurityChoice,
   releaseSecurityMarkdown,
   releaseViewOf,
   withoutSecurityWork,
@@ -61,7 +62,7 @@ export function ReleaseDemoModal({
   const workflow = useWorkflow();
   const demos = useDocumentDemos();
   const record = useSecurity()?.security;
-  const [ownSecurity, setOwnSecurity] = useState(true);
+  const [ownSecurity, setOwnSecurity] = useState<ReleaseSecurityChoice>({});
   const [ownNext, setOwnNext] = useState<ReleaseNext>({ next: true });
   const [stopKey, setStopKey] = useState('');
   const [copied, setCopied] = useState(false);
@@ -85,9 +86,17 @@ export function ReleaseDemoModal({
   );
   const setNext = (to: ReleaseNext) =>
     shownIn ? demos?.setReleaseNext?.(shownIn.id, shownIn.segmentId, to) : setOwnNext(to);
-  const showsSecurity = shownIn ? shownIn.security !== false : ownSecurity;
+  const { security: securityShown, resolved } = shownIn?.security ?? ownSecurity;
+  const showsSecurity = securityShown !== false;
+  const security = useMemo<ReleaseSecurityChoice>(
+    () => ({
+      ...(showsSecurity ? {} : { security: false }),
+      ...(resolved ? { resolved } : {}),
+    }),
+    [showsSecurity, resolved],
+  );
   const canSetSecurity = !shownIn || demos?.setReleaseSecurity !== undefined;
-  const setShowsSecurity = (to: boolean) =>
+  const setSecurity = (to: ReleaseSecurityChoice) =>
     shownIn ? demos?.setReleaseSecurity?.(shownIn.id, shownIn.segmentId, to) : setOwnSecurity(to);
   const nextOptions = releaseNextOptions(markers, release.id);
 
@@ -97,10 +106,10 @@ export function ReleaseDemoModal({
         doc,
         markers,
         workflow,
-        { releaseId: release.id, ...next, ...(showsSecurity ? {} : { security: false }) },
+        { releaseId: release.id, ...next, ...security },
         record,
       ),
-    [doc, markers, workflow, release.id, next, showsSecurity, record],
+    [doc, markers, workflow, release.id, next, security, record],
   );
   const stops = useMemo(() => (plan.view === null ? [] : releaseStops(plan, plan.heading)), [plan]);
   // A stop can go while it is shown: its work moved, or what is next left out.
@@ -132,7 +141,7 @@ export function ReleaseDemoModal({
     demos?.addRelease?.({
       releaseId: release.id,
       next,
-      ...(showsSecurity ? {} : { security: false }),
+      security,
       demoId,
       title,
     });
@@ -272,9 +281,29 @@ export function ReleaseDemoModal({
                 type="checkbox"
                 checked={showsSecurity}
                 disabled={!canSetSecurity}
-                onChange={(event) => setShowsSecurity(event.target.checked)}
+                onChange={(event) =>
+                  setSecurity({
+                    ...(event.target.checked ? {} : { security: false }),
+                    ...(resolved ? { resolved } : {}),
+                  })
+                }
               />
               <span>Show security</span>
+            </label>
+          )}
+          {plan.security && (resolved || plan.security.resolvedCount > 0) && (
+            <label className="release-demo__next release-demo__next--switch">
+              <input
+                type="checkbox"
+                checked={resolved === true}
+                disabled={!canSetSecurity}
+                onChange={(event) => {
+                  setSecurity(event.target.checked ? { resolved: true } : {});
+                  // To what was just asked for.
+                  setStopKey(event.target.checked ? 'security:resolved' : 'security');
+                }}
+              />
+              <span>List what was resolved ({plan.security.resolvedCount})</span>
             </label>
           )}
           <div className="release-demo__next">

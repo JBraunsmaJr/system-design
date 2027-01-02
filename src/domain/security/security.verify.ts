@@ -49,7 +49,12 @@ import { readTrivyReport } from './trivyImport.ts';
 import { serviceHistoryOf } from './serviceHistory.ts';
 import { releaseStops } from '../demos/demoBeats.ts';
 import { withReleaseSecurity } from '../demos/demoEditing.ts';
-import { type PlanRelease, releaseSecurityMarkdown, releaseViewOf } from '../demos/planViews.ts';
+import {
+  type PlanRelease,
+  releaseSecurityMarkdown,
+  releaseSecurityPages,
+  releaseViewOf,
+} from '../demos/planViews.ts';
 import { priorityFor, withFixes } from './ticketNotes.ts';
 import { byVulnerability, occurrencesOf, vulnerabilitiesOf } from './vulnerabilities.ts';
 import {
@@ -765,7 +770,7 @@ check(!copy.includes('CVE') && !copy.includes(orders), 'a document’s copy of i
     ticket('W-1', { releaseId: 'r2', status: 'done', points: 3, title: 'Upgrade curl' }),
     ticket('W-2', { releaseId: 'r2', typeId: 'ticket', status: 'done', points: 2, title: 'Pay' }),
   ];
-  const view = (more: { security?: false }, record?: SecurityDocument) => {
+  const view = (more: { security?: false; resolved?: true }, record?: SecurityDocument) => {
     const plans = plan(items);
     const shownView = releaseViewOf(
       plans,
@@ -811,14 +816,53 @@ check(!copy.includes('CVE') && !copy.includes(orders), 'a document’s copy of i
   check(
     markdown.includes('## Security') &&
       markdown.includes(shownPlan.security!.detail) &&
-      !markdown.includes('CVE-'),
-    'the Markdown says the same, and names no vulnerability',
+      !markdown.includes('CVE-') &&
+      !JSON.stringify(shownPlan).includes('CVE-'),
+    'the Markdown says the same, and neither names a vulnerability',
+  );
+  const naming = view({ resolved: true }, record);
+  const gone = at(r2).services.flatMap((one) => one.resolved);
+  check(
+    gone.length > 0 &&
+      shownPlan.security!.resolvedCount === gone.length &&
+      naming.security!.resolved.length === gone.length &&
+      gone.every(({ finding: one }) =>
+        naming.security!.resolved.some(
+          (line) => line.id === one.id && line.detail.includes(one.packageName),
+        ),
+      ),
+    'asked to, it names every vulnerability that was resolved, as many as it counts',
+  );
+  check(
+    releaseStops(naming, 'Orders 2.0')
+      .map((stop) => stop.key)
+      .join()
+      .includes('security,security:resolved,security:delivered') &&
+      releaseSecurityMarkdown(naming.security!).join('\n').includes(`- ${gone[0].finding.id} `),
+    'on a slide after where the services stand, and in the Markdown',
+  );
+  const many = {
+    ...naming,
+    security: {
+      ...naming.security!,
+      resolved: Array.from({ length: 15 }, (_, i) => ({
+        ...naming.security!.resolved[0],
+        id: `CVE-${i}`,
+      })),
+    },
+  };
+  check(
+    releaseStops(many, 'Orders 2.0').filter((stop) => stop.focus.id === 'resolved').length === 3 &&
+      releaseSecurityPages(many.security).resolved.flat().length === 15,
+    'over as many slides as it takes, with none left out',
   );
   const segment = { id: 's', kind: 'plan', title: '', view: 'release', releaseId: 'r2' } as const;
   check(
-    withReleaseSecurity(withReleaseSecurity(segment, false), true).security === undefined &&
-      withReleaseSecurity(segment, false).security === false,
-    'the switch is kept only when it is off',
+    !('security' in withReleaseSecurity({ ...segment, security: false }, {})) &&
+      !('resolved' in withReleaseSecurity({ ...segment, resolved: true }, {})) &&
+      withReleaseSecurity(segment, { security: false, resolved: true }).security === false &&
+      withReleaseSecurity(segment, { security: false, resolved: true }).resolved === true,
+    'the switches are kept only when they are not as they start',
   );
   const history = serviceHistoryOf(
     record,
