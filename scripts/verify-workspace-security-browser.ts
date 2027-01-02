@@ -720,10 +720,10 @@ async function run() {
       'each outstanding vulnerability is one line: not the one that does not affect it',
     );
     check(
-      /libcrypto3, libssl3, libtls3.*orders.*Orders one.*1\.0\.1.*Open.*WORK-2/.test(
+      /libcrypto3, libssl3, libtls3.*1\.0\.1.*orders.*Orders one.*Open.*WORK-2/.test(
         (await line(ada, 'CVE-2026-0050').textContent()) ?? '',
       ),
-      'with its packages, service, release, fix, decision and ticket',
+      'with its packages, fix, service, release, decision and ticket',
     );
     await shot(ada, '19-findings');
     const pickFilter = async (name: string, option: string) => {

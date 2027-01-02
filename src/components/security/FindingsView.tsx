@@ -17,10 +17,10 @@ import {
   DECISION_LABELS,
   DECISION_STATUSES,
   type DecisionStatus,
-  noFixLabel,
   SEVERITIES,
   SEVERITY_LABELS,
   type Severity,
+  upgradesOf,
 } from '../../domain/security/securityTypes';
 import {
   byVulnerability,
@@ -272,9 +272,9 @@ export function FindingsView({
                 <th>Severity</th>
                 <th>Vulnerability</th>
                 <th>Packages</th>
+                <th>Upgrade to</th>
                 <th>Services</th>
-                <th>Releases</th>
-                <th>Fixed in</th>
+                <th>Found in</th>
                 <th>Decision</th>
                 <th>Tickets</th>
               </tr>
@@ -321,6 +321,9 @@ export function FindingsView({
                       <Few all={unique(its.map((one) => one.finding.packageName))} />
                     </td>
                     <td>
+                      <Few all={upgradesOf(its.map((one) => one.finding))} />
+                    </td>
+                    <td>
                       <Few all={unique(its.map((one) => one.service.name))} />
                     </td>
                     <td>
@@ -328,11 +331,6 @@ export function FindingsView({
                         all={unique(its.flatMap((one) => one.releaseIds)).flatMap(
                           (releaseId) => nameOfRelease.get(releaseId) ?? [],
                         )}
-                      />
-                    </td>
-                    <td>
-                      <Few
-                        all={unique(its.map((one) => one.finding.fixed || noFixLabel(one.finding)))}
                       />
                     </td>
                     <td>

@@ -336,7 +336,8 @@ The **Security** tab has two pages:
   severity, service, release, decision or ticket. Select some to create tickets
   or decide, as in a release. It starts with what is **Outstanding**: in the
   release that shipped last, or in one still to come. **Resolved** is what
-  only older releases have.
+  only older releases have. **Upgrade to** is the version of the package that
+  has the fix, and **Found in** is which of your releases have the vulnerability.
 - **Services** is where you rename or archive a service, add names it has in
   scans, link it to components on the workspace's diagrams, and choose
   **History** for its findings in each release.

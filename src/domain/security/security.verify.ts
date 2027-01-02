@@ -36,6 +36,7 @@ import {
   type SecurityDocument,
   type SecurityFinding,
   type Severity,
+  upgradesOf,
 } from './securityTypes.ts';
 import { planTickets, stillReported, ticketsByFinding, ticketTitle } from './securityTickets.ts';
 import { readTrivyReport } from './trivyImport.ts';
@@ -885,6 +886,25 @@ check(!copy.includes('CVE') && !copy.includes(orders), 'a document’s copy of i
   check(
     cut.isCut && cut.occurrences[0].releaseIds.length === 50 && cut.occurrences[0].isCurrent,
     'past releases are read up to a limit, and the one in use always',
+  );
+}
+
+// --- What to upgrade to ---------------------------------------------------------------
+{
+  const needs = (packageName: string, fixed: string) => ({
+    ...finding('CVE-1', packageName),
+    fixed,
+    fixStatus: undefined,
+  });
+  check(
+    upgradesOf([needs('libssl3', '1.0.1'), needs('libtls3', '1.0.1')]).join() === '1.0.1',
+    'packages fixed alike need only the version',
+  );
+  check(
+    upgradesOf([needs('openssl', '3.0.14, 3.1.6'), needs('curl', '8.9.1'), needs('bash', '')])
+      .join('; ')
+      .startsWith('openssl 3.0.14 or 3.1.6; curl 8.9.1; bash ('),
+    'others say which package each is for, and which has no fix',
   );
 }
 

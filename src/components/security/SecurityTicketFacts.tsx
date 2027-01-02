@@ -4,7 +4,12 @@ import { ChevronDown, ChevronRight, Shield } from 'lucide-react';
 import { Button } from '../../common/components/button/Button';
 import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
 import { latestFinding } from '../../domain/security/releaseSecurity';
-import { compareFindings, idOfKey, packageOfKey } from '../../domain/security/securityTypes';
+import {
+  compareFindings,
+  idOfKey,
+  packageOfKey,
+  upgradeTo,
+} from '../../domain/security/securityTypes';
 import { SecurityContext, useSecurity, useTrackedServices } from './securityContext';
 import { SecurityDialog } from './SecurityDialog';
 import { SeverityPill } from './SeverityCounts';
@@ -69,7 +74,9 @@ function TicketFindingsDialog({
                   </button>
                   {findings.length > 0 && <SeverityPill severity={findings[0].severity} />}
                   {fixed.size === 1 && onlyFix && (
-                    <span className="security-service__facts">Fixed in {onlyFix}</span>
+                    <span className="security-service__facts">
+                      Upgrade to {upgradeTo(findings[0])}
+                    </span>
                   )}
                 </div>
               </div>

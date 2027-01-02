@@ -2,7 +2,12 @@ import { useState } from 'react';
 import { useBatches } from '../../common/hooks/useBatches';
 import type { RequirementItem } from '../../domain/requirements/requirementsTypes';
 import type { FindingState } from '../../domain/security/releaseSecurity';
-import { DECISION_LABELS, isSevere, noFixLabel } from '../../domain/security/securityTypes';
+import {
+  DECISION_LABELS,
+  isSevere,
+  noFixLabel,
+  upgradeTo,
+} from '../../domain/security/securityTypes';
 import { formatPlanDateInFull } from '../../domain/timeline/planDates';
 import { SeverityPill } from './SeverityCounts';
 import { VulnerabilityDialog } from './VulnerabilityDialog';
@@ -61,7 +66,7 @@ export function FindingsTable({
                 <th>Severity</th>
                 <th>Vulnerability</th>
                 <th>Package</th>
-                <th>Fixed in</th>
+                <th>Upgrade to</th>
                 <th>Decision</th>
                 <th>Tickets</th>
               </tr>
@@ -106,7 +111,9 @@ export function FindingsTable({
                       <span className="store-admin__dim">{finding.installed}</span>
                     </td>
                     <td>
-                      {finding.fixed || (
+                      {finding.fixed ? (
+                        upgradeTo(finding)
+                      ) : (
                         <span className="store-admin__dim">{noFixLabel(finding)}</span>
                       )}
                     </td>

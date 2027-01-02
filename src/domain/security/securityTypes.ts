@@ -139,6 +139,26 @@ export const fixedVersions = ({ fixed }: Pick<SecurityFinding, 'fixed'>): string
     .map((version) => version.trim())
     .filter(Boolean);
 
+/** What to upgrade the package to, or why there is nothing to. */
+export const upgradeTo = (finding: SecurityFinding): string =>
+  fixedVersions(finding).join(' or ') || noFixLabel(finding);
+
+/** What to upgrade to for all of `findings`: by package only where they differ,
+ * as a list of versions would not say which is whose. */
+export function upgradesOf(findings: readonly SecurityFinding[]): string[] {
+  const all = new Set(findings.map(upgradeTo));
+  if (all.size <= 1) return [...all];
+  return [
+    ...new Set(
+      findings.map((one) =>
+        fixedVersions(one).length > 0
+          ? `${one.packageName} ${upgradeTo(one)}`
+          : `${one.packageName} (${noFixLabel(one).toLowerCase()})`,
+      ),
+    ),
+  ];
+}
+
 /** Whether later versions than this one will do: not where it is a range. */
 export const isOpenEnded = (version: string): boolean => /^v?\d/i.test(version);
 
